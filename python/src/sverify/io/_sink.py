@@ -51,6 +51,7 @@ from sverify.io._common import (
     ConcurrentWriteError,
     Contract,
     SinkWrite,
+    _TableSource,
     check_same_sources,
     check_same_state,
     other_tables,
@@ -65,6 +66,8 @@ from sverify.io._storage import Storage
 from sverify.observation import PLAN_BOUND, Lenses
 
 if TYPE_CHECKING:
+    import ibis.expr.datatypes as dt
+
     from sverify import _quarantine
     from sverify.incremental import IncrementalView
 
@@ -196,6 +199,28 @@ class SinkChange:
         view's changes since then add up."""
         assert self._change is not None
         return self._change
+
+    @property
+    def _reported(self) -> Mapping[str, dt.DataType]:
+        """The types the node's report gives its columns; none without a report, or once
+        a table it reads holds an integer column at a type the reports don't cover: the
+        reports are those of the schemas that the node was built over."""
+        view = self._view
+        if view._prov is None:
+            return {}
+        steps = [view._prov]
+        for p in steps:
+            steps += [u for u in p.upstream if all(u is not q for q in steps)]
+            for name, schema in p.report.inputs.items():
+                if not view.con.has(table := p.inputs.get(name, name)):
+                    continue  # another step's result
+                now = view.con.schema(table)
+                for c, t in schema.items():
+                    if _integers(t.to_pyarrow()) and not (
+                        c in now.names and widens(now.field(c).type, t.to_pyarrow())
+                    ):
+                        return {}
+        return view._prov.report.output
 
     @cached_property
     def _writer(self) -> _SinkWriter | None:
@@ -731,6 +756,13 @@ class Sink:
                     "this refresh read, as another job wrote it. Nothing was written; the next "
                     "refresh reads the sources again"
                 )
+        if left := _left(view, contract, other):
+            self._written = None
+            raise ConcurrentWriteError(
+                f"{self.location}: {', '.join(left)} is no longer the table that this refresh "
+                "read, as after a drop and a create, and another job may have written the sink "
+                "from the new one. Nothing was written; the next refresh reads the sources again"
+            )
         if done is not None and (apart or done.plan != contract.plan or other):
             # Another plan's rows, rows kept by other conditions (#3688),
             # rows computed from other tables (a source dropped and created
@@ -788,12 +820,21 @@ class Sink:
                 "can't write the final buckets there again. Nothing was written; call refresh() "
                 "again: the next refresh starts over from the sink"
             )
-        if since is None and view.retired_through is not None:
-            if other and done is not None:
-                # The final buckets are of the table that the source was (#5917).
-                # A restarted job asks the same.
-                record = Stored.of(self.location, self.location, done, pa.table({}))
-                _refuse_over_final(view, self, record, cause or "")
+        if (
+            other
+            and done is not None
+            and self.keeps_retired
+            and (self._reads_back() or self._base is not None)
+        ):
+            # The sink's final buckets are of the table that the source was, whatever the
+            # view holds of the new one (#5917). A restarted job asks the same, but over a
+            # sink that can't be read back, which `refuse_unread_final` decides (F573).
+            record = Stored.of(self.location, self.location, done, pa.table({}))
+            _refuse_over_final(view, self, record, cause or "")
+        # Rows of another table are replaced whole: they may be in a bucket that closed for
+        # this view without a row, and `_onto_retired` leaves such buckets alone.
+        whole = other and not view.retired_rows
+        if since is None and view.retired_through is not None and not whole:
             since, erased = self._onto_retired(view, foreign)
             cause = erased or cause
         if since is None and done is not None and self.keeps_retired and not self._reads_back():
@@ -1346,7 +1387,7 @@ class _TableSink[T](Sink, ABC):
                 raise
         else:
             self._check(table, contract, read)
-            change.schema = kept_schema(self._schema_of(table), change.schema)
+            change.schema = kept_schema(self._schema_of(table), change.schema, change._reported)
         table = self._opened(table, created, change)
         if created or change.replace:
             out = self._replace_native(table, created, change)
@@ -1388,19 +1429,36 @@ def _readable(reader: Any, version: int) -> bool:
         return False
 
 
-def kept_schema(stored: pa.Schema, new: pa.Schema) -> pa.Schema:
-    """`new`, with each column of the table that widens the node's type
-    (`_scan.widens`: a decimal of greater precision at the same scale) at its
-    stored type: a write casts the node's values up and the table keeps its
-    schema (ruling 339; D79 narrowed some declared precisions). A column of
+def _integers(t: pa.DataType) -> bool:
+    """Whether `t` is a signed integer type, or a list of one at any depth."""
+    while pa.types.is_list(t) or pa.types.is_large_list(t):
+        t = t.value_type
+    return pa.types.is_signed_integer(t)
+
+
+def kept_schema(
+    stored: pa.Schema, new: pa.Schema, reported: Mapping[str, dt.DataType]
+) -> pa.Schema:
+    """`new`, the engine's types, with each of the table's columns at its stored type
+    where that holds every value of the node: where it widens the engine's type
+    (`_scan.widens`: a decimal of greater precision at the same scale), or is an integer,
+    or a list of them, that widens the `reported` one, whose cast the engine has checked.
+    The write casts the values, raising on one that doesn't fit, and the table keeps its
+    schema: sverify's typing changed, not the data (rulings 339 and 644 C). A column of
     another type, or a new one, takes the node's."""
     have = {f.name: f.type for f in stored}
-    return pa.schema(
-        [
-            f.with_type(have[f.name]) if f.name in have and widens(f.type, have[f.name]) else f
-            for f in new
-        ]
-    )
+
+    def keeps(name: str, engine: pa.DataType) -> bool:
+        if name not in have or widens(engine, held := have[name]):
+            return name in have
+        return (
+            _integers(held)
+            and _integers(engine)
+            and name in reported
+            and widens(reported[name].to_pyarrow(), held)
+        )
+
+    return pa.schema([f.with_type(have[f.name]) if keeps(f.name, f.type) else f for f in new])
 
 
 def _state_key(record: Contract | Stored) -> tuple:
@@ -1463,6 +1521,21 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
     return gone
 
 
+def _left(view: IncrementalView, contract: Contract, other: Collection[str]) -> list[str]:
+    """Which of `other`, the sources whose rows in the sink are of another table, are by now
+    another table than `contract` read. No version orders two tables, but an id never comes
+    back: asked after the sink's record was read, a source that still is the table read is
+    the newer of the two (ruling 650). An error reading an id is raised."""
+    out = []
+    for t in other:
+        src, read = view.pipeline.sources.get(t), contract.table_ids.get(t)
+        if read is not None and isinstance(src, _TableSource):
+            now = src._id_at(None)
+            if now is None or src._named(now) != read:
+                out.append(t)
+    return out
+
+
 def _refuse_over_final(
     view: IncrementalView, sink: Sink, stored: Stored, why: str = "", *, foreign: bool = False
 ) -> None:
@@ -1481,7 +1554,8 @@ def _refuse_over_final(
     if record is None and not may_have_dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
-        holds = "may hold final buckets that an earlier release dropped into it"
+        # The source's old files were gone at a commit, or the record before said less.
+        holds = "may hold final buckets, as its record can't say that the source had every row"
     elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:

@@ -82,7 +82,7 @@ from sverify.conditions import (
     label,
 )
 from sverify.contracts import _lookup, _register, audited
-from sverify.engine import connect, plain_schema, plan_json_over, written_plan
+from sverify.engine import connect, ibis_schema, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     _UNCHECKABLE,
     BatchRefresh,
@@ -703,7 +703,7 @@ class Node:
         def types(schema: ibis.Schema) -> dict[str, Any]:
             return {c: t.copy(nullable=True) for c, t in schema.items()}
 
-        read = {n.name: ibis.Schema.from_pyarrow(stage.pipe.con.schema(n.name)) for n in leaves}
+        read = {n.name: ibis_schema(stage.pipe.con.schema(n.name)) for n in leaves}
         if self._now is None and all(
             types(read[n.name]) == types(n._expr.schema()) for n in leaves
         ):
@@ -937,7 +937,7 @@ class _Source(Node):
     """A source as a node: the leaf of a stage."""
 
     def __init__(self, source: VersionedSource):
-        schema = ibis.Schema.from_pyarrow(plain_schema(source.schema()))
+        schema = ibis_schema(plain_schema(source.schema()))
         super().__init__(source.name, ibis.table(schema, name=source.name), [])
         self.source = source
 
@@ -1260,6 +1260,18 @@ def _caught_up(
         return ""
     except _VersionGone:
         return ""
+    except PreconditionError as e:
+        if not isinstance(e.condition, ArrivesWithin) or e.rows is None:
+            raise
+        raise PreconditionError(
+            f"{e}. {node.name} was going on from its record in {stored.location}, and a row that "
+            "the source has dropped since the job read it looks new there, and so late (#6494). "
+            "Restart the job: it reads the source again, and refuses a row only if the source "
+            "still has it",
+            source=e.source,
+            condition=e.condition,
+            rows=e.rows,
+        ) from e
     stage.pipe.sources.update(shared)
     return stage
 
@@ -1897,6 +1909,8 @@ class _Stage:
         compared with its recomputation (`AuditError`) before anything else.
         `gone` is why an earlier attempt could not go on from the record.
         Where the node is computed again, `_may_replace` decides."""
+        from sverify.io._source import Source
+
         found = sink._stored() if sink is not None else None
         if found is not None and sink is not None:
             found = replace(found, keeps_retired=sink.keeps_retired)
@@ -1932,7 +1946,13 @@ class _Stage:
             # Computed again, and the report says why (#3750).
             with contextlib.suppress(Exception):  # a read that failed names no table
                 lost = _version_gone(leaves, stored)
-            why = f"could not resume from {stored.location}: {_first_line(gone)}"
+            says = _first_line(gone)
+            if lost in {
+                t.name for t in leaves if not isinstance(getattr(t, "source", None), Source)
+            }:
+                # A table: the engine speaks of the read that failed. A source says it itself.
+                says = f"{lost} no longer keeps v{stored.sources[lost]}, which the sink recorded"
+            why = f"could not resume from {stored.location}: {says}"
         if found is not None and sink is not None and why is not None and not moved:
             caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
             if isinstance(caught, _Stage):

@@ -61,7 +61,7 @@ import threading
 import uuid
 import warnings
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -115,6 +115,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
+from sverify._threads import holding, locked
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
@@ -142,6 +143,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    through,
     total,
     weighted,
 )
@@ -189,6 +191,7 @@ from sverify.engine import (
     connect,
     connection_of,
     delta_plans,
+    ibis_schema,
     plan_json,
     put_table,
     read_tables,
@@ -316,6 +319,11 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     else the default engine's (`default_store`). Where `new` starts with the
     rows of `old`, as a table that only grows does, the rest is the change."""
     new = _in_order(new, old.column_names)
+    # A column that allows no NULL from now on: the NULLs it had are deletes (#5698, G37).
+    left = {f.name for f in new.schema if not f.nullable and old.column(f.name).null_count}
+    if left:
+        loose = [f.with_nullable(f.nullable or f.name in left) for f in new.schema]
+        new = new.cast(pa.schema(loose))
     old = old.cast(new.schema)
     if new.slice(0, old.num_rows).equals(old):
         return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
@@ -1630,6 +1638,7 @@ class StaticSource(Pipeable):
         digest = table_digest(table)
         self.table, self.version, self.digest, self._log = table, version, digest, log
 
+    @holding(lambda self, *_, **__: self._lock)
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
         next `refresh` diffs it against the old one, and recomputes the
@@ -1645,9 +1654,8 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `version` is not above the current version.
         """
-        with self._lock:
-            self._check_above(version)
-            self._set(table, version, self._log.emptied(version))
+        self._check_above(version)
+        self._set(table, version, self._log.emptied(version))
 
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
@@ -1691,21 +1699,24 @@ class StaticSource(Pipeable):
             assert big.to_arrow().to_pylist() == [{"id": 3, "amount": 50}]
             ```
         """
-        with self._lock:
-            version = self.version + 1 if version is None else version
-            self._check_above(version)
+
+        def apply() -> None:
+            new = self.version + 1 if version is None else version
+            self._check_above(new)
             change = change_table(changes, self.table.schema)
             table = _apply_change(self.table, change, self.name)
-            self._set(table, version, self._log.plus(version, change))
+            self._set(table, new, self._log.plus(new, change))
+
+        locked(self._lock, apply)
 
     def _check_above(self, version: int) -> None:
         if version <= self.version:
             raise ValueError(f"a new table needs a version above {self.version}")
 
+    @holding(lambda self, *_, **__: self._lock)
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version` (`ChangeLog.consumed`)."""
-        with self._lock:
-            self._log.consumed(reader, version)
+        self._log.consumed(reader, version)
 
     def schema(self) -> pa.Schema:
         """The current table's schema."""
@@ -1715,6 +1726,7 @@ class StaticSource(Pipeable):
         """The current version."""
         return self.version
 
+    @holding(lambda self, *_, **__: self._lock)
     def snapshot(self, version: int | None = None) -> Snapshot:
         """The current table, as a refresh reads it.
 
@@ -1728,10 +1740,9 @@ class StaticSource(Pipeable):
             ValueError: `version` is not the current one; a static table
                 keeps only its current contents.
         """
-        with self._lock:
-            if version not in (None, self.version):
-                raise ValueError(f"a static table only has version {self.version}")
-            return Snapshot(version=self.version, table=self.table, facts=[])
+        if version not in (None, self.version):
+            raise ValueError(f"a static table only has version {self.version}")
+        return Snapshot(version=self.version, table=self.table, facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the current one, as a refresh
@@ -1748,8 +1759,9 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `until` is not the current version.
         """
-        with self._lock:
-            table, version, applied = self.table, self.version, self._log.since(since)
+        table, version, applied = locked(
+            self._lock, lambda: (self.table, self.version, self._log.since(since))
+        )
         if until not in (None, version):
             raise ValueError(f"a static table only has version {version}")
         if since == version:
@@ -2070,7 +2082,7 @@ class IncrementalView:
         resume: Stored | None = None,
     ):
         self.con, self.name = con, name
-        self.engine: Engine = engine or con.engine
+        self.engine: Engine = con.engine if engine is None else engine
         self.tie_free = False
         """The view's plan has no window ties on data that meets its
         preconditions (a proved report's `deterministic`), so Spark runs its
@@ -2109,9 +2121,6 @@ class IncrementalView:
         self.not_null: list[str] = contract.not_null if contract else []
         """The columns the view's proved report shows never NULL, in every
         state (not nullable in `Report.output`)."""
-        self.check_engine: Engine | None = contract.check_engine if contract else None
-        """Where the view's data checks run: the transform's `check_engine`,
-        else the pipeline's engine (#4502 Z30)."""
         self.checked: list[Condition] = contract.checked if contract else []
         """Postconditions that were not proved, checked on every state
         instead (`on_unproved="check"`): on the first in full, then on the
@@ -2140,6 +2149,7 @@ class IncrementalView:
         before it stores rows the engine computed, each with its tables' names
         here (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
+        self._check_engine: Engine | None = contract.check_engine if contract else None
         self.pipeline._check_new_requires(
             self.requires,
             contract.policies if contract else None,
@@ -2738,6 +2748,12 @@ class IncrementalView:
         return f"the engine {changed} ({text}) and the plan leaves a value open", None
 
     @property
+    def check_engine(self) -> Engine:
+        """Where the view's data checks run: the transform's `check_engine`,
+        else the pipeline's engine (#4502 Z30)."""
+        return self.pipeline.engine if self._check_engine is None else self._check_engine
+
+    @property
     def contracted(self) -> bool:
         # A plain function's view requires nothing of each input: {"orders": []}.
         return any(self.requires.values()) or bool(self.guarantees) or bool(self.checked)
@@ -2755,7 +2771,7 @@ class IncrementalView:
         schema = self.table.schema()
         whole = [c for c in self.resting if _retention.whole(c) and not isinstance(c, Unique)]
         for c in [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]:
-            if not violations(self.table, c, self.check_engine or self.pipeline.engine):
+            if not violations(self.table, c, self.check_engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
             row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
@@ -3209,7 +3225,7 @@ class IncrementalView:
         """
         out = []
         for c in conds:
-            if n := violations(table, c, self.check_engine or self.pipeline.engine):
+            if n := violations(table, c, self.check_engine):
                 raise PostconditionError(
                     f"{n} {what} of {self.name} violate {label(named or c)}"
                     f"{self._why_resting(table, named or c)}; nothing was applied"
@@ -4277,6 +4293,21 @@ class IncrementalView:
         keeps what the state drops."""
         return self.retention is not None and all(s.keeps_retired for s in self._sinks)
 
+    def _final_cutoff(self) -> Any:
+        """Where the view has a final bucket at the watermark, the last start at which one
+        is final; None where it has none, or keeps them all.
+
+        Until some are retired, the state holds every bucket, and one is final only if it
+        starts at or before the cutoff. A filter over the groups may have left a final
+        bucket out, so there the cutoff alone names it (#5172)."""
+        spec = self.retention
+        if spec is None or not self._retires():
+            return None
+        cutoff = spec.cutoff(self.pipeline.latest.get((spec.table, spec.ts)))
+        if cutoff is None or spec.filtered or self.retired_rows:
+            return cutoff
+        return cutoff if through(arrow_of(self.state), spec.column, cutoff).num_rows else None
+
     def _kept(self, result: State) -> State:
         """The rows of a result (or a weighted table) whose change the view
         computes: with retention, the buckets that are not final at the
@@ -4563,7 +4594,7 @@ class _RowCheck:
             con = connection_of(table)
             assert con is not None
             try:
-                return table_holds(con, request, name, self.pipeline.engine or con.engine)
+                return table_holds(con, request, name, self.pipeline.engine)
             except SverifyError:
                 raise
             except Exception as e:  # noqa: BLE001 - the engine's own error, named
@@ -4672,7 +4703,7 @@ def _on_own_store[**P, R](
 
     @functools.wraps(method)
     def run(self: Pipeline, *args: P.args, **kwargs: P.kwargs) -> R:
-        engine = self._views[0].engine if self._views else self.engine or self.con.engine
+        engine = self._views[0].engine if self._views else self.engine
         with _store.running_on(engine):
             return method(self, *args, **kwargs)
 
@@ -4726,13 +4757,17 @@ class Pipeline:
         with none yet, the store of the engine it runs on."""
         if self._views:
             return self._views[0].store
-        return store_for(self.engine or self.con.engine)
+        return store_for(self.engine)
+
+    @property
+    def engine(self) -> Engine:
+        """The engine for plans and precondition checks: the one given, else the
+        connection's, which a node sets at each refresh."""
+        return self.con.engine if self._engine is None else self._engine
 
     def __init__(self, con: Connection, engine: Engine | None = None):
         self.con = con
-        self.engine: Engine | None = engine
-        """The engine for plans and precondition checks; None: the
-        connection's for plans, Ibis on the connection for checks."""
+        self._engine = engine
         self._views: list[IncrementalView] = []
         self.requires: dict[str, list[Condition]] = {}
         """Preconditions on base tables, of every contracted view."""
@@ -4911,7 +4946,7 @@ class Pipeline:
             if (cols := _reads(v, t, names)) is None:
                 return None
             keep.update(cols)
-        schema = dict(ibis.Schema.from_pyarrow(self.con.schema(t)).items())
+        schema = dict(ibis_schema(self.con.schema(t)).items())
         for c in self.requires.get(t, []):
             if (ws := _condition_reads(c, schema)) is None:
                 return None
@@ -4969,7 +5004,7 @@ class Pipeline:
         """Whether each engine the views run on (the pipeline's, before there
         are views) reads `scan` itself (`Store.reads`): a Spark session that
         does not share the driver's filesystem does not (#2907)."""
-        engines = {v.engine for v in self._views} or {self.engine or self.con.engine}
+        engines = {v.engine for v in self._views} or {self.engine}
         return all(store_for(e).reads(scan, e) for e in engines)
 
     @_on_own_store
@@ -4990,9 +5025,8 @@ class Pipeline:
         engine's store (`store_for`), else on the pipeline's engine."""
         if name in self.views or name in self.sources:
             raise ValueError(f"the pipeline already has a view {name!r}")
-        return IncrementalView(
-            self.con, query, name, engine or self.engine, pipeline=self, resume=resume
-        )
+        on = self.engine if engine is None else engine
+        return IncrementalView(self.con, query, name, on, pipeline=self, resume=resume)
 
     @property
     def views(self) -> dict[str, IncrementalView]:
@@ -5370,7 +5404,8 @@ class Pipeline:
                         )
                     self.preconditions.append(Discharged(t, label(c), ON_DATA))
                 elif isinstance(c, ArrivesWithin):
-                    self.preconditions.append(self._first_arrivals(t, table, c))
+                    first, self.latest[(t, c.col)] = self._first_arrivals(t, table, c)
+                    self.preconditions.append(first)
             rowwise = [c for c in new if not isinstance(c, Unique | ArrivesWithin)]
             self.preconditions += self._discharge(
                 t, None, rowwise, table_facts(table), f"row(s) of {t}"
@@ -5445,9 +5480,25 @@ class Pipeline:
         quarantine split (ruling 482, amendment P, U5)."""
         return _RowCheck(self, t) if self.checks.get(t) else None
 
-    def _first_arrivals(self, t: str, table: ir.Table, c: ArrivesWithin) -> Discharged:
-        """`arrives_within` on the full table: no NULL times; the largest is
-        the first watermark's."""
+    def _first_watermarks(
+        self, t: str, table: ir.Table
+    ) -> tuple[list[Discharged], dict[tuple[str, str], object]]:
+        """`_first_arrivals` of each `arrives_within` on `t`, and the largest times."""
+        found, latest = [], {}
+        for c in self._lateness(t):
+            first, latest[(t, c.col)] = self._first_arrivals(t, table, c)
+            found.append(first)
+        return found, latest
+
+    def _lateness(self, t: str) -> list[ArrivesWithin]:
+        """The `arrives_within` conditions on `t`."""
+        return [c for c in self.requires.get(t, []) if isinstance(c, ArrivesWithin)]
+
+    def _first_arrivals(
+        self, t: str, table: ir.Table, c: ArrivesWithin
+    ) -> tuple[Discharged, object]:
+        """`arrives_within` on the full table: no NULL times. Returns how, and the
+        largest, which is the first watermark's."""
         col: Any = table[c.col]
         if not col.type().is_timestamp():
             raise ValueError(f"{label(c)}: {t}.{c.col} is {col.type()}, not a timestamp")
@@ -5460,9 +5511,9 @@ class Pipeline:
                 rows=violating_rows(table, col.notnull()),
             )
         latest = stats.column("latest")[0].as_py()
-        self.latest[(t, c.col)] = latest
         seen = "no rows yet" if latest is None else f"latest {_retention.show_time(latest)}"
-        return Discharged(t, label(c), f"no NULLs, {seen}; each batch checked at refresh")
+        how = f"no NULLs, {seen}; each batch checked at refresh"
+        return Discharged(t, label(c), how), latest
 
     def _arrivals(
         self,
@@ -5490,9 +5541,7 @@ class Pipeline:
             if since is not None and since.change is not None:
                 kept = since.change
             ch = kept if moves is None else moves.own(self.store)
-            for c in self.requires.get(t, []):
-                if not isinstance(c, ArrivesWithin):
-                    continue
+            for c in self._lateness(t):
                 if not ch.num_rows and (moves is None or not moves.changes):
                     continue
                 before: Any = self.latest.get((t, c.col))
@@ -5782,6 +5831,9 @@ class Pipeline:
         evolutions: dict[str, tuple[SchemaChange, int, int]] = {}
         read_ids: dict[str, str] = {}
         uncounted: set[str] = set()
+        others: set[str] = set()
+        """The sources that are another table than the one the pipeline holds: their
+        rows are judged as a first read judges them, where none is late (ruling 649)."""
         for t, src in self.sources.items():
             start = self.versions[t]
             pin = (until or {}).get(t)
@@ -5797,6 +5849,8 @@ class Pipeline:
                     batch = src.changes(start) if pin is None else src.changes(start, pin)
                 if box["id"] is not None:
                     read_ids[t] = box["id"]
+                    if (was := self.table_ids.get(t)) and table_changed(was, box["id"]):
+                        others.add(t)
             if batch.start != start:
                 # Ruling 325 V1: a change must start at the version the pipeline holds;
                 # a source's deletes are valid against that version only.
@@ -5867,9 +5921,7 @@ class Pipeline:
                         own_change = change_table(own, schema, batch.schema)
                         vacuumed[t] = _Since(self.store.consolidated(own_change), batch.assumes)
                     else:
-                        cols = [
-                            c.col for c in self.requires.get(t, []) if isinstance(c, ArrivesWithin)
-                        ]
+                        cols = [c.col for c in self._lateness(t)]
                         bound = getattr(src, "_added_from", None) if cols else None
                         vacuumed[t] = _Since(
                             added_from=bound
@@ -5877,8 +5929,11 @@ class Pipeline:
                         )
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
-                    # unseen as deletes: how many the source expired is lost.
-                    uncounted.update(v.name for v in self._retiring(t))
+                    # unseen as deletes: how many the source expired is lost. A row
+                    # of an open bucket is a delete, which the new snapshot shows (F464).
+                    uncounted.update(
+                        v.name for v in self._retiring(t) if v._final_cutoff() is not None
+                    )
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:
@@ -5886,11 +5941,14 @@ class Pipeline:
                     if native is not None:
                         whole[t] = native.scan
                     detail = f"{batch.fallback}; Δ = snapshot v{batch.end} − state"
-                if gone or ch.num_rows:
+                if gone or ch.num_rows or t in others:
                     # Vacuumed files leave no state to diff against, so even
-                    # an empty snapshot recomputes the views (#4294); an
-                    # empty diff changes nothing.
+                    # an empty snapshot recomputes the views (#4294). Another table
+                    # with the same rows brings back the buckets that a view
+                    # retired. Else an empty diff changes nothing.
                     recompute.add(t)
+                if t in others and self._lateness(t):
+                    detail += "; its watermark starts from the new table"
             else:
                 ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
                 summed.add(t)
@@ -5964,6 +6022,8 @@ class Pipeline:
             )
         incremental = {t: n for t, n in versions.items() if t not in rebuild}
         self._read_ids = read_ids
+        seen = self.latest
+        self.latest = {k: v for k, v in seen.items() if k[0] not in others}
         try:
             pending = self._prepare(
                 changes,
@@ -5975,14 +6035,19 @@ class Pipeline:
                 summed=summed,
                 gone=vacuumed,
                 moved=moved,
+                others=others,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
                 raise held from e
             raise
-        if audit:
-            self._audit(pending)
+        else:
+            if audit:
+                self._audit(pending)
+        finally:
+            self.latest = seen
         pending.expired.update(dict.fromkeys(uncounted))
+        pending.others = others
         pending.quarantined.update({t: moves.quarantined for t, moves in moved.items()})
         if not rebuild:
             self._commit(pending)
@@ -6075,9 +6140,9 @@ class Pipeline:
         # Every column of the table, those the store does not keep as NULL
         # (`Rel.pruneRead`), as the batch checks and the views read a change.
         rows, schema = arrow_of(diff), self.con.schema(t)
-        have = set(rows.schema.names)
+        kept = self.kept[t]
         cols = [
-            rows.column(f.name) if f.name in have else pa.nulls(len(rows), f.type) for f in schema
+            rows.column(f.name) if f.name in kept else pa.nulls(len(rows), f.type) for f in schema
         ]
         return pa.table([*cols, rows.column(WEIGHT)], names=[*schema.names, WEIGHT])
 
@@ -6229,6 +6294,7 @@ class Pipeline:
         summed: Collection[str] = (),
         gone: Mapping[str, _Since] | None = None,
         moved: Mapping[str, _quarantine.Moves] | None = None,
+        others: Set[str] = frozenset(),
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
@@ -6239,7 +6305,8 @@ class Pipeline:
         in `summed` is consolidated already, and is not added up again. Of a table
         in `gone` the old rows can't be read, and every new one is an insert; its value is
         what the source says of the change. `moved` has what a quarantine did to
-        the change of a table. A view with
+        the change of a table. One in `others` is another table than it was, so its
+        largest times are those of its rows. A view with
         open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
@@ -6329,7 +6396,13 @@ class Pipeline:
             _refuse_missing(store, new, f"cannot delete rows from {t}")
             new_inputs[t] = (new, merge)
             new_tables[t] = self._expanded(t, new)
-        arrived, latest, expired = self._arrivals(changes, moved, gone)
+        judged = {t: ch for t, ch in changes.items() if t not in others}
+        arrived, latest, expired = self._arrivals(judged, moved, gone)
+        for t in others & changes.keys():
+            with self._bound(t, t, _as_arrow(new_tables[t])) as table:
+                first, marks = self._first_watermarks(t, table)
+            arrived += first
+            latest |= marks
         with audited(audit):
             found = arrived + self._check_batch(changes, new_tables, facts or {})
         assumed: dict[str, str] = {}
@@ -6458,10 +6531,12 @@ class Pipeline:
         ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
         aside, ahead = dict(self.quarantined), dict(self.ahead)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
+        anew = {v.name for t in pending.others for v in self._retiring(t)}
+        retired = "expired_rows", "retired_through", "retired_rows"
+        parts = "state", "serial", "_log", "groups", *retired
         saved = {
-            n: (v.state, v.serial, v._log, v.groups, v.expired_rows)
-            for n in {*names, *pending.expired}
-            for v in [views[n]]
+            n: {part: getattr(views[n], part) for part in parts}
+            for n in {*names, *pending.expired, *anew}
         }
         undo: list[tuple[State, pa.Table, pa.Table]] = []
         stores: list[_plugins.Store] = []
@@ -6478,10 +6553,8 @@ class Pipeline:
             self.versions, self.latest, self.inputs = versions, latest, inputs
             self.table_ids, self.digested, self.quarantined = ids, digested, aside
             self.ahead = ahead
-            for n, (state, serial, log, groups, expired) in saved.items():
-                v = views[n]
-                v.state, v.serial, v._log, v.groups = state, serial, log, groups
-                v.expired_rows = expired
+            for n, was in saved.items():
+                vars(views[n]).update(was)
 
         with _Changing(self, back):
             for t in pending.changes:
@@ -6497,6 +6570,10 @@ class Pipeline:
             for name, n in pending.expired.items():
                 known = views[name].expired_rows
                 views[name].expired_rows = None if known is None or n is None else known + n
+            for name in anew:
+                # The state has every bucket of the new table again.
+                v = views[name]
+                v.expired_rows, v.retired_through, v.retired_rows = 0, None, 0
             for name, state in pending.states.items():
                 views[name].state = state
                 put_table(self.con, name, pending.new_tables[name])
@@ -6592,6 +6669,8 @@ class _Commit:
     expired: dict[str, int | None] = field(default_factory=dict)
     """By view, the rows that expired from its final buckets with the batch;
     None where how many is lost."""
+    others: Set[str] = frozenset()
+    """The sources that are another table than they were before the batch."""
     quarantined: dict[str, Quarantined] = field(default_factory=dict)
     """The rows of each source set aside after the batch, where it changed them."""
     checked: list[Discharged] = field(default_factory=list)

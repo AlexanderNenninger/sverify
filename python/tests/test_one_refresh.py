@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import pyarrow as pa
@@ -339,7 +340,7 @@ def test_an_interrupt_leaves_no_turn_behind():
 
 
 INTERRUPTED = """
-import faulthandler, os, random, signal, threading, time
+import faulthandler, os, random, signal, sys, threading, time
 from sverify import _threads
 
 def interrupt(*_):
@@ -365,13 +366,23 @@ def watch():
 a, b, turns = object(), object(), 0
 signal.signal(signal.SIGALRM, interrupt)
 threading.Thread(target=watch, daemon=True).start()
-end = time.monotonic() + 2
+waits = sys.argv[1] == "waiting"  # for another thread, whose turns count then
+
+def other():
+    global turns
+    while True:
+        turns += 1
+        _threads.alone([a, b], lambda: time.sleep(0.001), Exception)
+
+if waits:
+    threading.Thread(target=other, daemon=True).start()
+end = time.monotonic() + (4 if waits else 2)
 while time.monotonic() < end:
     try:
         try:
-            signal.setitimer(signal.ITIMER_REAL, random.uniform(5e-6, 6e-5))
+            signal.setitimer(signal.ITIMER_REAL, random.uniform(5e-6, 6e-3 if waits else 6e-5))
             while True:
-                turns += 1
+                turns += not waits
                 inner = lambda: _threads.alone([a, b], lambda: None, Exception)
                 _threads.alone([a], inner, Exception)
         finally:
@@ -383,13 +394,14 @@ os._exit(claiming())
 
 
 @pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="no interval timer here")
-def test_signals_at_any_time_leave_no_turn_behind():
+@pytest.mark.parametrize("which", ["free", "waiting"])
+def test_signals_at_any_time_leave_no_turn_behind(which):
     """With real signals, which also arrive where a loop goes back: 3.13 kept the lock,
     and 3.14 where one arrived as it was taken.
 
     Without coverage: a signal in its tracer leaves its own lock held for good (#6445)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("COVERAGE_PROCESS_")}
-    ran = subprocess.run([sys.executable, "-c", INTERRUPTED], env=env, timeout=120)
+    ran = subprocess.run([sys.executable, "-c", INTERRUPTED, which], env=env, timeout=120)
     assert ran.returncode == 0  # what the script printed says where it stood still
 
 
@@ -415,3 +427,127 @@ def test_a_forked_child_does_not_wait_for_the_parents_threads():
     leave.set()
     thread.join(30)
     assert code == 0
+
+
+class Queue:
+    """Turns over one object, by name in the order they ran, and one that holds it first."""
+
+    def __init__(self) -> None:
+        self.thing, self.ran, self.free = object(), [], threading.Event()
+        self.threads: list[threading.Thread] = []
+        self.start("first", self.free.wait)
+        until(lambda: self.ran == ["first"])
+
+    def turn(self, name: str, then: Callable[[], Any] = lambda: None) -> None:
+        alone([self.thing], lambda: (self.ran.append(name), then()), Stuck)
+
+    def start(self, name: str, then: Callable[[], Any] = lambda: None) -> None:
+        self.threads.append(threading.Thread(target=self.turn, args=(name, then), daemon=True))
+        self.threads[-1].start()
+
+    def wait(self, name: str) -> None:
+        """A further turn, once it is in the queue."""
+        before = sum(t.locked() for t in list(_threads._WAITING))
+        self.start(name)
+        until(lambda: [t.locked() for t in list(_threads._WAITING)] == [True] * (before + 1))
+
+    def end(self) -> list[str]:
+        self.free.set()
+        for t in self.threads:
+            t.join(10)
+        return self.ran
+
+
+def until(true: Callable[[], bool]) -> None:
+    end = time.monotonic() + 10
+    while not true():
+        assert time.monotonic() < end
+        time.sleep(0.001)
+
+
+def test_turns_come_in_the_order_they_were_asked_for():
+    """#6479: a thread that looked at the right moment went first, so others starved."""
+    queue, names = Queue(), [str(i) for i in range(6)]
+    for name in names:
+        queue.wait(name)
+    assert queue.end() == ["first", *names]
+    assert not _threads._WAITING
+
+
+def test_an_interrupted_wait_gives_up_its_place(monkeypatch):
+    queue, sleep, me = Queue(), time.sleep, threading.get_ident()
+
+    def interrupt(seconds: float) -> None:
+        if threading.get_ident() == me:
+            raise KeyboardInterrupt
+        sleep(seconds)
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(_threads.time, "sleep", interrupt)
+        queue.turn("interrupted")
+    queue.wait("next")
+    assert queue.end() == ["first", "next"]
+    assert not _threads._WAITING
+
+
+def test_a_turn_inside_another_does_not_queue():
+    """It can't wait, since its outer turn may hold what the one before it needs."""
+    a, b, ran = object(), object(), []
+
+    def outer() -> None:
+        waits = threading.Thread(target=lambda: alone([a, b], lambda: ran.append("both"), Stuck))
+        waits.start()
+        until(lambda: len(_threads._WAITING) == 1)
+        alone([b], lambda: ran.append("inner"), Stuck)  # nobody has `b`, though one waits for it
+        threads.append(waits)
+
+    threads: list[threading.Thread] = []
+    alone([a], outer, Stuck)
+    threads[0].join(10)
+    assert ran == ["inner", "both"]
+
+
+def test_a_turn_may_wait_for_a_thread_of_its_own():
+    """Another thread waits for `a` and `b`. A turn over `a` then needs `b` on a thread that
+    it waits for: that one goes by."""
+    a, b, ran = object(), object(), []
+
+    def go(name: str, over: list[object]) -> threading.Thread:
+        fn = partial(alone, over, lambda: ran.append(name), Stuck)
+        thread = threading.Thread(target=fn, daemon=True)
+        thread.start()
+        return thread
+
+    def outer() -> threading.Thread:
+        both = go("both", [a, b])
+        until(lambda: len(_threads._WAITING) == 1)
+        go("helper", [b]).join(10)
+        ran.append("outer")
+        return both
+
+    alone([a], outer, Stuck).join(10)
+    assert ran == ["helper", "outer", "both"]
+
+
+def test_a_turn_in_the_queue_goes_by_once_the_one_before_it_has_to_wait():
+    """`both` could start, so the next one waits for it. Then a turn inside another takes
+    `a` before it, and waits for that next one."""
+    a, b, c, ran = object(), object(), object(), []
+    both, needs = threading.Lock(), {id(a), id(b)}
+
+    def outer() -> None:
+        helper = threading.Thread(target=alone, args=([b], lambda: ran.append(1), Stuck))
+        helper.daemon = True
+        helper.start()
+        until(lambda: len(_threads._WAITING) == 2)
+        time.sleep(0.05)
+        assert ran == []
+        alone([a], lambda: helper.join(10), Stuck)
+        assert ran == [1]
+
+    with both:
+        _threads._WAITING[both] = needs
+        alone([c], outer, Stuck)
+        assert _threads._claim(needs, both, True)
+    alone([a, b], lambda: None, Stuck)
+    assert not _threads._WAITING

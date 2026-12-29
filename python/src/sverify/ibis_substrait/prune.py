@@ -1,7 +1,7 @@
 """Columns a plan never mentions are not written (#1484, #1485 item 22).
 
 Part of the Ibis producer (`sverify.ibis_substrait`). A column of a type that
-blocks a read (a struct, which the DuckDB writer has no SQL form for, or a
+blocks a read (a struct, which the SQL writers have no form for, or a
 zoned timestamp, an unsigned integer: `plan_json.type_json` refuses them)
 fails every plan over its table, and an opaque one (a binary or a `map`, D67)
 can only be carried. Dropped from the read when no
@@ -17,6 +17,7 @@ sets the names of all of them, and each plan drops the same columns.
 from __future__ import annotations
 
 import contextlib
+import functools
 from collections.abc import Collection, Iterator, Mapping
 from contextvars import ContextVar
 from typing import Any
@@ -25,8 +26,9 @@ import ibis
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
-from sverify._plan_read import holds_opaque
+from sverify._plan_read import holds_opaque, holds_struct
 from sverify._plugins import SQL_DIALECT
+from sverify.ibis_substrait.sql_step import SQLModel
 from sverify.plan_json import Unsupported, type_json
 
 EVERYTHING = "*"
@@ -51,24 +53,37 @@ _NAMED = (
 )
 
 
+def _carried(dtype: Any) -> bool:
+    """Whether a plan can carry a column of this type but not read it (D67)."""
+    try:
+        t = type_json(dtype)
+        return holds_opaque(t) and not holds_struct(t)
+    except Unsupported:
+        return False
+
+
 def blocks(dtype: Any) -> bool:
     """Whether a column of this type fails the plans that write it."""
-    if dtype.is_struct():
-        return True
     try:
         t = type_json(dtype)
     except Unsupported:
         return True
-    # An opaque column (D67) blocks nothing, but an engine's loader may hold no
-    # type for it: one no part of the query mentions is left out as well.
-    return holds_opaque(t)
+    # A struct, also one in a list, has no SQL form. An opaque column blocks nothing, but
+    # an engine's loader may hold no type for it: one no part of the query mentions is
+    # left out as well.
+    return holds_struct(t) or holds_opaque(t)
 
 
 def mentions(expr: ir.Table) -> frozenset[str] | None:
     """The column names `expr` reads or outputs, or None where it has a
     relation that carries columns unnamed."""
     root: Any = expr.op()
-    if not all(isinstance(r, _NAMED) for r in root.find(ops.Relation)):
+    if not all(isinstance(r, (*_NAMED, SQLModel)) for r in root.find(ops.Relation)):
+        return None
+    tables: Any = root.find((ops.UnboundTable, ops.DatabaseTable))
+    schemas = {i: t.schema for i, t in enumerate(tables)}
+    steps = [step_mentions(m.query, m.dialect or SQL_DIALECT, schemas) for m in root.find(SQLModel)]
+    if None in steps:
         return None
     # A table's nunique() reads every column of its input (#4336).
     rows = root.find(ops.CountDistinctStar)
@@ -76,19 +91,21 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
         frozenset(f.name for f in root.find(ops.Field))
         | frozenset(root.schema.names)
         | frozenset(c for cd in rows for c in cd.arg.schema.names)
-    )
+    ).union(*(s for s in steps if s))
 
 
-def sql_mentions(sql: str) -> frozenset[str] | None:
-    """The column names a SQL query mentions, or None where it does not parse or
+@functools.lru_cache(maxsize=256)
+def sql_mentions(sql: str, dialect: str = SQL_DIALECT) -> frozenset[str] | None:
+    """The column names a query in `dialect` mentions, or None where it does not parse,
+    SQLGlot doesn't know the dialect (an engine package may read it by other means), or it
     may read a column it doesn't name (#6382): a `*` (other than a `count(*)`), a column
     list of a table or join (`z r(x, y)` names by position) or a `NATURAL JOIN` (its keys)."""
     import sqlglot
     from sqlglot import exp
 
     try:
-        tree = sqlglot.parse_one(sql, read=SQL_DIALECT)
-    except sqlglot.errors.SqlglotError:
+        tree = sqlglot.parse_one(sql, read=sqlglot.Dialect.get_or_raise(dialect))
+    except (sqlglot.errors.SqlglotError, ValueError):
         return None
     names = set()
     for node in tree.find_all(exp.Identifier, exp.Star, exp.TableAlias, exp.Join):
@@ -103,6 +120,18 @@ def sql_mentions(sql: str) -> frozenset[str] | None:
         elif node.method == "NATURAL":
             return None
     return frozenset(names)
+
+
+def step_mentions(
+    sql: str, dialect: str, schemas: Mapping[Any, ibis.Schema]
+) -> frozenset[str] | None:
+    """The columns of `schemas` a `sverify.sql` step keeps: those its SQL mentions (#6516),
+    and every opaque one, since the digest of a result stored before is of a plan that
+    holds them."""
+    names = sql_mentions(sql, dialect)
+    if names is None:
+        return None
+    return names | {c for s in schemas.values() for c, d in s.items() if _carried(d)}
 
 
 def _over_a_table(aliased: Any) -> bool:

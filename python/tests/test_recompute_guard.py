@@ -405,7 +405,8 @@ def test_a_running_job_keeps_final_buckets_that_cannot_be_read_back(
         with pytest.raises(SinkKept if interrupted else (ValueError, ConcurrentWriteError)):
             node.refresh()
         assert job.stored() == before and (0, 1) in before
-    assert bool(asked_at_write) == interrupted
+    # Over buckets of another table the write stops first, by that record (ruling 649).
+    assert bool(asked_at_write) == (interrupted and cause is not source_created_again)
 
 
 @pytest.mark.parametrize("purge", [False, True])

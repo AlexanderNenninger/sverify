@@ -78,6 +78,7 @@ import polars.selectors as cs
 import pyarrow as pa
 
 from sverify import _plan_read, _support
+from sverify.engines.parts import holding
 from sverify.engines.plan import (
     function_names,
     quantile_fraction,
@@ -184,13 +185,13 @@ _FAILED_CAST = re.compile(
 )
 
 
+@holding(lambda _: _CODES_LOCK)
 def _code(i: Issue) -> int:
-    with _CODES_LOCK:
-        key = (i.kind, i.message)
-        if key not in _CODES:
-            _CODES[key] = code = _CODE_BASE + len(_CODES)
-            _BY_CODE[code] = key
-        return _CODES[key]
+    key = (i.kind, i.message)
+    if key not in _CODES:
+        _CODES[key] = code = _CODE_BASE + len(_CODES)
+        _BY_CODE[code] = key
+    return _CODES[key]
 
 
 @contextlib.contextmanager
@@ -1757,9 +1758,6 @@ class Translator:
         cond = ex(kept) if kept is not None else None
         if cond is not None and cond.dtype not in (pl.Boolean, pl.Null):
             raise Unsupported(f"aggregate filter of type {cond.dtype}")
-        if name in ("sum", "avg") and arg.dtype in (pl.Int8, pl.Int16, pl.Int32):
-            # A virtual table's narrow column sums as the 64-bit integers it widens to.
-            arg = Val(arg.expr.cast(pl.Int64), pl.Int64, arg.issues)
         t = arg.dtype
         # The types sorted as `Value.le` sorts them; doubles too, NaN last.
         sortable = t in (pl.Int64, pl.Float64, pl.String, pl.Boolean, US, NS, INSTANT, pl.Date)

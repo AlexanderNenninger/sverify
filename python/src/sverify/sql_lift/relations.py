@@ -35,6 +35,8 @@ from sverify.sql_lift.toolkit import (
     Column,
     E,
     Sub,
+    joint_range,
+    range_of,
     register,
 )
 from sverify.sql_lift.windows import _own
@@ -110,7 +112,11 @@ def _values(lf: _Lift, node: sge.Values) -> tuple[Json, list[Column]]:
     table = alias.name if alias is not None and alias.name else None
     shown = [c.meta.get("shown") for c in alias.columns] if alias is not None else []
     shown += [None] * (width - len(shown))
-    cols = [Column(table, n, t, w) for n, t, w in zip(names, types, shown, strict=True)]
+    ranges = [joint_range(range_of(v, ()) for v in column) for column in zip(*out, strict=True)]
+    cols = [
+        Column(table, n, t, w, declared=True, range=r)
+        for n, t, w, r in zip(names, types, shown, ranges, strict=True)
+    ]
     return values_rel(schema, out), cols
 
 

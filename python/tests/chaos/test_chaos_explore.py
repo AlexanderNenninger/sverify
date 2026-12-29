@@ -35,6 +35,7 @@ import pytest
 from hypothesis import HealthCheck, given, note, seed, settings
 from hypothesis import strategies as st
 
+import _events
 from _events import (
     FIXED,
     HELD,
@@ -54,6 +55,7 @@ from _events import (
     result,
 )
 from _faults import POINTS_BY_KIND, Faults
+from _ledger import Violation
 from _world import SETUPS, World, check, quiet
 
 EXAMPLES = int(os.environ.get("SVERIFY_CHAOS_EXAMPLES", "200"))
@@ -206,6 +208,17 @@ def test_the_events_of_an_open_issue_still_fail(issue, script):
         for _i in range(OPEN[issue].tries):
             play_in(OPEN[issue].setting, script)
     assert OPEN[issue].also(script, failed.value)
+
+
+@pytest.mark.in_ci
+def test_a_delete_from_final_buckets_needs_its_warning(monkeypatch):
+    """Ruling 621: recorded without a word, it is a wrong table (#5759)."""
+    script = FIXED[5759].script
+    world = play_in("delta", script)
+    assert world.erased and not world.deleted
+    monkeypatch.setattr(_events, "DELETED", "a text that no warning has")
+    with pytest.raises(Violation, match="hourly"):
+        play_in("delta", script)
 
 
 @pytest.mark.in_ci

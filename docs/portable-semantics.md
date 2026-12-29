@@ -385,7 +385,7 @@ statically. With values in `[-m, m]` and at most `n` rows in a group,
 | Topic | Portable | Status |
 |---|---|---|
 | Widths | `i8`, `i16`, `i32` and `i64` have their declared widths. A column's values lie in its width by its type, and the run refuses a source value outside it ([D46](decisions.md#d46-an-integer-columns-values-lie-in-its-declared-width)). `Rel.eval`'s integers are mathematical; a result outside the declared width is an overflow error. | ✓ An overflow at the declared width is an error; a call's declared output type gives its width. |
-| Result types | A result column has the type `Report.output` declares, and `Report.run` returns it on every engine, so one plan has one schema whichever dialect its SQL came from. A computed integer is a `BIGINT`. A column passed through, or a literal, keeps its declared width, and a cast has the width it names. A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
+| Result types | A result column has the type `Report.output` declares, and `Report.run` returns it on every engine, so one plan has one schema whichever dialect its SQL came from. An integer column has a narrow type where it is a source's column passed through, a constant by itself, or where the outermost expression for it is a cast to that type; every other computed integer is a `BIGINT`, a `CASE` or `COALESCE` of narrow integers too. Ibis drops a cast to the type it already gives an expression, so `ibis.coalesce(t.a, t.a).cast("int16")` of an `int16` column is a `BIGINT`; `.cast("int32").cast("int16")` gives the `int16`. In SQL, a cast to the type DuckDB already gives is dropped where the checker finds no range for the integer, such as around `first`, `first_value` or a scalar subquery, and the column has the type it has without the cast ([#6545](https://github.com/AlexanderNenninger/sverify/issues/6545)). This is the type in the report and in the run: a sink stores an integer in the type the engine returns, a `BIGINT` for a cast, and an existing table keeps its column's type where the report's type fits in it ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
 | `overflow` omitted or `ERROR` | `+ - *`, negate, `abs`, `sum`: an error when the result doesn't fit the declared width. | ✓ An integer `sum` that may overflow is an assumption checked on the data (above). |
 | `overflow: SILENT` / `SATURATE` | Wrap-around / clamp at the declared width, when the plan asks. | ✓ for integer `+ - *` and negation: `UnFn.fit` on the exact result. DuckDB runs them through the generated lowering (128-bit arithmetic); Polars, Spark and Snowflake refuse them. `sum`, `abs` and decimals accept only `ERROR`. |
 | `divide` | Truncates toward zero (`Int.tdiv`). | ✓ |
@@ -919,7 +919,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
-  `QUALIFY` over `ROW_NUMBER`;
+  `QUALIFY`;
+- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
@@ -927,6 +928,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   dates and timestamps without a time zone;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
+- `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
+  result is in the years 1 to 9999, and asks for a bound on the column where it knows none;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
@@ -943,6 +946,12 @@ Output columns have Snowflake's names: an unquoted alias is in upper case (`coun
 gives `C`), and a quoted one stays as written. A column without an alias keeps the name its
 table is listed with, so list tables with the names Snowflake shows. An expression without
 an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
+
+A quoted name is read as Snowflake reads it: `"id"` is the column `id`, and not the column
+`ID` that `id` and `"ID"` name. sverify refuses a query with two names that differ only in
+case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in lower case
+stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
+`"Id"`.
 
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A

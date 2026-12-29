@@ -557,4 +557,7 @@ def _int_value(sql: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+#: The Snowflake SQL dialect `Node.to_sql` and `Report.to_sql` write.
 SNOWFLAKE: Dialect = SnowflakeDialect("snowflake")
+
+__all__ = ["SNOWFLAKE"]

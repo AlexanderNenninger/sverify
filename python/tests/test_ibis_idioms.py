@@ -438,11 +438,6 @@ SPINES = {
 @pytest.mark.parametrize("name", list(SPINES))
 def test_a_spine_gives_ibis_rows(name, engine, target):
     spine = SPINES[name]().name("i").as_table()
-    if engine == "polars" and name in ("computed", "days from a number"):
-        # Ibis types a short range int8, which the Polars writer computes little of.
-        with pytest.raises(ValueError, match="Int8"):
-            run_plan(sv.connect(), written_plan(to_substrait_json(spine)), target)
-        return
     got = run_plan(sv.connect(), written_plan(to_substrait_json(spine)), target).to_pylist()
     assert bag(got) == bag(ibis.duckdb.connect().to_pyarrow(spine).to_pylist())
 

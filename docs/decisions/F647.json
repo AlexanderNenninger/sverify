@@ -1,0 +1,16 @@
+{
+  "id": "F647",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "#6511: in sverify-dbt every test of a model that reads a source over a table a seed, model or snapshot of the project writes, directly or through others, runs, with its verdict and a note, as F640 has it, until an enforced contract on a `table`. The two coincide where their relation names agree without their case, in each part both state. The source's tests and stated types stay what the verdict is computed from. A table another job writes during `dbt build` is outside what a skip rests on.",
+  "issues": [
+    6511
+  ],
+  "prs": [
+    6504
+  ],
+  "source": "fable-ruling-647-6511-the-readers-of-a-source-over-a-table-the-project-builds-carry-the-mark-of-640.md",
+  "note": "Applies F640 and F645 and amends neither. Ephemeral and disabled models write no table; a package's models count. Such a source isn't treated as the relation that writes it: dbt's graph has no edge, so there is no order to rest on."
+}

@@ -16,6 +16,7 @@ import sverify as sv
 from _engines import PROFILED
 from sverify import _plugins
 from sverify.errors import PostconditionError, PreconditionError
+from sverify.testing import assert_contract
 
 SCHEMA = pa.schema([("g", pa.int64()), ("x", pa.float64())])
 HAVING = "SELECT g, SUM(x) AS s FROM t GROUP BY g HAVING SUM(x) > 1000"
@@ -124,6 +125,81 @@ def test_the_output_is_checked_on_the_engine_that_was_given(engine, form, monkey
     with pytest.raises(PostconditionError, match=r"1 output row\(s\) violate unique"):
         report.run(con, on)
     assert seen and all(s is (on if form == "session" else None) for s in seen)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_refresh_runs_on_a_session_that_counts_as_false(engine, monkeypatch):
+    """#6017: the view ran on the connection's own engine instead."""
+    seen: list[Any] = []
+    _con, on = named(engine, "session", monkeypatch, seen)
+    source = sv.io.StaticSource(table([1.0, 2.0]), name="t")
+
+    @sv.transform()
+    def ids(t):
+        return t.select(t.g, t.x)
+
+    node = ids(source)
+    node.refresh(engine=on)
+    source.apply(sv.io.Changes(inserts=table([3.0])))
+    node.refresh(engine=on)
+    assert sorted(node.to_arrow()["x"].to_pylist()) == [1.0, 2.0, 3.0]
+    assert seen and all(s is on for s in seen)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_views_checks_run_on_a_session_that_counts_as_false(engine, monkeypatch):
+    """`check_engine`: the checks ran on the engine of the refresh instead."""
+    seen: list[Any] = []
+    _con, on = named(engine, "session", monkeypatch, seen)
+
+    @sv.transform(ensures=[sv.unique("x")], on_unproved="check", check_engine=on)
+    def ids(t):
+        return t.select(t.x)
+
+    ids(sv.io.StaticSource(table([1.0, 2.0]), name="t")).refresh(engine=engine)
+    assert any(s is on for s in seen)
+
+
+@pytest.mark.parametrize("order", [("duckdb", "polars"), ("polars", "duckdb")], ids="-".join)
+@pytest.mark.parametrize("condition", ["row precondition", "postcondition"])
+def test_the_checks_follow_a_node_to_another_engine(order, condition, monkeypatch):
+    """Each refresh of one node checks its data on the engine it was given."""
+    seen: dict[str, list[Any]] = {e: [] for e in order}
+    for engine in order:
+        named(engine, "name", monkeypatch, seen[engine])
+    source = sv.io.StaticSource(table([1.0]), name="t")
+    checks: dict[str, Any] = (
+        {"requires": {"t": [_.x < 10]}}
+        if condition == "row precondition"
+        else {"ensures": [sv.unique("x")], "on_unproved": "check"}
+    )
+
+    @sv.transform(**checks)
+    def ids(t):
+        return t.select(t.g, t.x)
+
+    node = ids(source)
+    for i, engine in enumerate((*order, *order)):
+        for plans in seen.values():
+            plans.clear()
+        if i:
+            source.apply(sv.io.Changes(inserts=table([1.0 + i])))
+        node.refresh(engine=engine)
+        assert [e for e, plans in seen.items() if plans] == [engine]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_contract_is_tested_on_a_session_that_counts_as_false(engine, monkeypatch):
+    seen: list[Any] = []
+    _con, on = named(engine, "session", monkeypatch, seen)
+
+    @sv.transform()
+    def ids(t):
+        return t.select(t.g)
+
+    node = ids(sv.io.StaticSource(table([1.0]), name="t"))
+    assert_contract(node, {"t": table([1.0])}, engine=on)
+    assert seen and all(s is on for s in seen)
 
 
 def test_a_margin_check_is_not_looked_up_by_another_name():
