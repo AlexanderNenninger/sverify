@@ -33,6 +33,7 @@ from sverify._store import sql_store
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
+from sverify.engine import ibis_schema
 from sverify.ibis_substrait.numbers import exact_text
 from sverify.incremental import IncrementalView, Snapshot, SourceBatch, same_plan
 from sverify.plan_json import is_utc
@@ -410,7 +411,7 @@ def prune(
     same rows as filtering the other files (`prune_sound` in
     `analysis/Sverify/Analysis/TableFormat.lean`), and every plan linear in the source
     gives the same result (`Rel.eval_pruned`)."""
-    table = ibis.table(ibis.Schema.from_pyarrow(schema), name="file")
+    table = ibis.table(ibis_schema(schema), name="file")
     try:
         tree: sg.exp.Expr | None = sg.parse_one(where, read=SQL_DIALECT)
     except sg.errors.ParseError:
@@ -870,9 +871,7 @@ def view_contract_record(view: IncrementalView) -> Contract:
             "source versions to write exactly once; read a table that is not in a table "
             "format through sverify.io.StaticSource(table, name=..., version=...)"
         )
-    not_null, checks, unique = _promises(
-        view.guarantees, view.not_null, ibis.Schema.from_pyarrow(view.schema)
-    )
+    not_null, checks, unique = _promises(view.guarantees, view.not_null, ibis_schema(view.schema))
     return Contract(
         node=view.name,
         plan=view.digest,

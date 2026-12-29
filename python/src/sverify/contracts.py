@@ -148,6 +148,7 @@ from sverify.engine import (
     Connection,
     Engine,
     checker_failed,
+    ibis_schema,
     plan_and_differences,
     run_checker,
     tables_read_of,
@@ -1175,7 +1176,7 @@ def _enums_as_text(
         # A semantics that the dialect does not have is refused after this.
         known = semantics in dialect_semantics(sql_front_end(dialect)[0])
         read = tables_read_of(query, {n: t.schema() for n, t in tables.items()}, dialect)
-        schemas = drop_unmentioned(read, sql_mentions(query))
+        schemas = drop_unmentioned(read, sql_mentions(query, dialect))
         lift_sql(dialect, query, schemas, semantics if known else "portable")
     return plain_tables(tables), enums
 
@@ -3264,7 +3265,7 @@ def _refuse_replaced(table: ir.Table, param: str) -> None:
     name = getattr(op, "name", None)
     if con is None or name is None or not con.has(name):
         return
-    if ibis.Schema.from_pyarrow(con.schema(name)) != op.schema:  # type: ignore[attr-defined]
+    if ibis_schema(con.schema(name)) != op.schema:  # type: ignore[attr-defined]
         raise ValueError(
             f"{param}: table {name!r} was replaced since this Ibis table was taken, with "
             f"another schema; take it again with con.table({name!r})"
