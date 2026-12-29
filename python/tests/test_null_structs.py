@@ -177,3 +177,26 @@ def test_a_node_over_such_a_table(tmp_path, engine, kind, table, where) -> None:
             got = sorted(n.to_arrow().to_pylist(), key=lambda r: r["id"])
             want = rows(*ids).to_pylist() if query is whole else [{"id": i, "n": 1} for i in ids]
             assert got == want
+
+
+@pytest.mark.parametrize("audit", [False, True])
+@pytest.mark.parametrize("value", ["a value", "NULL"])
+@pytest.mark.parametrize("table", ["delta", "delta's change feed", "iceberg"])
+@pytest.mark.parametrize("kind", ["struct", "in a struct", "a list"])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_node_that_doesnt_read_the_column(tmp_path, engine, kind, table, value, audit) -> None:
+    """The store fills a column that no view reads with NULLs (#6633)."""
+    t, values = KINDS[kind]
+    held = values[1] if value == "a value" else None
+
+    def rows(*ids: int) -> pa.Table:
+        return pa.table({"id": pa.array(ids, INT), "s": pa.array([held] * len(ids), t)})
+
+    made = _iceberg(tmp_path, rows) if table == "iceberg" else _delta(tmp_path, rows, "'" in table)
+    source, delete, append = made
+    node = counts(source("id < 9"))
+    for step, ids in ((lambda: None, [1, 2]), (append, [1, 2, 3]), (delete, [2, 3])):
+        step()
+        node.refresh(engine=engine, audit=audit)
+        got = sorted(node.to_arrow().to_pylist(), key=lambda r: r["id"])
+        assert got == [{"id": i, "n": 1} for i in ids]

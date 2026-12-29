@@ -1,0 +1,13 @@
+{
+  "id": "F662",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6362: DuckDB's own verdict proves a population variance or deviation only where a check of its own shows that no option moves its argument and that it is neither NaN nor infinite. DuckDB gives 0 for one such value (DD-3), where the portable semantics gives NaN. A sample's isn't held back. The translated routes' rows for the distribution and the NULL cases of VAR and STDDEV stand on all three engines, DuckDB's with the guard `nan_through`.",
+  "issues": [
+    6362
+  ],
+  "source": "fable-ruling-662-6362-duckdbs-own-verdict-proves-a-variance-only-where-the-argument-cannot-be-nan-or-infinite-and-the-row-states-dd-3.md",
+  "note": "Applies F295, F527 and D54. A domain error refuses such plans too today, and the proof doesn't rest on it. CORR and COVAR stay open."
+}

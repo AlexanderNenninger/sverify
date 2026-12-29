@@ -107,12 +107,19 @@ def declaresFor (tables : Tables) (tag : String) (n : Nat) : Bool :=
 
 abbrev P := StateT Tables J
 
+/-- The value under `k`, `none` where `j` has none or is no object. `getObjVal?` writes an error's
+text for each name it doesn't find, and a type is asked for up to 25 names. -/
+def member? : Json → String → Option Json
+  | .obj kvs, k => kvs.get? k
+  | _, _ => none
+
+theorem member?_eq (j : Json) (k : String) : member? j k = (j.getObjVal? k).toOption := by
+  cases j with
+  | obj kvs => simp only [member?, Json.getObjVal?]; cases kvs.get? k <;> rfl
+  | _ => rfl
+
 /-- Present, non-null field. -/
-def field? (j : Json) (k : String) : Option Json :=
-  match j.getObjVal? k with
-  | .ok .null => none
-  | .ok v => some v
-  | .error _ => none
+def field? (j : Json) (k : String) : Option Json := (member? j k).filter (!·.isNull)
 
 def field (j : Json) (k : String) : J Json :=
   match field? j k with
@@ -261,7 +268,7 @@ def intTags : List (String × Nat) := [("i8", 8), ("i16", 16), ("i32", 32), ("i6
 
 /-- The width of an integer type, from its Substrait type (`none` for another). -/
 def intTagBits? (ty : Json) : Option Nat :=
-  (intTags.find? fun (k, _) => (ty.getObjVal? k).toOption.isSome).map (·.2)
+  (intTags.find? fun (k, _) => (member? ty k).isSome).map (·.2)
 
 /-- Is the type a `FLOAT`, or the literal one? -/
 def isSingle (ty : Json) : Bool := (field? ty "fp32").isSome
@@ -278,8 +285,8 @@ def opaqueTypes : List String := ["binary", "fixedBinary", "map", "uuid", "userD
 
 /-- A type that is a struct, or a list of a type that holds one. -/
 partial def typeHasStruct (ty : Json) : Bool :=
-  (ty.getObjVal? "struct").toOption.isSome ||
-    match (ty.getObjVal? "list").toOption.bind (·.getObjVal? "type" |>.toOption) with
+  (member? ty "struct").isSome ||
+    match (member? ty "list").bind (member? · "type") with
     | some t => typeHasStruct t
     | none => false
 
@@ -289,7 +296,7 @@ than microseconds or nanoseconds (D61), and a time at one other than
 microseconds, too (#2004). A JSON that names no type (an absent output
 type) is `.other`, the kind checker's unknown. -/
 partial def typeKind (ty : Json) : Kind :=
-  let has (k : String) := (ty.getObjVal? k).toOption.isSome
+  let has (k : String) := (member? ty k).isSome
   let precision (t : Json) : Nat := (t.getObjValAs? Nat "precision").toOption.getD 0
   let micros (t : Json) (k : Kind) : Kind := if precision t == 6 then k else .opaque
   -- Nanoseconds are a kind of their own (D61), which meets microseconds only through a cast.
@@ -303,26 +310,26 @@ partial def typeKind (ty : Json) : Kind :=
   -- counts of different units (#2004), so such a column is carried only. The Python reader
   -- widens seconds and milliseconds to microseconds before the plan is written.
   else if has "timestamp" then .time
-  else if let some t := (ty.getObjVal? "precisionTimestamp").toOption then
+  else if let some t := member? ty "precisionTimestamp" then
     timestamp t .time .timeNs
   -- An instant (#1725), as the naive kind.
-  else if let some t := (ty.getObjVal? "precisionTimestampTz").toOption then
+  else if let some t := member? ty "precisionTimestampTz" then
     timestamp t .timeTz .timeTzNs
   else if has "timestampTz" then .timeTz
   else if has "date" then .date
   else if has "time" then .tod
-  else if let some t := (ty.getObjVal? "precisionTime").toOption then micros t .tod
+  else if let some t := member? ty "precisionTime" then micros t .tod
   else if ["string", "varchar", "fixedChar"].any has then .str
   else if has "bool" then .bool
-  else if let some l := (ty.getObjVal? "list").toOption then
-    match typeKind ((l.getObjVal? "type").toOption.getD .null) with
+  else if let some l := member? ty "list" then
+    match typeKind ((member? l "type").getD .null) with
     | .opaque => .opaque
     | k => .list k
-  else if let some t := (ty.getObjVal? "struct").toOption then
+  else if let some t := member? ty "struct" then
     let ks := ((t.getObjValAs? (Array Json) "types").toOption.getD #[]).toList.map typeKind
     if ks.contains .opaque then .opaque else .struct ks
   -- A scale of 0 is left out of the JSON.
-  else if let some d := (ty.getObjVal? "decimal").toOption then
+  else if let some d := member? ty "decimal" then
     .dec ((d.getObjValAs? Nat "precision").toOption.getD 38) ((d.getObjValAs? Nat "scale").toOption.getD 0)
   else .other
 
@@ -341,7 +348,7 @@ partial def typeKind (ty : Json) : Kind :=
 
 /-- The column types of a `baseSchema`, or of an entry of `Tables`; none where it has no list. -/
 def columnTypes (schema : Json) : List Json :=
-  (((schema.getObjVal? "struct").toOption.bind
+  (((member? schema "struct").bind
     (·.getObjValAs? (Array Json) "types" |>.toOption)).getD #[]).toList
 
 def schemaKinds (schema : Json) : List Kind := (columnTypes schema).map typeKind
@@ -1477,7 +1484,7 @@ def castConst (ty : Json) (c : Const) : J Const := do
   | _ =>
     -- A constant cast to a timestamp of another precision floors to that unit
     -- (D61), which the model does not state (#2004).
-    if let some t := (ty.getObjVal? "precisionTimestamp").toOption then
+    if let some t := member? ty "precisionTimestamp" then
       let p := (t.getObjValAs? Nat "precision").toOption.getD 0
       throw s!"cast to a timestamp of precision {p} is not supported: timestamps are read at microsecond precision"
     throw "unsupported cast type"
@@ -3085,7 +3092,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- microseconds; comparisons with intervals of days or months are refused
     -- (`calendarInterval`), so the order is the duration's.
     if k == .time && ["intervalDayToSecond", "intervalCompound"].any
-        fun t => (ty.getObjVal? t).toOption.isSome then return e
+        fun t => (member? ty t).isSome then return e
     -- A boolean is 1 or 0, and NULL stays NULL (#1911); a narrower integer
     -- keeps its width through a `narrow` mark, as a projected constant does.
     if k == .bool && (target == .int || target == .float) then
@@ -3104,7 +3111,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- both sides, and each element narrows as the scalar cast does (#4382). Only
     -- an element cast that changes nothing keeps the list.
     if let .list ek := k then
-      if let some et := ((ty.getObjVal? "list").toOption).bind (·.getObjVal? "type" |>.toOption) then
+      if let some et := (member? ty "list").bind (member? · "type") then
         let x := Json.mkObj [("selection", Json.mkObj [("rootReference", Json.mkObj []),
           ("directReference", Json.mkObj [("structField", Json.mkObj [("field", (0 : Int))])])])]
         let body ← parseExpr fns (ek :: cols) (e.paramBits cols bits ek :: bits)
@@ -3892,7 +3899,7 @@ unit, its count would be off by a power of ten. A list cell's elements follow th
 with the column's element type; its other elements (a NULL) are read as `parseExpr` reads a
 list literal's. `none` too for a cell or column that holds no timestamp. -/
 def timestampCell (ty lit : Json) (i : Nat) : J (Option Value) := do
-  if let some et := (ty.getObjVal? "list").toOption.bind (·.getObjVal? "type" |>.toOption) then
+  if let some et := (member? ty "list").bind (member? · "type") then
     let some l := field? lit "list" | return none
     let vs ← arrD l "values"
     let cs ← vs.mapM (timestampScalar et · i)

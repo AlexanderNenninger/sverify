@@ -1002,8 +1002,6 @@
     "group": null,
     "open_scope": {
      "groups": [
-      "fp.round",
-      "fp.floor",
       "cast.num"
      ],
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
@@ -1048,6 +1046,58 @@
    {
     "choice": {
      "behaviours": [
+      "TRUNCATE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-float-round-floor-fp32"
+    ],
+    "group": "fp.round",
+    "issue": 1985,
+    "option": "float_to_int",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-float-round-floor-fp32"
+    ],
+    "rerun_issue": 1985,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TRUNCATE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-float-round-floor-fp32"
+    ],
+    "group": "fp.floor",
+    "issue": 1985,
+    "option": "float_to_int",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-float-round-floor-fp32"
+    ],
+    "rerun_issue": 1985,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "ERROR",
       "COMPUTE"
      ],
@@ -1082,6 +1132,85 @@
     "q": {},
     "shim": null,
     "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-ascii",
+     "duckdb-text-past-ascii",
+     "duckdb-R15-regexp"
+    ],
+    "group": null,
+    "issue": 1985,
+    "option": "non_ascii_text",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "SAMPLE",
+      "POPULATION"
+     ],
+     "default": [
+      "SAMPLE"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-var-distribution"
+    ],
+    "group": null,
+    "issue": 1985,
+    "option": "distribution",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "stat_degenerate"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "evidence": "proved",
+    "facts": [
+     "duckdb-var-distribution",
+     "duckdb-var-pop-one-value",
+     "duckdb-stat-arg-types"
+    ],
+    "group": "agg.var",
+    "note": "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN.",
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": "nan_through",
+    "theorem": "Stat.nanGuard_varStat",
     "version": "2.0.0"
    },
    {
@@ -1909,20 +2038,6 @@
    {
     "choice": {
      "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "default": [
-      "SAMPLE"
-     ],
-     "kind": "asked"
-    },
-    "group": "agg.var",
-    "option": "distribution"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ACCEPT_NULLS"
      ],
      "kind": "oneOf"
@@ -1986,17 +2101,6 @@
      "kind": "loose"
     },
     "group": null,
-    "option": "non_ascii_text"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
     "option": "case_mapping"
    },
    {
@@ -2030,18 +2134,6 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -2049,17 +2141,6 @@
     },
     "group": null,
     "option": "cast_failure"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "distribution"
    },
    {
     "choice": {
@@ -2931,13 +3012,6 @@
      "kind": "loose"
     },
     "group": null,
-    "open_scope": {
-     "groups": [
-      "fp.round",
-      "fp.floor"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
     "option": "float_to_int"
    },
    {
@@ -2964,6 +3038,58 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.polars_sound",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TRUNCATE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "polars-float-round-floor-elem"
+    ],
+    "group": "fp.round",
+    "issue": 2544,
+    "option": "float_to_int",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-float-round-floor-elem"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TRUNCATE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "polars-float-round-floor-elem"
+    ],
+    "group": "fp.floor",
+    "issue": 2544,
+    "option": "float_to_int",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-float-round-floor-elem"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
     "version": "2.2.0"
    },
    {
@@ -3090,6 +3216,84 @@
     "q": {},
     "shim": "substring from the slice",
     "theorem": "Polars.substrWrap_agree",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-reverse",
+     "polars-regex",
+     "polars-string-functions-missing",
+     "polars-ilike-past-ascii"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "non_ascii_text",
+    "q": {},
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "SAMPLE",
+      "POPULATION"
+     ],
+     "default": [
+      "SAMPLE"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-var-std-streaming"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "distribution",
+    "q": {},
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "stat_degenerate"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-var-std-streaming",
+     "polars-var-pop-one-nan-2"
+    ],
+    "group": "agg.var",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
     "version": "2.2.0"
    },
    {
@@ -4145,17 +4349,6 @@
      "kind": "loose"
     },
     "group": null,
-    "option": "non_ascii_text"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
     "option": "case_mapping"
    },
    {
@@ -4189,18 +4382,6 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -4208,23 +4389,6 @@
     },
     "group": null,
     "option": "cast_failure"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "open_scope": {
-     "groups": [
-      "agg.var"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
-    "option": "distribution"
    },
    {
     "choice": {
@@ -6144,7 +6308,6 @@
     "group": null,
     "open_scope": {
      "groups": [
-      "fp.round",
       "fp.floor"
      ],
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
@@ -6175,6 +6338,32 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Rel.spark_sound",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "TRUNCATE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-float-round-floor"
+    ],
+    "group": "fp.round",
+    "issue": 2544,
+    "option": "float_to_int",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-float-round-floor"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
     "version": "4.3.0"
    },
    {
@@ -6213,6 +6402,83 @@
     "group": null,
     "issue": 2544,
     "option": "substring_range",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ERROR",
+      "COMPUTE"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-string-plain",
+     "spark-regex",
+     "spark-ilike-past-ascii"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "non_ascii_text",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "SAMPLE",
+      "POPULATION"
+     ],
+     "default": [
+      "SAMPLE"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-var-stddev"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "distribution",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "stat_degenerate"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-var-stddev",
+     "spark-var-pop-one-nan"
+    ],
+    "group": "agg.var",
+    "issue": 2544,
+    "option": "stat_degenerate",
     "q": {},
     "shim": null,
     "version": "4.3.0"
@@ -7138,17 +7404,6 @@
      "kind": "loose"
     },
     "group": null,
-    "option": "non_ascii_text"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "ERROR",
-      "COMPUTE"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
     "option": "case_mapping"
    },
    {
@@ -7182,18 +7437,6 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -7201,23 +7444,6 @@
     },
     "group": null,
     "option": "cast_failure"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "open_scope": {
-     "groups": [
-      "agg.var"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
-    "option": "distribution"
    },
    {
     "choice": {
@@ -10492,6 +10718,130 @@
    },
    {
     "group": null,
+    "option": "non_ascii_text",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-ascii",
+       "duckdb-text-past-ascii",
+       "duckdb-R15-regexp"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "fp.round",
+    "option": "float_to_int",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-float-round-floor-fp32"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "fp.floor",
+    "option": "float_to_int",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-float-round-floor-fp32"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "distribution",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-var-distribution"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-var-distribution",
+       "duckdb-var-pop-one-value",
+       "duckdb-stat-arg-types"
+      ],
+      "proved": "Stat.nanGuard_varStat"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "nan_through"
+    }
+   },
+   {
+    "group": null,
     "option": "case_sensitivity",
     "row": {
      "class": "refines",
@@ -12107,6 +12457,130 @@
       "zeros": "exact"
      },
      "shim": "substring from the slice"
+    }
+   },
+   {
+    "group": null,
+    "option": "non_ascii_text",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-reverse",
+       "polars-regex",
+       "polars-string-functions-missing",
+       "polars-ilike-past-ascii"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "fp.round",
+    "option": "float_to_int",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-float-round-floor-elem"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "fp.floor",
+    "option": "float_to_int",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-float-round-floor-elem"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "distribution",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-var-std-streaming"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-var-std-streaming",
+       "polars-var-pop-one-nan-2"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
     }
    },
    {
@@ -14634,6 +15108,105 @@
    },
    {
     "group": null,
+    "option": "non_ascii_text",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-string-plain",
+       "spark-regex",
+       "spark-ilike-past-ascii"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "fp.round",
+    "option": "float_to_int",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-float-round-floor"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "distribution",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-var-stddev"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-var-stddev",
+       "spark-var-pop-one-nan"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "case_sensitivity",
     "row": {
      "class": "refines",
@@ -15269,7 +15842,12 @@
     "ERROR",
     "COMPUTE"
    ],
-   "extra": [],
+   "extra": [
+    [
+     "COMPUTE",
+     "duckdb-ascii"
+    ]
+   ],
    "id": "non_ascii_text",
    "substrait": null,
    "yaml": []
@@ -16279,7 +16857,7 @@
    "option": "stat_degenerate",
    "precondition": "",
    "shims": {
-    "duckdb": 0,
+    "duckdb": 1,
     "polars": 0,
     "spark": 0
    },

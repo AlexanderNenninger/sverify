@@ -326,8 +326,8 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     left = {f.name for f in new.schema if not f.nullable and old.column(f.name).null_count}
     if left:
         loose = [f.with_nullable(f.nullable or f.name in left) for f in new.schema]
-        new = new.cast(pa.schema(loose))
-    old = old.cast(new.schema)
+        new = to_schema(new, pa.schema(loose))
+    old = to_schema(old, new.schema)
     if new.slice(0, old.num_rows).equals(old):
         return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
     return default_store(store).consolidated(weighted(new, 1), weighted(old, -1))
@@ -5377,7 +5377,7 @@ class Pipeline:
         now = [k for k in more if k not in self.waiting.get(t, ())]
         if now:
             back = expanded(seed.weighted(now, [more[k] for k in now]))
-            put_table(self.con, t, concat([rows, back.cast(rows.schema)]))
+            put_table(self.con, t, concat([rows, to_schema(back, rows.schema)]))
             register_facts(self.con, t, None)  # they are about the source's rows
 
     def _hold_forgotten(self, t: str, q: Quarantined, keys: Sequence[Unique]) -> None:
@@ -5505,7 +5505,7 @@ class Pipeline:
             return ch, q
         keys = list(more)
         rows = self.seed[t].weighted(keys)
-        brought = self.store.weights_in(positive(ch), rows_of(rows).cast(rows_of(ch).schema))
+        brought = self.store.weights_in(positive(ch), to_schema(rows_of(rows), rows_of(ch).schema))
         q = None if q is None else q.copy()
         add = []
         for k, n in zip(keys, brought.to_pylist(), strict=True):
@@ -5516,7 +5516,7 @@ class Pipeline:
                     q.entries[k] = replace(e, copies=e.copies - aside)
             add.append(aside - min(n, more[k]))
         again = self.seed[t].weighted(keys, add)
-        return self.store.consolidated(ch, again.cast(ch.schema)), q
+        return self.store.consolidated(ch, to_schema(again, ch.schema)), q
 
     def _split_first(self, t: str) -> None:
         """Set aside the rows of `t` that break its preconditions, on the
@@ -6337,7 +6337,7 @@ class Pipeline:
             return diff
         gone = negative(diff)
         held = self.seed[t].weighted(list(beyond), list(beyond.values()))
-        known = self.store.weights_in(held.cast(gone.schema), rows_of(gone))
+        known = self.store.weights_in(to_schema(held, gone.schema), rows_of(gone))
         known = _call("min_element_wise", known, _call("negate", gone.column(WEIGHT)))
         return self.store.consolidated(diff, _quarantine._moved(gone, known))
 
@@ -6356,22 +6356,25 @@ class Pipeline:
         store = self.store
         if applying is not None:
             state = merge(
-                state, store.kept(self._pruned(t, applying).cast(merge.schema)), keep=True
+                state, store.kept(to_schema(self._pruned(t, applying), merge.schema)), keep=True
             )
         q = self.quarantined.get(t)
         aside = q is not None and bool(q.entries)
         diff = merge(
             store.kept(
-                weighted(
-                    self._pruned(t, _in_order(arrow_of(new), self.con.schema(t).names)), 1
-                ).cast(merge.schema)
+                to_schema(
+                    weighted(
+                        self._pruned(t, _in_order(arrow_of(new), self.con.schema(t).names)), 1
+                    ),
+                    merge.schema,
+                )
             ),
             store.negated(state),
             keep=aside,
         )
         if q is not None and aside:
             aside_rows = self._pruned(t, negated(q.weighted()))
-            diff = merge(diff, store.kept(aside_rows.cast(merge.schema)))
+            diff = merge(diff, store.kept(to_schema(aside_rows, merge.schema)))
         if t not in self.kept:
             return diff
         # Every column of the table, those the store does not keep as NULL
@@ -6390,7 +6393,7 @@ class Pipeline:
         q = self.quarantined.get(t)
         if q is None or not q.entries:
             return rows
-        return concat([rows, expanded(q.weighted()).cast(rows.schema)])
+        return concat([rows, to_schema(expanded(q.weighted()), rows.schema)])
 
     def _split_batch(
         self, t: str, ch: pa.Table, version: int, q: Quarantined | None
@@ -6406,7 +6409,7 @@ class Pipeline:
             self.con,
             current,
             q,
-            ch.cast(weighted(current, 1).schema),
+            to_schema(ch, weighted(current, 1).schema),
             row_conds,
             keys,
             version,
@@ -6611,7 +6614,7 @@ class Pipeline:
                 continue
             state, merge = self.inputs[t]
             store = self.store
-            rows = self._pruned(t, ch).cast(merge.schema)
+            rows = to_schema(self._pruned(t, ch), merge.schema)
             if (
                 store.in_place(state)
                 and not audit

@@ -898,6 +898,10 @@ class Sink:
             schema=sink_schema(view, contract.not_null),
             change=since,
         )
+        if erased is not None:
+            # Before the write: once it lands, no later refresh can tell, and a lost answer or
+            # an interrupt may come in between (#6607).
+            warnings.warn(f"{view.name}: {erased}", SverifyWarning, stacklevel=2)
         self._drawn = drawn = uuid.uuid4().hex
         self._pending = (view.serial, contract, drawn)
         try:
@@ -941,8 +945,6 @@ class Sink:
         self._wrote(view.serial, contract, drawn, seen)
         self._pending = None  # stopped before this, the next refresh finds the commit by it
         self._keep(view, replaced=change.replace)
-        if erased is not None:
-            warnings.warn(f"{view.name}: {erased}", SverifyWarning, stacklevel=2)
         if cause is not None:
             out = replace(out, cause=cause)
         return out
@@ -1156,7 +1158,7 @@ class Sink:
                 return (
                     f"another writer deleted {total(apart)} row(s) from final buckets of {column} "
                     f"in the sink {self.location} after sverify's last commit, v{version}. The "
-                    f"refresh recorded the table without them, and v{version} still has them until "
+                    f"refresh records the table without them, and v{version} still has them until "
                     "its old files are removed, as by a VACUUM"
                 )
         raise SinkKept(
