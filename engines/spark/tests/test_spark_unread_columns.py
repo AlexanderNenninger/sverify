@@ -75,9 +75,9 @@ UNTYPED = {
     "map": (pa.map_(pa.string(), STRUCT), [("a", {"x": 1, "y": "a"})]),
 }
 FILTERS = {
-    "sql": lambda w: sv.sql("SELECT k FROM w WHERE k > 0")(w),
+    "sql": sv.sql("SELECT k FROM w WHERE k > 0"),
     "ibis": lambda w: w.filter(w.k > 0).select("k"),
-    "group": lambda w: sv.sql("SELECT k, count(*) AS n FROM w WHERE k > 0 GROUP BY k")(w),
+    "group": sv.sql("SELECT k, count(*) AS n FROM w WHERE k > 0 GROUP BY k"),
 }
 
 
@@ -124,17 +124,29 @@ def test_a_filter_refreshes_over_a_column_without_a_spark_type(of, step, rows, s
 
 
 @pytest.mark.parametrize("value", [None, {"x": 1, "y": "a"}])
-def test_a_filter_that_reads_a_struct_is_refused_also_where_all_are_null(value, spark, tmp_path):
+@pytest.mark.parametrize(
+    "step",
+    [
+        lambda w: w.filter(w.k > 0).select("k", "c"),
+        lambda w: w.filter(w.c.notnull()).select("k"),
+        sv.sql("SELECT k FROM w WHERE c IS NOT NULL"),
+    ],
+    ids=["output", "condition", "sql-condition"],
+)
+def test_a_filter_that_reads_a_struct_is_refused_also_where_all_are_null(
+    step, value, spark, tmp_path
+):
     """It would run until the first value arrives."""
     pytest.importorskip("deltalake")
     from deltalake import write_deltalake
 
     from sverify.io import DeltaSink, DeltaSource
+    from sverify.routes import RouteError
 
     uri = str(tmp_path / "w")
     write_deltalake(uri, _table(STRUCT, value, 2))
-    node = DeltaSource(uri, name="w").pipe(lambda w: w.filter(w.k > 0).select("k", "c"))
-    with pytest.raises((TypeError, sv.errors.UnsupportedError), match="struct|STRUCT"):
+    node = DeltaSource(uri, name="w").pipe(step)
+    with pytest.raises((RouteError, TypeError), match="struct"):
         node.write(DeltaSink(str(tmp_path / "out"))).refresh(engine=spark)
 
 
