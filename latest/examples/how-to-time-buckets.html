@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -222,11 +222,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
     </ul>
   </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -372,8 +376,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </nav>
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
-    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
-        
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" aria-labelledby="toc-title" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul class="collapse">
+  <li><a href="#move-a-node-to-a-new-sink" id="toc-move-a-node-to-a-new-sink" class="nav-link active" data-scroll-target="#move-a-node-to-a-new-sink">Move a node to a new sink</a></li>
+  <li><a href="#delete-a-persons-rows-for-good" id="toc-delete-a-persons-rows-for-good" class="nav-link" data-scroll-target="#delete-a-persons-rows-for-good">Delete a person’s rows for good</a></li>
+  </ul>
+</nav>
     </div>
 <!-- main -->
 <main class="content" id="quarto-document-content" tabindex="-1">
@@ -456,20 +467,48 @@ main section.level2 {
 <span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="co">#   retention hourly.hour: 3 bucket(s) open (bound 3), 2 retired, 12 state row(s); watermark 2026-11-03 02:50:00</span></span></code></pre></div>
 <ul>
 <li><code>arrives_within("ts", "PT2H")</code> says every row a batch inserts has <code>ts</code> at or after the watermark. The watermark is the largest <code>ts</code> seen before the batch, minus two hours. The first refresh checks that <code>ts</code> has no NULLs. Every later batch is checked at refresh, and a late row rejects the batch with <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a>, so nothing is applied.</li>
+<li>Where a vacuum removed the source files that a running job read last, only the table’s change feed tells an old row from a late one. If the feed can’t, a row before the watermark rejects the batch. Keep the source’s old files longer than the longest gap between refreshes.</li>
 <li>A bucket that ends at or before the watermark is final. A Lean theorem proves that no admissible batch changes a final bucket, for every measure. So the final buckets kept in the sink and the open ones in the state add up to a full recompute (see <a href="../design/proved-theorems.html">the proved theorems</a>).</li>
-<li>A delete before the watermark is an expiry when its row is in a final bucket of the node’s view. Each node decides for its own view: in a refresh of several nodes (<code>sv.group</code>), a 15-minute node can keep a delete as an expiry while an hourly node rejects the batch, because the row’s hour is still open. An expiry is the source’s own retention (a <a href="../reference/io.FlightSource.html#sverify.io.FlightSource" class="gdls-link gdls-code">FlightSource</a> floor, a Delta <code>VACUUM</code> of old partitions). The views and their sinks keep those buckets as they were, and the report counts the expired rows. The final buckets in the sink and the open ones in the state are then a full recompute over every row the source received, less the deletes at or after the watermark. A Lean theorem proves it (see <a href="../design/proved-theorems.html">the proved theorems</a>). A delete before the watermark in a bucket that is still open rejects the batch. With no view that drops buckets of <code>ts</code>, every delete is applied as it is.</li>
-<li>A node can stop dropping buckets, for example when you add a <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> or remove its <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>. Its sink may still have the only copy of the final buckets from before. A change of the source that would delete or replace one of their rows raises a <code>ValueError</code>, and nothing is written. Go back to the node that drops buckets, or write the changed node to a new sink and keep the old one as the record.</li>
+<li>A delete before the watermark is an expiry when its row is in a final bucket of the node’s view. Each node decides for its own view: in a refresh of several nodes (<code>sv.group</code>), a 15-minute node can keep a delete as an expiry while an hourly node rejects the batch, because the row’s hour is still open. An expiry is the source’s own retention (a Delta <code>VACUUM</code> of old partitions). The views and their sinks keep those buckets as they were, and the report counts the expired rows. The final buckets in the sink and the open ones in the state are then a full recompute over every row the source received, less the deletes at or after the watermark. A Lean theorem proves it for one batch (see <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/proofs.md">the proofs</a>). Repeating that step over a stream of batches is <a href="../design/trusted-base.html#tested">trusted and tested</a>. A final bucket also stays as it was if <a href="../examples/how-to-quarantine.html#final-time-buckets">quarantine</a> later sets one of its rows aside or releases one. Such a row is neither expired nor late. A delete before the watermark in a bucket that is still open rejects the batch. With no view that drops buckets of <code>ts</code>, every delete is applied as it is.</li>
+<li>A node can stop dropping buckets, for example when you add a <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> or remove its <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>. Its sink may still have the only copy of the final buckets from before. A change of the source that would add, delete or replace a row of theirs raises a <code>ValueError</code>, and nothing is written. Go back to the node that drops buckets, or write the changed node to a new sink and keep the old one as the record. Where the sink’s record can’t say which buckets are final, a row that is only added passes. That is so on a sink that 0.11 wrote, and until its next write on one that 0.12 wrote for a node that filters its groups (<code>HAVING</code>).</li>
 <li>The buckets the sink keeps after an expiry were each final on a state of the source that met every precondition, but they need not meet a precondition about the whole table together. So a postcondition about each row of the output, such as a bound on a count or a column never NULL, holds of the sink. One about the output as a whole, such as <a href="../reference/max_rows.html#sverify.max_rows" class="gdls-link gdls-code">max_rows</a> or <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, holds only where its proof needs no precondition about the whole source: <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> on the bucket always does. Where one needs it, the node keeps every bucket, and the report says why. A node that reads the sink likewise proves nothing about it from a precondition about the whole source.</li>
 <li>After the sink has written a refresh, the node drops the final buckets from its state. At most <code>⌈lateness / width⌉ + 1</code> buckets stay open, so the state holds that many rows per group. The refresh report gives the open and retired buckets, the bound and the watermark (<a href="../reference/types.RetentionReport.html#sverify.types.RetentionReport" class="gdls-link gdls-code">RetentionReport</a>).</li>
 <li>The bucket is <code>ts.truncate(unit)</code> to a second, minute, hour or day, or <code>ts.bucket(...)</code> with a constant interval of days or less. Its column is a timestamp column of the source, under filters and projections that read only their own row. Calendar units (weeks, months), and time zones other than UTC for hours and days, keep every bucket, and the report says why.</li>
 <li>Retention needs a sink that keeps what the state drops. <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> does, and a custom sink that does sets <code>keeps_retired = True</code>. With a sink that may rewrite its whole table, such as <a href="../reference/io.sink_from.html#sverify.io.sink_from" class="gdls-link gdls-code">sink_from</a>, the node keeps every bucket. A node without a sink holds only its open buckets.</li>
 <li>A restarted job resumes from the sink with every bucket, takes the watermark from the source’s largest <code>ts</code>, and drops the final buckets at the end of its first refresh. The watermark never falls below the one that made the sink’s last final bucket final, so deleting the source’s latest rows doesn’t reopen it. To resume, the source must still serve the version the sink recorded, so keep the source’s own retention longer than the longest gap between refreshes. A job that can’t resume, because that version is gone or the source table was created again, raises <code>ValueError</code> when the sink’s record names a final bucket, and the sink keeps its rows. Computed from the source as it is now, the view would replace buckets whose rows the source may have expired. Bring back the recorded version, or write the node to a new sink and keep the old one as the record. A sink that holds buckets whose rows the source expired is never computed again, also after a change of plan or of sverify: the build raises <code>ValueError</code> and says what to do.</li>
+<li>If you move <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a> to another time column, and the sink already holds final buckets of the earlier one, the next refresh raises a <code>ValueError</code> and writes nothing. Put it back on the earlier column, or write the node to a new sink and keep the old one as the record.</li>
 <li>The record of a sink that sverify 0.11 or earlier wrote names no final bucket and no count of expired rows. A node that drops its final buckets resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They can’t be computed again, and they aren’t checked against the fixes since: each refresh warns of it, and the report and the sink’s record say it, for the life of the sink. The <a href="../semantics/upgrading.html">upgrading page</a> lists the fixes. The build raises the <code>ValueError</code> instead where 0.10.1 or earlier last wrote the sink, where a fix is known to touch the node’s plan or sverify reads the query into another plan since 0.11, where a <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> on the source or a quarantining condition decides its rows, where the source is a <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>, where the engine or its version changed too and the plan leaves a value open, and where the node dropped buckets under 0.11 and keeps every one now (its report says <code>retention off</code>). A change of the node’s plan is refused too, now and later. The way out is a new sink, with the old one kept as the record.</li>
 <li>A restarted job whose contract changed checks the live source against its preconditions, as every start does, and checks each guarantee the sink’s record lacks against the stored rows. A stored row that breaks one, such as a final bucket an earlier contract allowed, stops the job before it writes, with the row and the guarantee in the error.</li>
 </ul>
-<p>The refresh still recomputes the aggregate from the source, and keeps the buckets after the last one retired. Windows over time with bounded frames, and interval joins, keep every bucket. Bounded state for them is tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/294">issue #294</a>.</p>
+<p>A refresh maintains the open buckets as it maintains any group: from a state per group where the aggregate has one, or by recomputing the groups that the batch touches (<a href="../examples/how-to-nodes.html#maintaining-a-node-incrementally">what refresh maintains</a>). Windows over time with bounded frames, and interval joins, keep every bucket. Bounded state for them is tracked in <a href="https://github.com/AlexanderNenninger/sverify/issues/294">issue #294</a>.</p>
+<section id="move-a-node-to-a-new-sink" class="level1">
+<h1>Move a node to a new sink</h1>
+<p>If you write a node to a new sink, or move its table away, the node is computed from what its sources hold now. The nodes that read it are computed again too, from its new table. A node that would lose stored rows this way stops with a <code>ValueError</code> and writes nothing, where one of the stored nodes before it drops final buckets or reads a source that forgets rows, such as <a href="../reference/io.from_query.html#sverify.io.from_query" class="gdls-link gdls-code">from_query</a>. New data that changed one of its rows stops it as well.</p>
+<ol type="1">
+<li>Write each node that stops to a new sink too.</li>
+<li>Compare the new tables with the old ones.</li>
+<li>Keep the old tables as the record of the rows that only they have.</li>
+</ol>
+<p>Where no node before it can have lost rows, the node is replaced, and the refresh report counts the stored rows that the result lacks. A warning says so if there are any. A table that another job writes counts as a source: its readers are replaced, with the count and the warning.</p>
+</section>
+<section id="delete-a-persons-rows-for-good" class="level1">
+<h1>Delete a person’s rows for good</h1>
+<p>A final bucket may exist in the sink alone, so rows in it can only be deleted there. Delete them between two refreshes of one process: a job that starts on a sink that someone else changed stops, since it can’t tell what changed (<a href="https://github.com/AlexanderNenninger/sverify/issues/4595">#4595</a>). This deletes host <code>b</code> of the first example up to 2:00, the end of the final buckets:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> deltalake <span class="im">import</span> DeltaTable</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>rollup.refresh()</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>DeltaTable(<span class="st">"lake/samples"</span>).delete(<span class="st">"host = 'b' and ts &lt; '2026-11-03 02:00:00'"</span>)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>DeltaTable(<span class="st">"lake/hourly"</span>).delete(<span class="st">"host = 'b' and hour &lt; '2026-11-03 02:00:00'"</span>)</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>rollup.refresh()  <span class="co"># the same node object; it warns that rows of final buckets are gone</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>left <span class="op">=</span> DeltaTable(<span class="st">"lake/hourly"</span>).to_pyarrow_table().to_pylist()</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="bu">sorted</span>(r[<span class="st">"hour"</span>].hour <span class="cf">for</span> r <span class="kw">in</span> left <span class="cf">if</span> r[<span class="st">"host"</span>] <span class="op">==</span> <span class="st">"b"</span>))</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># [2, 3, 4]</span></span></code></pre></div>
+<p>A row at or after the watermark can be deleted from the source at any time, and the refresh takes it out of its bucket. A row before the watermark whose bucket is still open can’t: the refresh raises <a href="../reference/errors.PreconditionError.html#sverify.errors.PreconditionError" class="gdls-link gdls-code">PreconditionError</a> and applies nothing. Delete it once its bucket is final. Here those are the rows of host <code>b</code> from 2:00 to 2:40.</p>
+<p>The second refresh records the new state, and later jobs resume from it. The rows don’t come back, and the other rows in the final buckets stay. In a bucket that is still open, a row that you delete only in the sink does come back, so delete it from the source too. The deleted rows stay in the tables’ earlier versions until a <code>VACUUM</code>.</p>
+<p>The refresh warns how many rows are gone from final buckets, whoever deleted them. If that was a mistake, read the rows from the table’s earlier version and write them elsewhere: the next refresh raises <a href="../reference/errors.SinkKept.html#sverify.errors.SinkKept" class="gdls-link gdls-code">SinkKept</a> if you restore the table to that version. It also does if someone added a row to a final bucket or changed one there.</p>
 
 
+</section>
 
 </main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">

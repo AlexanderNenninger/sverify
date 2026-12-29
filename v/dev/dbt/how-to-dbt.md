@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-Sverify-dbt proves a dbt project's data tests and model contracts before the models run. It also lists the tests `dbt build` may skip. Follow these steps if you have a DuckDB project (dbt-duckdb), a Spark project (dbt-spark) or a Snowflake project (dbt-snowflake) and want to see which of its tests hold on every run. You need a compiled project, a Python 3.12 environment and a few minutes. The examples use DuckDB. You check a Spark project the same way ([adapters](dbt-reference.md#adapters)), and a Snowflake project once its YAML has the scale of each number ([Snowflake projects](dbt-reference.md#snowflake-projects)).
+Sverify-dbt proves a dbt project's data tests and model contracts before the models run. It also lists the tests `dbt build` may skip. Follow these steps if you have a DuckDB project (dbt-duckdb), a Spark project (dbt-spark) or a Snowflake project (dbt-snowflake) and want to see which of its tests hold on every run. You need a compiled project, a Python 3.12 environment and a few minutes. The examples use DuckDB. You check a Spark project the same way ([adapters](dbt-reference.md#adapters)), and a Snowflake project once its YAML has the scale of each number ([check a Snowflake project](#check-a-snowflake-project)).
 
 Sverify-dbt is a prototype, as sverify is. Its proofs and code still need a human audit before anyone relies on their results.
 
@@ -81,6 +81,58 @@ A test compares each model's block with a real run ([`test_check.py`](https://gi
 - `org_depth`: the model is refused, and the message names the construct.
 
 
+# Check a Snowflake project
+
+Sverify reads only a small part of Snowflake SQL so far, so expect many refused models at first. A refused model does no harm: dbt runs its tests as before.
+
+1.  Install sverify's packages beside dbt-snowflake, in the environment dbt runs in. You need Python 3.12 or later, on macOS or Linux:
+
+    ``` bash
+    # skip: installs software on the reader's machine
+    pip install sverify-dbt sverify-snowflake dbt-snowflake
+    ```
+
+2.  Write the precision and scale of the sources' numbers in the YAML, such as `data_type: number(12,2)`. Snowflake's catalog leaves them out, and a model that uses such a column is refused. [A query](dbt-reference.md#column-types) prints the YAML of a table's numbers for you to paste.
+
+3.  Let dbt write its files, then check them:
+
+    ``` bash
+    # skip: needs a dbt project
+    dbt docs generate
+    dbt compile --full-refresh
+    sverify-dbt check .
+    ```
+
+The two `dbt` commands connect to Snowflake with your dbt profile, as they always do. `sverify-dbt check` doesn't: it reads the project's files, `target/manifest.json` and `target/catalog.json` among them, and works on your machine. It needs no Snowflake login, sends nothing anywhere and uses no warehouse. It writes a file only with `--selectors`.
+
+To start small, check one model and the models above it with `sverify-dbt check . --select stg_orders`.
+
+
+## What is refused today
+
+A model is refused if its SQL uses one of these, and so is every model that reads a refused one. The report names the first construct that stopped each model:
+
+- `/`, `%`, `ROUND` and other number functions, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
+- `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
+- window functions other than `ROW_NUMBER`;
+- text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
+- date functions such as `DATE_TRUNC`, `DATEADD`, `DATEDIFF` and `TO_DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
+- casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
+- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
+- `DECODE`, `NVL2` and `IS DISTINCT FROM`;
+- `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
+
+[The SQL sverify reads](../semantics/portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY` over `ROW_NUMBER`, `CASE`, `COALESCE`, casts between numbers and more. [\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
+
+
+## Why a test can stay unproved
+
+- **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
+- **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
+- **A missing test on the input.** The proof of a `not_null` or [unique](../reference/unique.md#sverify.unique) test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
+- **An ephemeral model.** Its tests are left to dbt.
+
+
 # Skip the proved tests
 
 Run the check with `--selectors`, then exclude the selector from `dbt build`. `--selectors` adds a selector named `sverify_proved` to the project's `selectors.yml` and keeps the selectors already there:
@@ -93,7 +145,7 @@ dbt build --exclude selector:sverify_proved
 
 A test that `dbt build` may skip holds on every run whose inputs pass their tests, as long as the project's engine (DuckDB here) computes as its profile states ([what is trusted](../design/trusted-base.md)). Under Spark's profile a test the portable route proves can stay unproved where Spark's profile leaves an option of the model open, with the reason `profile_open` ([adapters](dbt-reference.md#adapters)).
 
-Some proofs assume something of the data: that a `SUM` fits its type, or that an aggregate of doubles stays finite. On Spark that goes for arithmetic on doubles too. sverify checks that when it runs a query itself, but dbt doesn't. DuckDB returns a wider integer for an integer `SUM` there and an infinity for a double, and the build goes on. The selector therefore leaves out the tests on such a model's rows, and `dbt build` still runs them. The report lists these tests as proved of the model's SELECT, with a note that names the assumption. An `accepted_range` test on the columns the model reads can rule it out, for a `SUM` together with a cap on the rows, and the tests become skippable. On jaffle_shop, every proved test is skipped once ranges are declared ([measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions), [materializations](dbt-reference.md#materializations)).
+Some proofs assume something of the data: that a `SUM` fits its type, or that an aggregate of doubles stays finite. On Spark that goes for arithmetic on doubles too. sverify checks that when it runs a query itself, but dbt doesn't. DuckDB returns a wider integer for an integer `SUM` there and an infinity for a double, and the build goes on. The selector therefore leaves out the tests whose proof relies on it, and `dbt build` still runs them. Those are the tests that read the sum or the double and, where a filter, a join, a key or a sort with a `LIMIT` reads it, every test on the rows. The report lists these tests as proved of the model's SELECT, with a note that names the assumption. An `accepted_range` test on the columns the model reads can rule it out, for a `SUM` together with a cap on the rows, and the tests become skippable. On jaffle_shop, every proved test is skipped once ranges are declared ([measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions), [materializations](dbt-reference.md#materializations)).
 
 The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:
 
@@ -153,6 +205,8 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 - [refused](../reference/types.Route.md#sverify.types.Route.refused): all of that, and exit 3 for a refused model, when nothing exits 1 first;
 - `never`: always 0.
 
+With `--format json`, `exit` is what `--fail-on` decided and [status](../reference/Node.status.md#sverify.Node.status) is what was proved. After an exit 0, [status](../reference/Node.status.md#sverify.Node.status) is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) only if every test and constraint is. It's `not_proved` if one isn't, and `unsupported` if the only thing missing is a model that sverify can't read.
+
 
 # Map the verdicts to dbt tests
 
@@ -167,7 +221,7 @@ Sverify-dbt checks each model on its own, the way dbt builds it, under DuckDB's 
 
 The verdicts of a test ([`result.py`](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/src/sverify_dbt/result.py)):
 
-- [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved): the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the proof assumes something that dbt doesn't check, or the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: on a model with a `SUM`, an `AVG` or a statistic such as `stddev_samp` that no test bounds, on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook ([materializations](dbt-reference.md#materializations)).
+- [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved): the test holds on every run whose inputs pass their tests, and `dbt build` may skip it. Where the proof assumes something that dbt doesn't check, or the table dbt builds may hold rows the SELECT does not give, the report lists the test as proved of its SELECT, and `dbt build` still runs it: beside a `SUM`, an `AVG` or a statistic such as `stddev_samp` that no test bounds, on an incremental model, on a model with another materialization than table, view or ephemeral, and in a project with a pre-hook or post-hook ([materializations](dbt-reference.md#materializations)).
 - `not_proved`: it may fail, or sverify lacks a precondition. The report gives the reason, a counterexample where the search finds one, and the tests on the inputs under which it would hold. `dbt build` still runs it.
 - `not_checked`: sverify-dbt leaves the test to dbt. Examples are a singular test, a unit test, a test of the model as a whole, or a regex test with flags.
 - Refused: sverify-dbt does not read the model at all, and names the construct that stops it. Examples are `WITH RECURSIVE`, a Python model, or a table that is no [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or [source](../reference/io.Sink.md#sverify.io.Sink.source). Its tests are not checked.
@@ -202,10 +256,10 @@ The agent skill `sverify-patterns`, in `sverify/skills/`, has the SQL form of co
 - Generic data tests only. Singular tests and unit tests (`given`/`expect`) are listed as not checked.
 - A model is refused where sverify cannot read its SQL (`WITH RECURSIVE`), where it reads a table that is no [ref](../reference/io.Secret.md#sverify.io.Secret.ref) or [source](../reference/io.Sink.md#sverify.io.Sink.source), where its inputs have no column types, and for Python models.
 - Sverify tracks the strings of a column while they are few (up to 64). Tests on what is inside a string (`LIKE`, regexes, lengths) are proved where the same test holds upstream and the column passes through ([the contracts guide](../examples/how-to-contracts.md)). A regex test with `flags` is not checked.
-- A table or view is checked. An incremental model is checked as its full refresh, and its tests are never skippable. Nor are the tests of a model whose proof assumes something that dbt doesn't check ([skip the proved tests](#skip-the-proved-tests)). The same goes for the tests of a project with a pre-hook or post-hook. An ephemeral model is inlined, and a snapshot is an input only ([materializations](dbt-reference.md#materializations)).
+- A table or view is checked. An incremental model is checked as its full refresh, and its tests are never skippable. Nor are the tests of a model that reads one, directly or through other models, since the stored table may have older column types. Nor are the tests whose proof assumes something that dbt doesn't check ([skip the proved tests](#skip-the-proved-tests)). The same goes for the tests of a project with a pre-hook or post-hook. An ephemeral model is inlined, and a snapshot is an input only ([materializations](dbt-reference.md#materializations)).
 - Only tests carry from one model to the next. A key that sverify proves of a model's result, but that no test states, is unknown downstream.
 - A model whose proof needs a precondition no test states, such as a bound that rules out an overflow, stays unproved. The report names the test to add.
-- Sverify-dbt reads the `duckdb` and `spark` adapters, each at the version its facts probe ([DuckDB's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md), [Spark's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md)). Spark's lift reads fewer functions than DuckDB's ([\#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)). On Spark, a test's own SQL is checked within a small subset ([adapters](dbt-reference.md#adapters)). An engine plugin adds other adapters ([\#2450](https://github.com/AlexanderNenninger/sverify/issues/2450)).
+- Sverify-dbt reads the `snowflake` adapter with sverify-snowflake installed ([what is refused](#what-is-refused-today)). It reads the `duckdb` and `spark` adapters too, each at the version its facts probe ([DuckDB's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/README.md), [Spark's facts](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md)). Spark's lift reads fewer functions than DuckDB's ([\#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)). On Spark, a test's own SQL is checked within a small subset ([adapters](dbt-reference.md#adapters)). An engine plugin adds other adapters ([\#2450](https://github.com/AlexanderNenninger/sverify/issues/2450)).
 
 The replay of dbt-utils, dbt-expectations, dbt-tests-adapter and dbt-core's functional tests records every outcome beside dbt's own result. No test that sverify-dbt proves fails in dbt's run ([the replay](dbt-reference.md#replay-of-dbts-own-suites)).
 

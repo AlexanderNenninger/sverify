@@ -85,7 +85,7 @@ Two parts are trusted: the schema description taken from `baseSchema` types and 
 
 # Runtime errors
 
-[`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Safety.lean) proves that a transformation runs without runtime errors, or reports what may go wrong. [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) reports these as `may fail: …` (a [VerificationError](../reference/errors.VerificationError.md#sverify.errors.VerificationError) from `@sv.transform`). A `SUM` that may overflow is assumed to fit, and the report says so: `assumes: SUM of … fits 64 bits in every group (checked at run time: the job raises if it does not …)`, or `fits DECIMAL(38, 2)` for a decimal `SUM`. With `on_inferred="off"` it is an error.
+[`Safety.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Safety.lean) proves that a transformation runs without runtime errors, or reports what may go wrong. [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) reports these as `may fail: …` (a [VerificationError](../reference/errors.VerificationError.md#sverify.errors.VerificationError) from `@sv.transform`). A `SUM` that may overflow is assumed to fit, and the report says so: `assumes: sum(…) fits 64 bits in every group (checked at run time: the job raises if it does not …)`, or `fits DECIMAL(38, 2)` for a decimal `SUM`. With `on_inferred="off"` it is an error.
 
 - Errors, where the engines fail:
   - integer division or remainder by zero, and `MIN / -1`;

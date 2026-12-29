@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-labelledby="t d">
+<title id="t">The lenses ordered by refinement</title>
+<desc id="d">One Hasse diagram per component of a lens, finest at the bottom: rows sequence, ties permuted, multiset; elements sequence, multiset; floats exact below plan and below a tolerance, which are incomparable; zeros exact, canon; timestamps ns, us, ms, s; strings exact, nfc, casefold, ascii; decimals exact, value. A lens refines another when it is at or below it in every column. Below, the named lenses: equivalent with rows sequence refines equivalent(), which refines the default.</desc>
+<style>
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; fill: #2c2c2a; text-anchor: middle; dominant-baseline: central; }
+.h { font-size: 13px; font-weight: 600; }
+.n { fill: #f1efe8; stroke: #888780; stroke-width: 0.8; }
+.d { fill: #e1f5ee; stroke: #0f6e56; stroke-width: 1; }
+.d + text, text.dt { fill: #085041; }
+.e { stroke: #888780; stroke-width: 1; fill: none; }
+.note { font-size: 11px; fill: #5f5e5a; text-anchor: start; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #e6e4dc; }
+  .n { fill: #2c2c2a; stroke: #888780; }
+  .d { fill: #085041; stroke: #5dcaa5; }
+  text.dt { fill: #e1f5ee; }
+  .note { fill: #b4b2a9; }
+}
+</style>
+<text class="h" x="52" y="24">rows</text>
+<text class="h" x="134" y="24">elements</text>
+<text class="h" x="236" y="24">floats</text>
+<text class="h" x="338" y="24">zeros</text>
+<text class="h" x="420" y="24">timestamps</text>
+<text class="h" x="502" y="24">strings</text>
+<text class="h" x="584" y="24">decimals</text>
+<path class="e" d="M52 230V205M52 165V140M134 230V200M226 230L206 200M246 230L266 200M338 230V200M420 230V200M420 170V140M420 110V80M502 230V200M502 170V140M502 110V80M584 230V200"/>
+<rect class="n" x="20" y="230" width="64" height="30" rx="4"/><text x="52" y="245">sequence</text>
+<rect class="n" x="20" y="165" width="64" height="40" rx="4"/><text x="52" y="177">ties</text><text x="52" y="193">permuted</text>
+<rect class="d" x="20" y="110" width="64" height="30" rx="4"/><text class="dt" x="52" y="125">multiset</text>
+<rect class="n" x="102" y="230" width="64" height="30" rx="4"/><text x="134" y="245">sequence</text>
+<rect class="d" x="102" y="170" width="64" height="30" rx="4"/><text class="dt" x="134" y="185">multiset</text>
+<rect class="n" x="204" y="230" width="64" height="30" rx="4"/><text x="236" y="245">exact</text>
+<rect class="d" x="180" y="170" width="52" height="30" rx="4"/><text class="dt" x="206" y="185">plan</text>
+<rect class="n" x="240" y="170" width="52" height="30" rx="4"/><text x="266" y="185">within</text>
+<rect class="n" x="306" y="230" width="64" height="30" rx="4"/><text x="338" y="245">exact</text>
+<rect class="d" x="306" y="170" width="64" height="30" rx="4"/><text class="dt" x="338" y="185">canon</text>
+<rect class="d" x="388" y="230" width="64" height="30" rx="4"/><text class="dt" x="420" y="245">ns</text>
+<rect class="n" x="388" y="170" width="64" height="30" rx="4"/><text x="420" y="185">us</text>
+<rect class="n" x="388" y="110" width="64" height="30" rx="4"/><text x="420" y="125">ms</text>
+<rect class="n" x="388" y="50" width="64" height="30" rx="4"/><text x="420" y="65">s</text>
+<rect class="d" x="470" y="230" width="64" height="30" rx="4"/><text class="dt" x="502" y="245">exact</text>
+<rect class="n" x="470" y="170" width="64" height="30" rx="4"/><text x="502" y="185">nfc</text>
+<rect class="n" x="470" y="110" width="64" height="30" rx="4"/><text x="502" y="125">casefold</text>
+<rect class="n" x="470" y="50" width="64" height="30" rx="4"/><text x="502" y="65">ascii</text>
+<rect class="d" x="552" y="230" width="64" height="30" rx="4"/><text class="dt" x="584" y="245">exact</text>
+<rect class="n" x="552" y="170" width="64" height="30" rx="4"/><text x="584" y="185">value</text>
+<path class="e" d="M226 325H246M396 325H416"/>
+<rect class="n" x="20" y="310" width="206" height="30" rx="4"/><text x="123" y="325">equivalent(rows="sequence")</text>
+<rect class="n" x="246" y="310" width="150" height="30" rx="4"/><text x="321" y="325">equivalent()</text>
+<rect class="d" x="416" y="310" width="200" height="30" rx="4"/><text class="dt" x="516" y="325">the default lenses</text>
+<text class="note" x="20" y="290">Up and right: coarser. A lens refines another when it is at or below it in every column.</text>
+<text class="note" x="20" y="365">Shaded: the default lenses. Errors, and tolerances against each other, are not ordered here.</text>
+</svg>

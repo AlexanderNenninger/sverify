@@ -96,7 +96,7 @@ The [schema](Node.schema.md#sverify.Node.schema) facet as an Ibis schema. A ware
 `schema: ibis.Schema`
 
 
-namespace's scheme (`bigquery`, `snowflake://…`, `postgres://…`), has its type names read as the warehouse's Ibis backend reads them, so BigQuery's `INTEGER` is int64 (#3127); any other dataset's are read as Spark's, DuckDB's or Ibis's. A type none of them reads is `unknown`.
+namespace's scheme (`bigquery`, `snowflake://…`, `postgres://…`), has its type names read as the warehouse's Ibis backend reads them, so BigQuery's `INTEGER` is int64 (#3127); any other dataset's are read as Spark's, DuckDB's or Ibis's. A type none of them reads is `unknown`, and so is a Snowflake `NUMBER` without its precision and scale.
 
 
 ------------------------------------------------------------------------

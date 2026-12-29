@@ -20,7 +20,7 @@ sql.Dialect(
 
 Every hook takes SQL text for its operands (each already self-contained, e.g. parenthesised) and returns SQL text. The defaults are ANSI SQL; subclasses override what their engine writes differently and raise [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) for what it cannot do.
 
-Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`, `"spark"`); [sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of) gives its object, as each engine's plugin provides it ([ProfilePlugin.dialect](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.dialect)). This is [sverify.engines.Dialect](engines.Dialect.md#sverify.engines.Dialect). Its fields ([name](io.Secret.md#sverify.io.Secret.name), [guards](sql.Dialect.md#sverify.sql.Dialect.guards), [finite](sql.Dialect.md#sverify.sql.Dialect.finite), [decimals](sql.Dialect.md#sverify.sql.Dialect.decimals)) are public; its SQL-writing methods change whenever a function lands, so they and subclassing are outside the 1.x promise (`docs/stability.md`).
+Name a dialect where SQL is written (`"duckdb"`, `"snowflake"`, `"spark"`); [sverify.sql.dialect_of](sql.dialect_of.md#sverify.sql.dialect_of) gives its object, as each engine's plugin provides it ([EnginePlugin.dialect](engines.EnginePlugin.md#sverify.engines.EnginePlugin.dialect)). This is [sverify.engines.Dialect](engines.Dialect.md#sverify.engines.Dialect). Its fields ([name](io.Secret.md#sverify.io.Secret.name), [guards](sql.Dialect.md#sverify.sql.Dialect.guards), [finite](sql.Dialect.md#sverify.sql.Dialect.finite), [decimals](sql.Dialect.md#sverify.sql.Dialect.decimals)) are public; its SQL-writing methods change whenever a function lands, so they and subclassing are outside the 1.x promise (`docs/stability.md`).
 
 
 ## Attributes
@@ -41,7 +41,6 @@ The engine's name, used in [Unsupported](sql.Unsupported.md#sverify.sql.Unsuppor
 | [nan_orders](#nan_orders) | The engine compares and sorts doubles as `Value.le` does: NaN equal to |
 | [native_asof](#native_asof) | The dialect writes an as-of join as one sorted pass of its engine |
 | [not_yet](#not_yet) | What this dialect's refusals of what its writer does not write yet |
-| [refusals](#refusals) | The functions of the table the engine does not write, by name, with |
 | [rows](#rows) | What it writes for the rows ([to_sql](sql.to_sql.md#sverify.sql.to_sql)'s [rows](io.Fact.md#sverify.io.Fact.rows)), and what a runner |
 | [smallest_modes](#smallest_modes) | The engine has a `MODE` that keeps the smallest of the tied values |
 | [spellings](#spellings) | The engine's own SQL of a function of the table (`sverify._functions`), |
@@ -74,7 +73,7 @@ The engine's own function for each context column, at its native type,
 `context_native: Mapping[str, tuple[str, str]] = {}`
 
 
-as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP", "timestamp[us, tz=UTC]"), ...}`): [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) binds the context to them (ruling 395). Set only where the engine fact [Profile.context_fact](profiles.Profile.md#sverify.profiles.Profile.context_fact) names says the value is never NULL as well, as the context's knowledge does (ruling 391, M5). Empty: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses a plan that reads the context for this dialect, as an out-of-tree dialect does until it brings its own evidence. [Profile.context_fact](profiles.Profile.md#sverify.profiles.Profile.context_fact) alone gates the run, which binds a literal.
+as `{column: (SQL, Arrow type)}` (`{"now": ("CURRENT_TIMESTAMP", "timestamp[us, tz=UTC]"), ...}`): [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) binds the context to them (ruling 395). Set only where the engine fact `_checker.EngineEntry.context_fact` names says the value is never NULL as well, as the context's knowledge does (ruling 391, M5). Empty: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses a plan that reads the context for this dialect, as an out-of-tree dialect does until it brings its own evidence. That fact alone gates the run, which binds a literal.
 
 
 ------------------------------------------------------------------------
@@ -155,21 +154,6 @@ name: the open coverage issues, or the dialect's own.
 ------------------------------------------------------------------------
 
 
-#### refusals
-
-
-The functions of the table the engine does not write, by name, with
-
-
-`refusals: Mapping[str, str] = {}`
-
-
-the reason its refusal gives ([Dialect.fn](sql.Dialect.md#sverify.sql.Dialect.fn)).
-
-
-------------------------------------------------------------------------
-
-
 #### rows
 
 
@@ -232,12 +216,15 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | Name | Description |
 |----|----|
 | [add_months()](#add_months) | `Time.addMonths`: the same day `months` months later, clamped to |
-| [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without `keep`. |
+| [agg_filter()](#agg_filter) | `FILTER (WHERE keep)` of an aggregate, nothing without [keep](engines.Store.md#sverify.engines.Store.keep). |
 | [as_time()](#as_time) | `UnFn.asTime`: the timestamp `us` microseconds after 1970-01-01. |
 | [asof_join()](#asof_join) | The as-of join of `left` and `right` as a FROM clause (DuckDB's |
+| [bare_limit()](#bare_limit) | A `LIMIT` with no `ORDER BY` and no `OFFSET`. |
 | [bit_agg()](#bit_agg) | `AggFn.bit` (`bit_and`, `bit_or`, `bit_xor`) of the BIGINT column |
 | [black_box()](#black_box) | The scalar black box `row` of `args` (`sverify.black_box`). |
 | [black_box_agg()](#black_box_agg) | The aggregate black box `row` of the column `v`, NULLs skipped, |
+| [bool_extreme()](#bool_extreme) | `AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of |
+| [canon_key()](#canon_key) | The key [expr](types.Issue.md#sverify.types.Issue.expr), a value of [kind](types.Issue.md#sverify.types.Issue.kind), in the form in which values the reference |
 | [cardinality()](#cardinality) | `UnFn.cardinality`: the number of elements, NULL ones included. |
 | [case_differs()](#case_differs) | Does `s` hold a scalar of `which`'s raise set (D51)? The one predicate of the |
 | [case_when()](#case_when) | `t` when `c` is TRUE, else `e` (also when `c` is NULL). |
@@ -333,6 +320,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [raise_()](#raise_) | An expression of type [kind](types.Issue.md#sverify.types.Issue.kind) that fails at run time with [message](types.Issue.md#sverify.types.Issue.message) |
 | [raise_always()](#raise_always) | [raise_](sql.Dialect.md#sverify.sql.Dialect.raise_) that fails on every row it's evaluated on, NULL `dep` |
 | [range_key()](#range_key) | The ORDER BY key of a RANGE frame with offsets over `x` of [kind](types.Issue.md#sverify.types.Issue.kind), |
+| [read_kind()](#read_kind) | Raise [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) if a table's column cannot have this kind, as `type_name` says. |
 | [refuse_plan()](#refuse_plan) | Raise `ValueError` for a plan (Substrait JSON) this writer cannot write |
 | [refused()](#refused) | The refusal of a function this dialect does not run. [to_sql](sql.to_sql.md#sverify.sql.to_sql) |
 | [regex_extract()](#regex_extract) | `UnFn.regexExtract` (#50): group [group](group.md#sverify.group) of the first match of the |
@@ -398,7 +386,7 @@ the end of that month ([kind](types.Issue.md#sverify.types.Issue.kind) is `date`
 #### agg_filter()
 
 
-`FILTER (WHERE keep)` of an aggregate, nothing without `keep`.
+`FILTER (WHERE keep)` of an aggregate, nothing without [keep](engines.Store.md#sverify.engines.Store.keep).
 
 
 Usage
@@ -443,6 +431,22 @@ asof_join(left, right, eqs, on, outer, *, aliases, kinds)
 `left ASOF [LEFT] JOIN right ON l = r AND ... AND l.on >= r.on`): per left row the right row of its equality group with the greatest `r.on` at or before `l.on` (#1447, \#3824; rulings 162, 424 and 440).
 
 Above it the writer reads a left column as `<left alias>.<column>` and a matched right column as `<right alias>.<column>`, NULL for a left row without a match. `aliases` are those two names, and `kinds` the kinds of the keys and then of `on`, the same on both sides: what a dialect needs to write the join as a relation of its own over both sides, and an engine's own join does not read.
+
+
+------------------------------------------------------------------------
+
+
+#### bare_limit()
+
+
+A `LIMIT` with no `ORDER BY` and no `OFFSET`.
+
+
+Usage
+
+``` python
+bare_limit(count)
+```
 
 
 ------------------------------------------------------------------------
@@ -497,6 +501,48 @@ black_box_agg(row, v)
 
 
 `row.empty` without values.
+
+
+------------------------------------------------------------------------
+
+
+#### bool_extreme()
+
+
+`AggFn.min`/`max` of the booleans of `v`, over the window `over` or the group: of
+
+
+Usage
+
+``` python
+bool_extreme(fn, v, over)
+```
+
+
+1 and 0, FALSE below TRUE.
+
+
+------------------------------------------------------------------------
+
+
+#### canon_key()
+
+
+The key [expr](types.Issue.md#sverify.types.Issue.expr), a value of [kind](types.Issue.md#sverify.types.Issue.kind), in the form in which values the reference
+
+
+Usage
+
+``` python
+canon_key(expr, kind)
+```
+
+
+holds equal are one, for an engine that tells some apart where it sorts or partitions rows (Snowflake: `-0.0` and `0.0`).
+
+The writer calls it on each column a window, a deduplication, the first row per value of a DISTINCT measure or a shift by the group's mean ([stat_input](sql.Dialect.md#sverify.sql.Dialect.stat_input)) partitions by, and on the value key of a sort; the NaN rank reads [expr](types.Issue.md#sverify.types.Issue.expr). Group keys, join keys and comparisons don't pass through it, and only the key is rewritten: the column a query returns stays raw.
+
+An override's result is equal to [expr](types.Issue.md#sverify.types.Issue.expr) wherever the reference holds two values apart, keeps their order, and is NULL exactly when [expr](types.Issue.md#sverify.types.Issue.expr) is. An engine package outside this repository that relies on it needs a sverify that calls it (0.13 on).
 
 
 ------------------------------------------------------------------------
@@ -585,7 +631,7 @@ collect(v, order, keep=None)
 ```
 
 
-order `order`. `keep` as for [pick](sql.Dialect.md#sverify.sql.Dialect.pick): the filter's column where the engine keeps NULLs, so the plan's filter skips them; the checker's plan writes NULL for no values (`AggShimKind.collect`, ruling 330).
+order `order`. [keep](engines.Store.md#sverify.engines.Store.keep) as for [pick](sql.Dialect.md#sverify.sql.Dialect.pick): the filter's column where the engine keeps NULLs, so the plan's filter skips them; the checker's plan writes NULL for no values (`AggShimKind.collect`, ruling 330).
 
 
 ------------------------------------------------------------------------
@@ -1390,7 +1436,7 @@ fn(name, *args)
 ```
 
 
-([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`).
+([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`). Refused where its engine's plugin refuses it ([EnginePlugin.refuses](engines.EnginePlugin.md#sverify.engines.EnginePlugin.refuses)), also where the plan calls it by another name (a logarithm to a base is written with `ln`).
 
 
 ------------------------------------------------------------------------
@@ -2099,7 +2145,7 @@ pick(fn, v, order, keep=None)
 ```
 
 
-order `order`; NULL without values. Where the engine skips NULLs (`sverify._checker.keeps_nulls`), the measure's filter reaches `v` as a NULL mask; where it keeps them, `keep` is the filter's column, written as the aggregate's `FILTER`, and the plan's filter skips the NULLs (`AggShimKind.nulls`, ruling 347).
+order `order`; NULL without values. Where the engine skips NULLs (`sverify._checker.keeps_nulls`), the measure's filter reaches `v` as a NULL mask; where it keeps them, [keep](engines.Store.md#sverify.engines.Store.keep) is the filter's column, written as the aggregate's `FILTER`, and the plan's filter skips the NULLs (`AggShimKind.nulls`, ruling 347).
 
 
 ------------------------------------------------------------------------
@@ -2181,6 +2227,25 @@ for a dialect whose own bound arithmetic differs from the plan's: an integer, re
 ------------------------------------------------------------------------
 
 
+#### read_kind()
+
+
+Raise [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) if a table's column cannot have this kind, as `type_name` says.
+
+
+Usage
+
+``` python
+read_kind(kind)
+```
+
+
+A dialect that reads a type it doesn't write overrides this.
+
+
+------------------------------------------------------------------------
+
+
 #### refuse_plan()
 
 
@@ -2194,7 +2259,7 @@ refuse_plan(plan)
 ```
 
 
-for its engine, which the route check reports before anything runs (`sverify.routes`, ruling 456 W1): a route that is not refused claims the plan can be written. The default writes it and turns the writer's [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) into the refusal (#4359). It refuses only what no run could write: a refusal that depends on the report (its checks, its ties, what its result observes) is [to_sql](sql.to_sql.md#sverify.sql.to_sql)'s. A plan the writer cannot read is not refused here.
+for its engine, which the route check reports before anything runs (`sverify.routes`, ruling 456 W1): a route that is not refused claims the plan can be written. The default writes it and turns the writer's [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) into the refusal (#4359). It refuses only what no run could write: a refusal that depends on the report (its checks, its ties, what its result observes) is [to_sql](sql.to_sql.md#sverify.sql.to_sql)'s. A plan the writer cannot read is refused too: every run reads it first.
 
 It writes a plain run's SQL first, which [to_sql](sql.to_sql.md#sverify.sql.to_sql) keeps for the run, and where that fails the other runs': the same without ties, and without checks, the rows as a multiset, with and without ties.
 
@@ -2415,7 +2480,7 @@ stat_input(x, partition)
 ```
 
 
-measure's argument over the group `partition`, or None for `x` itself. A shift by a constant per group keeps the portable profile's value (`momentNum_shift`).
+measure's argument over the group `partition` (its keys as [canon_key](sql.Dialect.md#sverify.sql.Dialect.canon_key) writes them), or None for `x` itself. A shift by a constant per group keeps the portable profile's value (`momentNum_shift`).
 
 
 ------------------------------------------------------------------------

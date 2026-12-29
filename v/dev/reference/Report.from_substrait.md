@@ -40,4 +40,4 @@ are in Lean's notation, and nothing is known of the Ibis types.
 
 
 `ValueError`  
-The plan carries no sverify contract, or the checker rejects the plan.
+The plan carries no sverify contract, declares a function under another extension than [to_substrait](Node.to_substrait.md#sverify.Node.to_substrait) does, or the checker rejects it.

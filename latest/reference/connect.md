@@ -15,7 +15,7 @@ connect(engine=None)
 
 
 `engine: Engine | None = None`  
-`"duckdb"` or `"polars"` (see [sverify.engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES)). Default: the installed default engine ([ProfilePlugin.default](profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.default): DuckDB).
+`"duckdb"` or `"polars"` (see [sverify.engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES)). Default: the engine `SVERIFY_ENGINE` names, or else the only one installed.
 
 
 ## Returns

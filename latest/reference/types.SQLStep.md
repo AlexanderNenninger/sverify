@@ -18,7 +18,7 @@ types.SQLStep(
 
 contract whose inputs are the tables the query reads ([tables](types.Counterexample.md#sverify.types.Counterexample.tables)).
 
-In `node.pipe(step, **inputs)`, the keyword inputs bind their own table names and the chained node binds to the one table left over; `as_`, if given, must be that table. Called directly, it takes every table by keyword: `step(orders=orders, customers=customers)`.
+In `node.pipe(step, **inputs)`, the keyword inputs bind their own table names and the chained node binds to the one table left over; `name=` (stored as `as_`), if given, must be that table. Called directly, it takes every table by keyword: `step(orders=orders, customers=customers)`.
 
 
 ## Attributes
@@ -31,7 +31,7 @@ The SQL query.
 The tables the query reads, in the order it names them.
 
 `as_`  
-The table the chained node is (`sql(name=)`), or None.
+The `name=` of [sql](types.Needed.md#sverify.types.Needed.sql), the table the chained node must be, or None.
 
 `dialect`  
 The query's dialect (`"duckdb"`), as [sql](types.Needed.md#sverify.types.Needed.sql)'s.

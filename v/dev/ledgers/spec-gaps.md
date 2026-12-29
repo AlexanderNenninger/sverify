@@ -754,3 +754,30 @@ Found by the DuckDB coercion census (#1484).
 
 - Checked 2026-11-19 against substrait-extensions 0.106.0: functions_arithmetic_decimal.yaml: add and subtract's description and result type say nothing of how operands reach the result type
 - Checked 2026-12-11 against substrait main@b1fb698a3e4e, substrait-extensions v0.110.0: functions_arithmetic_decimal.yaml add and subtract; the gap is there. Under the YAML's own borrowed types it shows as a double rounding (dec\<38,10\> + dec\<38,10\> -\> dec\<38,9\>). Drafted as a comment on \#1224 (substrait-proposals.md)
+
+
+## ST-20: The overflow of a RANGE frame's bound is not set
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Substrait 0.106.0 spec gap
+
+
+The overflow of a RANGE frame's bound is not set. [`window_functions.md`](https://github.com/substrait-io/substrait/blob/v0.106.0/site/docs/expressions/window_functions.md) computes the bound with `subtract` or `add` of the current row's ordering value and the offset, in the ordering expression's type. The integer implementations of both ([`functions_arithmetic.yaml`](https://github.com/substrait-io/substrait/blob/v0.106.0/extensions/functions_arithmetic.yaml)) have the option `overflow: SILENT | SATURATE | ERROR`, and nothing in a window's bound can set it. A row whose key is within the offset of the end of its type has a frame that depends on the choice.
+
+Reproduction:
+
+- `COUNT(*) OVER (ORDER BY k RANGE BETWEEN 1 PRECEDING AND CURRENT ROW)` over an `i64` key with a row at the least `i64`.
+- DuckDB 2.0 raises an out-of-range error (fact duckdb-range-offset-widens). Polars 2.2, through sverify's translation, computes the bound in 128 bits and gives the frame of the key's peers (fact polars-range-frame-bound).
+
+How sverify handles it:
+
+- Inside sverify each such frame has a guard that raises where a row's bound leaves the key's type. [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) leaves the guard out only where the checker finds that no row raises, so SILENT, SATURATE and ERROR give the same bound, and records the frame under `unexercised`. [Report.from_substrait](../reference/Report.from_substrait.md#sverify.Report.from_substrait) puts the guard back.
+- Could be expressed as: an `overflow` option on `WindowFunction.Bound`'s `Preceding` and `Following`, or a stated default for the bound's `add` and `subtract`.
+
+Status: Read in 0.106.0 only; main is not checked, and no search for an existing issue was made. Not posted.
+
+See: facts [duckdb-range-offset-widens](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-range-offset-widens), [polars-range-frame-bound](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/polars-facts.md#polars-range-frame-bound); issues [\#5721](https://github.com/AlexanderNenninger/sverify/issues/5721), [\#6165](https://github.com/AlexanderNenninger/sverify/issues/6165); files [`python/src/sverify/_substrait_ranges.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_substrait_ranges.py), [`python/src/sverify/plan_json.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/plan_json.py), [`python/src/sverify/substrait_export.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/substrait_export.py).
+
+Found by the export of guarded RANGE frames (#6165).
+
+- Checked 2026-12-27 against substrait v0.106.0, substrait-extensions 0.106.0: site/docs/expressions/window_functions.md and the integer add and subtract of functions_arithmetic.yaml, by text

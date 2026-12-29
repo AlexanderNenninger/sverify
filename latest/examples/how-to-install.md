@@ -15,28 +15,27 @@ main section.level2 {
 }
 </style>
 
-[The README](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/README.md#install) has the short form.
+[The README](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/README.md#install) has the short form.
 
 
 # Extras
 
-The core verifies without an engine and writes DuckDB SQL. Snowflake SQL needs the `snowflake` extra, which brings the `sverify-snowflake` package.
+`pip install sverify` verifies Ibis expressions without an engine. An engine's extra adds SQL (queries and conditions written as SQL, and `report.to_sql`) and the engine's own semantics, such as `semantics="duckdb"`. Without one, they raise [EngineMissingError](../reference/errors.EngineMissingError.md#sverify.errors.EngineMissingError), which names the extra to install. An ODCS contract's rules are SQL conditions, so [sverify.odcs.read](../reference/odcs.read.md#sverify.odcs.read) works in the plain install, and verifying with its conditions needs `sverify[duckdb]`.
 
 | Group | Extra | Adds |
 |----|----|----|
-| Engines | `duckdb` | DuckDB, which runs plans and holds tables |
-|  | `polars` | Polars |
+| Engines | `duckdb` | DuckDB, which runs plans and holds tables, and its SQL |
+|  | `polars` | Polars, and DuckDB with it: set `SVERIFY_ENGINE=polars` or [name the engine](how-to-engines-and-sql.md#engines-and-sql) |
 |  | `spark` | Spark and its SQL; needs Java 17 or 21 |
 |  | `snowflake` | Snowflake's SQL dialect and profile, and its connector |
 | Data input and output | `delta` | Delta Lake sources and sinks |
 |  | `iceberg` | Iceberg sources and sinks |
-|  | `flight` | Arrow Flight, for `sverify.io.flight` |
 | Integrations | `odcs` | ODCS contracts as YAML (JSON needs no extra) |
 |  | `openlineage` | the OpenLineage client, for `sverify.openlineage` |
 | Development | `testing` | Hypothesis and pytest, for `sverify.testing` |
 | Secrets | `secrets-aws`, `secrets-gcp`, `secrets-azure`, `secrets-keychain` | one secret backend each ([Credentials](how-to-credentials.md)) |
 
-`all` installs every extra except `snowflake` and the secret backends ([`pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/pyproject.toml)).
+`all` installs every extra except `snowflake` and the secret backends ([`pyproject.toml`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/pyproject.toml)).
 
 The engine extras install the engine packages with their runtimes. Without `spark`, `report.to_sql("spark")` raises an error that names the extra. [Engines and installs](../design/engines.md#installing) says what each engine package does without its runtime.
 
@@ -55,7 +54,7 @@ If you already have a built checker, set `SVERIFY_PREBUILT_CHECKER=<path to subs
 
 # Container image
 
-[distribution/docker/Dockerfile](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/distribution/docker/Dockerfile) builds an image with sverify and the `delta`, `iceberg` and `duckdb` extras. No registry publishes it yet ([\#770](https://github.com/AlexanderNenninger/sverify/issues/770)). [The container image](../ci/image.md) describes the image, how to build it and how to run `check` in it.
+[distribution/docker/Dockerfile](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/distribution/docker/Dockerfile) builds an image with sverify and the `delta`, `iceberg` and `duckdb` extras. No registry publishes it yet ([\#770](https://github.com/AlexanderNenninger/sverify/issues/770)). [The container image](../ci/image.md) describes the image, how to build it and how to run `check` in it.
 
 
 # Nightly builds
@@ -64,8 +63,8 @@ Each night, when [main](../reference/cli.main.md#sverify.cli.main) has changed, 
 
 ``` bash
 # skip: installs software on the reader's machine
-uv add "sverify>=0.11.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
-pip install --pre sverify --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+uv add "sverify[duckdb]>=0.11.0.dev0" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
+pip install --pre "sverify[duckdb]" --find-links https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly
 ```
 
 `uv add` records the version but drops the `--find-links` page. Add the page to your `pyproject.toml`, and `uv lock --upgrade-package sverify` then moves to the latest nightly:

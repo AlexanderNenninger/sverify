@@ -29,10 +29,10 @@ types.Meaning(
 The engine whose profile the plan's meaning is under.
 
 `verdict: Verdict`  
-The verdict under that profile: PROVED where no option is [open](types.Meaning.md#sverify.types.Meaning.open) and every postcondition holds on every result the profile allows; PROVED_WITH_CHECKS where that rests on the issues the report assumes (`Report.assumed`), which the job checks on the data before it uses the result; UNPROVED otherwise (#4949).
+The verdict under that profile: PROVED where no option is [open](types.Meaning.md#sverify.types.Meaning.open) and the report is proved, every postcondition and runtime error counted (the profile's proof rests on the portable one); PROVED_WITH_CHECKS where that rests on the issues the report assumes (`Report.assumed`), which the job checks on the data before it uses the result; UNPROVED otherwise (#4949).
 
 `bases: dict[str, str]`  
-Each option where the profile allows more than the portable semantics, and why it does not change the verdict: `"unreached: issue"` (the plan raises nowhere there), `"no double"` (only doubles read the option), `"non-empty"` (no group of the aggregate is empty), `"no list"` (only lists and structs read the option), `"nonzero divisor"` (every division where the profile allows more has a nonzero constant as its divisor) or `"unreached: issue (assumed, checked on the data)"` (the plan raises nowhere there on data that passes the assumed checks, [Verdict.PROVED_WITH_CHECKS](Verdict.md#sverify.Verdict.PROVED_WITH_CHECKS)).
+Each option where the profile allows more than the portable semantics, and why it does not change the verdict: `"unreached: issue"` (the plan raises nowhere there), `"no double"` (nothing in the plan that reads the option meets a double), `"non-empty"` (no group of the aggregate is empty), `"no list"` (only lists and structs read the option), `"nonzero divisor"` (every division where the profile allows more has a nonzero constant as its divisor) or `"unreached: issue (assumed, checked on the data)"` (the plan raises nowhere there on data that passes the assumed checks, [Verdict.PROVED_WITH_CHECKS](Verdict.md#sverify.Verdict.PROVED_WITH_CHECKS)).
 
 `open: tuple[str, …]`  
 The options where the profile allows more and no reason applies: each leaves the postconditions it can reach unproved under the profile.
@@ -50,7 +50,7 @@ The portable profile's verdict, where the report's verdict is this one (`semanti
 
 | Name | Description |
 |----|----|
-| [line()](#line) | The verdict in one line, beside the portable route's ([portable](types.Postcondition.md#sverify.types.Postcondition.portable)). |
+| [line()](#line) | The verdict in one line. |
 
 ------------------------------------------------------------------------
 
@@ -58,11 +58,11 @@ The portable profile's verdict, where the report's verdict is this one (`semanti
 #### line()
 
 
-The verdict in one line, beside the portable route's ([portable](types.Postcondition.md#sverify.types.Postcondition.portable)).
+The verdict in one line.
 
 
 Usage
 
 ``` python
-line(portable)
+line()
 ```

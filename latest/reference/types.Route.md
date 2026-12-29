@@ -33,7 +33,8 @@ types.Route(
     unprobed_version=None,
     issues=(),
     theorem_facts=(),
-    settings=()
+    settings=(),
+    kept_checks=()
 )
 ```
 
@@ -66,7 +67,7 @@ For a failed transfer check: the options where the engine's choices are not with
 The plan's class on the engine ("Classes of an engine's functions" in `docs/core-semantics.md`): `"exact"`, `"observed"` (equal to a result the portable semantics allows up to `observation`), `"shim"`, or `"refused"` for a refusal; the worst over the options the proof depends on; `"exact"` where the tables give no class for those options (the translation's tests stand for them). None only for a run with `unverified=True`, which no proof reaches.
 
 `evidence: Evidence | None = None`  
-`"proved"` where every option's class is proved in Lean, `"tested"` where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which records none. It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (`docs/trusted-base.md`, "What a proved engine run covers").
+`"proved"` where every option's class is proved in Lean, `"tested"` where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which records none; but a native route is `"tested"` where a function with a domain, such as `sqrt`, reads a double the engine rounds, and no theorem says that its argument stays inside. It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (`docs/trusted-base.md`, "What a proved engine run covers").
 
 `shims: tuple[str, …] = ()`  
 The shims the translation writes for this plan, by option.
@@ -87,7 +88,7 @@ How the engine reads each input table, by name: its `ReadRoute` and why, recorde
 On Polars, the nodes of the plan's streaming plan that run on the in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by [Report.run](Report.run.md#sverify.Report.run): the in-memory engine's facts hold for those.
 
 `lenses: Lenses | None = None`  
-For an `"observed"` route: the observation up to which the engine's result equals one the portable semantics allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan's bound, …). None for the other classes.
+The observation up to which the engine's result equals one the portable semantics allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan's bound, …). Set for an `"observed"` route, and for a `"shim"` route where another option leaves such a difference; None where no option does.
 
 `bound_proved: bool | None = None`  
 Whether the tolerance in `observation` rests on a bound Lean proves (`Report._epsilon`); False where it rests on a test; None without one.
@@ -118,6 +119,9 @@ The facts the theorems rest on, where they prove the engine's model (`Rel.polars
 
 `settings: tuple[tuple[str, Any], …] = ()`  
 The engine settings the route was checked under, by name, as read from the session the run uses (`check_settings`): the settings its profile's facts assume. Empty where the engine has none to read, and on Spark before sverify's own session starts, which is read back when it does (`sverify_spark.engine.check_pinned`).
+
+`kept_checks: tuple[str, …] = ()`  
+The checks the run may stop on at a limit of the engine, where the portable semantics has a value, each by its kind, its operation and what it needs of the data ("overflow to infinity (avg): every partial sum of a group stays within the largest double"). The verdict stands (#5230, \#6141, rulings 521 T1 and 578).
 
 
 ## Attributes

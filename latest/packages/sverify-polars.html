@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -222,11 +222,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
     </ul>
   </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -290,7 +294,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#sverify_polars" id="toc-sverify_polars" class="nav-link active" data-scroll-target="#sverify_polars"><code>sverify_polars</code></a>
   <ul class="collapse">
   <li><a href="#PLUGIN" id="toc-PLUGIN" class="nav-link" data-scroll-target="#PLUGIN"><code>PLUGIN</code></a></li>
-  <li><a href="#SETTINGS" id="toc-SETTINGS" class="nav-link" data-scroll-target="#SETTINGS"><code>SETTINGS</code></a></li>
   </ul></li>
   <li><a href="#sverify_polars.engine" id="toc-sverify_polars.engine" class="nav-link" data-scroll-target="#sverify_polars.engine"><code>sverify_polars.engine</code></a>
   <ul class="collapse">
@@ -342,17 +345,12 @@ main section.level2 {
 </style>
 <section id="sverify_polars" class="level1">
 <h1><code>sverify_polars</code></h1>
-<p>sverify’s Polars engine (#1189): plans translated to lazy frames (<code>sverify_polars.engine</code>), with shims where Polars differs from the portable semantics (<code>sverify_polars.shims</code>), registered as the <a href="../reference/profiles.ProfilePlugin.html#sverify.profiles.ProfilePlugin" class="gdls-link gdls-code">ProfilePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.profiles</code>.</p>
+<p>sverify’s Polars engine (#1189): plans translated to lazy frames (<code>sverify_polars.engine</code>), with shims where Polars differs from the portable semantics (<code>sverify_polars.shims</code>), registered as the <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> <code>PLUGIN</code> under the entry-point group <code>sverify.engines</code>.</p>
 <p>Polars’s settings: sverify runs the streaming engine (<code>collect(engine= "streaming")</code>, #605); the in-memory engine is legacy. The check refuses an engine affinity that forces another engine (<code>pl.Config.set_engine_affinity( "in-memory")</code>, which writes <code>POLARS_ENGINE_AFFINITY</code>). With the engine pinned, it is defence in depth.</p>
 <section id="PLUGIN" class="level2">
 <h2 class="anchored" data-anchor-id="PLUGIN"><code>PLUGIN</code></h2>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>PLUGIN</span></code></pre></div>
-<p>Polars’s plugin, registered under the entry-point group <code>sverify.profiles</code>.</p>
-</section>
-<section id="SETTINGS" class="level2">
-<h2 class="anchored" data-anchor-id="SETTINGS"><code>SETTINGS</code></h2>
-<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>SETTINGS: <span class="bu">tuple</span>[Setting, ...]</span></code></pre></div>
-<p>The settings Polars’s profile assumes.</p>
+<p>Polars’s plugin, registered under the entry-point group <code>sverify.engines</code>.</p>
 </section>
 </section>
 <section id="sverify_polars.engine" class="level1">
@@ -374,7 +372,7 @@ main section.level2 {
 </ul>
 <section id="RuntimeIssue" class="level2">
 <h2 class="anchored" data-anchor-id="RuntimeIssue"><code>RuntimeIssue</code></h2>
-<div class="sourceCode" id="cb3"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> RuntimeIssue(<span class="pp">ArithmeticError</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> RuntimeIssue(<span class="pp">ArithmeticError</span>)</span></code></pre></div>
 <p>A runtime error happened on a row the operator evaluates: one of the <a href="../reference/types.Issue.html#sverify.types.Issue" class="gdls-link gdls-code">Issue</a>s of <code>analysis/Sverify/Analysis/Safety.lean</code>, which a checked plan is proved free of. <a href="../reference/types.Needed.html#sverify.types.Needed.issue" class="gdls-link gdls-code">issue</a> is its <code>Issue.name</code>, which <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.guards" class="gdls-link gdls-code">guards</a> selects by.</p>
 
 

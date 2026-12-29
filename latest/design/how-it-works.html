@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -222,11 +222,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
     </ul>
   </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../changelog.html"> 
+<span class="menu-text">Changelog</span></a>
+  </li>  
 </ul>
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -425,7 +429,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>For using sverify, start with <a href="../examples/examples.html">Getting started</a> and <a href="../examples/tasks.html">Tasks</a>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/proofs.md">Proofs</a> maps the proofs: each module’s job, and the theorems each guarantee rests on.</p>
+<p>For using sverify, start with <a href="../examples/examples.html">Getting started</a> and <a href="../examples/tasks.html">Tasks</a>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/proofs.md">Proofs</a> maps the proofs: each module’s job, and the theorems each guarantee rests on.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> ibis <span class="im">import</span> _</span>
@@ -475,9 +479,9 @@ rows (3):
   (1, "ada")
   (2, "unknown")
   (3, "ada")</code></pre>
-<p>The checker accepts the model’s fragment. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/core/Sverify/Core/Rel.lean"><code>core/Sverify/Core/Rel.lean</code></a> lists its operators. The coverage table under <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/coverage.md">What is supported</a> probes the fragment from the Ibis side. The catalogue’s <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/catalogue/features.toml"><code>features.toml</code></a> records it per feature. Function calls are matched by name in <code>extensions</code>, and the checker rejects anything else.</p>
+<p>The checker accepts the model’s fragment. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/core/Sverify/Core/Rel.lean"><code>core/Sverify/Core/Rel.lean</code></a> lists its operators. The coverage table under <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/coverage.md">What is supported</a> probes the fragment from the Ibis side. The catalogue’s <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/catalogue/features.toml"><code>features.toml</code></a> records it per feature. Function calls are matched by name in <code>extensions</code>, and the checker rejects anything else.</p>
 <p>The CLI also reports whether the plan is in the incremental fragment (<code>isIncremental</code>, which the proofs show equals the formal definition). It also reports whether writing the plan back out as JSON and re-parsing it gives the same plan (<code>roundtrip: ok</code>).</p>
-<p>The parser (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/frontend/Sverify/Frontend/Parse.lean">Parse.lean</a>) and writer (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/frontend/Sverify/Frontend/Write.lean">Write.lean</a>) are trusted, unproved code. The proofs are about <code>Rel</code>, so a parser bug would make the CLI check the wrong plan. The golden tests in <code>tests/fixtures</code> guard against that. The <code>df_*.json</code> fixtures are real plans that DataFusion’s Substrait producer (<code>datafusion==51.0.0</code>) wrote for the Ibis pipelines in <code>sverify_dev/examples.py</code>, before sverify stopped planning SQL with DataFusion (#211). They stay as static golden inputs (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/tests/fixtures/README.md"><code>tests/fixtures/README.md</code></a>). The other fixtures are hand-written.</p>
+<p>The parser (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/frontend/Sverify/Frontend/Parse.lean">Parse.lean</a>) and writer (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/frontend/Sverify/Frontend/Write.lean">Write.lean</a>) are trusted, unproved code. The proofs are about <code>Rel</code>, so a parser bug would make the CLI check the wrong plan. The golden tests in <code>tests/fixtures</code> guard against that. The <code>df_*.json</code> fixtures are real plans that DataFusion’s Substrait producer (<code>datafusion==51.0.0</code>) wrote for the Ibis pipelines in <code>sverify_dev/examples.py</code>, before sverify stopped planning SQL with DataFusion (#211). They stay as static golden inputs (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/tests/fixtures/README.md"><code>tests/fixtures/README.md</code></a>). The other fixtures are hand-written.</p>
 </section>
 <section id="how-incremental-views-work" class="level1">
 <h1>How incremental views work</h1>
@@ -502,7 +506,7 @@ rows (3):
 <ol type="1">
 <li>The query becomes a Substrait plan. An Ibis expression goes through the vendored <a href="#the-ibis-producer">Ibis producer</a>, and a SQL string through sverify’s own <a href="#the-sql-lift">SQL lift</a>.</li>
 <li><code>substrait-check --delta</code> compiles the plan into its delta plan and applies the weight-column encoding. It checks that the plan is incremental and well formed, then prints one Substrait plan.</li>
-<li>For each change batch, <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> registers the change tables <code>t$delta</code>: the rows plus <code>__weight</code> = ±1. It runs the delta plan as one query on the connection’s engine (DuckDB by default). It then sums the weights per row and merges the result into the view. A k-way join’s delta plan is one <code>UNION ALL</code> of its 2^k − 1 terms.</li>
+<li>For each change batch, <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> registers the change tables <code>t$delta</code>: the rows plus <code>__weight</code> = ±1. It runs the delta plan as one query on the connection’s engine. It then sums the weights per row and merges the result into the view. A k-way join’s delta plan is one <code>UNION ALL</code> of its 2^k − 1 terms.</li>
 </ol>
 <p>sverify reserves <code>$</code> in table names for the tables a refresh makes: <code>t$delta</code>, the state of a view and the others. A source or view whose name holds a <code>$</code> is refused where it is registered (#4647).</p>
 <p><code>python/tests/test_incremental.py</code> is a differential test with <code>hypothesis</code>. After random batches of inserts and deletes, the maintained view must equal the query recomputed from scratch. The test runs every pipeline in <code>sverify_dev/examples.py</code>: filters and projections, inner joins, self-joins, <code>UNION ALL</code>, cross products, and a filter-join-compute chain. It also runs one plain-SQL query, so the SQL entry point stays covered.</p>
@@ -516,7 +520,7 @@ rows (3):
 </ul>
 <p>The Ibis tables go through an in-memory Ibis DuckDB backend that views the Arrow tables. So Ibis’s own <code>.to_pyarrow()</code> works, and contracts find a table’s data. Tables store their doubles as the portable profile reads them (<a href="#doubles-under-the-portable-profile">doubles under the portable profile</a>).</p>
 <p>On DuckDB, sverify holds a Delta or Iceberg source as a scan (<a href="../reference/engines.Scan.html#sverify.engines.Scan" class="gdls-link gdls-code">sverify._scan.Scan</a>). A scan records the data files sverify keeps after its own pruning and the schema. It also records the source’s filter, and the rows that deletion vectors or position delete files remove, by file and row position. DuckDB reads the scan as a view over <code>read_parquet</code>. The Ibis backend views the same files, so the table never passes through Python.</p>
-<p>DuckDB casts the scan’s columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet’s NaN-free statistics (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/upstream/bugs/DD-4.json"><code>upstream/bugs/DD-4.json</code></a>). The other engines get the table as Arrow: <code>con.rows</code>, or an engine other than DuckDB, reads the scan into Arrow.</p>
+<p>DuckDB casts the scan’s columns to the types it gives the Arrow schema, and a column that no file has is NULL. Doubles are read as the portable profile has them. That also keeps DuckDB from trusting Parquet’s NaN-free statistics (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/upstream/bugs/DD-4.json"><code>upstream/bugs/DD-4.json</code></a>). The other engines get the table as Arrow: <code>con.rows</code>, or an engine other than DuckDB, reads the scan into Arrow.</p>
 <p>A refresh holds the table as the files of the new version, after DuckDB checks that the batch’s deletes are in the old files. If those files were vacuumed, the views reading the table are recomputed on the new snapshot. <code>python/tests/test_io_native.py</code> compares both paths at every version and through refreshes.</p>
 </section>
 <section id="view-state" class="level2">
@@ -529,11 +533,11 @@ rows (3):
 <p>On every engine, one plan adds up states and changes (<code>sverify._state.Merger</code>), and <code>substrait-check</code> checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine’s lowering groups rows as the portable semantics compares them, so the merge gives the same state on every engine (<code>python/tests/test_state.py</code> runs it on each).</p>
 <p>Two kinds of view have no merge plan:</p>
 <ul>
-<li>a view with an opaque column (binary or map), which no plan groups by (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations">D67</a>);</li>
+<li>a view with an opaque column (binary or map), which no plan groups by (<a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/decisions.md#d67-opaque-columns-a-kind-with-no-operations">D67</a>);</li>
 <li>on DuckDB, a view with a struct column, which DuckDB’s lowering refuses (<a href="https://github.com/AlexanderNenninger/sverify/issues/94">#94</a>).</li>
 </ul>
 <p>For these, the refresh adds the states up in the driver’s memory, not on the engine. It compares an opaque column’s values only for sameness, so the state holds the view’s rows and counts (ruling 438). When the refresh builds such a view’s state, it says so with a <a href="../reference/errors.SverifyWarning.html#sverify.errors.SverifyWarning" class="gdls-link gdls-code">SverifyWarning</a> that names the column. On DuckDB, Polars and a local Spark session the refresh goes on. On a Spark cluster or Spark Connect session the view is refused, since its whole state would pass through the driver. Spark refuses a view with a map column on any session: Spark compares no map values, and a delete or a sink’s merge looks the state’s rows up by every column. To keep such a state on the engine, leave the column out of the maintained view and join it back by key downstream.</p>
-<p>On DuckDB, a refresh changes a view’s state in place, at the cost of the change (the store’s <a href="../reference/io.StaticSource.html#sverify.io.StaticSource.apply" class="gdls-link gdls-code">apply</a>). The refresh looks up the state rows equal to a row of the change, with a null-safe equality join on the canonical values. It adds the change to them with the merge plan and replaces them. One DuckDB transaction does this for every view, so a failed commit changes no view. The state still holds each row once with its weight.</p>
+<p>On DuckDB, a refresh changes a view’s state in place, at the cost of the change (the store’s <a href="../reference/engines.Store.html#sverify.engines.Store.apply" class="gdls-link gdls-code">apply</a>). The refresh looks up the state rows equal to a row of the change, with a null-safe equality join on the canonical values. It adds the change to them with the merge plan and replaces them. One DuckDB transaction does this for every view, so a failed commit changes no view. The state still holds each row once with its weight.</p>
 <p>A view is merged in full when something reads its new contents before the commit: a view recomputed on the new tables, or the audit. Each view keeps a log of its changes for the sinks that have not written them yet. A sink writes their sum (<code>IncrementalView.changes_since</code>), so no old state is kept.</p>
 <p>On Polars and Spark, a refresh writes the change as a new part and leaves the state’s other parts where they are. The state then stays out of the Python process (#1329). Sverify adds the parts up, with the same merge plan, in three cases:</p>
 <ul>
@@ -553,8 +557,8 @@ rows (3):
 </section>
 <section id="sinks" class="level2">
 <h2 class="anchored" data-anchor-id="sinks">Sinks</h2>
-<p>A sink’s first write, and every write that replaces its rows, commits Parquet files the node’s engine writes: DuckDB, Polars and Spark each write the state, cast to the sink’s schema with its NOT NULL columns and Iceberg’s field ids, in a new directory of the table’s (the runtime’s <a href="../reference/engines.parts.Backend.html#sverify.engines.parts.Backend.write_files" class="gdls-link gdls-code">write_files</a>). The state never comes back to the Python process. Before the commit, the engine checks the rows against each constraint the sink adds, by the guarantee’s plan, and the footers’ NULL counts give the NOT NULL columns. A refused write removes its files.</p>
-<p>A change, on DuckDB, is written by DuckDB too (<code>sverify_duckdb.sink</code>, its runtime’s <a href="../reference/profiles.Runtime.html#sverify.profiles.Runtime.sink_writer" class="gdls-link gdls-code">sink_writer</a>): the rows the change inserts, cast to the sink’s schema. To find the rows a change deletes, DuckDB joins the sink’s scan to the deleted rows by the model’s row equality. The scan carries each row’s file and position, and the join takes one position per deleted copy. On Polars and Spark a change goes through delta-rs and pyiceberg, since it is the size of the change.</p>
+<p>A sink’s first write, and every write that replaces its rows, commits Parquet files the node’s engine writes: DuckDB, Polars and Spark each write the state, cast to the sink’s schema with its NOT NULL columns and Iceberg’s field ids, in a new directory of the table’s (the runtime’s <a href="../reference/engines.Store.html#sverify.engines.Store.write_files" class="gdls-link gdls-code">write_files</a>). The state never comes back to the Python process. Before the commit, the engine checks the rows against each constraint the sink adds, by the guarantee’s plan, and the footers’ NULL counts give the NOT NULL columns. A refused write removes its files.</p>
+<p>A change, on DuckDB, is written by DuckDB too (<code>sverify_duckdb.sink</code>, its runtime’s <a href="../reference/engines.Store.html#sverify.engines.Store.sink_writer" class="gdls-link gdls-code">sink_writer</a>): the rows the change inserts, cast to the sink’s schema. To find the rows a change deletes, DuckDB joins the sink’s scan to the deleted rows by the model’s row equality. The scan carries each row’s file and position, and the join takes one position per deleted copy. On Polars and Spark a change goes through delta-rs and pyiceberg, since it is the size of the change.</p>
 <p>Sverify then commits the files:</p>
 <ul>
 <li>For Delta, it commits add and remove actions in one transaction, with the transaction <code>(app_id, epoch)</code>. The files holding deleted rows are rewritten without them.</li>
@@ -631,7 +635,7 @@ rows (3):
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(ensures<span class="op">=</span>[_.amount <span class="op">&lt;</span> <span class="dv">100</span>], on_unproved<span class="op">=</span><span class="st">"check"</span>, check_engine<span class="op">=</span><span class="st">"duckdb"</span>)</span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> passthrough(orders): ...</span></code></pre></div>
 <p><a href="../design/engine-profiles.html#the-translations-today">Engine profiles</a> gives each engine’s translation, what it pins, how it is tested and its known gaps.</p>
-<p>Some parts are trusted: the parser and writer, the glue, the translators, each engine’s execution and the size hypothesis. Golden tests, round trips and the differential tests cover them. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/proofs.md#what-is-trusted">What is trusted</a> lists each.</p>
+<p>Some parts are trusted: the parser and writer, the glue, the translators, each engine’s execution and the size hypothesis. Golden tests, round trips and the differential tests cover them. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/proofs.md#what-is-trusted">What is trusted</a> lists each.</p>
 </section>
 </section>
 <section id="how-the-results-are-checked" class="level1">
@@ -643,7 +647,7 @@ rows (3):
 </section>
 <section id="what-is-proved" class="level1">
 <h1>What is proved</h1>
-<p><a href="../design/proved-theorems.html">Proved theorems</a> lists what <code>lake build</code> re-checks for each guarantee: contracts, composition, runtime errors, incremental view maintenance and table formats. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/proofs.md">Proofs</a> maps each guarantee to its module.</p>
+<p><a href="../design/proved-theorems.html">Proved theorems</a> lists what <code>lake build</code> re-checks for each guarantee: contracts, composition, runtime errors, incremental view maintenance and table formats. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/proofs.md">Proofs</a> maps each guarantee to its module.</p>
 </section>
 <section id="where-an-engine-evaluates-an-expression" class="level1">
 <h1>Where an engine evaluates an expression</h1>
@@ -654,7 +658,7 @@ rows (3):
 <li>A <code>CASE</code> evaluates a branch only on the rows that take it.</li>
 <li>Each part of a condition that always runs may run on the rows of the join inputs it reads alone, even when another input is empty. DuckDB’s filter pushdown and hash joins do this (#1484).</li>
 </ul>
-<p>The header of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/analysis/Sverify/Analysis/Safety.lean"><code>Safety.lean</code></a> states these assumptions. The checker proves that it reports every issue they allow, on every order of the ties (<a href="../design/proved-theorems.html#runtime-errors">the runtime-error theorems</a>).</p>
+<p>The header of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/analysis/Sverify/Analysis/Safety.lean"><code>Safety.lean</code></a> states these assumptions. The checker proves that it reports every issue they allow, on every order of the ties (<a href="../design/proved-theorems.html#runtime-errors">the runtime-error theorems</a>).</p>
 </section>
 <section id="modelling-choices" class="level1">
 <h1>Modelling choices</h1>

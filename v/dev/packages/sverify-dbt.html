@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -446,7 +446,7 @@ result.write_selectors("path/to/project/selectors.yml")</code></pre>
 <section id="checkresult.skippable" class="level2">
 <h2 class="anchored" data-anchor-id="checkresult.skippable"><code>CheckResult.skippable</code></h2>
 <div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>skippable</span></code></pre></div>
-<p>The proved tests <code>dbt build</code> may skip (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> less an incremental model’s tests that its incremental runs can still break).</p>
+<p>The proved tests <code>dbt build</code> may skip (<a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> less those that must run, <code>TestResult.must_run</code>).</p>
 </section>
 <section id="checkresult.refused_contracts" class="level2">
 <h2 class="anchored" data-anchor-id="checkresult.refused_contracts"><code>CheckResult.refused_contracts</code></h2>
@@ -645,7 +645,7 @@ result.write_selectors("path/to/project/selectors.yml")</code></pre>
 <section id="testresult.must_run" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.must_run"><code>TestResult.must_run</code></h2>
 <div class="sourceCode" id="cb49"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>must_run</span></code></pre></div>
-<p>Whether <code>dbt build</code> must run the test though it is proved: True for a test of a model whose built table is not its SELECT’s rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), for a test of a model whose proof assumes something that dbt does not check (<code>ModelResult.assumed</code>), and for a test that stores its failures (<code>store_failures</code>), which a skip would leave as the last run wrote them.</p>
+<p>Whether <code>dbt build</code> must run the test though it is proved: True for a test of a model whose built table is not its SELECT’s rows alone (an incremental model, or another materialization than a table or view), for every test of a model that reads such a table, directly or through others, whose columns may have older types, for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), for a test whose proof assumes something that dbt does not check (<code>ModelResult.assumed</code>), and for a test that stores its failures (<code>store_failures</code>), which a skip would leave as the last run wrote them.</p>
 </section>
 <section id="testresult.would_hold" class="level2">
 <h2 class="anchored" data-anchor-id="testresult.would_hold"><code>TestResult.would_hold</code></h2>

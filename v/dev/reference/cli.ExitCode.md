@@ -18,7 +18,7 @@ cli.ExitCode
 
 
 `PROVED`  
-0, every node proved, or its unproved postconditions checked on the data (`on_unproved="check"`, unless `--require-proved`); a refresh committed every row.
+0, every node proved, or its unproved postconditions checked on the data (`on_unproved="check"`, unless `--require-proved`); a refresh committed every row; `explain` explained the code; a dbt project passed `--fail-on`. The JSON's [status](Node.status.md#sverify.Node.status) says what was proved.
 
 `NOT_PROVED`  
 1, a node is not proved.
@@ -59,7 +59,7 @@ cli.ExitCode
 | [UNSUPPORTED](#UNSUPPORTED) |  |
 | [USAGE](#USAGE) |  |
 | [meaning](#meaning) | The code's line in `sverify --help`. |
-| [status](#status) | The code in words, the JSON's [status](Node.status.md#sverify.Node.status), such as `"not_proved"`. |
+| [status](#status) | The code in words, such as `"not_proved"`: the JSON's [status](Node.status.md#sverify.Node.status). 0 is |
 
 ------------------------------------------------------------------------
 
@@ -160,7 +160,10 @@ The code's line in `sverify --help`.
 #### status
 
 
-The code in words, the JSON's [status](Node.status.md#sverify.Node.status), such as `"not_proved"`.
+The code in words, such as `"not_proved"`: the JSON's [status](Node.status.md#sverify.Node.status). 0 is
 
 
 `status: str`
+
+
+`"ok"`, since the code alone doesn't say that anything was proved (#6325): a command that proved something says so itself.

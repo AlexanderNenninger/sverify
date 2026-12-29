@@ -390,7 +390,8 @@ Then verify under the engine's own semantics. CI runs this step and the run abov
 ``` python
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
-report = sv.verify(step, tables=schemas, semantics="toysql")
+bound = {"orders": ["amount < 1000"]}  # without it, amount + 1 may overflow
+report = sv.verify(step, tables=schemas, requires=bound, semantics="toysql")
 print(report.meaning.semantics, report.meaning.verdict)
 # toysql proved
 ```

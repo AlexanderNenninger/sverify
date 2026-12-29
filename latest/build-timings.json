@@ -1,1453 +1,1483 @@
 {
-  "build_time": "2026-12-27T17:47:05Z",
-  "total_seconds": 314.235,
+  "build_time": "2026-12-29T01:41:22Z",
+  "total_seconds": 366.504,
   "versions": {
-    "0.12": {
-      "seconds": 314.235,
+    "0.13": {
+      "seconds": 366.504,
       "pages": [
         {
           "page": "semantics/upgrading.md",
-          "seconds": 51.283,
+          "seconds": 60.282,
           "frozen": false
         },
         {
           "page": "ledgers/polars-facts.md",
-          "seconds": 13.366,
+          "seconds": 15.248,
           "frozen": false
         },
         {
           "page": "ledgers/duckdb-facts.md",
-          "seconds": 10.375,
+          "seconds": 13.129,
           "frozen": false
         },
         {
           "page": "ledgers/spark-facts.md",
-          "seconds": 8.368,
+          "seconds": 10.765,
           "frozen": false
         },
         {
           "page": "ledgers/upstream-bugs.md",
-          "seconds": 4.375,
+          "seconds": 5.748,
+          "frozen": false
+        },
+        {
+          "page": "changelog.qmd",
+          "seconds": 4.206,
           "frozen": false
         },
         {
           "page": "semantics/portable-semantics.md",
-          "seconds": 2.775,
-          "frozen": false
-        },
-        {
-          "page": "index.qmd",
-          "seconds": 2.262,
+          "seconds": 3.231,
           "frozen": false
         },
         {
           "page": "reference/sql.Dialect.qmd",
-          "seconds": 2.225,
+          "seconds": 2.62,
           "frozen": false
         },
         {
           "page": "design/trusted-base.md",
-          "seconds": 2.167,
+          "seconds": 2.581,
           "frozen": false
         },
         {
           "page": "ledgers/realizability.md",
-          "seconds": 2.107,
-          "frozen": false
-        },
-        {
-          "page": "design/engine-profiles.md",
-          "seconds": 1.73,
-          "frozen": false
-        },
-        {
-          "page": "reference/index.qmd",
-          "seconds": 1.412,
+          "seconds": 2.347,
           "frozen": false
         },
         {
           "page": "ledgers/index.qmd",
-          "seconds": 1.309,
+          "seconds": 2.072,
           "frozen": false
         },
         {
-          "page": "design/optimizations.md",
-          "seconds": 1.273,
+          "page": "design/engine-profiles.md",
+          "seconds": 1.902,
+          "frozen": false
+        },
+        {
+          "page": "reference/index.qmd",
+          "seconds": 1.583,
           "frozen": false
         },
         {
           "page": "reference/Report.qmd",
-          "seconds": 1.211,
+          "seconds": 1.578,
           "frozen": false
         },
         {
-          "page": "reference/profiles.Runtime.qmd",
-          "seconds": 1.094,
+          "page": "reference/Node.to_pandas.qmd",
+          "seconds": 1.356,
           "frozen": false
         },
         {
-          "page": "dbt/dbt-measurements.md",
-          "seconds": 1.093,
+          "page": "design/optimizations.md",
+          "seconds": 1.355,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Store.qmd",
+          "seconds": 1.297,
           "frozen": false
         },
         {
           "page": "design/float-bounds.md",
-          "seconds": 1.06,
+          "seconds": 1.256,
           "frozen": false
         },
         {
-          "page": "design/how-it-works.md",
-          "seconds": 1.053,
+          "page": "dbt/dbt-measurements.md",
+          "seconds": 1.152,
           "frozen": false
         },
         {
-          "page": "examples/how-to-command-line.md",
-          "seconds": 1.027,
-          "frozen": false
-        },
-        {
-          "page": "skills.qmd",
-          "seconds": 1.002,
+          "page": "reference/ContractedTransform.qmd",
+          "seconds": 1.09,
           "frozen": false
         },
         {
           "page": "ledgers/spec-gaps.md",
-          "seconds": 0.968,
+          "seconds": 1.076,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.Backend.qmd",
+          "seconds": 1.064,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Runner.qmd",
+          "seconds": 1.049,
+          "frozen": false
+        },
+        {
+          "page": "package-info.qmd",
+          "seconds": 1.03,
+          "frozen": false
+        },
+        {
+          "page": "dbt/how-to-dbt.md",
+          "seconds": 1.029,
+          "frozen": false
+        },
+        {
+          "page": "design/how-it-works.md",
+          "seconds": 1.028,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-command-line.md",
+          "seconds": 1.018,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Route.qmd",
+          "seconds": 1.004,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Source.qmd",
+          "seconds": 0.998,
+          "frozen": false
+        },
+        {
+          "page": "semantics/stability.md",
+          "seconds": 0.995,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Connection.qmd",
+          "seconds": 0.984,
           "frozen": false
         },
         {
           "page": "ledgers/other-facts.md",
+          "seconds": 0.959,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.run.qmd",
+          "seconds": 0.954,
+          "frozen": false
+        },
+        {
+          "page": "reference/cli.ExitCode.qmd",
+          "seconds": 0.946,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.EnginePlugin.qmd",
+          "seconds": 0.943,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.DeltaSource.qmd",
+          "seconds": 0.941,
+          "frozen": false
+        },
+        {
+          "page": "design/rejections.md",
+          "seconds": 0.941,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Storage.qmd",
+          "seconds": 0.94,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.IcebergSink.qmd",
           "seconds": 0.928,
           "frozen": false
         },
         {
           "page": "design/nested-values.md",
-          "seconds": 0.926,
-          "frozen": false
-        },
-        {
-          "page": "design/build-an-engine-plugin.md",
-          "seconds": 0.925,
-          "frozen": false
-        },
-        {
-          "page": "semantics/stability.md",
-          "seconds": 0.919,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Source.qmd",
-          "seconds": 0.909,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Postcondition.qmd",
-          "seconds": 0.896,
-          "frozen": false
-        },
-        {
-          "page": "dbt/how-to-dbt.md",
-          "seconds": 0.894,
-          "frozen": false
-        },
-        {
-          "page": "reference/ContractedTransform.qmd",
-          "seconds": 0.888,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Route.qmd",
-          "seconds": 0.869,
-          "frozen": false
-        },
-        {
-          "page": "design/rejections.md",
-          "seconds": 0.86,
-          "frozen": false
-        },
-        {
-          "page": "package-info.qmd",
-          "seconds": 0.853,
-          "frozen": false
-        },
-        {
-          "page": "examples/examples.md",
-          "seconds": 0.85,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.DeltaSource.qmd",
-          "seconds": 0.839,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Lenses.qmd",
-          "seconds": 0.837,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.parts.Backend.qmd",
-          "seconds": 0.835,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.StageRefresh.qmd",
-          "seconds": 0.833,
-          "frozen": false
-        },
-        {
-          "page": "examples/how-to-quarantine.md",
-          "seconds": 0.832,
-          "frozen": false
-        },
-        {
-          "page": "reference/transform.qmd",
-          "seconds": 0.83,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Sink.qmd",
-          "seconds": 0.829,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.IcebergSource.qmd",
-          "seconds": 0.828,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.IcebergSink.qmd",
-          "seconds": 0.827,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.StaticSource.qmd",
-          "seconds": 0.824,
-          "frozen": false
-        },
-        {
-          "page": "design/report.md",
-          "seconds": 0.823,
-          "frozen": false
-        },
-        {
-          "page": "reference/verify.qmd",
-          "seconds": 0.813,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.SourceBatch.qmd",
-          "seconds": 0.811,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.Connection.qmd",
-          "seconds": 0.809,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Issue.qmd",
-          "seconds": 0.807,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.RetentionReport.qmd",
-          "seconds": 0.807,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.run.qmd",
-          "seconds": 0.798,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.DeltaSink.qmd",
-          "seconds": 0.797,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Refresh.qmd",
-          "seconds": 0.797,
-          "frozen": false
-        },
-        {
-          "page": "reference/testing.FlightLog.qmd",
-          "seconds": 0.795,
-          "frozen": false
-        },
-        {
-          "page": "reference/rows_per.qmd",
-          "seconds": 0.787,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.ProfilePlugin.qmd",
-          "seconds": 0.782,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Group.qmd",
-          "seconds": 0.781,
+          "seconds": 0.927,
           "frozen": false
         },
         {
           "page": "reference/Node.refresh.qmd",
-          "seconds": 0.778,
+          "seconds": 0.922,
           "frozen": false
         },
         {
-          "page": "reference/io.Storage.qmd",
-          "seconds": 0.776,
+          "page": "design/build-an-engine-plugin.md",
+          "seconds": 0.922,
           "frozen": false
         },
         {
-          "page": "reference/openlineage.Upstream.qmd",
-          "seconds": 0.771,
+          "page": "skills.qmd",
+          "seconds": 0.92,
           "frozen": false
         },
         {
-          "page": "reference/io.Resolver.qmd",
-          "seconds": 0.769,
+          "page": "reference/io.SourceBatch.qmd",
+          "seconds": 0.917,
           "frozen": false
         },
         {
-          "page": "reference/testing.assert_contract.qmd",
-          "seconds": 0.767,
+          "page": "reference/engines.Profile.qmd",
+          "seconds": 0.913,
           "frozen": false
         },
         {
-          "page": "reference/io.Stored.qmd",
-          "seconds": 0.765,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.BatchRefresh.qmd",
-          "seconds": 0.763,
+          "page": "reference/engines.Lifted.qmd",
+          "seconds": 0.91,
           "frozen": false
         },
         {
           "page": "reference/engines.parts.PartsState.qmd",
-          "seconds": 0.761,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.SourceRefresh.qmd",
-          "seconds": 0.761,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.ExitCode.qmd",
-          "seconds": 0.759,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.from_query.qmd",
-          "seconds": 0.757,
-          "frozen": false
-        },
-        {
-          "page": "reference/sql.to_sql.qmd",
-          "seconds": 0.757,
-          "frozen": false
-        },
-        {
-          "page": "reference/approx.qmd",
-          "seconds": 0.756,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Meaning.qmd",
-          "seconds": 0.755,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.UnsupportedError.qmd",
-          "seconds": 0.754,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.FlightSource.qmd",
-          "seconds": 0.75,
-          "frozen": false
-        },
-        {
-          "page": "reference/threshold.qmd",
-          "seconds": 0.748,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.QuarantineReport.qmd",
-          "seconds": 0.747,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.run.qmd",
-          "seconds": 0.746,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.UnsupportedError.qmd",
-          "seconds": 0.746,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.SQLFrontEnd.qmd",
-          "seconds": 0.746,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Rewrites.qmd",
-          "seconds": 0.746,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.run_sharded.qmd",
-          "seconds": 0.745,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.Profile.qmd",
-          "seconds": 0.744,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Needed.qmd",
-          "seconds": 0.743,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Within.qmd",
-          "seconds": 0.74,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.SverifyDeprecationWarning.qmd",
-          "seconds": 0.739,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.Lineage.qmd",
-          "seconds": 0.739,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Secret.qmd",
-          "seconds": 0.738,
-          "frozen": false
-        },
-        {
-          "page": "reference/odcs.ODCSContract.qmd",
-          "seconds": 0.738,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.quarantined.qmd",
-          "seconds": 0.736,
-          "frozen": false
-        },
-        {
-          "page": "reference/testing.assert_engines_agree.qmd",
-          "seconds": 0.736,
-          "frozen": false
-        },
-        {
-          "page": "reference/asof_join.qmd",
-          "seconds": 0.733,
-          "frozen": false
-        },
-        {
-          "page": "reference/equivalent.qmd",
-          "seconds": 0.733,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.parts.PartsStore.qmd",
-          "seconds": 0.732,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.Events.qmd",
-          "seconds": 0.732,
-          "frozen": false
-        },
-        {
-          "page": "reference/sql.Kind.qmd",
-          "seconds": 0.732,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Approx.qmd",
-          "seconds": 0.731,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.NodeStatus.qmd",
-          "seconds": 0.731,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.read_tables.qmd",
-          "seconds": 0.73,
-          "frozen": false
-        },
-        {
-          "page": "reference/testing.cases.qmd",
-          "seconds": 0.73,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.to_substrait.qmd",
-          "seconds": 0.729,
-          "frozen": false
-        },
-        {
-          "page": "reference/odcs.export.qmd",
-          "seconds": 0.729,
+          "seconds": 0.91,
           "frozen": false
         },
         {
           "page": "reference/engines.Scan.qmd",
-          "seconds": 0.728,
+          "seconds": 0.907,
           "frozen": false
         },
         {
-          "page": "reference/io.VersionedSource.qmd",
-          "seconds": 0.728,
+          "page": "reference/engines.UnsupportedError.qmd",
+          "seconds": 0.902,
           "frozen": false
         },
         {
-          "page": "reference/io.Contract.qmd",
-          "seconds": 0.727,
+          "page": "reference/io.DeltaSink.qmd",
+          "seconds": 0.901,
           "frozen": false
         },
         {
-          "page": "reference/types.References.qmd",
-          "seconds": 0.725,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.to_sql.qmd",
-          "seconds": 0.724,
-          "frozen": false
-        },
-        {
-          "page": "reference/references.qmd",
-          "seconds": 0.724,
-          "frozen": false
-        },
-        {
-          "page": "ledgers/coverage.md",
-          "seconds": 0.724,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.NonOverlapping.qmd",
-          "seconds": 0.723,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.Setting.qmd",
-          "seconds": 0.722,
-          "frozen": false
-        },
-        {
-          "page": "reference/testing.source.qmd",
-          "seconds": 0.722,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.Checked.qmd",
-          "seconds": 0.721,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.Lifted.qmd",
-          "seconds": 0.721,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.to_sql.qmd",
-          "seconds": 0.72,
-          "frozen": false
-        },
-        {
-          "page": "reference/odcs.read.qmd",
-          "seconds": 0.72,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Threshold.qmd",
-          "seconds": 0.719,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.read.qmd",
-          "seconds": 0.718,
-          "frozen": false
-        },
-        {
-          "page": "reference/Verdict.qmd",
-          "seconds": 0.717,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.SinkWrite.qmd",
-          "seconds": 0.717,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Key.qmd",
-          "seconds": 0.717,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.SQLStep.qmd",
-          "seconds": 0.717,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.pipe.qmd",
-          "seconds": 0.716,
-          "frozen": false
-        },
-        {
-          "page": "reference/arrives_within.qmd",
-          "seconds": 0.716,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.sink_from.qmd",
-          "seconds": 0.716,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.marquez.qmd",
-          "seconds": 0.716,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.ColumnFacts.qmd",
-          "seconds": 0.716,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Discharged.qmd",
-          "seconds": 0.716,
-          "frozen": false
-        },
-        {
-          "page": "reference/unique.qmd",
-          "seconds": 0.715,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.asof_joins.qmd",
-          "seconds": 0.714,
-          "frozen": false
-        },
-        {
-          "page": "reference/max_rows.qmd",
-          "seconds": 0.714,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.DatasetKind.qmd",
-          "seconds": 0.714,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.budget.qmd",
-          "seconds": 0.713,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.PlannedCondition.qmd",
-          "seconds": 0.713,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.substrait_json.qmd",
-          "seconds": 0.712,
-          "frozen": false
-        },
-        {
-          "page": "reference/non_overlapping.qmd",
-          "seconds": 0.712,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Counterexample.qmd",
-          "seconds": 0.712,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.DialectDifference.qmd",
-          "seconds": 0.712,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Status.qmd",
-          "seconds": 0.712,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.Discovery.qmd",
-          "seconds": 0.711,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.SverifyError.qmd",
-          "seconds": 0.711,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.to_substrait.qmd",
-          "seconds": 0.71,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.route.qmd",
-          "seconds": 0.71,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.ConditionFailure.qmd",
-          "seconds": 0.71,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.Query.qmd",
-          "seconds": 0.71,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Reading.qmd",
-          "seconds": 0.71,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.probed_footer_type.qmd",
-          "seconds": 0.709,
-          "frozen": false
-        },
-        {
-          "page": "reference/DATASET_KINDS.qmd",
-          "seconds": 0.708,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.to_sql.qmd",
-          "seconds": 0.708,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.parts.Lazy.qmd",
-          "seconds": 0.708,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.EqualityDelete.qmd",
-          "seconds": 0.707,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Batch.qmd",
-          "seconds": 0.707,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.from_frame.qmd",
-          "seconds": 0.707,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.Unique.qmd",
-          "seconds": 0.707,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.Sharded.qmd",
-          "seconds": 0.706,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.SverifyWarning.qmd",
-          "seconds": 0.706,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Fact.qmd",
-          "seconds": 0.706,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.from_files.qmd",
-          "seconds": 0.706,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.to_polars.qmd",
-          "seconds": 0.705,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.SinkChange.qmd",
-          "seconds": 0.705,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.Assertion.qmd",
-          "seconds": 0.705,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.plugins.qmd",
-          "seconds": 0.705,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.engine_plan.qmd",
-          "seconds": 0.704,
-          "frozen": false
-        },
-        {
-          "page": "reference/odcs.Unread.qmd",
-          "seconds": 0.704,
-          "frozen": false
-        },
-        {
-          "page": "reference/odcs.write.qmd",
-          "seconds": 0.704,
-          "frozen": false
-        },
-        {
-          "page": "reference/within.qmd",
-          "seconds": 0.704,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.parts.Part.qmd",
-          "seconds": 0.703,
-          "frozen": false
-        },
-        {
-          "page": "reference/sql.Unsupported.qmd",
-          "seconds": 0.703,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.RowsPer.qmd",
-          "seconds": 0.703,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.qmd",
-          "seconds": 0.702,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.check_inputs.qmd",
-          "seconds": 0.702,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.sarif.qmd",
-          "seconds": 0.702,
-          "frozen": false
-        },
-        {
-          "page": "reference/connect.qmd",
-          "seconds": 0.702,
+          "page": "reference/io.StaticSource.qmd",
+          "seconds": 0.9,
           "frozen": false
         },
         {
           "page": "reference/errors.MemoryLimitError.qmd",
-          "seconds": 0.702,
+          "seconds": 0.898,
           "frozen": false
         },
         {
-          "page": "reference/errors.PreconditionError.qmd",
-          "seconds": 0.702,
+          "page": "reference/errors.UnsupportedError.qmd",
+          "seconds": 0.898,
           "frozen": false
         },
         {
-          "page": "reference/cli.discover.qmd",
-          "seconds": 0.701,
+          "page": "reference/asof_join.qmd",
+          "seconds": 0.897,
           "frozen": false
         },
         {
-          "page": "reference/engines.plan.delta_plans.qmd",
-          "seconds": 0.701,
+          "page": "reference/engines.SQLFrontEnd.qmd",
+          "seconds": 0.897,
           "frozen": false
         },
         {
-          "page": "reference/errors.CompositionError.qmd",
-          "seconds": 0.701,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.UnprovedWarning.qmd",
-          "seconds": 0.701,
+          "page": "reference/engines.run_sharded.qmd",
+          "seconds": 0.894,
           "frozen": false
         },
         {
           "page": "reference/group.qmd",
-          "seconds": 0.701,
+          "seconds": 0.894,
           "frozen": false
         },
         {
-          "page": "reference/profiles.dialect_tables.qmd",
-          "seconds": 0.701,
+          "page": "reference/cli.Discovery.qmd",
+          "seconds": 0.892,
           "frozen": false
         },
         {
-          "page": "reference/engines.plan.quantile_fraction.qmd",
-          "seconds": 0.7,
+          "page": "reference/engines.run.qmd",
+          "seconds": 0.886,
           "frozen": false
         },
         {
-          "page": "reference/errors.NotShardable.qmd",
-          "seconds": 0.7,
+          "page": "reference/io.IcebergSource.qmd",
+          "seconds": 0.886,
           "frozen": false
         },
         {
-          "page": "reference/Report.from_substrait.qmd",
-          "seconds": 0.699,
+          "page": "reference/cli.Checked.qmd",
+          "seconds": 0.884,
           "frozen": false
         },
         {
-          "page": "reference/cli.junit.qmd",
-          "seconds": 0.699,
+          "page": "reference/connect.qmd",
+          "seconds": 0.884,
           "frozen": false
         },
         {
-          "page": "reference/io.CredentialUse.qmd",
-          "seconds": 0.699,
+          "page": "reference/types.Postcondition.qmd",
+          "seconds": 0.882,
           "frozen": false
         },
         {
-          "page": "reference/types.MaxRows.qmd",
-          "seconds": 0.699,
-          "frozen": false
-        },
-        {
-          "page": "reference/sql.dialect_of.qmd",
-          "seconds": 0.698,
-          "frozen": false
-        },
-        {
-          "page": "reference/testing.installed_engines.qmd",
-          "seconds": 0.698,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.__repr__.qmd",
-          "seconds": 0.697,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.write.qmd",
-          "seconds": 0.697,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.Dialect.qmd",
-          "seconds": 0.697,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.parts.PartsRows.qmd",
-          "seconds": 0.697,
-          "frozen": false
-        },
-        {
-          "page": "reference/openlineage.LineageWarning.qmd",
-          "seconds": 0.697,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.credentials.qmd",
-          "seconds": 0.696,
-          "frozen": false
-        },
-        {
-          "page": "reference/odcs.UnreadRuleWarning.qmd",
-          "seconds": 0.696,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.to_json.qmd",
-          "seconds": 0.695,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.ConditionError.qmd",
-          "seconds": 0.695,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Changes.qmd",
-          "seconds": 0.695,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.installed.qmd",
-          "seconds": 0.695,
-          "frozen": false
-        },
-        {
-          "page": "reference/sql.DIALECTS.qmd",
-          "seconds": 0.695,
-          "frozen": false
-        },
-        {
-          "page": "reference/types.ArrivesWithin.qmd",
-          "seconds": 0.695,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.status.qmd",
-          "seconds": 0.693,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.parts.part_glob.qmd",
-          "seconds": 0.693,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.function_names.qmd",
-          "seconds": 0.693,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.mod_digits.qmd",
-          "seconds": 0.693,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.PostconditionError.qmd",
-          "seconds": 0.693,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.fresh.qmd",
-          "seconds": 0.693,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.DECIMAL_MOD_38.qmd",
-          "seconds": 0.692,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.from_json.qmd",
-          "seconds": 0.69,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.RouteError.qmd",
-          "seconds": 0.69,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.sum_digits.qmd",
-          "seconds": 0.689,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.SchemaError.qmd",
-          "seconds": 0.689,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.written_plan.qmd",
-          "seconds": 0.688,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.ConcurrentWriteError.qmd",
-          "seconds": 0.688,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.PluginConflictError.qmd",
-          "seconds": 0.688,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.set_resolver.qmd",
-          "seconds": 0.688,
-          "frozen": false
-        },
-        {
-          "page": "reference/sql.parse_plan.qmd",
-          "seconds": 0.688,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.rename_tables.qmd",
-          "seconds": 0.687,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.widen_tables.qmd",
-          "seconds": 0.687,
-          "frozen": false
-        },
-        {
-          "page": "reference/key.qmd",
-          "seconds": 0.687,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.MERGE_A.qmd",
-          "seconds": 0.687,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.github.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.main.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/cli.summary.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.Native.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.plan.avg_digits.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.NotIncrementalError.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.UnverifiedRunError.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/testing.LeanRaised.qmd",
-          "seconds": 0.686,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.UnverifiedRunWarning.qmd",
-          "seconds": 0.685,
-          "frozen": false
-        },
-        {
-          "page": "examples/how-to-engines-and-sql.md",
-          "seconds": 0.685,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.InferredWarning.qmd",
-          "seconds": 0.684,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.to_arrow.qmd",
-          "seconds": 0.683,
-          "frozen": false
-        },
-        {
-          "page": "reference/label.qmd",
-          "seconds": 0.683,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.Finite.qmd",
-          "seconds": 0.683,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.ProfilePluginWarning.qmd",
-          "seconds": 0.682,
-          "frozen": false
-        },
-        {
-          "page": "reference/io.Snapshot.qmd",
-          "seconds": 0.682,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.WEIGHT.qmd",
-          "seconds": 0.682,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.verdict.qmd",
-          "seconds": 0.681,
-          "frozen": false
-        },
-        {
-          "page": "reference/engines.ENGINES.qmd",
-          "seconds": 0.681,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.SecretError.qmd",
-          "seconds": 0.681,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.to_pandas.qmd",
-          "seconds": 0.68,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.ConditionTypeError.qmd",
-          "seconds": 0.68,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.VerificationError.qmd",
-          "seconds": 0.68,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.MERGE_B.qmd",
-          "seconds": 0.68,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.PLUGIN_API_OLDEST.qmd",
-          "seconds": 0.68,
-          "frozen": false
-        },
-        {
-          "page": "reference/Report.rewrites.qmd",
-          "seconds": 0.679,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.AuditError.qmd",
-          "seconds": 0.679,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.EngineMissingError.qmd",
-          "seconds": 0.679,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.MIN_MOD_GUARD.qmd",
-          "seconds": 0.679,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.RANGE_GUARD.qmd",
-          "seconds": 0.679,
-          "frozen": false
-        },
-        {
-          "page": "reference/Node.schema.qmd",
-          "seconds": 0.678,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.EngineSettingsError.qmd",
-          "seconds": 0.678,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.EngineSettingsWarning.qmd",
-          "seconds": 0.678,
-          "frozen": false
-        },
-        {
-          "page": "reference/profiles.PLUGIN_API.qmd",
-          "seconds": 0.678,
-          "frozen": false
-        },
-        {
-          "page": "reference/errors.CheckerVersionError.qmd",
-          "seconds": 0.677,
+          "page": "reference/equivalent.qmd",
+          "seconds": 0.881,
           "frozen": false
         },
         {
           "page": "reference/errors.EngineVersionError.qmd",
-          "seconds": 0.677,
+          "seconds": 0.88,
           "frozen": false
         },
         {
-          "page": "reference/Report.details.qmd",
-          "seconds": 0.676,
+          "page": "reference/Report.to_substrait.qmd",
+          "seconds": 0.879,
           "frozen": false
         },
         {
-          "page": "reference/errors.ExportError.qmd",
-          "seconds": 0.676,
+          "page": "reference/cli.sarif.qmd",
+          "seconds": 0.879,
           "frozen": false
         },
         {
-          "page": "reference/errors.SQLError.qmd",
-          "seconds": 0.676,
+          "page": "reference/Verdict.qmd",
+          "seconds": 0.878,
           "frozen": false
         },
         {
-          "page": "reference/Node.report.qmd",
-          "seconds": 0.675,
+          "page": "reference/cli.discover.qmd",
+          "seconds": 0.877,
           "frozen": false
         },
         {
-          "page": "reference/Report.suggested_requires.qmd",
-          "seconds": 0.675,
+          "page": "reference/openlineage.read.qmd",
+          "seconds": 0.876,
           "frozen": false
         },
         {
-          "page": "reference/errors.EngineVersionWarning.qmd",
-          "seconds": 0.675,
+          "page": "reference/engines.parts.Lazy.qmd",
+          "seconds": 0.875,
           "frozen": false
         },
         {
-          "page": "reference/Node.internal_plan.qmd",
-          "seconds": 0.674,
+          "page": "reference/transform.qmd",
+          "seconds": 0.874,
           "frozen": false
         },
         {
-          "page": "reference/Report.notes.qmd",
-          "seconds": 0.673,
+          "page": "examples/examples.md",
+          "seconds": 0.874,
           "frozen": false
         },
         {
-          "page": "reference/Report.needs.qmd",
-          "seconds": 0.672,
+          "page": "design/report.md",
+          "seconds": 0.872,
           "frozen": false
         },
         {
-          "page": "reference/Report.__str__.qmd",
-          "seconds": 0.671,
+          "page": "reference/Node.pipe.qmd",
+          "seconds": 0.87,
           "frozen": false
         },
         {
-          "page": "reference/Report.substrait_contract.qmd",
-          "seconds": 0.671,
+          "page": "reference/io.Stored.qmd",
+          "seconds": 0.87,
           "frozen": false
         },
         {
-          "page": "examples/how-to-nodes.md",
-          "seconds": 0.671,
+          "page": "reference/io.Contract.qmd",
+          "seconds": 0.869,
           "frozen": false
         },
         {
-          "page": "reference/Report.unproved.qmd",
-          "seconds": 0.67,
+          "page": "reference/cli.budget.qmd",
+          "seconds": 0.868,
           "frozen": false
         },
         {
-          "page": "reference/Node.table.qmd",
-          "seconds": 0.667,
+          "page": "reference/openlineage.Upstream.qmd",
+          "seconds": 0.868,
           "frozen": false
         },
         {
-          "page": "examples/how-to-table-formats.md",
-          "seconds": 0.667,
+          "page": "reference/sql.to_sql.qmd",
+          "seconds": 0.868,
           "frozen": false
         },
         {
-          "page": "reference/Report.errors.qmd",
-          "seconds": 0.665,
+          "page": "examples/how-to-quarantine.md",
+          "seconds": 0.868,
           "frozen": false
         },
         {
-          "page": "reference/Node.versions.qmd",
-          "seconds": 0.664,
+          "page": "reference/Node.to_arrow.qmd",
+          "seconds": 0.867,
           "frozen": false
         },
         {
-          "page": "reference/Report.floats_unmet.qmd",
-          "seconds": 0.662,
+          "page": "reference/Report.verdict.qmd",
+          "seconds": 0.866,
           "frozen": false
         },
         {
-          "page": "design/prior-work.md",
-          "seconds": 0.661,
+          "page": "reference/io.Sink.qmd",
+          "seconds": 0.865,
+          "frozen": false
+        },
+        {
+          "page": "reference/approx.qmd",
+          "seconds": 0.864,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.EqualityDelete.qmd",
+          "seconds": 0.864,
+          "frozen": false
+        },
+        {
+          "page": "reference/cli.summary.qmd",
+          "seconds": 0.861,
+          "frozen": false
+        },
+        {
+          "page": "reference/cli.github.qmd",
+          "seconds": 0.86,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.route.qmd",
+          "seconds": 0.857,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.to_sql.qmd",
+          "seconds": 0.854,
           "frozen": false
         },
         {
           "page": "examples/how-to-custom-io.md",
-          "seconds": 0.641,
+          "seconds": 0.853,
           "frozen": false
         },
         {
-          "page": "design/proved-theorems.md",
-          "seconds": 0.638,
+          "page": "reference/types.Lenses.qmd",
+          "seconds": 0.852,
           "frozen": false
         },
         {
-          "page": "examples/how-to-export.md",
-          "seconds": 0.625,
+          "page": "reference/verify.qmd",
+          "seconds": 0.852,
           "frozen": false
         },
         {
-          "page": "examples/how-to-contracts.md",
-          "seconds": 0.611,
+          "page": "reference/errors.NotIncrementalError.qmd",
+          "seconds": 0.85,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Setting.qmd",
+          "seconds": 0.849,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.Part.qmd",
+          "seconds": 0.849,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.to_sql.qmd",
+          "seconds": 0.848,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Sharded.qmd",
+          "seconds": 0.848,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.PartsRows.qmd",
+          "seconds": 0.848,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.internal_plan.qmd",
+          "seconds": 0.847,
+          "frozen": false
+        },
+        {
+          "page": "reference/cli.junit.qmd",
+          "seconds": 0.847,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Dialect.qmd",
+          "seconds": 0.845,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.PartsStore.qmd",
+          "seconds": 0.843,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.ConcurrentWriteError.qmd",
+          "seconds": 0.843,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.RetentionReport.qmd",
+          "seconds": 0.843,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.check_inputs.qmd",
+          "seconds": 0.842,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Native.qmd",
+          "seconds": 0.842,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.dialect_tables.qmd",
+          "seconds": 0.842,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plugins.qmd",
+          "seconds": 0.84,
+          "frozen": false
+        },
+        {
+          "page": "reference/max_rows.qmd",
+          "seconds": 0.84,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.write.qmd",
+          "seconds": 0.836,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.delta_plans.qmd",
+          "seconds": 0.836,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.ConditionFailure.qmd",
+          "seconds": 0.836,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Group.qmd",
+          "seconds": 0.835,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SchemaError.qmd",
+          "seconds": 0.834,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Changes.qmd",
+          "seconds": 0.833,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.MERGE_B.qmd",
+          "seconds": 0.832,
+          "frozen": false
+        },
+        {
+          "page": "reference/cli.main.qmd",
+          "seconds": 0.831,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.PLUGIN_API.qmd",
+          "seconds": 0.831,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.PostconditionError.qmd",
+          "seconds": 0.831,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SverifyError.qmd",
+          "seconds": 0.831,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.to_json.qmd",
+          "seconds": 0.83,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Resolver.qmd",
+          "seconds": 0.83,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.qmd",
+          "seconds": 0.829,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.asof_joins.qmd",
+          "seconds": 0.829,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.function_names.qmd",
+          "seconds": 0.827,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.to_substrait.qmd",
+          "seconds": 0.826,
+          "frozen": false
+        },
+        {
+          "page": "reference/arrives_within.qmd",
+          "seconds": 0.826,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.cases.qmd",
+          "seconds": 0.825,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.substrait_json.qmd",
+          "seconds": 0.824,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.PreconditionError.qmd",
+          "seconds": 0.824,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.sum_digits.qmd",
+          "seconds": 0.823,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.assert_contract.qmd",
+          "seconds": 0.823,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.engine_plan.qmd",
+          "seconds": 0.822,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.written_plan.qmd",
+          "seconds": 0.822,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.rewrites.qmd",
+          "seconds": 0.821,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.quarantined.qmd",
+          "seconds": 0.82,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.Finite.qmd",
+          "seconds": 0.82,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.AuditError.qmd",
+          "seconds": 0.82,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.details.qmd",
+          "seconds": 0.819,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.MERGE_A.qmd",
+          "seconds": 0.819,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.ConditionError.qmd",
+          "seconds": 0.817,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SQLError.qmd",
+          "seconds": 0.817,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Refresh.qmd",
+          "seconds": 0.816,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.objects.qmd",
+          "seconds": 0.815,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Fact.qmd",
+          "seconds": 0.815,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.__repr__.qmd",
+          "seconds": 0.814,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.status.qmd",
+          "seconds": 0.813,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.from_substrait.qmd",
+          "seconds": 0.813,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.StageRefresh.qmd",
+          "seconds": 0.813,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.EngineSettingsWarning.qmd",
+          "seconds": 0.812,
+          "frozen": false
+        },
+        {
+          "page": "reference/DATASET_KINDS.qmd",
+          "seconds": 0.811,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.EngineMissingError.qmd",
+          "seconds": 0.809,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.VerificationError.qmd",
+          "seconds": 0.809,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.PLUGIN_API_OLDEST.qmd",
+          "seconds": 0.808,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.UnprovedWarning.qmd",
+          "seconds": 0.808,
+          "frozen": false
+        },
+        {
+          "page": "reference/sql.Kind.qmd",
+          "seconds": 0.808,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.from_json.qmd",
+          "seconds": 0.807,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.notes.qmd",
+          "seconds": 0.807,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.read_tables.qmd",
+          "seconds": 0.807,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.CompositionError.qmd",
+          "seconds": 0.807,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.UnverifiedRunError.qmd",
+          "seconds": 0.806,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.CheckerVersionError.qmd",
+          "seconds": 0.805,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Secret.qmd",
+          "seconds": 0.805,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.MIN_MOD_GUARD.qmd",
+          "seconds": 0.804,
+          "frozen": false
+        },
+        {
+          "page": "reference/key.qmd",
+          "seconds": 0.804,
+          "frozen": false
+        },
+        {
+          "page": "reference/label.qmd",
+          "seconds": 0.804,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Issue.qmd",
+          "seconds": 0.804,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.to_polars.qmd",
+          "seconds": 0.803,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.to_sql.qmd",
+          "seconds": 0.803,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.DECIMAL_MOD_38.qmd",
+          "seconds": 0.803,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.avg_digits.qmd",
+          "seconds": 0.803,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.NotShardable.qmd",
+          "seconds": 0.803,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.LeanRaised.qmd",
+          "seconds": 0.803,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SecretError.qmd",
+          "seconds": 0.802,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.fresh.qmd",
+          "seconds": 0.801,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.probed_footer_type.qmd",
+          "seconds": 0.801,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.EngineSettingsError.qmd",
+          "seconds": 0.801,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.RouteError.qmd",
+          "seconds": 0.801,
+          "frozen": false
+        },
+        {
+          "page": "reference/rows_per.qmd",
+          "seconds": 0.801,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.substrait_contract.qmd",
+          "seconds": 0.8,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.ENGINES.qmd",
+          "seconds": 0.8,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.UnverifiedRunWarning.qmd",
+          "seconds": 0.8,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.widen_tables.qmd",
+          "seconds": 0.799,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.InferredWarning.qmd",
+          "seconds": 0.799,
+          "frozen": false
+        },
+        {
+          "page": "reference/references.qmd",
+          "seconds": 0.799,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.floats_unmet.qmd",
+          "seconds": 0.798,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.part_files.qmd",
+          "seconds": 0.797,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SverifyDeprecationWarning.qmd",
+          "seconds": 0.796,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SverifyWarning.qmd",
+          "seconds": 0.796,
+          "frozen": false
+        },
+        {
+          "page": "reference/odcs.export.qmd",
+          "seconds": 0.796,
+          "frozen": false
+        },
+        {
+          "page": "reference/openlineage.Events.qmd",
+          "seconds": 0.796,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.__str__.qmd",
+          "seconds": 0.795,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.from_query.qmd",
+          "seconds": 0.795,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.SinkChange.qmd",
+          "seconds": 0.794,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.mod_digits.qmd",
+          "seconds": 0.793,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.PluginConflictError.qmd",
+          "seconds": 0.792,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.SinkKept.qmd",
+          "seconds": 0.792,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.quantile_fraction.qmd",
+          "seconds": 0.79,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.table.qmd",
+          "seconds": 0.789,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.from_files.qmd",
+          "seconds": 0.789,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.SinkWrite.qmd",
+          "seconds": 0.788,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.installed.qmd",
+          "seconds": 0.787,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.versions.qmd",
+          "seconds": 0.786,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.suggested_requires.qmd",
+          "seconds": 0.786,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.BatchRefresh.qmd",
+          "seconds": 0.786,
+          "frozen": false
+        },
+        {
+          "page": "reference/openlineage.marquez.qmd",
+          "seconds": 0.785,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Meaning.qmd",
+          "seconds": 0.784,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.EngineVersionWarning.qmd",
+          "seconds": 0.782,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.ConditionTypeError.qmd",
+          "seconds": 0.781,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.report.qmd",
+          "seconds": 0.78,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.credentials.qmd",
+          "seconds": 0.779,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.needs.qmd",
+          "seconds": 0.779,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.parts.WEIGHT.qmd",
+          "seconds": 0.779,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.RANGE_GUARD.qmd",
+          "seconds": 0.779,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.EnginePluginWarning.qmd",
+          "seconds": 0.779,
+          "frozen": false
+        },
+        {
+          "page": "reference/openlineage.Assertion.qmd",
+          "seconds": 0.778,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.rename_tables.qmd",
+          "seconds": 0.777,
+          "frozen": false
+        },
+        {
+          "page": "reference/openlineage.Lineage.qmd",
+          "seconds": 0.777,
+          "frozen": false
+        },
+        {
+          "page": "reference/errors.ExportError.qmd",
+          "seconds": 0.776,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.VersionedSource.qmd",
+          "seconds": 0.775,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.from_frame.qmd",
+          "seconds": 0.775,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.errors.qmd",
+          "seconds": 0.772,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.assert_engines_agree.qmd",
+          "seconds": 0.772,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Rewrites.qmd",
+          "seconds": 0.772,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.settings_of.qmd",
+          "seconds": 0.771,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Reading.qmd",
+          "seconds": 0.77,
+          "frozen": false
+        },
+        {
+          "page": "reference/Report.unproved.qmd",
+          "seconds": 0.769,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.sink_from.qmd",
+          "seconds": 0.769,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Counterexample.qmd",
+          "seconds": 0.769,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.QuarantineReport.qmd",
+          "seconds": 0.769,
+          "frozen": false
+        },
+        {
+          "page": "reference/engines.plan.stop_message.qmd",
+          "seconds": 0.767,
+          "frozen": false
+        },
+        {
+          "page": "reference/odcs.read.qmd",
+          "seconds": 0.766,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Approx.qmd",
+          "seconds": 0.765,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Batch.qmd",
+          "seconds": 0.763,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.installed_engines.qmd",
+          "seconds": 0.763,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.ColumnFacts.qmd",
+          "seconds": 0.763,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.NodeStatus.qmd",
+          "seconds": 0.763,
+          "frozen": false
+        },
+        {
+          "page": "reference/Node.schema.qmd",
+          "seconds": 0.762,
+          "frozen": false
+        },
+        {
+          "page": "reference/odcs.write.qmd",
+          "seconds": 0.762,
+          "frozen": false
+        },
+        {
+          "page": "reference/odcs.ODCSContract.qmd",
+          "seconds": 0.761,
+          "frozen": false
+        },
+        {
+          "page": "reference/openlineage.Query.qmd",
+          "seconds": 0.761,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.References.qmd",
+          "seconds": 0.759,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.RowsPer.qmd",
+          "seconds": 0.759,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.CredentialUse.qmd",
+          "seconds": 0.758,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.assert_store.qmd",
+          "seconds": 0.758,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.MaxRows.qmd",
+          "seconds": 0.758,
+          "frozen": false
+        },
+        {
+          "page": "reference/threshold.qmd",
+          "seconds": 0.757,
+          "frozen": false
+        },
+        {
+          "page": "reference/testing.source.qmd",
+          "seconds": 0.755,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.DialectDifference.qmd",
+          "seconds": 0.755,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.Snapshot.qmd",
+          "seconds": 0.754,
+          "frozen": false
+        },
+        {
+          "page": "reference/sql.dialect_of.qmd",
+          "seconds": 0.754,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Needed.qmd",
+          "seconds": 0.753,
           "frozen": false
         },
         {
           "page": "dbt/dbt-reference.md",
-          "seconds": 0.601,
+          "seconds": 0.751,
           "frozen": false
         },
         {
-          "page": "examples/how-to-bounds.md",
-          "seconds": 0.596,
+          "page": "reference/types.NonOverlapping.qmd",
+          "seconds": 0.748,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.DatasetKind.qmd",
+          "seconds": 0.747,
+          "frozen": false
+        },
+        {
+          "page": "reference/sql.parse_plan.qmd",
+          "seconds": 0.745,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.SourceRefresh.qmd",
+          "seconds": 0.744,
+          "frozen": false
+        },
+        {
+          "page": "reference/non_overlapping.qmd",
+          "seconds": 0.737,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Within.qmd",
+          "seconds": 0.735,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Unique.qmd",
+          "seconds": 0.733,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Threshold.qmd",
+          "seconds": 0.73,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Discharged.qmd",
+          "seconds": 0.728,
+          "frozen": false
+        },
+        {
+          "page": "design/proved-theorems.md",
+          "seconds": 0.728,
+          "frozen": false
+        },
+        {
+          "page": "reference/sql.Unsupported.qmd",
+          "seconds": 0.723,
+          "frozen": false
+        },
+        {
+          "page": "reference/io.set_resolver.qmd",
+          "seconds": 0.721,
+          "frozen": false
+        },
+        {
+          "page": "reference/odcs.Unread.qmd",
+          "seconds": 0.72,
+          "frozen": false
+        },
+        {
+          "page": "reference/sql.DIALECTS.qmd",
+          "seconds": 0.719,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.ArrivesWithin.qmd",
+          "seconds": 0.718,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.SQLStep.qmd",
+          "seconds": 0.716,
+          "frozen": false
+        },
+        {
+          "page": "reference/odcs.UnreadRuleWarning.qmd",
+          "seconds": 0.711,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Key.qmd",
+          "seconds": 0.706,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-engines-and-sql.md",
+          "seconds": 0.703,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.PlannedCondition.qmd",
+          "seconds": 0.702,
+          "frozen": false
+        },
+        {
+          "page": "reference/openlineage.LineageWarning.qmd",
+          "seconds": 0.701,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-table-formats.md",
+          "seconds": 0.694,
+          "frozen": false
+        },
+        {
+          "page": "design/prior-work.md",
+          "seconds": 0.69,
+          "frozen": false
+        },
+        {
+          "page": "reference/types.Status.qmd",
+          "seconds": 0.687,
+          "frozen": false
+        },
+        {
+          "page": "index.qmd",
+          "seconds": 0.686,
+          "frozen": false
+        },
+        {
+          "page": "reference/within.qmd",
+          "seconds": 0.682,
+          "frozen": false
+        },
+        {
+          "page": "reference/unique.qmd",
+          "seconds": 0.679,
           "frozen": false
         },
         {
           "page": "examples/how-to-openlineage.md",
-          "seconds": 0.578,
-          "frozen": false
-        },
-        {
-          "page": "examples/how-to-rewrites.md",
-          "seconds": 0.575,
-          "frozen": false
-        },
-        {
-          "page": "examples/tasks.md",
-          "seconds": 0.573,
-          "frozen": false
-        },
-        {
-          "page": "engines/engine-spark.md",
-          "seconds": 0.565,
+          "seconds": 0.635,
           "frozen": false
         },
         {
           "page": "packages/sverify-dbt.md",
-          "seconds": 0.56,
+          "seconds": 0.618,
           "frozen": false
         },
         {
           "page": "examples/how-to-production.md",
-          "seconds": 0.557,
+          "seconds": 0.609,
+          "frozen": false
+        },
+        {
+          "page": "ledgers/coverage.md",
+          "seconds": 0.605,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-export.md",
+          "seconds": 0.603,
+          "frozen": false
+        },
+        {
+          "page": "engines/engine-duckdb.md",
+          "seconds": 0.587,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-contracts.md",
+          "seconds": 0.585,
+          "frozen": false
+        },
+        {
+          "page": "engines/engine-spark.md",
+          "seconds": 0.578,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-nodes.md",
+          "seconds": 0.574,
+          "frozen": false
+        },
+        {
+          "page": "packages/sverify-spark.md",
+          "seconds": 0.574,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-bounds.md",
+          "seconds": 0.566,
+          "frozen": false
+        },
+        {
+          "page": "license.qmd",
+          "seconds": 0.565,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-time-buckets.md",
+          "seconds": 0.555,
           "frozen": false
         },
         {
           "page": "engines/engine-polars.md",
-          "seconds": 0.549,
-          "frozen": false
-        },
-        {
-          "page": "examples/how-to-lenses.md",
-          "seconds": 0.545,
+          "seconds": 0.554,
           "frozen": false
         },
         {
@@ -1456,88 +1486,83 @@
           "frozen": false
         },
         {
-          "page": "engines/engine-duckdb.md",
-          "seconds": 0.535,
+          "page": "examples/how-to-rewrites.md",
+          "seconds": 0.539,
           "frozen": false
         },
         {
           "page": "design/comparison.md",
-          "seconds": 0.528,
+          "seconds": 0.531,
           "frozen": false
         },
         {
-          "page": "examples/how-to-time-buckets.md",
-          "seconds": 0.528,
+          "page": "examples/tasks.md",
+          "seconds": 0.525,
           "frozen": false
         },
         {
-          "page": "design/core-and-profiles.md",
-          "seconds": 0.522,
+          "page": "examples/how-to-install.md",
+          "seconds": 0.523,
           "frozen": false
         },
         {
-          "page": "examples/how-to-guards.md",
+          "page": "examples/how-to-lenses.md",
           "seconds": 0.521,
           "frozen": false
         },
         {
           "page": "design/verifying.md",
-          "seconds": 0.515,
-          "frozen": false
-        },
-        {
-          "page": "examples/how-to-credentials.md",
-          "seconds": 0.503,
+          "seconds": 0.518,
           "frozen": false
         },
         {
           "page": "design/what-sverify-proves.md",
-          "seconds": 0.502,
+          "seconds": 0.516,
           "frozen": false
         },
         {
-          "page": "packages/sverify-spark.md",
-          "seconds": 0.499,
-          "frozen": false
-        },
-        {
-          "page": "license.qmd",
-          "seconds": 0.497,
-          "frozen": false
-        },
-        {
-          "page": "examples/how-to-install.md",
-          "seconds": 0.495,
+          "page": "design/core-and-profiles.md",
+          "seconds": 0.515,
           "frozen": false
         },
         {
           "page": "design/engines.md",
-          "seconds": 0.486,
+          "seconds": 0.515,
           "frozen": false
         },
         {
-          "page": "packages/sverify-polars.md",
-          "seconds": 0.485,
-          "frozen": false
-        },
-        {
-          "page": "design/how-this-is-built.md",
-          "seconds": 0.47,
+          "page": "examples/how-to-guards.md",
+          "seconds": 0.511,
           "frozen": false
         },
         {
           "page": "packages/sverify-duckdb.md",
-          "seconds": 0.469,
+          "seconds": 0.51,
           "frozen": false
         },
         {
-          "page": "ci/action-pipelines.md",
-          "seconds": 0.463,
+          "page": "packages/sverify-polars.md",
+          "seconds": 0.508,
+          "frozen": false
+        },
+        {
+          "page": "examples/how-to-credentials.md",
+          "seconds": 0.482,
           "frozen": false
         },
         {
           "page": "ci/image.md",
-          "seconds": 0.458,
+          "seconds": 0.481,
+          "frozen": false
+        },
+        {
+          "page": "ci/action-pipelines.md",
+          "seconds": 0.48,
+          "frozen": false
+        },
+        {
+          "page": "design/how-this-is-built.md",
+          "seconds": 0.438,
           "frozen": false
         }
       ]

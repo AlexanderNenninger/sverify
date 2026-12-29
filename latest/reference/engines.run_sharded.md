@@ -42,7 +42,7 @@ Keys of whole tables, as a mapping from table name to a list of column sets. The
 What the result must match, as `sv.equivalent(...)` states it, the type [Report.run](Report.run.md#sverify.Report.run) and the sinks take. Its [floats](types.Lenses.md#sverify.types.Lenses.floats) decides the doubles: `"exact"` refuses `SUM` and `AVG` of doubles; `"plan"` splits them within the proved bound τ; `sv.within(...)` splits them and raises where a row's τ exceeds the tolerance. The result is a bag with the other components at their defaults, so a lens that asks for more (`rows="sequence"`, say) is refused. Default None: exact.
 
 `max_workers: int | None = None`  
-The number of threads running shards in parallel. Default: `ThreadPoolExecutor`'s default.
+The number of threads running shards in parallel. Default: four more than the machine's processors, at most 32.
 
 `tolerance: bool = ``False`  
 Return a [Sharded](engines.Sharded.md#sverify.engines.Sharded): the result, with the tolerance τ of each split double per row (see the module docstring). Default: False.

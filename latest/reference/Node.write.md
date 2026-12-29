@@ -27,7 +27,7 @@ Nothing is written until a refresh. Downstream transforms may assume about the s
 Where to store the node, such as `DeltaSink(uri)` or `IcebergSink(catalog, identifier)`. A sink stores one node.
 
 `quarantine: Sink | Literal[False] | None = None`  
-Where the rows this node's stage sets aside go (`on_violation="quarantine"`): a [DeltaSink](io.DeltaSink.md#sverify.io.DeltaSink) or [IcebergSink](io.IcebergSink.md#sverify.io.IcebergSink) whose table holds them, False for no quarantine table ([Node.quarantined](Node.quarantined.md#sverify.Node.quarantined) still returns them), or None (the default): a table next to the sink's, its URI or identifier with `_quarantine` appended. Written only when a precondition sets rows aside.
+Where the rows this node's stage sets aside go (`on_violation="quarantine"`): a [DeltaSink](io.DeltaSink.md#sverify.io.DeltaSink) or [IcebergSink](io.IcebergSink.md#sverify.io.IcebergSink) whose table holds them, False for no quarantine table ([Node.quarantined](Node.quarantined.md#sverify.Node.quarantined) still returns them), or None (the default): a table next to the sink's, its URI or identifier with `_quarantine` appended. Written only when a precondition sets rows aside. A table there that sverify didn't write for this node is never replaced: the refresh raises `ValueError`.
 
 
 ## Returns

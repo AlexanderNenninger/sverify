@@ -18,7 +18,7 @@ main section.level2 {
 
 # `sverify_duckdb`
 
-sverify's DuckDB engine (#1189): its SQL dialect (`sverify_duckdb.dialect`, `DUCKDB`), its runner on the process's database (`sverify_duckdb.engine`), the lowering, whose entries are proved against a model of DuckDB's functions, and the table store (`DuckDBStore`), registered as the [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin) `PLUGIN` under the entry-point group `sverify.profiles`. DuckDB is sverify's default engine.
+sverify's DuckDB engine (#1189): its SQL dialect (`sverify_duckdb.dialect`, `DUCKDB`), its runner on the process's database (`sverify_duckdb.engine`), the lowering, whose entries are proved against a model of DuckDB's functions, and the table store (`DuckDBStore`), registered as the [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) `PLUGIN` under the entry-point group `sverify.engines`.
 
 DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor of its own on the process's database (`sverify_duckdb.engine`), so a session's `SET` on another cursor leaves it alone; `SET GLOBAL` reaches it, and that is what the check sees. Not checked, since no choice depends on them: display settings, threads (the order of a double `SUM`, `sum_order`, which every route allows within the plan's bound), and `TimeZone` and `Calendar`, which the written SQL never reads: an instant (a UTC-zoned timestamp, \#1725) is only compared, ordered, grouped and aggregated, which are zone-free (duckdb-time-zones), and its conversions, and in SQL its calendar functions, are refused (the Ibis producer writes a calendar function over the UTC wall clock, D69). `dialect_compatibility_mode` and `regex_match_operator_semantics` wait on a check of DuckDB's source.
 
@@ -29,16 +29,16 @@ DuckDB's settings (duckdb-exec-settings): sverify runs each plan on a cursor of 
 PLUGIN
 ```
 
-DuckDB's plugin, registered under the entry-point group `sverify.profiles`.
+DuckDB's plugin, registered under the entry-point group `sverify.engines`.
 
 
-## `SETTINGS`
+## `WeightedSQL`
 
 ``` python
-SETTINGS: tuple[Setting, ...]
+class WeightedSQL
 ```
 
-The settings DuckDB's profile assumes.
+The nine operations of a [sverify.engines.Store](../reference/engines.Store.md#sverify.engines.Store) that group rows or match whole rows, over Arrow tables, in DuckDB's SQL in this process, [row_count](../reference/engines.Store.md#sverify.engines.Store.row_count) for a table DuckDB holds or reads itself, and what a store of DuckDB says of its memory, a table's digest and a [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where). DuckDB's store takes them, and Polars's and Spark's until they implement them natively (C-3). A store of another engine takes them too, and then needs `sverify-duckdb[run]`: name it before the base class, `class MyStore(WeightedSQL, Store[MyHandle])`.
 
 
 # `sverify_duckdb.dialect`

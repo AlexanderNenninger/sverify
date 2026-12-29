@@ -267,7 +267,7 @@ stored()
 ```
 
 
-last commit is the sink's, or the commits after the sink's last one change no rows (`OPTIMIZE`, `VACUUM`, table properties and constraints, by another writer or [DeltaSink.maintain](io.DeltaSink.md#sverify.io.DeltaSink.maintain)). A restarted job's first refresh resumes the sink's node from it, when it was stored by the same plan from the same sources.
+last commit is the sink's, or the commits after the sink's last one change no rows (`OPTIMIZE`, `VACUUM`, a property, a constraint, a table feature, a comment or a description, by another writer or [DeltaSink.maintain](io.DeltaSink.md#sverify.io.DeltaSink.maintain)). A restarted job's first refresh resumes the sink's node from it, when it was stored by the same plan from the same sources.
 
 
 ##### Returns

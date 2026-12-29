@@ -64,7 +64,7 @@ def doubled(t):
     return t.select(t.id, doubled=t.amount * 2)
 
 r = orders.pipe(paid).pipe(doubled)  # one fused plan, proved here
-r.refresh()  # computed, on DuckDB by default
+r.refresh()  # computed on DuckDB
 r.to_arrow().to_pylist()  # [{'id': 1, 'doubled': 60}]
 
 lake = tempfile.mkdtemp()

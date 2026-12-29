@@ -125,7 +125,7 @@ The content digest of the table as of the latest version, for a
 `digest: str | None`
 
 
-source whose cursors do not last ([restore](io.Source.md#sverify.io.Source.restore)): its versions count this process's reads, so a sink records the digest with the version and tells other contents at the same version. None for a source that restores, whose versions last.
+source whose cursors do not last ([restore](io.Source.md#sverify.io.Source.restore)): its versions count this process's reads, so a sink records the digest with the version and tells other contents at the same version. None where the cursor does (`_by_cursor`).
 
 
 ## Methods
@@ -202,7 +202,7 @@ consumed(reader, version)
 ```
 
 
-reader has read (`ChangeLog.consumed`).
+reader has read (`ChangeLog.consumed`). A source that a restarted job restored stays one version behind each reader: a node commits before the next one resumes, at the version its own sink recorded, and the log may not know that one yet (#5356).
 
 
 ------------------------------------------------------------------------
@@ -305,6 +305,8 @@ restore(cursor)
 an earlier process, so a restarted job resumes from its sinks. Override it for a source whose cursors last: a log's sequence number, a high-water mark, the files read. Then `read(cursor)` must return what is new since, and the next refresh is incremental. A sink records the cursor if it has a JSON form (see `Batch.cursor`). It stores it in clear, in the table's own metadata, where every reader of the table can read it: a cursor must not be a credential, a signed URL or a token that grants access.
 
 The restored table is trusted to be the table the stored nodes were computed from. `refresh(audit=True)` reads the whole table again on later batches, and compares the rows a restarted job's sink stored with the recomputation ([AuditError](errors.AuditError.md#sverify.errors.AuditError)).
+
+It may be called between two reads, too, on a shallow copy of the source, which shares its consumer or connection: a node that is at another read than the job's source catches up from the table at its own cursor, and its stored rows are compared with it. So [read](odcs.read.md#sverify.odcs.read) must start at the cursor it is given, and not where a consumer stands after its last call.
 
 
 ##### Parameters

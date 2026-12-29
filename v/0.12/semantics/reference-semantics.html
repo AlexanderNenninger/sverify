@@ -1,0 +1,30 @@
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>Redirect</title>
+  <script type="text/javascript">
+    var redirects = {"":"portable-semantics.html"};
+    var hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
+    var redirect = redirects[hash] || redirects[""] || "/";
+    window.document.title = 'Redirect to  ' +  redirect;
+    if (!redirects[hash]) {
+      redirect = redirect + window.location.hash;
+    }
+    redirect = redirect + window.location.search;
+    window.location.replace(redirect);
+  </script>
+  <link rel="canonical" href="https://alexandernenninger.github.io/sverify/semantics/reference-semantics.html">
+  <meta name="description" content="Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Redirect">
+  <meta property="og:description" content="Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark">
+  <meta property="og:url" content="https://alexandernenninger.github.io/sverify/semantics/reference-semantics.html">
+  <meta property="og:site_name" content="sverify">
+  <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Redirect">
+  <meta name="twitter:description" content="Contracts and incremental views, proved before they run, on DuckDB, Polars and Spark">
+  <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
+</head>
+<body>
+</body>
+</html>

@@ -586,16 +586,24 @@ The Spark frontend refuses the rest, naming [\#3499](https://github.com/Alexande
 With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in `engines/snowflake/src/sverify_snowflake/sql.py`):
 
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`, joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and `QUALIFY` over `ROW_NUMBER`;
-- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`, `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, and casts between numbers, from a number to text and between dates and timestamps without a time zone;
-- `COUNT`, `MIN`, `MAX`, and `SUM` of whole numbers.
+- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`, `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM` with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between dates and timestamps without a time zone;
+- `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers and decimals;
+- `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
+- `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output column only, such as a load stamp. A `SELECT` that groups, aggregates or takes `DISTINCT` can't give one: select it from a CTE that does. `SYSDATE()` is refused.
 
 A number is the decimal it is, so `INT` is `NUMBER(38,0)`. Where Snowflake reads a text differently from the SQL standard, sverify follows Snowflake or refuses the text. For example, a name that is both an input column and an alias is the column, except in `ORDER BY`. A CTE inside a query that already has a CTE of that name is refused, and so is a `COALESCE` with a later argument that may raise. A sort key or a window's partition key can't be a double.
 
 Output columns have Snowflake's names: an unquoted alias is in upper case (`count(*) c` gives `C`), and a quoted one stays as written. A column without an alias keeps the name its table is listed with, so list tables with the names Snowflake shows. An expression without an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
 
-A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER` listed without its precision and scale. A query that uses such a column is refused, and the message names the column. The report names the versions and parameters the reading assumes.
+A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER` listed without its precision and scale. A CTE or a subquery may pass such a column on. A query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and the message names the column.
 
-The Snowflake frontend refuses the rest, arithmetic and `AVG` among them, naming [\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
+A timestamp with the local time zone (`TIMESTAMP_LTZ`), the type of a load stamp, may also be an output of the query, by its name or a `*`. List it by Snowflake's type name, `{"loaded_at": "TIMESTAMP_LTZ"}`. The report says that sverify doesn't read its value. The one condition a contract may state on it is `IS NOT NULL`. [Report.run](../reference/Report.run.md#sverify.Report.run) refuses a query with such an output, and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) writes it. A `NUMBER` needs its digits before a query may give it as an output: `NUMBER(12,2)`.
+
+`+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so `NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of more than 12 digits after the point, is refused. A result of more than 38 digits is an error in the portable semantics, and a guarantee is proved only where none can occur. So `id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`, or a column type of fewer digits.
+
+The report names the versions and parameters the reading assumes.
+
+The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming [\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 
 ## The Ibis frontend

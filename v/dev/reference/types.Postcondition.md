@@ -20,6 +20,7 @@ types.Postcondition(
     _checker_ignores=None,
     robust_on=(),
     allowed=False,
+    without_assumed=False,
     depends=None,
     approx=False,
     nullable=None,
@@ -76,6 +77,9 @@ The engines where [robust](types.Postcondition.md#sverify.types.Postcondition.ro
 
 `allowed: bool = ``False`  
 Proved on every result the portable semantics allows, whichever values the plan's open measures take (`QUANTILE_CONT`, a black box). The checker's proofs cover them all (`check_proved_allowed`, `check_keys_sound_allowed`), so it equals [proved](types.Postcondition.md#sverify.types.Postcondition.proved); an answer that does not say so leaves it false, and the condition then fails closed (`open_measure`).
+
+`without_assumed: bool = ``False`  
+Proved without the report's assumed issues (`Report.assumed`): it holds whatever happens there, as a key does beside a sum of doubles that may overflow. Read it only together with [proved](types.Postcondition.md#sverify.types.Postcondition.proved); the condition still needs the report's preconditions. The checker says so under an engine's own semantics alone (`semantics="duckdb"`), for a condition on the rows or a key. It may be False where nothing is assumed, so ask `not report.assumed or p.without_assumed`.
 
 `depends: tuple[str, …] | None = None`  
 The components of an observation the condition's value depends on, as the checker computes them from the columns it reads (`Expr.depends`, `core/Sverify/Core/Robust.lean`): an observation that coarsens none of them keeps the condition TRUE (`Expr.robust_of_depends`). None where the checker does not know them.

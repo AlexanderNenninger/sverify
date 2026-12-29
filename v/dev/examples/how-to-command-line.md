@@ -146,7 +146,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
     with:
       targets: pipelines/orders.py pipelines/revenue.py
       require-proved: "true"
@@ -155,7 +155,7 @@ steps:
 [The check action](../ci/action-check.md) lists the inputs and outputs, the versions to pin and the permissions. A target that is a dbt project's directory is compiled and checked by [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md), and the job summary lists the proved tests that `dbt build --exclude selector:sverify_proved` skips.
 
 ``` yaml
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
     with:
       targets: .
       dbt-adapter: dbt-duckdb
@@ -165,11 +165,13 @@ If the pull request comes from a fork, set `upload: "false"`: a fork's pull requ
 
 The codes are snake case (`may_be_false`). A report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) writes them so; an issue's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) is prose ("division by zero"), and `explain` turns it into its code (`division_by_zero`). `explain` reads kebab case too.
 
-With exit code 0, the JSON's [status](../reference/Node.status.md#sverify.Node.status) says what stands behind the rows:
+With exit code 0, the JSON's [status](../reference/Node.status.md#sverify.Node.status) says what was proved:
 
 - [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved): every contract is proved.
 - [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked): a postcondition isn't proved, and each refresh checks it on the data (`on_unproved="check"`).
 - `unverified`, for [refresh](../reference/Node.refresh.md#sverify.Node.refresh): a node ran although its contract isn't proved (`on_unproved="warn"`). Its line of the text output says so too.
+- `not_proved` or `unsupported`, for a dbt project: a test isn't proved, or sverify can't read a model, and [`--fail-on`](../dbt/how-to-dbt.md#exit-codes) lets it pass.
+- `ok`: nothing was verified, as with `explain`.
 
 Each entry of a refresh's `nodes` has its own [status](../reference/Node.status.md#sverify.Node.status). The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
 

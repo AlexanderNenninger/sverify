@@ -34,7 +34,7 @@ Put it in a transformation's `ensures` (or `sv.verify`'s). An engine's result is
 `"exact"` (the default here), the same bits; a tolerance, `sv.within(abs=…, rel=…, ulps=…)`, which [verify](verify.md#sverify.verify) checks against the plan's bound; or `"plan"`: within the bound the checker computes for the plan (the bound `report.lenses` prints), what `ensures` observes without [equivalent](equivalent.md#sverify.equivalent), and the default of a sink's [reproducible](types.Route.md#sverify.types.Route.reproducible).
 
 `zeros: Exactness = ``"exact"`  
-`"canon"` makes `-0.0` equal `0.0` and every NaN equal.
+`"exact"` (the default here) tells `-0.0` from `0.0` where [floats](types.Lenses.md#sverify.types.Lenses.floats) is exact too, and no engine runs a plan whose zero or NaN it leaves open; `"canon"` makes `-0.0` equal `0.0` and every NaN equal.
 
 `timestamps: Precision = ``"ns"`  
 The finest precision observed: `"ms"` ignores microseconds and nanoseconds. Default `"ns"`, every digit.

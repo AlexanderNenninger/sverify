@@ -104,7 +104,7 @@ The tests proved before any model runs. Not all of them may be skipped: an incre
 skippable
 ```
 
-The proved tests `dbt build` may skip ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) less an incremental model's tests that its incremental runs can still break).
+The proved tests `dbt build` may skip ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) less those that must run, `TestResult.must_run`).
 
 
 ## `CheckResult.refused_contracts`
@@ -459,7 +459,7 @@ Inputs meeting every test upstream on which the model breaks it.
 must_run
 ```
 
-Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), for a test of a model whose proof assumes something that dbt does not check (`ModelResult.assumed`), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
+Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a model that reads such a table, directly or through others, whose columns may have older types, for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), for a test whose proof assumes something that dbt does not check (`ModelResult.assumed`), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
 
 
 ## `TestResult.would_hold`

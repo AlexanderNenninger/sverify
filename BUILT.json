@@ -1,7 +1,7 @@
 {
  "latest": {
-  "commit": "c15ef9b503287b2b0059cf0d598d4485f6944a1f",
-  "ref": "v0.12.2"
+  "commit": "739113b02ea58cc8d42a939a30bfd2b3420bcd4d",
+  "ref": "v0.13.0"
  },
  "v/0.10": {
   "commit": "92af20626e9c5c1a8b3a8f08de0d3b5a2e5aa852",
@@ -11,12 +11,16 @@
   "commit": "6e372f9edb84c6de021a63689733b47c0362b552",
   "ref": "v0.11.0"
  },
+ "v/0.12": {
+  "commit": "c15ef9b503287b2b0059cf0d598d4485f6944a1f",
+  "ref": "v0.12.2"
+ },
  "v/0.9": {
   "commit": "d1a5c600d43319936dbe2b117be57284f5338a57",
   "ref": "v0.9.0"
  },
  "v/dev": {
-  "commit": "9be88bf7a2dda10246811daa6f8bc10946fec0cf",
+  "commit": "fd3ac2dd87fecd1150083ed018934f80f94572f2",
   "ref": "HEAD"
  }
 }

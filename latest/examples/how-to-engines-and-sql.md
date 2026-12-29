@@ -50,9 +50,9 @@ c.refresh()
 ``` python
 from sverify.engines import run
 
-c.refresh(engine="polars")                     # or "duckdb" (the default), "spark"
-snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; UnsupportedError says why
-con = sv.connect()                             # or run a plan on tables of your own
+c.refresh(engine="polars")                     # or "duckdb", "spark"
+snowflake_sql = c.to_sql("snowflake")          # or "duckdb", "spark"; a refusal's error says why
+con = sv.connect("duckdb")                     # or run a plan on tables of your own
 con.create("orders", ibis.schema({"id": "int64", "customer": "string", "amount": "int64"}),
            [(2, "bob", 5), (3, "cy", 50)])
 con.create("customers", ibis.schema({"name": "string", "city": "string"}),
@@ -60,9 +60,11 @@ con.create("customers", ibis.schema({"name": "string", "city": "string"}),
 run(con, c.internal_plan, "polars")            # a node's plan; a report runs by report.run(con)
 ```
 
-[Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it.
+[Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it. Where [run](../reference/Report.run.md#sverify.Report.run) checks a threshold on a sum of doubles on the data ([Float error bounds](../design/float-bounds.md)), the SQL starts with a comment that names the condition, since nothing checks the data you run it on.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `check_engine=` on a transform pick where checks on data run.
+
+A call that names no engine runs on the engine the environment variable `SVERIFY_ENGINE` names, or else on the only engine installed that runs plans. With DuckDB and Polars both installed, as the `polars` extra installs them, and the variable unset, such a call raises and names the installed engines. Set the variable once, for example `export SVERIFY_ENGINE=duckdb`, or name the engine in the call ([\#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is proved under, and `engine=` names the engine that runs it. A [route](#routes-classes-and-profiles) carries the proof from the one to the other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`, and `translated` from the default `semantics="portable"`.
 
@@ -145,16 +147,16 @@ polars_result = means.run(readings, "polars", route="auto")
 means.lenses.equal(duckdb_result, polars_result)  # True
 ```
 
-Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `2.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
+Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `1.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
 
-Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/core-semantics.md#the-default-observation)):
+Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/core-semantics.md#the-default-observation)):
 
 - rows and list elements are multisets;
 - one zero and one NaN are read;
 - doubles are within the plan's bound;
 - other values are exact.
 
-`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 2.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
+`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) still takes every NaN as equal to every other. A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member). `sv.equivalent` also takes:
 
@@ -171,12 +173,18 @@ A postcondition that reads what the lenses ignore, such as `_.mean_x <= 100` und
 
 A postcondition is proved on every result the portable semantics allows, and [Postcondition.allowed](../reference/types.Postcondition.md#sverify.types.Postcondition.allowed) says so. A double `SUM` or `AVG` is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the portable semantics, is proved of the plan's own value, and `sv.approx` allows for the bound.
 
-The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an `AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([float bounds](../design/float-bounds.md)).
+The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `1.1e-16 · n² · M`, and for an `AVG` that divided by `n` (`1.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([Float error bounds](../design/float-bounds.md)).
 
 
 # Fixing a zero's or a NaN's member
 
-An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN ([equivalence classes](../semantics/portable-semantics.md#equivalence-classes)). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits: `zeros="exact"` in `sv.equivalent`, as `reproducible=` of [run](../reference/Report.run.md#sverify.Report.run) or of a sink. There a plan whose result is one of its input doubles is refused. Such a result comes from `MIN`, `MAX`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles. So is a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of additions ([\#3683](https://github.com/AlexanderNenninger/sverify/issues/3683)). The reason gives the projection that fixes the member:
+An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN ([equivalence classes](../semantics/portable-semantics.md#equivalence-classes)). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits. `zeros="exact"` in `sv.equivalent` does, which is also what `sv.equivalent()` means without arguments, whether it stands in `ensures` or is the `reproducible=` of [run](../reference/Report.run.md#sverify.Report.run) or of a sink. There sverify refuses to run these on an engine that leaves the member open:
+
+- a result that is one of its input doubles, from `MIN`, `MAX`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
+- a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of additions ([\#3683](https://github.com/AlexanderNenninger/sverify/issues/3683));
+- arithmetic on doubles on Polars, which returns `-0.0` for `-0.0 + 0.0` ([\#5394](https://github.com/AlexanderNenninger/sverify/issues/5394)).
+
+If the sign of a zero doesn't matter to you, write `zeros="canon"`. Otherwise, the reason gives the projection that fixes the member:
 
 ``` python
 from sverify.errors import RouteError
@@ -201,6 +209,8 @@ tied = sv.verify(f"SELECT k, {tie} AS m FROM {picked}", tables=schema)
 print(tied.deterministic)  # True
 tied.run(db, "duckdb", reproducible=sv.equivalent(zeros="exact"))
 ```
+
+The `CASE` goes into an outer query, as here. In the same `SELECT` as the `MIN` or the addition it doesn't fix the member, and neither does it for a `GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum or a difference; a product stays open on Polars. Beside a `LIMIT` it still fixes a sum or a difference, but not a `MIN`, a `MAX` or a `QUANTILE_DISC`, wherever the `CASE` stands: there only `zeros="canon"` helps.
 
 The `CASE` needs both its tests: without the NaN test the NaN stays open, and the plan is still refused.
 
@@ -233,4 +243,4 @@ assert sorted(totals.to_arrow().to_pylist(), key=str) == [
 
 Pass inputs by their SQL names in one mapping, for example `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's portable semantics (`semantics="portable"`, the default) or DuckDB's (`semantics="duckdb"`). It reads a subset of SQL so far ([what the SQL lift reads](../semantics/portable-semantics.md#what-the-sql-lift-reads)).
 
-`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/README.md).
+`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/README.md).

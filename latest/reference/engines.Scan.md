@@ -17,7 +17,8 @@ engines.Scan(
     equality=(),
     physical=None,
     partitions=None,
-    storage=None
+    storage=None,
+    _lost=False
 )
 ```
 
@@ -50,7 +51,7 @@ The Parquet field id of each column of [schema](Node.schema.md#sverify.Node.sche
 The name each column of [schema](Node.schema.md#sverify.Node.schema) has in the files (Delta's column mapping by name), in order. None: the column's own name.
 
 `partitions: pa.Table | None`  
-The partition columns' values: a table with a `file` column (one of `files`) and a column, named and typed as in [schema](Node.schema.md#sverify.Node.schema), for each partition column, one row per file. Those columns are not read from the files. None: no partition columns.
+The partition columns' values: a table whose first column is the file (one of `files`), under any other name, and with a column, named and typed as in [schema](Node.schema.md#sverify.Node.schema), for each partition column, one row per file. Those columns are not read from the files. None: no partition columns.
 
 `equality: tuple[EqualityDelete, …]`  
 Iceberg equality deletes, applied to their data files.

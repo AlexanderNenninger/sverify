@@ -17,7 +17,7 @@ Report.to_sql(
 
 [dialect](types.Reading.md#sverify.types.Reading.dialect).
 
-The SQL keeps every run-time check, as [run](Report.run.md#sverify.Report.run) does. Under the default observation (`rows="multiset"`) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the portable semantics, so any engine's choice is allowed, and [deterministic](types.Route.md#sverify.types.Route.deterministic) is False. Under `rows="sequence"` the numbering must follow the input's order, which no dialect can write for ties: the window is refused ([RouteError](errors.RouteError.md#sverify.errors.RouteError) on DuckDB and Spark, [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) on Snowflake, whose tables have no row order). On Snowflake a [deterministic](types.Route.md#sverify.types.Route.deterministic) report lifts it. A plan verified under an engine's semantics (`semantics="duckdb"`) is written only for an engine its route reaches (`sverify.routes.choose`). Snowflake takes plans verified under the portable semantics. Run the SQL on data that meets the preconditions ([requires](ContractedTransform.md#sverify.ContractedTransform.requires)); [run](Report.run.md#sverify.Report.run) checks them first ([check_inputs](Report.check_inputs.md#sverify.Report.check_inputs)).
+The SQL computes the proved plan; the checks [run](Report.run.md#sverify.Report.run) makes on the data first are left to you (see Returns). Under the default observation (`rows="multiset"`) a window over ties is written with its own sort keys alone for every dialect: which tied row gets which number is open in the portable semantics, so any engine's choice is allowed, and [deterministic](types.Route.md#sverify.types.Route.deterministic) is False. Under `rows="sequence"` the numbering must follow the input's order, which no dialect can write for ties: the window is refused ([RouteError](errors.RouteError.md#sverify.errors.RouteError) on DuckDB and Spark, [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) on Snowflake, whose tables have no row order). On Snowflake a [deterministic](types.Route.md#sverify.types.Route.deterministic) report lifts it. A plan verified under an engine's semantics (`semantics="duckdb"`) is written only for an engine its route reaches (`sverify.routes.choose`). Snowflake takes plans verified under the portable semantics. Run the SQL on data that meets the preconditions ([requires](ContractedTransform.md#sverify.ContractedTransform.requires)); [run](Report.run.md#sverify.Report.run) checks them first ([check_inputs](Report.check_inputs.md#sverify.Report.check_inputs)).
 
 
 ## Parameters
@@ -36,7 +36,17 @@ Write the plan the checker rewrote with the facts of the preconditions (`docs/op
 `str`  
 One SQL query, reading the plan's tables by the names it was
 
-verified with.
+verified with. It keeps the checks written into the query, such
+
+as integers at their declared width. It leaves to you the
+
+preconditions, for which it writes no comment, and the margin
+
+checks, each with a comment at its start: a `HAVING` on a `SUM`
+
+or `AVG` of doubles keeps the proved rows only where no group
+
+lies within its bound of the threshold (`docs/float-bounds.md`).
 
 
 ## Raises

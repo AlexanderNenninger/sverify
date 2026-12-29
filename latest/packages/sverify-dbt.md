@@ -104,7 +104,7 @@ The tests proved before any model runs. Not all of them may be skipped: an incre
 skippable
 ```
 
-The proved tests `dbt build` may skip ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) less an incremental model's tests that its incremental runs can still break).
+The proved tests `dbt build` may skip ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) less those that must run, `TestResult.must_run`).
 
 
 ## `CheckResult.refused_contracts`
@@ -225,7 +225,16 @@ Runtime errors sverify could not rule out.
 assumed
 ```
 
-The `SUM`s assumed to fit their type and the double operations assumed to stay finite. DuckDB checks neither: its integer `SUM` returns a `HUGEINT` (engine fact `duckdb-R6`), so only the data keeps a `SUM` within 64 bits.
+The `SUM`s assumed to fit their type and the double operations assumed to stay finite. dbt checks neither, and the engine may give a value there: DuckDB's integer `SUM` returns a `HUGEINT` (`duckdb-R6`). So the model's proved tests run (`TestResult.must_run`), with a note that names the assumption.
+
+
+## `ModelResult.deterministic`
+
+``` python
+deterministic
+```
+
+Two runs on dbt's engine give the same result up to row order, as far as sverify proves it: no rows tie in an `ORDER BY` that picks among them, and the engine's own profile leaves no option of the model open (`Report.meaning`). A sum of doubles leaves the order of its additions open. False too where the report has no verdict under that profile.
 
 
 ## `ModelResult.not_assumed`
@@ -316,6 +325,15 @@ hooks
 ```
 
 The non-empty hooks of every node, whatever its kind or package, but an `operation`: that is an `on-run-start` or `on-run-end` hook itself, and dbt runs no hook of its config.
+
+
+## `Project.run_hooks`
+
+``` python
+run_hooks
+```
+
+The `on-run-start` and `on-run-end` hooks, one operation each.
 
 
 ## `Project.materializations`
@@ -441,7 +459,7 @@ Inputs meeting every test upstream on which the model breaks it.
 must_run
 ```
 
-Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
+Whether `dbt build` must run the test though it is proved: True for a test of a model whose built table is not its SELECT's rows alone (an incremental model, or another materialization than a table or view), for every test of a model that reads such a table, directly or through others, whose columns may have older types, for every test of a project with a pre-hook or post-hook, for a test proved from tests that dbt may not run before it (an unordered upstream), for a test whose proof assumes something that dbt does not check (`ModelResult.assumed`), and for a test that stores its failures (`store_failures`), which a skip would leave as the last run wrote them.
 
 
 ## `TestResult.would_hold`

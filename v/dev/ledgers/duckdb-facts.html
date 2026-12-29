@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="184 facts: what the engine does, with provenance">
+<meta name="description" content="185 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="184 facts: what the engine does, with provenance">
+  <meta property="og:description" content="185 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="184 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="185 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    184 facts: what the engine does, with provenance
+    185 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="184 facts: 119 settled, 38 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.67%"></span><span class="lg-g-handled" style="width: 20.65%"></span><span class="lg-g-open" style="width: 14.67%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>119</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="185 facts: 120 settled, 38 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.86%"></span><span class="lg-g-handled" style="width: 20.54%"></span><span class="lg-g-open" style="width: 14.59%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>120</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">32</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">32</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1020,18 +1020,19 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-null-keys">duckdb-null-keys</a></th><td>NULL keys group together and do not match in = joins; IS NOT DISTINCT FROM matches them</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-nullif-type">duckdb-nullif-type</a></th><td>NULLIF has the type of its first argument, whichever common type it compares in</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 5 facts in nulls</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-nested"><h2 id="overview-nested" class="anchored">nested <span class="lg-sub">· 10 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-nested"><h2 id="overview-nested" class="anchored">nested <span class="lg-sub">· 11 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R11">duckdb-R11</a></th><td>Ordering comparisons of lists</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-list-contains-null">duckdb-list-contains-null</a></th><td>list_contains of a NULL needle: NULL at 2.0.0, FALSE for the empty list at 2.0.1</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-list-functions-nulls">duckdb-list-functions-nulls</a></th><td>List functions, list, first and last: how they treat NULLs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-list-index">duckdb-list-index</a></th><td>List indexing: 1-based, negative from the end, NULL out of range and at 0</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-list-position-32-bits">duckdb-list-position-32-bits</a></th><td>list_position counts in 32 bits: past element 2^31 - 1 it gives a negative number</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-list-sum">duckdb-list-sum</a></th><td>list_sum of integers is a HUGEINT, NULL without values</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-list-value-null">duckdb-list-value-null</a></th><td>list_value keeps a NULL element</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-list-vectors">duckdb-list-vectors</a></th><td>Vector functions of lists: NULL elements raise, a zero vector gives NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-opaque-carry">duckdb-opaque-carry</a></th><td>A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL and LIMIT</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-struct-equality">duckdb-struct-equality</a></th><td>Structs: NULL fields equal in = and grouping; in order a NULL field is the greatest, also in &lt;</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-unnest">duckdb-unnest</a></th><td>UNNEST drops a NULL list and an empty one; parallel UNNESTs pad with NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 10 facts in nested</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 11 facts in nested</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 32 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R6">duckdb-R6</a></th><td>Integer sum</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R7">duckdb-R7</a></th><td>sum/avg of a double constant</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -4072,7 +4073,7 @@ Provenance
 <dl>
 <dt>Reference</dt>
 <dd>
-The model has one double kind and computes in double precision. The parser tracks which doubles are FLOATs (<code>AggFn.returnsArg</code>, <code>BinFn.returnsOperand</code>, <code>Expr.bits</code> in <code>Parse.lean</code>) and refuses arithmetic on them until <code>fp32</code> is modelled (duckdb-R12).
+The model has one double kind and computes in double precision. The parser tracks which doubles are FLOATs (<code>AggFn.selects</code>, <code>BinFn.returnsOperand</code>, <code>Expr.bits</code> in <code>Parse.lean</code>) and refuses arithmetic on them until <code>fp32</code> is modelled (duckdb-R12).
 </dd>
 <dt>Options</dt>
 <dd>
@@ -7388,6 +7389,53 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-list-position-32-bits" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-list-position-32-bits">duckdb-list-position-32-bits: <code>list_position</code> counts in 32 bits: past element 2^31 - 1 it gives a negative number</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">nested</span></p>
+</div>
+<p>Verdict: the position is cast to INT32 without a check; sverify raises for a list of more than 2^31 - 1 elements</p>
+<p><code>list_position(l, x)</code> returns an INTEGER. Where the first element equal to <code>x</code> is past position 2^31 - 1, the result is the position modulo 2^32 as a signed 32-bit integer, without an error: -2147483640 for position 2147483656. <code>len(l)</code> of the same list is right, and DuckDB’s lists hold up to 2^37 elements.</p>
+<p><code>ListSearchSimpleOp</code> finds the position in 64 bits and casts it with <code>UnsafeNumericCast&lt;int32_t&gt;</code>, which checks nothing in a release build. Every element type goes through it.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+The model gives the position, for lists of fewer than 2^62 elements (<code>Value.listPosition</code>, <code>Text.listCap</code>).
+Shim: <code>list_position</code> is written with a check that raises where the list is longer than 2^31 - 1 elements (<code>DuckDBDialect.past_positions</code>), also with <code>guards=False</code>. The order of two lists (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.list_lt" class="gdls-link gdls-code">list_lt</a>) finds their first difference with <code>list_position</code>, so it has the same check on the shorter list. That place was read from the writer and not run at such a length.
+Where DuckDB runs the user’s own SQL text, there is no place for the check: <code>Profile.duckdb</code> states the right position, and DuckDB gives the negative number.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>size_limits</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>list_position</code>, <code>array_position</code>, <code>list_indexof</code>, <code>array_indexof</code>
+</dd>
+<dt>See</dt>
+<dd>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/upstream-bugs.md#DD-29">DD-29</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6245">#6245</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-27, probe, by the Lean lane (#6245; duckdb 2.0.1, Python 3.12, macOS arm64, and Linux)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/list_position_32_bits.py"><code>engines/duckdb/probes/list_position_32_bits.py</code></a> a list of 2147483656 booleans, only the last true: <code>len(l)</code> = 2147483656, <code>list_position(l, true)</code> = -2147483640</li>
+</ul></li>
+<li>2026-12-27, source-reading, by the Lean lane (#6245): Read at tag v2.0.1.
+<ul>
+<li><a href="https://github.com/duckdb/duckdb/blob/v2.0.1/src/include/duckdb/function/scalar/list/contains_or_position.hpp#L68" class="uri">https://github.com/duckdb/duckdb/blob/v2.0.1/src/include/duckdb/function/scalar/list/contains_or_position.hpp#L68</a> <code>UnsafeNumericCast&lt;int32_t&gt;(1 + list_idx - entry_offset)</code></li>
+<li><a href="https://github.com/duckdb/duckdb/blob/v2.0.1/src/function/scalar/list/contains_or_position.cpp#L105-L106" class="uri">https://github.com/duckdb/duckdb/blob/v2.0.1/src/function/scalar/list/contains_or_position.cpp#L105-L106</a> the function returns INTEGER</li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-list-sum" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-list-sum">duckdb-list-sum: list_sum of integers is a HUGEINT, NULL without values</h2>
 <div class="lg-meta">
@@ -9814,7 +9862,7 @@ The SQL lift reads DuckDB’s SQL as DuckDB’s value (D54): the overflow guard 
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/spec-gaps.md#ST-20">ST-20</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/4351">#4351</a>
 </dd>
 </dl>
 </div>

@@ -113,9 +113,9 @@ A run on Polars of a plan on its exact route, as written, over inputs that [can'
 | `shim` | either of the above after the translation adds a small fix (a truncating division, a NULL placement); it costs an expression per row or a sort |
 | [refused](../reference/types.Route.md#sverify.types.Route.refused) | none of the above: the run raises [sverify.errors.RouteError](../reference/errors.RouteError.md#sverify.errors.RouteError) and nothing runs; for a plan that is not proved, [sverify.errors.UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError), a [VerificationError](../reference/errors.VerificationError.md#sverify.errors.VerificationError) |
 
-`route.evidence` says what the options the plan reads on that engine rest on. It is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) for a Lean proof about the engine's model, and `tested` for anything else, tests and probes among them. The writer that prints the lowered plan is tested on every route, whatever the evidence ([what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
+`route.evidence` is [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) where the plan's result on that engine follows from the engine's profile, which rests on recorded and measured facts. It is `tested` where the profile doesn't cover something the plan reads, or where a step of the proof has no theorem, and `route.why` says which ([what a proved run covers](../design/trusted-base.md#what-a-proved-engine-run-covers)).
 
-`route.theorems` names the proofs. `route.engine_facts` and `route.probed_version` name the engine facts and the engine version they were probed at. `print(report.details())` shows the same before any run, one `evidence:` line per engine: `evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or `evidence: spark exact, tested at 4.3.0 (facts spark-int-arith, …; #…)`.
+`route.theorems` names the proofs. `route.engine_facts` and `route.probed_version` name the engine facts and the engine version they were probed at. `print(report.details())` shows the same before any run, one `evidence:` line per engine: `evidence: polars shim, proved by Rel.polars_sound, Lowering.polars_exact on polars's model (facts …)` or `evidence: spark exact, proved on spark's model (facts spark-int-arith, …)`.
 
 A proof "on the engine's model" proves the model the engine's facts describe, and those facts say the engine is that model. Before the plan runs, its preconditions, the inferred bounds and the assumed `SUM`s are checked on the data. A batch that breaks one raises [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError).
 
@@ -147,7 +147,7 @@ polars_result = means.run(readings, "polars", route="auto")
 means.lenses.equal(duckdb_result, polars_result)  # True
 ```
 
-Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `2.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
+Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `1.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
 
 Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation)):
 
@@ -156,7 +156,7 @@ Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lens
 - doubles are within the plan's bound;
 - other values are exact.
 
-`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 2.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
+`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) still takes every NaN as equal to every other. A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member). `sv.equivalent` also takes:
 
@@ -173,7 +173,7 @@ A postcondition that reads what the lenses ignore, such as `_.mean_x <= 100` und
 
 A postcondition is proved on every result the portable semantics allows, and [Postcondition.allowed](../reference/types.Postcondition.md#sverify.types.Postcondition.allowed) says so. A double `SUM` or `AVG` is one value, the exact sum rounded once, so this covers postconditions that read it. A postcondition that reads a statistical aggregate, whose value is still a choice of the portable semantics, is proved of the plan's own value, and `sv.approx` allows for the bound.
 
-The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `2.2e-16 · n² · M`, and for an `AVG` that divided by `n` (`2.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([Float error bounds](../design/float-bounds.md)).
+The bound grows with the row cap and the values. For a `SUM` of `n` values of at most `M` in absolute value it is about `1.1e-16 · n² · M`, and for an `AVG` that divided by `n` (`1.2e-4` above, with `n = M = 10⁶`). Tighter [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) give a tighter bound ([Float error bounds](../design/float-bounds.md)).
 
 
 # Fixing a zero's or a NaN's member

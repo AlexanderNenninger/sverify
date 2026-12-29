@@ -1,7 +1,7 @@
 ## engines.parts.PartsRows
 
 
-[Runtime](profiles.Runtime.md#sverify.profiles.Runtime)'s operations that match whole rows or keys, where the
+[Store](engines.Store.md#sverify.engines.Store)'s operations that match whole rows or keys, where the
 
 
 Usage

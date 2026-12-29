@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-A pipeline names its credentials and holds no value. The store's default chain comes first. With no options, delta-rs finds environment variables, `~/.aws` profiles, instance or pod roles, or the short-lived keys a CI job got through OIDC. The [pipeline template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/templates/pipelines/docs/for-enterprise.md) sets up those OIDC keys. On S3, delta-rs builds the [AWS SDK's credential provider chain](https://docs.aws.amazon.com/sdk-for-rust/latest/dg/credproviders.html) ([delta-rs's `resolve_credentials`](https://github.com/delta-io/delta-rs/blob/python-v1.6.6/crates/aws/src/credentials.rs#L267-L268)).
+A pipeline names its credentials and holds no value. The store's default chain comes first. With no options, delta-rs finds environment variables, `~/.aws` profiles, instance or pod roles, or the short-lived keys a CI job got through OIDC. The [pipeline template](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/templates/pipelines/docs/for-enterprise.md) sets up those OIDC keys. On S3, delta-rs builds the [AWS SDK's credential provider chain](https://docs.aws.amazon.com/sdk-for-rust/latest/dg/credproviders.html) ([delta-rs's `resolve_credentials`](https://github.com/delta-io/delta-rs/blob/python-v1.6.6/crates/aws/src/credentials.rs#L267-L268)).
 
 Where a credential has to be fetched, a [sverify.io.Secret](../reference/io.Secret.md#sverify.io.Secret) says where it lives:
 
@@ -32,7 +32,7 @@ Where a credential has to be fetched, a [sverify.io.Secret](../reference/io.Secr
 
 # Naming credentials in the configuration
 
-A bare name such as `"lake"` is looked up in `[tool.sverify.secrets]` of the project's `pyproject.toml`, or in the TOML file `SVERIFY_SECRETS` names. Names the configuration does not list are environment variables: `flight-token` reads `FLIGHT_TOKEN`. The configuration also says how OpenBao is reached, and what each credential may read and write:
+A bare name such as `"lake"` is looked up in `[tool.sverify.secrets]` of the project's `pyproject.toml`, or in the TOML file `SVERIFY_SECRETS` names. Names the configuration does not list are environment variables: `api-token` reads `API_TOKEN`. The configuration also says how OpenBao is reached, and what each credential may read and write:
 
 ``` toml
 [tool.sverify.secrets.bao]
@@ -52,16 +52,15 @@ Sources, sinks and catalogs take the names:
 
 - `Storage(credentials="lake")` for a table's object store. The secret's fields are delta-rs options.
 - A [Secret](../reference/io.Secret.md#sverify.io.Secret) as one option's value.
-- `FlightSource(..., credentials="flight-token")`.
 - `Lineage(url, api_key=Secret("env:LINEAGE_TOKEN"))`.
 - `credentials=` on [from_query](../reference/io.from_query.md#sverify.io.from_query), [from_frame](../reference/io.from_frame.md#sverify.io.from_frame), [from_files](../reference/io.from_files.md#sverify.io.from_files) and [sink_from](../reference/io.sink_from.md#sverify.io.sink_from), whose function reads the value with `Secret(name).value()`.
 - An Iceberg catalog, as `load_catalog("lake", **Storage({"token": Secret("bao:kv/rest#token")}).options())`.
 
-A token crosses the network encrypted. Sverify refuses to send the secrets backend's token or [Lineage](../reference/openlineage.Lineage.md#sverify.openlineage.Lineage)'s API key over `http://`, and a [FlightSource](../reference/io.FlightSource.md#sverify.io.FlightSource)'s token over `grpc://`, to a host other than this machine ([sverify.errors.SecretError](../reference/errors.SecretError.md#sverify.errors.SecretError)); `https://` and `grpc+tls://` carry them. Inside a private network, `SVERIFY_ALLOW_CLEARTEXT=1` lifts the refusal ([Environment variables](how-to-command-line.md#environment-variables)).
+A token crosses the network encrypted. Sverify refuses to send the secrets backend's token or [Lineage](../reference/openlineage.Lineage.md#sverify.openlineage.Lineage)'s API key over `http://` to a host other than this machine ([sverify.errors.SecretError](../reference/errors.SecretError.md#sverify.errors.SecretError)); `https://` and `grpc+tls://` carry them. Inside a private network, `SVERIFY_ALLOW_CLEARTEXT=1` lifts the refusal ([Environment variables](how-to-command-line.md#environment-variables)).
 
-Sverify stores the name and reads the value when a table is opened. `repr`, reports, contract records, exports, logs and errors show the name. [A test](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_secret_leaks.py) plants sentinel values in every source and sink type and greps every output for them.
+Sverify stores the name and reads the value when a table is opened. `repr`, reports, contract records, exports, logs and errors show the name. [A test](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_secret_leaks.py) plants sentinel values in every source and sink type and greps every output for them.
 
-Sverify keeps answers from OpenBao, the cloud secret managers and the keychain in memory for [cache_seconds](../reference/io.Resolver.md#sverify.io.Resolver.cache_seconds) (60 by default), so a refresh that opens many tables asks once. Environment variables and files are read every time. `cache_seconds = 0` in `[tool.sverify.secrets]` keeps no answer, and [Resolver.clear()](../reference/io.Resolver.md#sverify.io.Resolver.clear) forgets those kept ([`Resolver`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/src/sverify/io/_secrets.py)).
+Sverify keeps answers from OpenBao, the cloud secret managers and the keychain in memory for [cache_seconds](../reference/io.Resolver.md#sverify.io.Resolver.cache_seconds) (60 by default), so a refresh that opens many tables asks once. Environment variables and files are read every time. `cache_seconds = 0` in `[tool.sverify.secrets]` keeps no answer, and [Resolver.clear()](../reference/io.Resolver.md#sverify.io.Resolver.clear) forgets those kept ([`Resolver`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/src/sverify/io/_secrets.py)).
 
 
 # Listing the credentials each node uses

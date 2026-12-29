@@ -28,7 +28,7 @@ A spec gap is a choice the proof uses that Substrait cannot state ([upstream led
 
 | Gap | Handling |
 |----|----|
-| ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12 | none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (`unexercised` in the manifest) |
+| ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12, ST-20 | none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (`unexercised` in the manifest) |
 | ST-9 (rounding of doubles) | IEEE 754's default rounding, which `fp64` follows; recorded with evidence `tested` |
 | ST-3, ST-4, ST-6 | a shim, by [shims](../reference/types.Route.md#sverify.types.Route.shims) |
 | ST-7 | none needed: the writer states every sort key's direction |

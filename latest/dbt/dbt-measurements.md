@@ -17,7 +17,7 @@ main section.level2 {
 
 Sverify measured [sverify-dbt](how-to-dbt.md) on public dbt projects for the 1.0 evidence gate ([\#1487](https://github.com/AlexanderNenninger/sverify/issues/1487)). It measured two projects with `measure.py` in November 2026, and [nine with `real_projects.py`](#nine-projects-with-real_projectspy) on 2026-12-12. Each `measure.py` run reports the models sverify-dbt reads, the declared tests it proves, and the test queries that `sverify_proved` leaves out of a run.
 
-[`dbt/scripts/measure.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/scripts/measure.py) fetches each project at a pinned commit into a temporary directory, and never vendors it. It runs on homelab (`homelab-run --detach`), because Cal-ITP's project is large:
+[`dbt/scripts/measure.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/scripts/measure.py) fetches each project at a pinned commit into a temporary directory, and never vendors it. It runs on homelab (`homelab-run --detach`), because Cal-ITP's project is large:
 
 ``` text
 cd dbt
@@ -56,14 +56,14 @@ The classic jaffle_shop stands in for its successor, [dbt-labs/jaffle-shop](http
 | Tests not checked                        | 1       | 5%    |
 | Test queries skipped by `sverify_proved` | 5 of 20 | 25%   |
 
-dbt ran the 20 tests in 1.45 s on DuckDB, and the 5 skipped ones took 0.29 s of it (20%). All of dbt's tests passed.
+dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and `sverify_proved` skips them. They sit on `customers` and `orders`, whose sums of doubles are assumed to stay finite. dbt doesn't check that, but the 5 tests read keys and a status, which hold whatever the sums give ([\#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
 A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB's seconds stand in for that cost.
 
 
 ## Cal-ITP
 
-Sverify-dbt needs a column type for every source column: from `catalog.json` or from a `data_type` in the sources' YAML. Cal-ITP declares none, so the project as published has no types. The types file [`dbt/scripts/measure_types/calitp.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/scripts/measure_types/calitp.yml) supplies them. It lists 5,379 columns of 182 source tables, taken from the catalog Cal-ITP publishes at [dbt-docs.dds.dot.ca.gov](https://dbt-docs.dds.dot.ca.gov/catalog.json), each with its origin (`catalog`). No column carries an inferred type, so the third reading below equals the second.
+Sverify-dbt needs a column type for every source column: from `catalog.json` or from a `data_type` in the sources' YAML. Cal-ITP declares none, so the project as published has no types. The types file [`dbt/scripts/measure_types/calitp.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/scripts/measure_types/calitp.yml) supplies them. It lists 5,379 columns of 182 source tables, taken from the catalog Cal-ITP publishes at [dbt-docs.dds.dot.ca.gov](https://dbt-docs.dds.dot.ca.gov/catalog.json), each with its origin (`catalog`). No column carries an inferred type, so the third reading below equals the second.
 
 The file lists the columns behind two judgment calls on types and one omission:
 
@@ -105,7 +105,7 @@ The full list is in each run's JSON record (`top_root_causes`).
 
 ## jaffle_shop with source assumptions
 
-The tests of jaffle_shop sit on its staging models, and none sits on a seed. Sverify-dbt therefore finds no key and no non-null column under them. The overlay [`dbt/scripts/measure_overlays/jaffle_shop.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/scripts/measure_overlays/jaffle_shop.yml) adds what a user would declare. `--overlay` applies it on top of the pinned commit:
+The tests of jaffle_shop sit on its staging models, and none sits on a seed. Sverify-dbt therefore finds no key and no non-null column under them. The overlay [`dbt/scripts/measure_overlays/jaffle_shop.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/scripts/measure_overlays/jaffle_shop.yml) adds what a user would declare. `--overlay` applies it on top of the pinned commit:
 
 - [unique](../reference/unique.md#sverify.unique) and `not_null` on `raw_customers.id`, `raw_orders.id` and `raw_payments.id`.
 - `not_null` on `raw_orders.user_id`, `raw_payments.order_id` and `raw_payments.amount`.
@@ -126,13 +126,15 @@ dbt still runs these 18 tests, and all of them pass, so each assumption holds on
 | The project's own 20 tests, proved | 5 (25%) | 14 (70%) | 14 (70%) |
 | All declared tests, proved | 5 of 20 (25%) | 17 of 38 (45%) | 16 of 36 (44%) |
 | Test queries skipped | 5 of 20 | 17 of 38 | 16 of 36 |
-| Test time skipped on DuckDB | 0.29 of 1.45 s | 1.40 of 3.56 s | 0.96 of 2.33 s, with 16 proved |
+| Time of the proved tests on DuckDB | 0.29 of 1.45 s | 1.40 of 3.56 s | 0.96 of 2.33 s |
+
+Every proved test is skipped (measured on 2026-12-27). With the ranges, sverify proves that the sums stay finite. Without them, the 6 proved tests of `customers` and `orders` hold whatever the sums give, since none reads one.
 
 The 8 staging tests ([unique](../reference/unique.md#sverify.unique) and `not_null` on each key, `accepted_values` on [status](../reference/Node.status.md#sverify.Node.status) and `payment_method`) turn proved: each is a rename of the seed column that carries the same test. So does `orders.not_null(customer_id)`, through the test on `stg_orders`. The 13 tests on seeds are dbt's to run, and `sverify_proved` never skips them.
 
 The five `orders` amount tests (`not_null(amount)` and the four `*_amount` columns) stay open. The proof reads the left join as an inner join (`contract_sound_all_fk`) once the relationship is declared, and the sums are as non-NULL as their terms. Under `semantics="duckdb"` a test that holds in the portable semantics but that DuckDB's profile leaves open is not proved ([\#3086](https://github.com/AlexanderNenninger/sverify/pull/3086), rulings 375 and 376). The report names the reason: DuckDB sets `nan_creation` and `float_overflow` differently, which the proof does not cover yet, and may compute other values at `sum_order`. These five were proved before \#3086, which took the overlay from 22 to 6 proved. The nonzero-divisor change ([\#4130](https://github.com/AlexanderNenninger/sverify/issues/4130)) restored 11 other tests, so the overlay proves 17 of 38, measured on 2026-12-19 at `9f63be3a6`. Two issues track the five: [\#4589](https://github.com/AlexanderNenninger/sverify/issues/4589) proves a DuckDB double sum when the overlay bounds every term finite, and [\#2534](https://github.com/AlexanderNenninger/sverify/issues/2534) derives that a double sum of non-NULL terms is non-NULL, without the ranges.
 
-The overlay's ranges stay for the five amounts ([\#4589](https://github.com/AlexanderNenninger/sverify/issues/4589)): since \#4130 they prove only their own range test on `stg_payments.amount`, because the relationship-only overlay proves `stg_payments.not_null(amount)` too. [`jaffle_shop_no_range.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml) is the overlay without the two `accepted_range` tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, `6c974e67`), it left the five amounts open. From 2026-12-10 it also left `stg_payments.not_null(amount)` open: the model divides by 100, and under DuckDB's profile the proof did not cover its `on_division_by_zero` setting (15 of the 36 proved, measured on 2026-12-13 at `b6157e2c5`). A divisor that is a nonzero constant now leaves that option unreached (#4130), so 16 of the 36 declared tests are proved, and 14 of the project's own 20. The gate reads these relationship-only numbers, and the [launch demo](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/examples/jaffle_shop_ci/README.md) runs this overlay.
+The overlay's ranges stay for the five amounts ([\#4589](https://github.com/AlexanderNenninger/sverify/issues/4589)): since \#4130 they prove only their own range test on `stg_payments.amount`, because the relationship-only overlay proves `stg_payments.not_null(amount)` too. [`jaffle_shop_no_range.yml`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/scripts/measure_overlays/jaffle_shop_no_range.yml) is the overlay without the two `accepted_range` tests and the dbt_utils package. Measured on 2026-11-29 (dbt 1.12.6, `6c974e67`), it left the five amounts open. From 2026-12-10 it also left `stg_payments.not_null(amount)` open: the model divides by 100, and under DuckDB's profile the proof did not cover its `on_division_by_zero` setting (15 of the 36 proved, measured on 2026-12-13 at `b6157e2c5`). A divisor that is a nonzero constant now leaves that option unreached (#4130), so 16 of the 36 declared tests are proved, and 14 of the project's own 20. The gate reads these relationship-only numbers, and the [launch demo](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/examples/jaffle_shop_ci/README.md) runs this overlay.
 
 The 2 tests that stay open are not checked: `orders.relationships(customer_id)` and `stg_orders.relationships(order_id)`. Sverify-dbt proves no foreign key of a model's result, and dbt runs them.
 
@@ -176,7 +178,7 @@ SQLGlot can change what a query means. A translation is correct when BigQuery an
 
 # Nine projects with `real_projects.py`
 
-On 2026-12-12 sverify-dbt checked nine public projects with [`dbt/scripts/real_projects.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/scripts/real_projects.py), the harness behind the `dbt-real` workflow. Five are written for DuckDB and run on their own seeds or on synthetic tables. Four are written for Snowflake, Trino or BigQuery, and the harness rewrites their SQL to DuckDB's with SQLGlot. It also drops their models that need the warehouse itself and gives their sources small synthetic tables (its docstring lists each step). Their results depend on that translation as well as on sverify-dbt.
+On 2026-12-12 sverify-dbt checked nine public projects with [`dbt/scripts/real_projects.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/scripts/real_projects.py), the harness behind the `dbt-real` workflow. Five are written for DuckDB and run on their own seeds or on synthetic tables. Four are written for Snowflake, Trino or BigQuery, and the harness rewrites their SQL to DuckDB's with SQLGlot. It also drops their models that need the warehouse itself and gives their sources small synthetic tables (its docstring lists each step). Their results depend on that translation as well as on sverify-dbt.
 
 | Project | Commit | Written for | Data |
 |----|----|----|----|
@@ -216,6 +218,20 @@ dbt 1.12.6 with dbt-duckdb ran each project on homelab (12 cores, 15 GB, shared 
 | mitodl | 879 | 279 | 5,055 | 107 | 778 | 64 | 4,106 | 351.4 | 360 |
 | calitp | 628 | 10 | 349 | 0 | 0 | 0 | 349 | 21.0 | 240 |
 | All nine | 2,449 | 557 | 6,384 | 185 | 965 | 141 | 5,093 |  |  |
+
+Of the 185 proved tests, `sverify_proved` skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn't check ([\#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)), which takes 6 of the 177 (3%):
+
+| Project        | Skipped in the run | Now run | Skipped now |
+|----------------|-------------------:|--------:|------------:|
+| jaffle_shop    |                  5 |       0 |           5 |
+| hubspot        |                 47 |       3 |          44 |
+| stripe         |                  4 |       2 |           2 |
+| snowflake-demo |                  7 |       0 |           7 |
+| cagov          |                  7 |       0 |           7 |
+| mitodl         |                107 |       1 |         106 |
+| All            |                177 |       6 |         171 |
+
+Every project ran on DuckDB. Each project in this table was checked again on 2026-12-27, and the tests that now run are these 6. Stripe's 2 were measured apart, since its whole check doesn't finish ([\#6378](https://github.com/AlexanderNenninger/sverify/issues/6378)). Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, so the table keeps the run's own counts. The 6 tests name no sum: they test keys and group columns, but their models sum integers or decimals, beside which every test still runs ([\#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)). The table leaves out a later rule: a project with hooks skips no test ([\#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have hooks.
 
 None of the nine projects enforces a model contract, so the run checked no contract. Snowflake's demo declares its keys with `dbt_constraints` tests, which sverify-dbt counts as tests.
 
@@ -273,6 +289,8 @@ uv run python scripts/real_projects.py rank out/*.json
 ```
 
 [run](../reference/Report.run.md#sverify.Report.run) writes `out/<project>.json` (sverify-dbt's JSON with a `real_project` record and `check_cost`) and its summary, `out/<project>.md`. `rates` prints the results table above, and `rank` the refusals by cause. The `dbt-real` workflow runs the same harness on GitHub, one project or all.
+
+`run cagov --as-written` checks a Snowflake project's own SQL instead of the rewritten one, into `out/cagov-as-written.json`. dbt compiles it with its Snowflake adapter and opens no connection. The columns' types are those the project declares, and otherwise those of the build on DuckDB. sverify-dbt refuses the adapter until a Snowflake front-end exists ([\#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)), so it reads none of the models yet.
 
 
 # What the numbers say

@@ -1825,6 +1825,36 @@ Found by a probe for \#5151.
 - Checked 2026-12-24 against duckdb 2.0.1: the repro above, with each of the two optimizers disabled too.
 
 
+## DD-29: `list_position` returns an INTEGER and casts the position it found without a check …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> DuckDB 2.0.1 bug
+
+
+`list_position` returns an INTEGER and casts the position it found without a check (`UnsafeNumericCast<int32_t>` in `ListSearchSimpleOp`). In a list of more than 2147483647 elements a later position comes out negative, without an error. `len` of the list is right.
+
+Reproduction:
+
+- ``` python
+  # engines/duckdb/probes/list_position_32_bits.py, about 2.5 GB:
+  # one list of 2147483656 booleans, only the last one true
+  con.sql("SELECT len(l), list_position(l, true) FROM t")
+  # 2147483656, -2147483640
+  ```
+
+How sverify handles it:
+
+- On DuckDB sverify writes `list_position`, and the order of two lists, which uses it, with a check that raises where a list is longer than 2147483647 elements (`DuckDBDialect.past_positions`). The user's own SQL, run on DuckDB directly, gives the negative number.
+
+Status: Reproduces on 2.0.1. Not run on a nightly or on main, and DuckDB's issues weren't searched.
+
+See: facts [duckdb-list-position-32-bits](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-list-position-32-bits); issues [\#6245](https://github.com/AlexanderNenninger/sverify/issues/6245); files [`engines/duckdb/src/sverify_duckdb/dialect.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/dialect.py), [`engines/duckdb/facts/duckdb-list-position-32-bits.json`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-list-position-32-bits.json), [`engines/duckdb/tests/test_duckdb_renderings.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/tests/test_duckdb_renderings.py).
+
+Found by a source reading for \#5484.
+
+- Checked 2026-12-27 against duckdb 2.0.1: engines/duckdb/probes/list_position_32_bits.py
+
+
 # Great Docs
 
 
@@ -4190,6 +4220,37 @@ Found by the dry replay of Spark's golden files for \#3499.
 - Checked 2026-12-23 against sqlglot 30.41.0: the repro, on 30.35.0 (pinned) and 30.41.0 (latest)
 
 
+## SG-20: `MappingSchema` and `qualify_tables` give each name to `parse_identifier`, which parses it
+
+
+<span class="lg-dot lg-dot-closed">duplicate</span> SQLGlot 30.35.0 bug
+
+
+`MappingSchema` and `qualify_tables` give each name to `parse_identifier`, which parses it. `$id`, `@id`, `:id`, `"id"`, `'id'` and `id;` come back as `id`, so two columns of a table become one, and `SELECT *` loses a column without a word.
+
+Reproduction:
+
+- ``` python
+  from sqlglot import parse_one
+  from sqlglot.optimizer.qualify import qualify
+  schema = {'z': {'id': 'int', '$id': 'int'}}
+  qualify(parse_one('SELECT * FROM z', read='duckdb'), schema=schema, dialect='duckdb').sql('duckdb')
+  # SELECT "z"."id" AS "id" FROM "z" AS "z"
+  ```
+
+How sverify handles it:
+
+- `sql_lift.surface.named_schema` normalizes the names itself and gives SQLGlot a schema it doesn't parse, for the lift and for the lineage of a query. `keyed_table` reads an input's key, and `_resolve_tables` gives a table with such a name its alias. The metamorphic test of `_sql_lift.NAME_QUERIES` checks each place a name goes.
+
+Status: Reproduces on 30.41.0, the latest release. \#9685 reports it for a table's name, and its fix, the open \#9689, makes a parameter or placeholder a name again. A schema's name with quotes, `"id"`, or with a comment or `;` still loses them there.
+
+See: issues [\#6359](https://github.com/AlexanderNenninger/sverify/issues/6359); upstream <https://github.com/tobymao/sqlglot/issues/9685>, <https://github.com/tobymao/sqlglot/pull/9689>; files [`python/src/sverify/sql_lift/surface.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/surface.py), [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py), [`python/src/sverify/_lineage.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/_lineage.py), [`python/tests/_sql_lift.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/_sql_lift.py), [`python/tests/test_sql_lift_name_case.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_name_case.py).
+
+Found by the SQL search with untidy column names.
+
+- Checked 2026-12-27 against sqlglot 30.41.0: the repro, on 30.35.0 (pinned) and 30.41.0 (latest)
+
+
 # Spark
 
 
@@ -4546,6 +4607,58 @@ See: facts [spark-void-equality](https://github.com/AlexanderNenninger/sverify/b
 Found by \#5471: reviewer A's comparison of set operations with Spark.
 
 - Checked 2026-12-24 against pyspark 4.3.0: repro run on the pinned release
+
+
+## SP-14: A query fails with \`java.lang.ClassCastException: cannot assign instance of …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Spark 4.3.0 bug
+
+
+A query fails with `java.lang.ClassCastException: cannot assign instance of scala.collection.generic.DefaultSerializationProxy to field org.apache.spark.sql.execution.UnionExec.children`. In the failing cases a UNION ALL of small in-memory tables (LocalTableScan) is one side of a broadcast nested loop join, and the aggregate above reads no column of the union: `SELECT DISTINCT TRUE`, or `GROUP BY` a column of the other side.
+
+With `spark.sql.adaptive.enabled` or `spark.sql.codegen.wholeStage` false, or `spark.sql.autoBroadcastJoinThreshold` at -1, the query runs. The same queries over Parquet files run too, as do those that read a column of the union.
+
+Reproduction:
+
+- `CREATE TEMP VIEW w AS SELECT * FROM VALUES (1L, 'B'), (-3L, 'a') AS t(k, v)`, then `SELECT DISTINCT TRUE AS c FROM (SELECT k FROM w UNION ALL SELECT k FROM w) q CROSS JOIN (SELECT 1 AS z) z` fails as above. With `spark.sql.codegen.wholeStage=false` it returns one row, true.
+
+How sverify handles it:
+
+- None: the run stops with Spark's error and returns no rows. The nightly fuzz names this record for such a finding.
+
+Status: Reproduces on 4.3.0. A web search found no report of it. Spark's tracker itself wasn't searched, nor its master tried.
+
+See: files [`python/tools/sverify_dev/fuzz_explained.json`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/fuzz_explained.json).
+
+Found by The nightly fuzz of 2026-12-27, findings b6f1cfa1a8de and 096d3d13521c (seed 27502).
+
+- Checked 2026-12-27 against pyspark 4.3.0: repro run on the pinned release
+
+
+## SP-15: `SparkSession.createDataFrame` of a `pyarrow.Table` with a list or map column of zero chunks raises …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Spark 4.3.0 bug
+
+
+`SparkSession.createDataFrame` of a `pyarrow.Table` with a list or map column of zero chunks raises `ArrowInvalid: cannot construct ChunkedArray from empty vector and omitted type`. `_check_arrow_array_timestamps_localize` in `pyspark/sql/pandas/types.py` rebuilds the column with `pa.chunked_array([...])` over its chunks and passes no type. An integer column of zero chunks is accepted. Such a column is ordinary Arrow: `Table.cast` of an empty list column to another element type gives one (pyarrow 26.0.1).
+
+Reproduction:
+
+- import pyarrow as pa from pyspark.sql import SparkSession spark = SparkSession.builder.master('local\[1\]').getOrCreate() L = pa.list\_(pa.int64()) spark.createDataFrame(pa.table({'l': pa.array(\[\], L)}), 'l ARRAY').count() \# 0 spark.createDataFrame(pa.table({'l': pa.chunked_array(\[\], L)}), 'l ARRAY').count() \# ArrowInvalid
+
+How sverify handles it:
+
+- `sverify_spark.engine.arrow_frame` sends a table without rows as `Schema.empty_table()`, whose columns have one empty chunk each. The fix upstream is to pass the column's type to `pa.chunked_array`.
+
+Status: Reproduces on pyspark 4.3.0 with pyarrow 26.0.1 (local session). Not yet checked against Spark's main, and ASF JIRA not searched.
+
+See: issues [\#6470](https://github.com/AlexanderNenninger/sverify/issues/6470); files [`engines/spark/src/sverify_spark/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/src/sverify_spark/engine.py), [`engines/spark/tests/test_spark_unread_columns.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_unread_columns.py).
+
+Found by The random SQL search over untidy tables, on Spark (#6470)..
+
+- Checked 2026-12-28 against pyspark 4.3.0: repro run on a local session (pyarrow 26.0.1): 0, then ArrowInvalid; the same for a map column, and 0 for a BIGINT column
 
 
 # Substrait

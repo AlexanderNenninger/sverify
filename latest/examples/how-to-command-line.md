@@ -57,13 +57,13 @@ The report's parts come as data and as the lines `str(report)` prints:
 - [Report.needs](../reference/Report.needs.md#sverify.Report.needs) gives the preconditions the proof needs, one [Needed](../reference/types.Needed.md#sverify.types.Needed) each. A [Needed](../reference/types.Needed.md#sverify.types.Needed) holds the table, column, comparison, bound and SQL, the runtime error it rules out, and the fixes in words ([text](../reference/types.Needed.md#sverify.types.Needed.text)). Its [condition](../reference/io.Fact.md#sverify.io.Fact.condition) is ready for `requires=`, in the transform's language: an Ibis deferred or a SQL string. The deferred lets NULL pass as the inferred bound does: `_.qty.isnull() | (_.qty != 0)`. [Issue.needs](../reference/types.Issue.md#sverify.types.Issue.needs) holds the same records for one runtime error, which [Issue.hint](../reference/types.Issue.md#sverify.types.Issue.hint) states in words.
 - [Report.suggested_requires](../reference/Report.suggested_requires.md#sverify.Report.suggested_requires) is the whole `requires=` mapping: the stated preconditions and the inferred ones, ready to pass to [verify](../reference/verify.md#sverify.verify) again or to paste into the decorator.
 - `Report.route(engine)` gives the route a run would take and the plan's class on the engine (exact, observed, shim or refused) without running it. After a run, `report.routes` records the route taken.
-- `report.to_json()` writes the report as a versioned JSON document for CI jobs and tools, in the format of [`report.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/src/sverify/schemas/report.schema.json). The document holds the verdict, each postcondition with its reason and counterexample, the issues, the needs, the facts and the routes. Postconditions, issues and assumptions are findings in the shape of a SARIF result, with a `ruleId`, a `level` and a [message](../reference/types.Issue.md#sverify.types.Issue.message). `sv.Report.from_json(text)` reads it back into a [Report](../reference/Report.md#sverify.Report) with the same verdict ([stability](../semantics/stability.md)).
+- `report.to_json()` writes the report as a versioned JSON document for CI jobs and tools, in the format of [`report.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/src/sverify/schemas/report.schema.json). The document holds the verdict, each postcondition with its reason and counterexample, the issues, the needs, the facts and the routes. Postconditions, issues and assumptions are findings in the shape of a SARIF result, with a `ruleId`, a `level` and a [message](../reference/types.Issue.md#sverify.types.Issue.message). `sv.Report.from_json(text)` reads it back into a [Report](../reference/Report.md#sverify.Report) with the same verdict ([stability](../semantics/stability.md)).
 
-The counterexample search tries 200 inputs per unproved postcondition. The `SVERIFY_COUNTEREXAMPLES` environment variable sets that budget for `sv.verify`, a transform's call and `check`. Setting it to 0 skips the search, for a tool that only needs the verdicts ([test_check_api.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_check_api.py)).
+The counterexample search tries 200 inputs per unproved postcondition. The `SVERIFY_COUNTEREXAMPLES` environment variable sets that budget for `sv.verify`, a transform's call and `check`. Setting it to 0 skips the search, for a tool that only needs the verdicts ([test_check_api.py](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_check_api.py)).
 
-The search skips a postcondition that only the order of ties leaves open. The checker proves such a postcondition where every window orders its rows totally, so its reason is `"ties"` ([Postcondition.ties](../reference/types.Postcondition.md#sverify.types.Postcondition.ties)). A key that breaks the ties proves it ([test_checker_speed.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_checker_speed.py)).
+The search skips a postcondition that only the order of ties leaves open. The checker proves such a postcondition where every window orders its rows totally, so its reason is `"ties"` ([Postcondition.ties](../reference/types.Postcondition.md#sverify.types.Postcondition.ties)). A key that breaks the ties proves it ([test_checker_speed.py](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_checker_speed.py)).
 
-Sverify keeps the checker's answers on disk. The next [verify](../reference/verify.md#sverify.verify), `check` or [refresh](../reference/Node.refresh.md#sverify.Node.refresh) of an unchanged transform takes its proof from there, and an edit proves again only the transforms whose plans, conditions or inputs changed. An entry is keyed by what the checker reads (the plans, the conditions and the profile), sverify's version and a hash of the checker binary. A change to any of them proves again ([test_proof_cache.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_proof_cache.py)).
+Sverify keeps the checker's answers on disk. The next [verify](../reference/verify.md#sverify.verify), `check` or [refresh](../reference/Node.refresh.md#sverify.Node.refresh) of an unchanged transform takes its proof from there, and an edit proves again only the transforms whose plans, conditions or inputs changed. An entry is keyed by what the checker reads (the plans, the conditions and the profile), sverify's version and a hash of the checker binary. A change to any of them proves again ([test_proof_cache.py](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_proof_cache.py)).
 
 The cache is in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify`, and processes share it. `SVERIFY_CACHE_DIR` moves the cache, and `SVERIFY_CACHE=off` (or `0`, `false`, `no`) turns it off. The two variables are independent, and [off](../reference/types.RetentionReport.md#sverify.types.RetentionReport.off) wins when both are set.
 
@@ -92,7 +92,7 @@ sverify refresh pipelines/orders.py:paid     # run a node and report what change
 sverify explain may_be_false                 # what a [code] of check's output means
 ```
 
-`check` imports the file, which runs its top-level code with the job's permissions; only [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) refuses to run while a file is checked ([`_discover.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/src/sverify/cli/_discover.py)). Put anything that writes files or calls the network under `if __name__ == "__main__":`. A pull request from a fork is untrusted code under `pull_request_target`: for a fork, use `pull_request`, or check out only the base branch.
+`check` imports the file, which runs its top-level code with the job's permissions; only [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) refuses to run while a file is checked ([`_discover.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/src/sverify/cli/_discover.py)). Put anything that writes files or calls the network under `if __name__ == "__main__":`. A pull request from a fork is untrusted code under `pull_request_target`: for a fork, use `pull_request`, or check out only the base branch.
 
 `check` proves every contracted transform the file applies, and a node's transform on the schemas of the node's sources. A proof that fails is reported where a call would raise, so one unproved node does not hide the next. A [refresh()](../reference/Node.refresh.md#sverify.Node.refresh) in the file belongs under `if __name__ == "__main__":`, since the refresh raises while sverify checks the file. A directory with a `dbt_project.yml` goes to `sverify-dbt check`.
 
@@ -125,12 +125,12 @@ doubled (d): NOT proved: 1 precondition needed
 
 `check --against-sink` compares each stored node's contract with the one its sink last committed. It reads the record and no data. A committed promise the node no longer proves is a `contract_weakened` finding, and the check exits 1. Such a promise is a NOT NULL column the node no longer proves, a unique key it widened, or a CHECK whose text is gone and whose proof from the new contract fails.
 
-A tightened bound, a smaller key or a reordered list of conditions is no drift. A changed plan or profile is a `plan_changed` note ([test_drift.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_drift.py)). The preconditions a contract added are not compared, since the sink's record does not store them.
+A tightened bound, a smaller key or a reordered list of conditions is no drift. A changed plan or profile is a `plan_changed` note ([test_drift.py](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_drift.py)). The preconditions a contract added are not compared, since the sink's record does not store them.
 
 `--format` chooses the output:
 
 - [text](../reference/types.Needed.md#sverify.types.Needed.text), the default, as above.
-- `json`: one document for tools, in the format of [`cli.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/src/sverify/schemas/cli.schema.json). It holds the exit code and its [status](../reference/Node.status.md#sverify.Node.status), and the `findings`, each with its code, level and line. For each node it holds the node's [status](../reference/Node.status.md#sverify.Node.status), the plain words ([summary](../reference/cli.summary.md#sverify.cli.summary)) and its report as [Report.to_json()](../reference/Report.to_json.md#sverify.Report.to_json) writes it.
+- `json`: one document for tools, in the format of [`cli.schema.json`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/src/sverify/schemas/cli.schema.json). It holds the exit code and its [status](../reference/Node.status.md#sverify.Node.status), and the `findings`, each with its code, level and line. For each node it holds the node's [status](../reference/Node.status.md#sverify.Node.status), the plain words ([summary](../reference/cli.summary.md#sverify.cli.summary)) and its report as [Report.to_json()](../reference/Report.to_json.md#sverify.Report.to_json) writes it.
 - [github](../reference/cli.github.md#sverify.cli.github), for `check`: GitHub's [workflow commands](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands). They annotate the transform's line on a pull request in any repository and in the mobile app.
 - [junit](../reference/cli.junit.md#sverify.cli.junit): JUnit XML, one suite per file and a case per node or transform. A case fails on an error finding. [sverify.cli.junit](../reference/cli.junit.md#sverify.cli.junit) writes the same document for other tools.
 - [sarif](../reference/cli.sarif.md#sverify.cli.sarif): a SARIF 2.1.0 log for code scanning (`github/codeql-action/upload-sarif`), one rule per code, with `explain`'s text. A transform's first [needs](../reference/Report.needs.md#sverify.Report.needs) result carries a fix: the edits `check --fix` makes to its `requires=`, as byte ranges of the file.
@@ -146,16 +146,16 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.0
     with:
       targets: pipelines/orders.py pipelines/revenue.py
       require-proved: "true"
 ```
 
-[The check action](../ci/action-check.md) lists the inputs and outputs, the versions to pin and the permissions. A target that is a dbt project's directory is compiled and checked by [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/dbt/README.md), and the job summary lists the proved tests that `dbt build --exclude selector:sverify_proved` skips.
+[The check action](../ci/action-check.md) lists the inputs and outputs, the versions to pin and the permissions. A target that is a dbt project's directory is compiled and checked by [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/dbt/README.md), and the job summary lists the proved tests that `dbt build --exclude selector:sverify_proved` skips.
 
 ``` yaml
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.12.2
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.0
     with:
       targets: .
       dbt-adapter: dbt-duckdb
@@ -163,7 +163,17 @@ steps:
 
 If the pull request comes from a fork, set `upload: "false"`: a fork's pull request has no token to upload with. The action imports the targets, which runs their top-level code, as `check` does ([The command line](#the-command-line)). For a fork, run it under `pull_request` and never under `pull_request_target`.
 
-The codes are snake case (`may_be_false`). A report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) writes them so; an issue's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) is prose ("division by zero"), and `explain` turns it into its code (`division_by_zero`). `explain` reads kebab case too. The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
+The codes are snake case (`may_be_false`). A report's [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason) writes them so; an issue's [kind](../reference/types.Issue.md#sverify.types.Issue.kind) is prose ("division by zero"), and `explain` turns it into its code (`division_by_zero`). `explain` reads kebab case too.
+
+With exit code 0, the JSON's [status](../reference/Node.status.md#sverify.Node.status) says what was proved:
+
+- [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved): every contract is proved.
+- [checked](../reference/types.Postcondition.md#sverify.types.Postcondition.checked): a postcondition isn't proved, and each refresh checks it on the data (`on_unproved="check"`).
+- `unverified`, for [refresh](../reference/Node.refresh.md#sverify.Node.refresh): a node ran although its contract isn't proved (`on_unproved="warn"`). Its line of the text output says so too.
+- `not_proved` or `unsupported`, for a dbt project: a test isn't proved, or sverify can't read a model, and [`--fail-on`](../dbt/how-to-dbt.md#exit-codes) lets it pass.
+- `ok`: nothing was verified, as with `explain`.
+
+Each entry of a refresh's `nodes` has its own [status](../reference/Node.status.md#sverify.Node.status). The exit codes ([sverify.cli.ExitCode](../reference/cli.ExitCode.md#sverify.cli.ExitCode)) run from the best to the worst, so the worst of several runs is their maximum:
 
 | Code | Meaning |
 |----|----|
@@ -177,7 +187,7 @@ The codes are snake case (`may_be_false`). A report's [reason](../reference/type
 | 7 | a refresh held a node: a condition failed on the batch, or a run-time check fired, and the node committed nothing |
 | 8 | error: the file raised outside a run-time check, I/O, a crash |
 
-With 6 or 7, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) prints [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) after the summary, and its JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md#bad-rows-quarantine-and-hold)). `--examples` adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.
+With 6 or 7, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) prints [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) after the summary, and its JSON has `"outcome"` and `"alert"` ([bad rows](how-to-quarantine.md)). `--examples` adds the rows that broke a condition to both. These are rows of your data that otherwise stay out of CI artifacts and issues.
 
 `--timeout` bounds proof, planning and checking. Its default is 30 s, or `SVERIFY_TIMEOUT`, and 0 turns it off. A dbt project has no default timeout: `sverify check` hands it to sverify-dbt, which sets a limit only when you pass `--timeout`.
 
@@ -185,14 +195,14 @@ A refresh moving data has no time limit. `--memory-limit` (or `SVERIFY_MEMORY_LI
 
 The limit does not reach Polars, which has no memory cap to set ([issue \#783](https://github.com/AlexanderNenninger/sverify/issues/783)). With `--engine polars` the command says so. A proof has its own cap, `SVERIFY_CHECKER_MEMORY_MB` ([Environment variables](#environment-variables)), since its memory does not grow with the data.
 
-Past any of these budgets the call raises [sverify.errors.MemoryLimitError](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError), whose `.stage`, `.limit` and `.setting` say which budget. The node that ran out commits nothing, and the nodes refreshed before it keep their commits. The command stops with the budget's exit code (5) and reports what was proved before it ([test_memory_limits.py](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_memory_limits.py)).
+Past any of these budgets the call raises [sverify.errors.MemoryLimitError](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError), whose `.stage`, `.limit` and `.setting` say which budget. The node that ran out commits nothing, and the nodes refreshed before it keep their commits. The command stops with the budget's exit code (5) and reports what was proved before it ([test_memory_limits.py](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_memory_limits.py)).
 
 `sverify.cli.discover(path)` does what `check` does for one Python file, from Python. It raises `UsageError` for a SQL file or a dbt project, and it has no multi-target form, `--require-proved` or output format.
 
 
 # In pre-commit
 
-The hook `sverify-check` ([.pre-commit-hooks.yaml](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/.pre-commit-hooks.yaml)) runs one `sverify check` on the pipeline files a commit changes. It fails with the worst exit code among them. The hook uses the sverify installed where pre-commit runs, so install sverify 0.10.0 or later there first (pre-commit 4.4 or later). Releases from 0.10.0 on carry the hook:
+The hook `sverify-check` ([.pre-commit-hooks.yaml](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/.pre-commit-hooks.yaml)) runs one `sverify check` on the pipeline files a commit changes. It fails with the worst exit code among them. The hook uses the sverify installed where pre-commit runs, so install sverify 0.10.0 or later there first (pre-commit 4.4 or later). Releases from 0.10.0 on carry the hook:
 
 ``` yaml
 repos:
@@ -202,7 +212,7 @@ repos:
       - id: sverify-check
 ```
 
-Its files are `pipelines/*.py` without the `_` helpers, as in the [pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/templates/pipelines/README.md). For another layout, set `files`. For flags each check takes, set `args` (such as `[--timeout, "60"]`). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as `check` does for one target. CI's [action](../reference/profiles.Setting.md#sverify.profiles.Setting.action) job runs the hook on a copy of the template.
+Its files are `pipelines/*.py` without the `_` helpers, as in the [pipelines template](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/templates/pipelines/README.md). For another layout, set `files`. For flags each check takes, set `args` (such as `[--timeout, "60"]`). A file that defines no contracted transform is skipped beside others. It exits 2 when it is the only one, as `check` does for one target. CI's [action](../reference/engines.Setting.md#sverify.engines.Setting.action) job runs the hook on a copy of the template.
 
 
 # Environment variables
@@ -217,9 +227,9 @@ Each variable sets what a flag or a keyword sets. A flag or a keyword you give w
 | `SVERIFY_TIMEOUT` | `--timeout` |  | 30 | seconds for proof, planning and checking; 0 turns it off |
 | `SVERIFY_MEMORY_LIMIT` | `--memory-limit` |  | each engine's own | DuckDB's `memory_limit` and Spark's driver memory, such as `2GB`; not Polars |
 | `SVERIFY_TEMP_DIRECTORY` |  |  | a directory under the system's temporary one | DuckDB's `temp_directory`, where it spills past the memory limit |
-| `SVERIFY_STATE_LOCATION` |  |  | a directory under the system's temporary one | where Polars and Spark write an incremental view's state as Parquet parts, in a run directory per process: a directory, or a URI (`s3://bucket/state`) that the driver and every executor read and write ([View state](../design/how-it-works.md#view-state)) |
+| `SVERIFY_STATE_LOCATION` |  |  | a directory under the system's temporary one | where Polars and Spark write an incremental view's state as Parquet parts, in a run directory per process: a directory (a relative one is taken in the working directory of the first write), or a URI (`s3://bucket/state`) that the driver and every executor read and write ([View state](../design/how-it-works.md#view-state)) |
 | `SVERIFY_CACHE` |  |  | on | [off](../reference/types.RetentionReport.md#sverify.types.RetentionReport.off), `0`, `false` or `no` turns the proof cache off ([Checking without running](#checking-without-running)) |
 | `SVERIFY_CACHE_DIR` |  |  | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | where the proof cache lives |
-| `SVERIFY_SECRETS` |  | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md#credentials)) |
-| `SVERIFY_ALLOW_CLEARTEXT` |  |  | off | `1` or `true` lets a token go over `http://` or `grpc://` to another host, for a network that is private itself: the secrets backend's token, a Flight source's and the lineage API key ([Credentials](how-to-credentials.md#credentials)) |
+| `SVERIFY_SECRETS` |  | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md)) |
+| `SVERIFY_ALLOW_CLEARTEXT` |  |  | off | `1` or `true` lets a token go over `http://` to another host, for a network that is private itself: the secrets backend's token and the lineage API key ([Credentials](how-to-credentials.md)) |
 | `SVERIFY_PREBUILT_CHECKER` |  |  |  | for contributors: an editable install links this checker and skips `lake build` |

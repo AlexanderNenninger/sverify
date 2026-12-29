@@ -19,7 +19,7 @@ io.StaticSource(
 
 the rows a test feeds in.
 
-Its [version](types.Reading.md#sverify.types.Reading.version) is the caller's (a release number, a batch id), and its [digest](io.Source.md#sverify.io.Source.digest) is recorded next to it, so a sink can write a node reading it exactly once. [apply](io.StaticSource.md#sverify.io.StaticSource.apply) changes some rows (the next refresh gets exactly that change); [replace](sql.Dialect.md#sverify.sql.Dialect.replace) swaps the whole table (the next refresh diffs the two). [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read it.
+Its [version](types.Reading.md#sverify.types.Reading.version) is the caller's (a release number, a batch id), and its [digest](io.Source.md#sverify.io.Source.digest) is recorded next to it, so a sink can write a node reading it exactly once. [apply](engines.Store.md#sverify.engines.Store.apply) changes some rows (the next refresh gets exactly that change); [replace](sql.Dialect.md#sverify.sql.Dialect.replace) swaps the whole table (the next refresh diffs the two). [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read it.
 
 
 ## Parameters
@@ -61,6 +61,7 @@ What a refresh does with a batch that breaks a precondition, for transforms that
 
 | Name | Description |
 |----|----|
+| [__getstate__()](#__getstate__) | The state to copy: a copy gets a lock of its own. |
 | [apply()](#apply) | Insert and delete rows (an Arrow table, or tuples in schema |
 | [changes()](#changes) | The change from version `since` to the current one, as a refresh |
 | [consumed()](#consumed) | `reader` has committed [version](types.Reading.md#sverify.types.Reading.version) (`ChangeLog.consumed`). |
@@ -68,6 +69,22 @@ What a refresh does with a batch that breaks a precondition, for transforms that
 | [replace()](#replace) | Swap in a new table at [version](types.Reading.md#sverify.types.Reading.version), above the current one. The |
 | [schema()](#schema) | The current table's schema. |
 | [snapshot()](#snapshot) | The current table, as a refresh reads it. |
+
+------------------------------------------------------------------------
+
+
+#### \_\_getstate\_\_()
+
+
+The state to copy: a copy gets a lock of its own.
+
+
+Usage
+
+``` python
+__getstate__()
+```
+
 
 ------------------------------------------------------------------------
 
@@ -87,7 +104,7 @@ apply(changes, version=None)
 
 order), as [version](types.Reading.md#sverify.types.Reading.version) (default: one above the current one).
 
-The next [refresh](Node.refresh.md#sverify.Node.refresh) of a node reading the source gets exactly this change (several [apply](io.StaticSource.md#sverify.io.StaticSource.apply) calls in between add up), so the node is updated from it rather than recomputed.
+The next [refresh](Node.refresh.md#sverify.Node.refresh) of a node reading the source gets exactly this change (several [apply](engines.Store.md#sverify.engines.Store.apply) calls in between add up), so the node is updated from it rather than recomputed.
 
 
 ##### Parameters
@@ -166,7 +183,7 @@ The current version, or None for it.
 
 
 `SourceBatch`  
-The rows [apply](io.StaticSource.md#sverify.io.StaticSource.apply) inserted and deleted since `since`; or, if
+The rows [apply](engines.Store.md#sverify.engines.Store.apply) inserted and deleted since `since`; or, if
 
 [replace](sql.Dialect.md#sverify.sql.Dialect.replace) swapped the table since, the current table, to diff.
 
@@ -228,7 +245,7 @@ replace(table, version)
 
 next [refresh](Node.refresh.md#sverify.Node.refresh) diffs it against the old one, and recomputes the nodes that read the table.
 
-Use [apply](io.StaticSource.md#sverify.io.StaticSource.apply) when you know which rows changed: the refresh then gets exactly that change.
+Use [apply](engines.Store.md#sverify.engines.Store.apply) when you know which rows changed: the refresh then gets exactly that change.
 
 
 ##### Parameters

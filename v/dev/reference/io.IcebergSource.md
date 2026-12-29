@@ -21,7 +21,7 @@ io.IcebergSource(
 
 the input of transforms. [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read it (default: the last part of `identifier`).
 
-A refresh reads the files that appends added since the version a node's state was computed from; after row-level deletes or overwrites it diffs the data files that changed. A table dropped and created again under `identifier` (a new table UUID) is read in full. Equality deletes are read on local or S3 Parquet files of tables without partition fields. A table of format version 1 is refused: its snapshots carry no sequence numbers.
+A refresh reads the files that appends added since the version a node's state was computed from; after row-level deletes or overwrites it diffs the data files that changed. A table dropped and created again under `identifier` (a new table UUID) is read in full. Equality deletes are read on local or S3 Parquet files, of a table that has no default name mapping and never had partition fields, whose nested fields keep their names, and whose deletes that still apply to a file are on top-level columns it has; otherwise the read raises and says which. A table of format version 1 is refused: its snapshots carry no sequence numbers.
 
 With [where](sql.Dialect.md#sverify.sql.Dialect.where) (a SQL condition on the columns), the source is the rows on which it is TRUE: snapshots read only the data files whose statistics do not rule it out, and changes are filtered.
 

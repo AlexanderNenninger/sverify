@@ -30,7 +30,7 @@ A `uri` of the form `uc://catalog.schema.table` writes a table Unity Catalog has
 
 The node [write](Node.write.md#sverify.Node.write) returns reads the table as a [DeltaSource](io.DeltaSource.md#sverify.io.DeltaSource), through its Change Data Feed, and builds on the contract the stored node proved. A restarted job that builds the same nodes resumes from the table on its first refresh. The refresh's report includes what each write did ([SinkWrite](io.SinkWrite.md#sverify.io.SinkWrite)). It raises `ValueError` if the table has CHECK constraints the node does not guarantee, or holds this state's epoch from other contents of a [StaticSource](io.StaticSource.md#sverify.io.StaticSource).
 
-Every write adds a commit and small files, which readers replay and open. `checkpoint_interval` and `log_retention` set the table's checkpoint interval and how long its log is kept; `compact_every` compacts the table ([maintain](io.DeltaSink.md#sverify.io.DeltaSink.maintain)) after every so many writes, and `vacuum_retention` then removes the files it replaced. Maintenance commits carry the contract, and a restarted job resumes past them, as it does past another writer's `OPTIMIZE` or `VACUUM`.
+Every write adds a commit and small files, which readers replay and open. `checkpoint_interval` and `log_retention` set the table's checkpoint interval and how long its log is kept; `compact_every` compacts the table ([maintain](io.DeltaSink.md#sverify.io.DeltaSink.maintain)) after every so many writes, and `vacuum_retention` then removes the files it replaced. A restarted job resumes past these commits, as it does past another writer's `OPTIMIZE` or `VACUUM`.
 
 
 ## Parameters
@@ -143,7 +143,7 @@ maintain(*, vacuum_retention=None)
 ```
 
 
-remove the files no version newer than that needs. The commits record the contract of the sink's last commit, if no other writer changed rows since, so a restarted job resumes past them.
+remove the files no version newer than that needs. A restarted job resumes past these commits, as they change no rows. A commit before them records the contract of the sink's last commit again, if no other writer changed rows since, so that the log keeps it (`log_retention`).
 
 
 ##### Parameters

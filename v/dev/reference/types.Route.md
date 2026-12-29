@@ -64,10 +64,10 @@ What the run should know: a setting that differs, an open choice in the output.
 For a failed transfer check: the options where the engine's choices are not within the profile's, as `{"group", "option", "from", "to", "facts"}`.
 
 `cls: Class | None = None`  
-The plan's class on the engine ("Classes of an engine's functions" in `docs/core-semantics.md`): `"exact"`, `"observed"` (equal to a result the portable semantics allows up to `observation`), `"shim"`, or `"refused"` for a refusal; the worst over the options the proof depends on; `"exact"` where the tables give no class for those options (the translation's tests stand for them). None only for a run with `unverified=True`, which no proof reaches.
+The plan's class on the engine ("Classes of an engine's functions" in `docs/core-semantics.md`): `"exact"`, `"observed"` (equal to a result the portable semantics allows up to `observation`), `"shim"`, or `"refused"` for a refusal; the worst over the options the proof depends on; `"exact"` where the tables give no class for those options. None only for a run with `unverified=True`, which no proof reaches.
 
 `evidence: Evidence | None = None`  
-`"proved"` where every option's class is proved in Lean, `"tested"` where one rests on anything else: a test, a probe, a row without evidence. None where no class applies (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which records none; but a native route is `"tested"` where a function with a domain, such as `sqrt`, reads a double the engine rounds, and no theorem says that its argument stays inside. It speaks of the options alone: the writer that prints the lowered plan (its joins, windows, row numbering and reused inputs) is tested on every route (`docs/trusted-base.md`, "What a proved engine run covers").
+How well the engine's result is known to agree with the one the plan was verified on: `"proved"` where the agreement follows from what the engine's profile states, else `"tested"`, with the reason in [why](types.Route.md#sverify.types.Route.why). The profile, which rests on recorded and measured facts, is taken as given, and sverify's own translation as correct (`docs/trusted-base.md`, "What a proved engine run covers"). It says nothing of the plan's guarantees: [Report.verdict](Report.verdict.md#sverify.Report.verdict) does. None where no class applies (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which records none; but a native route is `"tested"` where a function with a domain, such as `sqrt`, reads a double the engine rounds, and no theorem says that its argument stays inside.
 
 `shims: tuple[str, …] = ()`  
 The shims the translation writes for this plan, by option.
@@ -79,7 +79,7 @@ What each of [shims](types.Route.md#sverify.types.Route.shims) does, as the chec
 What a rerun had to reproduce, where the caller required one; the route was refused unless the engine's run-to-run variation refines it.
 
 `rerun_evidence: Evidence | None = None`  
-`"proved"` where every option's run-to-run variation is in the tables and proved, `"tested"` where one rests on a test or an unproved bound; None without [reproducible](types.Route.md#sverify.types.Route.reproducible). An option without a statement refuses the route (`rerun_unknown`).
+`"proved"` where the tables state every option's run-to-run variation, on recorded facts or a theorem, `"tested"` where a bound the rerun must meet has no theorem; None without [reproducible](types.Route.md#sverify.types.Route.reproducible). An option without a statement refuses the route (`rerun_unknown`).
 
 `read_routes: dict[str, tuple[ReadRoute, str]] = dict()`  
 How the engine reads each input table, by name: its `ReadRoute` and why, recorded by [Report.run](Report.run.md#sverify.Report.run) (F53, N11). A table read through Arrow says why it leaves the engine's own reader; a refused one, what refuses it.
@@ -88,7 +88,7 @@ How the engine reads each input table, by name: its `ReadRoute` and why, recorde
 On Polars, the nodes of the plan's streaming plan that run on the in-memory engine (`sverify_polars.engine.fallback_nodes`), recorded by [Report.run](Report.run.md#sverify.Report.run): the in-memory engine's facts hold for those.
 
 `lenses: Lenses | None = None`  
-For an `"observed"` route: the observation up to which the engine's result equals one the portable semantics allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan's bound, …). None for the other classes.
+The observation up to which the engine's result equals one the portable semantics allows, the coarsest over the options the proof depends on (rows as a multiset, a tolerance on doubles from the plan's bound, …). Set for an `"observed"` route, and for a `"shim"` route where another option leaves such a difference; None where no option does.
 
 `bound_proved: bool | None = None`  
 Whether the tolerance in `observation` rests on a bound Lean proves (`Report._epsilon`); False where it rests on a test; None without one.
@@ -112,10 +112,10 @@ The engine version the facts were probed at.
 The engine version the run is on where it is in the profile's range but not probed (D70): the proof stands, and the engine step assumes this version computes what the probed one does. None on a probed version.
 
 `issues: tuple[int, …] = ()`  
-The issues that track the tested choices (`"issue"` of a tested row).
+The issues that track the choices a route is tested for.
 
 `theorem_facts: tuple[str, …] = ()`  
-The facts the theorems rest on, where they prove the engine's model (`Rel.polars_sound` of `Polars.impl`): those facts say the engine is it.
+The facts that say what the engine does, which a proof takes as given.
 
 `settings: tuple[tuple[str, Any], …] = ()`  
 The engine settings the route was checked under, by name, as read from the session the run uses (`check_settings`): the settings its profile's facts assume. Empty where the engine has none to read, and on Spark before sverify's own session starts, which is read back when it does (`sverify_spark.engine.check_pinned`).

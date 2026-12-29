@@ -143,7 +143,9 @@ DuckDB reads S3 tables through its `httpfs` extension, with a temporary secret m
 
 - a Delta table with other reader features, column mapping over nested columns, partition columns whose type the log's values do not give exactly, or deletion vectors on S3;
 - a store other than S3, or an Iceberg file under `s3a://` or `s3n://`;
-- an Iceberg table whose files are not Parquet or have no field ids.
+- an Iceberg table whose files are not Parquet, or that has a name mapping (`schema.name-mapping.default`) for files without field ids.
+
+A refresh raises if an Iceberg file has no field ids and the table has no name mapping, since nothing tells which column is which.
 
 Polars reads S3 files with the same options. It finds an Iceberg file's columns by field id from the file's footer, which it reads in its own process: one read of the file's tail per file and refresh.
 
@@ -176,6 +178,8 @@ Put such a condition in the node's query, which is computed on every refresh.
 When two processes refresh the same [DeltaSink](../reference/io.DeltaSink.md#sverify.io.DeltaSink), the second to commit an epoch writes nothing. If the first wrote the same state, the second's refresh reports "already committed". Otherwise the second reads the sink and its sources again and tries once more. It raises [ConcurrentWriteError](../reference/errors.ConcurrentWriteError.md#sverify.errors.ConcurrentWriteError) if that fails too, or if the first runs another plan.
 
 A refresh also tries once more, and then raises the same error, if another job brings a stored node to other versions of a source than the refresh reads, and another node of the refresh reads that source. No node that reads the stored node is written then, so no result mixes two versions (#5927).
+
+If something other than sverify changes rows of a stored node's table during a refresh, the nodes that read it still read the version that the refresh wrote or found (#6272). The next refresh handles the change. A sink that keeps no versions, as a [custom sink](how-to-custom-io.md) may, is read as it is.
 
 Among processes that run one plan, none takes a Delta or Iceberg source back. If the sink's rows are from a later version of one than the process has read, it writes nothing and reads again. A [StaticSource](../reference/io.StaticSource.md#sverify.io.StaticSource) has no table id: a job that gives it other rows under a lower version replaces the sink's rows.
 
@@ -246,4 +250,4 @@ Each refresh report names what it trusted: that the change feed turns the old sn
 
 Where the metadata contradicts itself, such as a NOT NULL column whose files count a NULL, it proves nothing, and every precondition is checked on the data. With `refresh(audit=True)`, the preconditions the metadata proved are checked on the data too, and a violation fails the audit ([the trusted base](../design/trusted-base.md#the-trusted-parts-in-detail)).
 
-Iceberg tables with equality deletes are read by DuckDB, Polars and Spark, from local or S3 Parquet files, when the table has no partition fields, and otherwise can't be read ([test_io_iceberg_s3.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_iceberg_s3.py)). What is proved is listed under [Table formats](../design/proved-theorems.md#table-formats).
+Iceberg tables with equality deletes are read by DuckDB, Polars and Spark, from local or S3 Parquet files, when the table has no default name mapping, never had partition fields (in any spec), keeps the names of its nested fields and still has the top-level column of every equality delete that applies to one of its data files. Otherwise the read raises and names the condition that fails ([test_io_iceberg_s3.py](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_iceberg_s3.py)). What is proved is listed under [Table formats](../design/proved-theorems.md#table-formats).

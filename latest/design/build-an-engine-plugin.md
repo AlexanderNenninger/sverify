@@ -19,7 +19,7 @@ In this tutorial you build `sverify-toysql`, a package that gives sverify a new 
 
 You need Python 3.12, pytest and a sverify of the release your package pins; the package below pins sverify 0.12. For the profile, you also need Lean's toolchain, since a profile is proved.
 
-The finished package is [`docs/templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.2/docs/templates/engine/toysql) in sverify's repository. CI installs it, runs its tests and runs this page's examples ([`test_engine_plugin_tutorial.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/python/tests/test_engine_plugin_tutorial.py)), so the output after each step is what sverify prints. [Engine profiles from outside](engine-profiles.md#engine-profiles-from-outside) explains how a plugin fits sverify's design, and the [API reference](../reference/)'s Plugin API section states every field.
+The finished package is [`docs/templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/v0.13.0/docs/templates/engine/toysql) in sverify's repository. CI installs it, runs its tests and runs this page's examples ([`test_engine_plugin_tutorial.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/python/tests/test_engine_plugin_tutorial.py)), so the output after each step is what sverify prints. [Engine profiles from outside](engine-profiles.md#engine-profiles-from-outside) explains how a plugin fits sverify's design, and the [API reference](../reference/)'s Plugin API section states every field.
 
 
 # Laying out the package
@@ -32,11 +32,11 @@ sverify-toysql/
 ├── src/sverify_toysql/
 │   ├── __init__.py    # the plugin
 │   ├── dialect.py     # the SQL front-end
-│   └── runtime.py     # the runtime
+│   └── runner.py      # the runner
 └── tests/test_toysql.py
 ```
 
-Write `pyproject.toml`. Sverify finds engines in the entry-point group `sverify.profiles` and nowhere else, so declare the plugin there:
+Write `pyproject.toml`. Sverify finds engines in the entry-point group `sverify.engines` and nowhere else, so declare the plugin there:
 
 ``` toml
 # pyproject.toml
@@ -46,9 +46,9 @@ version = "0.1.0"
 description = "Toy SQL as an engine of sverify, run on DuckDB: an example"
 requires-python = ">=3.12"
 # The minor release `BUILT_FOR` names (`PLUGIN_API`): a plugin pins it.
-dependencies = ["sverify[duckdb]>=0.12.0.dev0,<0.13"]
+dependencies = ["sverify[duckdb]>=0.13.0.dev0,<0.14"]
 
-[project.entry-points."sverify.profiles"]
+[project.entry-points."sverify.engines"]
 toysql = "sverify_toysql:PLUGIN"
 
 [build-system]
@@ -59,14 +59,14 @@ build-backend = "hatchling.build"
 packages = ["src/sverify_toysql"]
 ```
 
-The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with a [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning). Where the engine is first used, sverify checks the functions, guards, dialect and setting options the record names, and refuses one it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
+The entry point's name, `toysql`, is the engine's name: sverify skips a record whose entry point has another name, with an [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning). Where the engine is first used, sverify checks the functions the record refuses and the SQL dialect it names, and refuses a name it does not know. Its value names the plugin object, `PLUGIN`, which you write in `__init__.py` after the dialect.
 
 
 # Reading the dialect
 
 A front-end turns the dialect's text into a plan. Sverify parses the text with SQLGlot first, to find the tables a query reads, so the dialect needs a SQLGlot class. SQLGlot has none for Toy SQL, so subclass the closest one, DuckDB's. SQLGlot registers the class `Toysql` as the dialect `toysql`.
 
-The lift, `lift_toysql(query, schemas, semantics)`, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a [Lifted](../reference/profiles.Lifted.md#sverify.profiles.Lifted): the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB's SQL, so the lift hands the text to DuckDB's front-end. The lift refuses every other construct, `/` among them, since Toy SQL's `/` differs from DuckDB's.
+The lift, `lift_toysql(query, schemas, semantics)`, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a [Lifted](../reference/engines.Lifted.md#sverify.engines.Lifted): the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB's SQL, so the lift hands the text to DuckDB's front-end. The lift refuses every other construct, `/` among them, since Toy SQL's `/` differs from DuckDB's.
 
 Write `src/sverify_toysql/dialect.py`:
 
@@ -80,9 +80,9 @@ from typing import Any
 import sqlglot
 import sqlglot.expressions as exp
 from sqlglot.dialects.duckdb import DuckDB
-from sverify import profiles
+from sverify import engines
+from sverify.engines import Lifted
 from sverify.errors import UnsupportedError
-from sverify.profiles import Lifted
 
 
 class Toysql(DuckDB):
@@ -117,7 +117,7 @@ def lift_toysql(query: str, schemas: Mapping[str, Any], semantics: str) -> Lifte
     reading = {"toysql": "duckdb", "portable": "portable"}.get(semantics)
     if reading is None:
         raise ValueError(f"Toy SQL reads semantics 'toysql' or 'portable', not {semantics!r}")
-    duckdb_sql = profiles.plugins()["duckdb"].sql
+    duckdb_sql = engines.plugins()["duckdb"].sql
     assert duckdb_sql is not None
     return duckdb_sql.lift(tree.sql("duckdb"), schemas, reading)
 ```
@@ -145,37 +145,37 @@ The front-end decides what the SQL means, so it is part of the [trusted base](tr
 
 # Registering the plugin
 
-The plugin is a [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin), in `src/sverify_toysql/__init__.py`. Its interface has a revision number, [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API). Read it in the sverify you build against:
+The plugin is an [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin), in `src/sverify_toysql/__init__.py`. Its interface has a revision number, [PLUGIN_API](../reference/engines.PLUGIN_API.md#sverify.engines.PLUGIN_API). Read it in the sverify you build against:
 
 ``` python
-from sverify.profiles import PLUGIN_API
+from sverify.engines import PLUGIN_API
 
 print(PLUGIN_API)
-# 19
+# 20
 ```
 
-Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for):
+Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, [built_for](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.built_for):
 
 ``` python
 # src/sverify_toysql/__init__.py
-from sverify.profiles import ProfilePlugin, SQLFrontEnd
+from sverify.engines import EnginePlugin, SQLFrontEnd
 
 from sverify_toysql.dialect import lift_toysql
 
-#: `sverify.profiles.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 19
+#: `sverify.engines.PLUGIN_API` in the release this package is built against.
+BUILT_FOR = 20
 
-PLUGIN = ProfilePlugin(
-    "toysql",
+PLUGIN = EnginePlugin(
+    engine="toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
     built_for=BUILT_FOR,
 )
 ```
 
-Sverify loads the plugin where [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for) lies between [PLUGIN_API_OLDEST](../reference/profiles.PLUGIN_API_OLDEST.md#sverify.profiles.PLUGIN_API_OLDEST) and [PLUGIN_API](../reference/profiles.PLUGIN_API.md#sverify.profiles.PLUGIN_API). Outside that range, or without [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for), it skips the plugin with a [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that names the plugin, its revision and the range sverify takes.
+Sverify loads the plugin where [built_for](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.built_for) lies between [PLUGIN_API_OLDEST](../reference/engines.PLUGIN_API_OLDEST.md#sverify.engines.PLUGIN_API_OLDEST) and [PLUGIN_API](../reference/engines.PLUGIN_API.md#sverify.engines.PLUGIN_API). Outside that range, or without [built_for](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.built_for), it skips the plugin with an [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning) that names the plugin, its revision and the range sverify takes.
 
-[SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)'s first argument is the dialect's SQLGlot name, which users pass as `dialect=`. [assumes](../reference/types.Reading.md#sverify.types.Reading.assumes) names the engine version the reading depends on. The interface changes with a minor release's notice ([stability](../semantics/stability.md#the-python-api)).
+[SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd)'s first argument is the dialect's SQLGlot name, which users pass as `dialect=`. [assumes](../reference/types.Reading.md#sverify.types.Reading.assumes) names the engine version the reading depends on. The interface changes with a minor release's notice ([stability](../semantics/stability.md#the-python-api)).
 
 Install the package, in the environment you run sverify in:
 
@@ -184,12 +184,12 @@ Install the package, in the environment you run sverify in:
 pip install -e .
 ```
 
-Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with profiles.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
+Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with engines.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
 
 ``` python
-from sverify import profiles
+from sverify import engines
 
-print(profiles.plugins()["toysql"].title)
+print(engines.plugins()["toysql"].title)
 # Toy SQL
 ```
 
@@ -228,21 +228,21 @@ except UnsupportedError as e:
 
 # Running plans on the engine
 
-A runtime runs plans on the engine and keeps an incremental pipeline's state there. Toy SQL's is DuckDB's runtime with three class attributes of its own: the engine's version, the runner and the secrets the runner takes.
+A runner runs plans on the engine, and a store keeps an incremental pipeline's state there. An engine that keeps no state names no store, and sverify refuses a refresh on it. Toy SQL takes DuckDB's store, and DuckDB's runner with three fields of its own: the function that runs a plan, the engine's version and the secrets the function takes.
 
-A runtime takes no secret as a value. It lists each in [credentials](../reference/Node.credentials.md#sverify.Node.credentials), by the name the configuration looks it up by. Each run passes the runner a [Secret](../reference/io.Secret.md#sverify.io.Secret), which the runner reads when it connects ([credentials](../examples/how-to-credentials.md)). A name the configuration does not list is an environment variable, so `toysql-token` reads `TOYSQL_TOKEN`.
+A runner takes no secret as a value. It lists each in [credentials](../reference/Node.credentials.md#sverify.Node.credentials), by the name the configuration looks it up by. Each run passes [run](../reference/Report.run.md#sverify.Report.run) a [Secret](../reference/io.Secret.md#sverify.io.Secret), which it reads when it connects ([credentials](../examples/how-to-credentials.md)). A name the configuration does not list is an environment variable, so `toysql-token` reads `TOYSQL_TOKEN`.
 
-Write `src/sverify_toysql/runtime.py`:
+Write `src/sverify_toysql/runner.py`:
 
 ``` python
-# src/sverify_toysql/runtime.py
-"""Toy SQL's runtime: DuckDB's, at Toy SQL's version, behind a token."""
+# src/sverify_toysql/runner.py
+"""Toy SQL's runner: DuckDB's, at Toy SQL's version, behind a token."""
 
 from collections.abc import Mapping
-from types import MappingProxyType
+from dataclasses import replace
 from typing import Any
 
-from sverify_duckdb import DuckDBRuntime
+from sverify_duckdb import PLUGIN as DUCKDB
 
 #: The engine's version, the one its Lean table states (`ToyEngine.lean`).
 VERSION = "0.1.0"
@@ -258,75 +258,48 @@ def run_toysql(
     configured, and runs the plan as DuckDB's runner does.
     """
     credentials["token"].value()
-    assert DuckDBRuntime.run is not None
-    return DuckDBRuntime.run(con, plan_json, session, **run)
+    return DUCKDB.runner.run(con, plan_json, session, **run)
 
 
-class ToysqlRuntime(DuckDBRuntime):
-    """DuckDB's runtime, at Toy SQL's version, behind a token."""
-
-    version = staticmethod(lambda: VERSION)
-    run = staticmethod(run_toysql)
-    #: The secret `run_toysql` takes, by the name the configuration looks it
-    #: up by: `toysql-token`, by default the variable `TOYSQL_TOKEN`.
-    credentials = MappingProxyType({"token": "toysql-token"})
+#: DuckDB's runner, at Toy SQL's version, behind a token.
+RUNNER = replace(
+    DUCKDB.runner,
+    run=run_toysql,
+    version=lambda: VERSION,
+    # The secret `run_toysql` takes, by the name the configuration looks it
+    # up by: `toysql-token`, by default the variable `TOYSQL_TOKEN`.
+    credentials={"token": "toysql-token"},
+)
 ```
 
-An engine of your own subclasses [sverify.profiles.Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime) and implements its state operations; [`Runtime`](../reference/) lists each attribute and method with its default. Where only a connection tells the engine's version, as with a warehouse, set [run_version](../reference/profiles.Runtime.md#sverify.profiles.Runtime.run_version) to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runtime and replace `PLUGIN` with one that names it:
+An engine of your own builds a [`Runner`](../reference/), whose only required field is [run](../reference/Report.run.md#sverify.Report.run). To keep state, it subclasses [sverify.engines.Store](../reference/engines.Store.md#sverify.engines.Store) and implements [merge](../reference/engines.Store.md#sverify.engines.Store.merge); `sverify_duckdb.WeightedSQL` implements the operations that group rows, in DuckDB's SQL: `class MyStore(WeightedSQL, Store)`. The API reference lists each field and method with its default. Where only a connection tells the engine's version, as with a warehouse, set [run_version](../reference/engines.Runner.md#sverify.engines.Runner.run_version) to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runner and DuckDB's plugin, and replace `PLUGIN` with one that names the runner and the store:
 
 ``` python
 # src/sverify_toysql/__init__.py
-from sverify_toysql.runtime import VERSION, ToysqlRuntime
+from sverify_duckdb import PLUGIN as DUCKDB
 
-PLUGIN = ProfilePlugin(
-    "toysql",
+from sverify_toysql.runner import RUNNER, VERSION
+
+PLUGIN = EnginePlugin(
+    engine="toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
-    runtime=ToysqlRuntime,
+    runner=RUNNER,
+    store=DUCKDB.store,
     built_for=BUILT_FOR,
 )
 ```
 
-Restart Python, so that sverify loads the new plugin. Then connect to the engine and run the verified query. Without a token, the run stops before it reaches the engine:
-
-``` python
-import pyarrow as pa
-import sverify as sv
-from sverify.errors import SecretError
-
-query = "SELECT id, amount + 1 AS next FROM orders WHERE amount > 0"
-
-con = sv.connect("toysql")
-con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
-step = sv.sql(query, dialect="toysql", tables={"orders": con.table("orders")})
-report = sv.verify(step, requires={"orders": ["amount < 1000"]})
-try:
-    report.run(con)
-except SecretError as e:
-    print(e)
-# secret 'toysql-token': not found (it stands for 'env:TOYSQL_TOKEN')
-```
-
-Set the token, here in the environment, and run again:
-
-``` python
-import os
-
-os.environ["TOYSQL_TOKEN"] = "a-token"
-print(report.run(con).to_pylist())
-# [{'id': 1, 'next': 6}]
-```
-
-In production, name the token's place in `[tool.sverify.secrets]` ([naming credentials](../examples/how-to-credentials.md#naming-credentials-in-the-configuration)).
+Sverify runs a verified plan on an engine whose profile says how the proof reaches it, so the first run comes after the next step.
 
 
 # Adding a profile
 
 So far, sverify verifies Toy SQL plans under the portable semantics, the reference that no engine owns. A profile states what the engine itself computes, so that `verify(semantics="toysql")` checks a plan under the engine's own behaviour. A profile has a Lean side: a Lean package that proves the engine's run sound and builds a checker over sverify's engines and its own. Steps that give Toy SQL a profile and a lowering of its own are coming ([\#4912](https://github.com/AlexanderNenninger/sverify/issues/4912)); until then, its profile is DuckDB's under another name.
 
-Toy SQL's Lean side is [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). It names DuckDB's engine `toysql`, proves its run sound from DuckDB's proof and writes the checker's entry from that proof; [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) walks through it and states every field of the entry. An engine of its own brings its own table, lowering and proof, starting from [`DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean).
+Toy SQL's Lean side is [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). It names DuckDB's engine `toysql`, proves its run sound from DuckDB's proof and writes the checker's entry from that proof; [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) walks through it and states every field of the entry. An engine of its own brings its own table, lowering and proof, starting from [`DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean).
 
-Build the checker from the package [`docs/templates/engine/outside/`](https://github.com/AlexanderNenninger/sverify/tree/v0.12.2/docs/templates/engine/outside), as the [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/.github/workflows/outside-engine.yml) does, and copy it beside the module:
+Build the checker from the package [`docs/templates/engine/outside/`](https://github.com/AlexanderNenninger/sverify/tree/v0.13.0/docs/templates/engine/outside), as the [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/.github/workflows/outside-engine.yml) does, and copy it beside the module:
 
 ``` bash
 # skip: builds a Lean package, which takes minutes
@@ -348,47 +321,82 @@ Toy SQL's profile is DuckDB's under another name, with the checker you built. In
 from dataclasses import replace
 from pathlib import Path
 
-from sverify_duckdb import PLUGIN as DUCKDB
-
 #: The checker over the built-in engines and `toysql`, beside this module:
 #: the Outside engine workflow copies it here.
 CHECKER = Path(__file__).with_name("toysql-check")
 
-PLUGIN = ProfilePlugin(
-    "toysql",
+PLUGIN = EnginePlugin(
+    engine="toysql",
     title="Toy SQL",
     sql=SQLFrontEnd("toysql", lift_toysql, assumes="Toy SQL 0.1.0"),
-    runtime=ToysqlRuntime,
+    runner=RUNNER,
+    store=DUCKDB.store,
     built_for=BUILT_FOR,
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER,
+        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
         versions=(VERSION,),
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
     ),
 )
 ```
 
-Restart Python, and the plugin has a profile:
+The checker states which functions the engine runs and which settings its facts hold under, and sverify reads both from it. From this step on, a call that needs them raises [EngineMissingError](../reference/errors.EngineMissingError.md#sverify.errors.EngineMissingError) where the checker isn't there. Restart Python, and list the settings:
 
 ``` python
-from sverify import profiles
+# skip: needs the checker the Lean package builds
+from sverify.engines.plan import settings_of
 
-print(profiles.plugins()["toysql"].profile.translation)
-# DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB
+print(settings_of("toysql")[0].name)
+# default_null_order
 ```
 
-With the checker in place, verify under the engine's own semantics. CI runs this step in the Outside engine workflow, which builds the checker (`test_toysql_is_proved_under_its_own_profile`):
+Connect to the engine and run a verified query. Without a token, the run stops before it reaches the engine:
+
+``` python
+# skip: needs the checker the Lean package builds
+import pyarrow as pa
+import sverify as sv
+from sverify.errors import SecretError
+
+query = "SELECT id, amount + 1 AS next FROM orders WHERE amount > 0"
+
+con = sv.connect("toysql")
+con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
+step = sv.sql(query, dialect="toysql", tables={"orders": con.table("orders")})
+report = sv.verify(step, requires={"orders": ["amount < 1000"]})
+try:
+    report.run(con)
+except SecretError as e:
+    print(e)
+# secret 'toysql-token': not found (it stands for 'env:TOYSQL_TOKEN')
+```
+
+Set the token, here in the environment, and run again:
+
+``` python
+# skip: needs the checker the Lean package builds
+import os
+
+os.environ["TOYSQL_TOKEN"] = "a-token"
+print(report.run(con).to_pylist())
+# [{'id': 1, 'next': 6}]
+```
+
+In production, name the token's place in `[tool.sverify.secrets]` ([naming credentials](../examples/how-to-credentials.md#naming-credentials-in-the-configuration)).
+
+Then verify under the engine's own semantics. CI runs this step and the run above in the Outside engine workflow, which builds the checker (`test_a_run_reads_the_token`, `test_toysql_is_proved_under_its_own_profile`):
 
 ``` python
 # skip: needs the checker the Lean package builds
 step = sv.sql(query, dialect="toysql", semantics="toysql", tables={"orders": orders})
-report = sv.verify(step, tables=schemas, semantics="toysql")
+bound = {"orders": ["amount < 1000"]}  # without it, amount + 1 may overflow
+report = sv.verify(step, tables=schemas, requires=bound, semantics="toysql")
 print(report.meaning.semantics, report.meaning.verdict)
 # toysql proved
 ```
 
-An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/engines/README.md#what-a-fact-is)).
+An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/engines/README.md#what-a-fact-is)).
 
 
 # Testing the plugin
@@ -404,7 +412,7 @@ import ibis
 import pyarrow as pa
 import pytest
 import sverify as sv
-from sverify import profiles
+from sverify import engines
 from sverify.errors import SecretError, UnsupportedError
 from sverify_toysql import CHECKER
 from sverify_toysql.dialect import lift_toysql
@@ -432,7 +440,7 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
 ```
 
-The [whole file](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/templates/engine/toysql/tests/test_toysql.py) also verifies a query under `semantics="toysql"`, and skips those tests until the checker is built. Run the tests:
+The [whole file](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/templates/engine/toysql/tests/test_toysql.py) also verifies a query under `semantics="toysql"`, and skips those tests until the checker is built. Run the tests:
 
 ``` bash
 # skip: runs the package's tests
@@ -442,19 +450,33 @@ pytest tests
 ``` text
 collected 10 items
 
-tests/test_toysql.py .....s.sss                                          [100%]
+tests/test_toysql.py ....s.ssss                                          [100%]
 
-========================= 6 passed, 4 skipped in 2.55s =========================
+======================== 5 passed, 5 skipped ========================
 ```
+
+Toy SQL takes DuckDB's store. If your plugin brings a store of its own, test it with [`sverify.testing.assert_store`](../reference/):
+
+``` python
+from sverify import engines
+from sverify.testing import assert_store
+
+store = engines.plugins()["toysql"].store
+assert store is not None
+assert_store(store)
+```
+
+It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify's model. It doesn't run [merge](../reference/engines.Store.md#sverify.engines.Store.merge): refresh a node on the engine to test that.
 
 
 # Fixing common errors
 
-- `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.profiles` and that [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd)'s first argument is the name you pass.
-- A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that the plugin is built for another plugin interface: its [built_for](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin.built_for) lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.
-- A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that the entry point did not load: the plugin raised on import. The warning names the error.
-- A [ProfilePluginWarning](../reference/errors.ProfilePluginWarning.md#sverify.errors.ProfilePluginWarning) that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
+- `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.engines` and that [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd)'s first argument is the name you pass.
+- An [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning) that the plugin is built for another plugin interface: its [built_for](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.built_for) lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.
+- An [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning) that the entry point did not load: the plugin raised on import. The warning names the error.
+- An [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning) that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
+- `EngineMissingError: the checker in use has no profile of the engine 'toysql'`: the record names a profile, and its checker isn't beside the module. Build the checker and copy it there ([Adding a profile](#adding-a-profile)).
 - `Unknown dialect 'toysql'` from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.
 
 
@@ -463,6 +485,6 @@ tests/test_toysql.py .....s.sss                                          [100%]
 You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it behind a token. From here:
 
 - [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) explains the Lean package a profile of your engine's own needs;
-- the [API reference](../reference/)'s Plugin API section states every field of [ProfilePlugin](../reference/profiles.ProfilePlugin.md#sverify.profiles.ProfilePlugin), [Profile](../reference/profiles.Profile.md#sverify.profiles.Profile), [Runtime](../reference/profiles.Runtime.md#sverify.profiles.Runtime), [Setting](../reference/profiles.Setting.md#sverify.profiles.Setting) and [SQLFrontEnd](../reference/profiles.SQLFrontEnd.md#sverify.profiles.SQLFrontEnd);
-- a [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) field writes verified plans as your dialect's SQL, with a subclass of [sverify.engines.Dialect](../reference/engines.Dialect.md#sverify.engines.Dialect) such as [DuckDB's writer](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/engines/duckdb/src/sverify_duckdb/dialect.py);
+- the [API reference](../reference/)'s Plugin API section states every field of [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin), [Profile](../reference/engines.Profile.md#sverify.engines.Profile), [Runner](../reference/engines.Runner.md#sverify.engines.Runner), [Store](../reference/engines.Store.md#sverify.engines.Store), [Setting](../reference/engines.Setting.md#sverify.engines.Setting) and [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd);
+- a [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) field writes verified plans as your dialect's SQL, with a subclass of [sverify.engines.Dialect](../reference/engines.Dialect.md#sverify.engines.Dialect) such as [DuckDB's writer](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/engines/duckdb/src/sverify_duckdb/dialect.py);
 - `sverify check query.sql --dialect toysql` checks a `.sql` file in your dialect ([the command line](../examples/how-to-command-line.md)).

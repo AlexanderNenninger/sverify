@@ -13,7 +13,7 @@ Node.to_sql(dialect=None)
 
 full recompute, with every run-time check, and the meaning the proof gives it. Windows of a [deterministic](types.Route.md#sverify.types.Route.deterministic) report need no row-order tiebreak ([Report.to_sql](Report.to_sql.md#sverify.Report.to_sql)).
 
-The SQL reads the sources and stored nodes upstream by their names ([internal_plan](Node.internal_plan.md#sverify.Node.internal_plan)). A node whose contract is not proved is refused, as [refresh](Node.refresh.md#sverify.Node.refresh) refuses it; a node without a contract (a source, or a plain function's result) has no proof to check.
+The SQL reads the sources and stored nodes upstream by their names ([internal_plan](Node.internal_plan.md#sverify.Node.internal_plan)). A node whose contract is not proved is refused, as [refresh](Node.refresh.md#sverify.Node.refresh) refuses it; a node without a contract (a source, or a plain function's result) has no proof to check. The SQL starts with a comment for each threshold on a sum of doubles that a refresh checks on the data, whichever step of the stage has it, as in [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql).
 
 
 ## Parameters

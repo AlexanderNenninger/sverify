@@ -28,20 +28,24 @@ Report(
     _run_plan=None,
     _run_gate=None,
     _run_unchecked=None,
+    _unchecked_on=None,
     _exact_lowering=None,
     _run_exact_lowering=None,
     _run_engines=None,
     _input_checks=None,
     _assumed_check=None,
     _standalone=False,
+    _assumed_moved=list(),
     _run_gates=dict(),
     _proposals=list(),
     _inferred=dict(),
     _implied=dict(),
     assumed=list(),
     _table_params=dict(),
+    _handed_on=dict(),
     _params=list(),
     _context=None,
+    _enums=dict(),
     _context_bound=dict(),
     _unbound=dict(),
     _hints=list(),
@@ -107,7 +111,7 @@ Each postcondition, in the order given: its label, whether it was proved, what t
 What the checker established about each output column, as data ([ColumnFacts](types.ColumnFacts.md#sverify.types.ColumnFacts): whether it may be NULL, and bounds on its values) and in words (`str(report.facts["c"])`). Under `on_inferred="error"`, where the proof needs a precondition [requires](ContractedTransform.md#sverify.ContractedTransform.requires) does not state, they rest on the stated preconditions alone (#701).
 
 `deterministic: bool = ``True`  
-True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (`-0.0` and `0.0`; every NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of a class, which leaves the result determined. False when rows may tie in the ORDER BY of a window or of an ordered aggregate (`first`, `last`, `group_concat`; without an `order_by` every row ties), when a `LIMIT` takes rows that tie in its `ORDER BY` or has none, when an expression reads a picked double and can tell the members apart (`atan2`), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (`run(reproducible=sv.equivalent())`, a refresh, a sink's `reproducible=`) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).
+True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (`-0.0` and `0.0`; every NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of a class, which leaves the result determined (up to the class: two runs may give `-0.0` for `0.0`, or another NaN). False when rows may tie in the ORDER BY of a window or of an ordered aggregate (`first`, `last`, `group_concat`; without an `order_by` every row ties), when a `LIMIT` takes rows that tie in its `ORDER BY` or has none, when an expression reads a picked double and can tell the members apart (`atan2`), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (`run(reproducible=sv.equivalent())`, a refresh, a sink's `reproducible=`) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).
 
 The flag speaks of the portable semantics, also for a report under an engine's own (`semantics="duckdb"`), whose `meaning.open` lists what that engine leaves open. There a sum, a mean or a statistic of doubles is one value. An engine rounds it by its own order of additions, which this flag leaves out: two runs may differ in the double, and in a rank, a kept row or a group decided from it. A rerun that must reproduce the result refuses such a plan unless its observation allows the difference in the double.
 
@@ -156,8 +160,11 @@ The gate that kept the plan as written (`RewriteGate`), or None where the plan t
 `_run_unchecked: dict | None = None`  
 `_unchecked` for `_run_plan`, as the checker writes it: the marks of its expressions (ruling 226).
 
+`_unchecked_on: dict | None = None`  
+For each of `_unchecked` (`"plan"`) and `_run_unchecked` (`"run"`), the engines whose run may stop at a limit of the engine, each with those checks (`"kept"`), by kind and operation (`Epsilon.engineStops`, \#6141). An engine that reads marks and keeps a check the reference leaves out has `"marks"` of its own: where an operation on a double the engine rounds is not shown finite there, its check stays written (`Rel.marks` with `ok`, \#5230).
+
 `_exact_lowering: dict[str, bool] | None = None`  
-Per engine whose generated table has a one-sided entry, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): Polars runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
+Per engine with a lowering, whether the plan as written is lowered by exact entries (`Rel.ExactOnB`): an engine runs it guard-free only where it is (`Engine.PolarsSide`, ruling 282). None where the checker wrote none (an older one).
 
 `_run_exact_lowering: dict[str, bool] | None = None`  
 `_exact_lowering` for `_run_plan`.
@@ -166,13 +173,16 @@ Per engine whose generated table has a one-sided entry, whether the plan as writ
 Per engine of the checker's entries, whether it runs `_run_plan` past the `near` gate, asked at its own table (`Request.nearAt`, ruling 494 R3); an engine the checker has no entry for runs the plan as written. None where `_run_plan` is, or where the checker gave no answer, as an older one does.
 
 `_input_checks: list[dict] | None = None`  
-The checker's plans of the row preconditions (D4, \#4641): for each table with one, `{"table", "plan", "indices"}`, the plan's columns each checking the [requires](ContractedTransform.md#sverify.ContractedTransform.requires) plan at its index (`table_check`).
+The checker's plans of the row preconditions (D4, \#4641): for each table with one, `{"table", "plan", "indices"}`, the plan in the written form, its columns each checking the [requires](ContractedTransform.md#sverify.ContractedTransform.requires) plan at its index (`table_check`).
 
 `_assumed_check: tuple[dict, list[tuple[str, str]]] | None = None`  
 The check of the assumed issues (#2018, ruling 195): a plan of one row whose columns say where an issue of [assumed](types.Issue.md#sverify.types.Issue.assumed) occurs on the data, on the plan as written (`assumedCheck`, `Sverify/Analysis/AssumedCheck.lean`), and the issue each column checks, by the checker's kind and expression. None without assumed issues.
 
 `_standalone: bool = ``False`  
 Whether the checker found the check's plan free of choices, so it runs as a statement of its own on any runner (`assumed_check.standalone`: the plan is well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the checker gives no answer, as an older one does.
+
+`_assumed_moved: list[tuple[str, str, tuple[str, …]]] = list()`  
+Under an engine's own verdict, the assumed issues whose check reads rows that the engine may choose otherwise in each statement, by the checker's kind and expression, with the options that decide it (`assumedMoved`; ruling 521, amendments Z and AB).
 
 `_run_gates: dict[str, RewriteRunReason] = dict()`  
 Per engine (or `"to_sql"`), why its last run took the plan as written where the checker gave a rewrite (`_run_gate` is None): `"route"` (a route that does not rest on this report), `"unchecked"` (the run did not check the preconditions on its data, or [to_sql](sql.to_sql.md#sverify.sql.to_sql) without `optimize=True`), `"near"` (the engine's table keeps the plan as written: `_run_engines`), `"optimize"` (`run(optimize=False)`) or `"writer"` (the engine's writer refused the rewrite). A run's own gate, apart from the checker's (ruling 150, C2).
@@ -192,11 +202,17 @@ The `SUM`s assumed to fit their type in every group (64 bits for integers, the r
 `_table_params: dict[str, str] = dict()`  
 For an input table the proof names (a base table, or the placeholder of a contracted upstream result), the transform's parameter it is bound to: the text says `requires orders`, the name in the transform's own [requires](ContractedTransform.md#sverify.ContractedTransform.requires), not the upstream node that feeds it (#1485).
 
+`_handed_on: dict[str, dict[str, tuple[int, int]]] = dict()`  
+The ranges of integers that are proved of the earlier steps' results, by table and column. They are in [requires](ContractedTransform.md#sverify.ContractedTransform.requires) too (`Provenance.ranges`).
+
 `_params: list[str] = list()`  
 The `ibis.param` values the transformation was verified with (`verify(..., params=...)`), as `param1 (int64) = 5`: every proof is for these values only.
 
 `_context: pa.Schema | None = None`  
 The context's schema where the plan reads it (D80): a run binds it.
+
+`_enums: Mapping[str, Collection[str]] = dict()`  
+The columns of each input table that its engine holds as an `ENUM` and the plan as text: [to_sql](sql.to_sql.md#sverify.sql.to_sql) reads them as text (#5657).
 
 `_context_bound: dict[str, str] = dict()`  
 The last run's binding of the context, by column.
@@ -250,7 +266,7 @@ The route each engine ran the plan by (`run(..., route=...)`), by engine name.
 The request the checker proved, for a check under another profile.
 
 `_transfer: list[dict] | None = None`  
-Under `semantics="substrait"`, the options where Substrait allows more than the portable semantics, so that the portable profile's proof does not carry over: `{"group", "option", "preferences", "substrait", "reference"}` rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.
+Under `semantics="substrait"`, the options where Substrait allows more than the portable semantics, and under `"duckdb"`, those where DuckDB orders values otherwise (ruling 575), so that the portable profile's proof does not carry over: `{"group", "option", "preferences", "substrait", "reference"}` rows, each with the behaviours the profile allows. Empty when it carries over; None under every other profile.
 
 `output: dict[str, Any] = dict()`  
 The output's columns with their Ibis types, a decimal's precision and scale as the portable semantics types them (`docs/portable-semantics.md`, Decimals): the checker's, which a run returns, not Ibis's. A column is not nullable where the checker proves it never NULL (`count(*)`, a key, a column of a NOT NULL input), from what it established about it ([facts](io.Snapshot.md#sverify.io.Snapshot.facts)); a stored node of a proved report writes those as NOT NULL columns. These are the plan's types, which [run](Report.run.md#sverify.Report.run) and [to_sql](sql.to_sql.md#sverify.sql.to_sql) give. Under `semantics="duckdb"`, DuckDB running the SQL as written may type a column wider: a `SUM` of integers is a `HUGEINT` there, and `BIGINT` here (#703).
@@ -262,7 +278,7 @@ How far each double output column may be from a result the portable semantics al
 The plan's as-of joins (#1447, `Rel.asofSite`): where each is and what it joins on, and whether it keeps one row per left row (`left_exact`). An engine's writer reads the sites of the plan it takes itself (`sverify._checker.asof_sites`) and runs each as the engine's own as-of join.
 
 `_margin_checks: list[dict[str, Any]] = list()`  
-The margin checks of the plan's threshold filters on double sums (#929): per filter, a plan that counts the groups whose sum lies within its bound's margin of the threshold (`Rel.marginCheck`). [run](Report.run.md#sverify.Report.run) runs each on the engine before the plan (`_check_margins`); [rows_exact](engines.Sharded.md#sverify.engines.Sharded.rows_exact) holds given them.
+The margin checks of the plan's threshold filters on double sums (#929): per filter, a plan in the written form that counts the groups whose sum lies within its bound's margin of the threshold (`Rel.marginCheck`). [run](Report.run.md#sverify.Report.run) runs each on the engine before the plan (`_check_margins`); [rows_exact](engines.Sharded.md#sverify.engines.Sharded.rows_exact) holds given them.
 
 `black_boxes: Mapping[str, tuple[Law, …]] = dict()`  
 The black boxes the transformation calls, in the order of first call, each with the laws its row declares, as `sverify.black_box.Law` tuples (`("non_null",)`, `("at_least", 0)`), from the checker (#1484). The proofs trust a black box for these laws, its signature and its strictness, and `test_black_box.py` tests them (D16); no run checks them on the data. The verdict does not read this field.
@@ -277,7 +293,7 @@ Per engine, whether every filter, key and sort of the plan keeps the same rows a
 Per engine, the checker's verdict on the plan's translation from the portable semantics (`SubstraitLean/Realize.lean`, \#1166): its class and evidence over the options the proof depends on, the theorems and facts, the shims, the options realized only up to an observation, what refuses it, and the transfer check from each other profile. None from a checker without it.
 
 `_checker: Mapping[str, Any] = dict()`  
-The checker that made this report (`sverify._checker.checker_record`, \#3705): the [sverify](io.Stored.md#sverify.io.Stored.sverify) version that verified the plan (#4961), `generated_proofs`, its binary's `sha256` and its [source](io.Sink.md#sverify.io.Sink.source), and the host it ran on, its `platform` and `libm` (#3794). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.
+The checker that made this report (`sverify._checker.checker_record`, \#3705): the [sverify](io.Stored.md#sverify.io.Stored.sverify) version that verified the plan (#4961), `generated_proofs`, its binary's `sha256` and its [source](io.Sink.md#sverify.io.Sink.source), and the host it ran on, its `platform` and `libm` (#3794), and the package and seal of each manifest it loaded an engine from (#5018). A report read back keeps it, so writing it again keeps the version that verified it. Empty in a report read back from one written before 1.0.
 
 `_sorted: bool | None = None`  
 Whether the plan's result comes out of a sort, as the checker reads it.

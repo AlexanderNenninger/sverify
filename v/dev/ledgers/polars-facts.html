@@ -50,7 +50,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-5c981a190ed878d7b6e97774cfbfeeb3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -8681,7 +8681,7 @@ Provenance
 </div>
 <p>Verdict: the bound is computed in 128 bits, wider than any key, so the frame has rows where DuckDB raises; the plan’s guard stops the run</p>
 <p>sverify’s translation finds a RANGE frame’s rows with a <code>search_sorted</code> of the key plus the offset, both <code>Int128</code> (<code>Windows.bound</code>, <code>sverify_polars/engine.py</code>). The bound of an int8 to int64 key fits, so nothing overflows and nothing raises: at the least int64, <code>1 PRECEDING</code> gives the frame of the key’s peers. Polars’s own <code>k - 1</code> in the key’s type wraps there and raises nothing either.</p>
-<p>The plan carries the check instead, a <code>sverify_raise</code> (in a filter above the window from Ibis, around the function’s value from SQL) where the key is past the end less the offset (<a href="../reference/engines.plan.RANGE_GUARD.html#sverify.engines.plan.RANGE_GUARD" class="gdls-link gdls-code">RANGE_GUARD</a>). With it the run stops with a <code>RuntimeIssue</code> at the same keys where DuckDB raises, in memory and streaming. A NULL key has no bound and raises nothing, and an offset past the key’s type never overflows, as on DuckDB (duckdb-range-offset-widens).</p>
+<p>The plan carries the check instead, a <code>sverify_raise</code> in a filter directly above the window, where the key is past the end less the offset (<a href="../reference/engines.plan.RANGE_GUARD.html#sverify.engines.plan.RANGE_GUARD" class="gdls-link gdls-code">RANGE_GUARD</a>). With it the run stops with a <code>RuntimeIssue</code> at the same keys where DuckDB raises, in memory and streaming. A NULL key has no bound and raises nothing, and an offset past the key’s type never overflows, as on DuckDB (duckdb-range-offset-widens).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -8698,7 +8698,7 @@ The reference raises on a bound that leaves the key’s type; both frontends wri
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5721">#5721</a>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/spec-gaps.md#ST-20">ST-20</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5721">#5721</a>
 </dd>
 </dl>
 </div>
@@ -9960,7 +9960,7 @@ Provenance
 </div>
 <p>Verdict: Decimal: at most 38 digits; a string or binary over u32::MAX bytes panics; the default runtime caps a frame at 2^32 - 1 rows</p>
 <p><code>Decimal</code> is a 128-bit type with at most 38 digits of precision (also the default when the precision is not given) and a non-negative scale. The page does not say what an overflow does; Polars’s tests pin that it raises <code>ComputeError: overflow in decimal …</code>.</p>
-<p>Source at py-2.1.0: strings and binaries are binary views whose <code>length</code> is a <code>u32</code>. The builder asserts <code>bytes.len() &lt;= u32::MAX</code> (<code>push_value_into_buffer</code>), so a longer value panics (a <code>PanicException</code> in Python) where it would be an error elsewhere. Lists are <code>ListArray&lt;i64&gt;</code>, with 64-bit offsets, which <code>Offsets::try_push</code> adds without a check (only 32-bit offsets give its <code>overflow</code> error). A list’s elements are counted where they become a column of their own (<code>ChunkedArray::compute_len</code>): the default runtime panics there from 2^32 - 1 elements on, on an import from Arrow, in <code>concat_list</code>, in <code>implode</code> and in a group’s <code>explode</code>, on both engines. Row indices are <code>IdxSize</code>, a <code>u32</code> in the default <code>polars-runtime-32</code> that <code>pip install polars</code> brings; <code>polars[rt64]</code> switches to <code>u64</code> (<code>bigidx</code>). Past 2^32 - 1 rows the default runtime reports “Polars’ maximum length reached. Consider installing ‘polars[rt64]’.”, as an error at most sites and a panic at some (<code>expect(LENGTH_LIMIT_MSG)</code>).</p>
+<p>Source at py-2.1.0: strings and binaries are binary views whose <code>length</code> is a <code>u32</code>. The builder asserts <code>bytes.len() &lt;= u32::MAX</code> (<code>push_value_into_buffer</code>), so a longer value panics (a <code>PanicException</code> in Python) where it would be an error elsewhere. Lists are <code>ListArray&lt;i64&gt;</code>, with 64-bit offsets, which <code>Offsets::try_push</code> adds without a check (only 32-bit offsets give its <code>overflow</code> error). A list’s elements are counted where they become a column of their own (<code>ChunkedArray::compute_len</code>): the default runtime panics there from 2^32 - 1 elements on, on an import from Arrow, on a read of a Parquet file, in <code>concat_list</code>, in <code>implode</code> and in a group’s <code>explode</code>, on both engines. Row indices are <code>IdxSize</code>, a <code>u32</code> in the default <code>polars-runtime-32</code> that <code>pip install polars</code> brings; <code>polars[rt64]</code> switches to <code>u64</code> (<code>bigidx</code>). Past 2^32 - 1 rows the default runtime reports “Polars’ maximum length reached. Consider installing ‘polars[rt64]’.”, as an error at most sites and a panic at some (<code>expect(LENGTH_LIMIT_MSG)</code>).</p>
 <p>Leads: py-polars/tests/unit/datatypes/test_decimal.py for decimal overflow (polars-decimal-arith covers arithmetic).</p>
 <p>The docs are silent on the <code>u32</code> string length and the <code>u32</code> row limit of the default runtime: a docs gap.</p>
 <p>No upstream test pins a string over <code>u32::MAX</code> bytes or a list offset overflow; it may change between versions.</p>
@@ -10021,9 +10021,13 @@ Provenance
 <li><a href="https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/chunked_array/ops/chunkops.rs#L140-L159" class="uri">https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-core/src/chunked_array/ops/chunkops.rs#L140-L159</a> <code>compute_len</code> panics with <code>LENGTH_LIMIT_MSG</code> where a column has <code>IdxSize::MAX</code> values or more</li>
 <li><a href="https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-ops/src/chunked_array/list/namespace.rs#L279-L300" class="uri">https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-ops/src/chunked_array/list/namespace.rs#L279-L300</a> <code>list.len</code> casts the 64-bit length to <code>IdxSize</code> without a check of its own</li>
 </ul></li>
-<li>2026-12-27, probe, by the Lean lane (#5484; polars 2.2.0, macOS arm64): A list that long read from a Parquet file was not tried.
+<li>2026-12-27, probe, by the Lean lane (#5484; polars 2.2.0, macOS arm64): The read of a Parquet file is in the next entry.
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/list_lengths.py"><code>engines/polars/probes/list_lengths.py</code></a> A list of 2^32 - 2 nulls has the right length. One of 2^32 + 5 panics on import from Arrow, and one of 2^32 + 6 in <code>concat_list</code>, <code>explode().implode()</code> and a group’s <code>explode()</code>, in memory and streaming.</li>
+</ul></li>
+<li>2026-12-27, probe, by the Lean lane (#6245; polars 2.2.0, macOS arm64): So every way a list reaches a plan that sverify writes raises before <code>list.len()</code> could wrap: the two reads (Arrow, Parquet), <code>concat_list</code>, <code>implode</code> and a group’s values. <code>list.eval</code>, <code>filter</code> and <code>slice</code> give no longer list than their input, and the lists of <code>str.split</code> and <code>repeat_by</code> are joined or read at one element, never counted. No guard is needed at <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.cardinality" class="gdls-link gdls-code">cardinality</a>.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/list_length_parquet.py"><code>engines/polars/probes/list_length_parquet.py</code></a> <code>scan_parquet</code> of one list of 2^32 - 2 nulls gives the right length, in memory and streaming. For 2^32 + 5 elements both raise a PanicException, “Polars’ maximum length reached”.</li>
 </ul></li>
 </ul>
 </details>

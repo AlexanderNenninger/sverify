@@ -64,7 +64,7 @@ Under `semantics="spark"` or `semantics="polars"`, the report gives the verdict 
   - `observed`: equal to one up to the report's lenses, such as doubles within the plan's bound;
   - `shim`: either, after a proved fix;
   - [refused](../reference/types.Route.md#sverify.types.Route.refused).
-- `route.evidence` says what the options the plan reads on that engine rest on: a Lean proof about the engine's model ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved)), or tests and probes (`tested`). `route.theorems` names the proofs, and `route.engine_facts` the engine facts behind them. The writer is tested on every route.
+- `route.evidence` says whether the plan's result on that engine follows from the engine's profile ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved)) or not (`tested`). `route.why` gives the reason, `route.theorems` names the proofs, and `route.engine_facts` the engine facts behind them ([what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 - A refusal raises [sverify.errors.RouteError](../reference/errors.RouteError.md#sverify.errors.RouteError) and names its reason: the options where the engine's choices differ, with the facts that record them. A plan verified under one engine and run on another says which [semantics](../reference/io.Stored.md#sverify.io.Stored.semantics) would carry over: `verify with semantics='portable' to run on duckdb`.
 
 [Routes, classes and profiles](../examples/how-to-engines-and-sql.md#routes-classes-and-profiles) has the details and what to do about a refusal. [The portable semantics](../semantics/portable-semantics.md) states what each option does under the portable semantics.

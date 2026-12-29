@@ -13,7 +13,7 @@ engines.Store()
 
 a plugin that holds data ([EnginePlugin.store](engines.EnginePlugin.md#sverify.engines.EnginePlugin.store)). The plugin names the class; sverify makes an instance where a pipeline needs the engine's state (`sverify._store.store_for`), and a process shares one for the work that belongs to no engine.
 
-`S` is the engine's own handle on a weighted table (`Resident` for a table DuckDB holds, [sverify.engines.parts.PartsState](engines.parts.PartsState.md#sverify.engines.parts.PartsState) for Polars and Spark), opaque to sverify. The invariant: state stays a handle. The operations take and give back handles, so the state stays where the engine keeps it; only answers cross into concrete data (a count, whether a weight is negative, how many buckets were retired, a bounded set of violating keys), and the rows a sink writes at the end.
+`S` is the engine's own handle on a weighted table (`Resident` for a table DuckDB holds, [sverify.engines.parts.PartsState](engines.parts.PartsState.md#sverify.engines.parts.PartsState) for Polars and Spark, each a [sverify.engines.Native](engines.Native.md#sverify.engines.Native): sverify reads its [schema](Node.schema.md#sverify.Node.schema) and [to_arrow()](Node.to_arrow.md#sverify.Node.to_arrow)), or an Arrow table. The invariant: state stays a handle. The operations take and give back handles, so the state stays where the engine keeps it; only answers cross into concrete data (a count, whether a weight is negative, how many buckets were retired, a bounded set of violating keys), and the rows a sink writes at the end.
 
 A store implements [merge](engines.Store.md#sverify.engines.Store.merge) and the nine operations that group rows or match whole rows. `sverify_duckdb.WeightedSQL` has the nine for Arrow tables, in DuckDB's SQL: a store names it before its base class.
 
@@ -429,7 +429,7 @@ merge(plan, schema, a, b, *, keep)
 ```
 
 
-(`sverify._state.Merger`: its tables are [MERGE_A](engines.parts.MERGE_A.md#sverify.engines.parts.MERGE_A) and [MERGE_B](engines.parts.MERGE_B.md#sverify.engines.parts.MERGE_B)), run on the store's engine: the result as the store's state with [keep](engines.Store.md#sverify.engines.Store.keep), else an Arrow table. Either operand may be an Arrow table instead of the store's state: a run's result before it is kept, or the empty table a first consolidation merges with (#4279). Raises [Unsupported](sql.Unsupported.md#sverify.sql.Unsupported) where the engine refuses the plan.
+(`sverify._state.Merger`: its tables are [MERGE_A](engines.parts.MERGE_A.md#sverify.engines.parts.MERGE_A) and [MERGE_B](engines.parts.MERGE_B.md#sverify.engines.parts.MERGE_B)), run on the store's engine: the result as the store's state with [keep](engines.Store.md#sverify.engines.Store.keep), else an Arrow table. Either operand may be an Arrow table instead of the store's state: a run's result before it is kept, or the empty table a first consolidation merges with (#4279). Raises [sverify.errors.UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) where the engine refuses the plan: sverify then adds the tables up in Arrow, where the engine lets the rows into the driver.
 
 
 ------------------------------------------------------------------------

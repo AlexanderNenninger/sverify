@@ -11,7 +11,7 @@ engines.parts.Backend()
 ```
 
 
-schema is the Arrow schema of a weighted table, with [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT) where it has one.
+schema is the Arrow schema of a weighted table, with [WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT) where it has one.
 
 
 ## Methods
@@ -32,7 +32,7 @@ schema is the Arrow schema of a weighted table, with [WEIGHT](profiles.WEIGHT.md
 | [sized()](#sized) | What the engine sets for the run that adds `parts` up, such as the |
 | [split()](#split) | How many distinct values of [column](types.Issue.md#sverify.types.Issue.column) are at most `cutoff` in |
 | [union()](#union) | The rows of the frames `a` and `b` (the same columns) as they lie. |
-| [with_weight()](#with_weight) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) with a [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT) column of `weight` appended. |
+| [with_weight()](#with_weight) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) with a [WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT) column of `weight` appended. |
 | [write()](#write) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position, in its types) |
 | [write_files()](#write_files) | [frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) (the columns of [schema](Node.schema.md#sverify.Node.schema), by position) written as Parquet |
 
@@ -141,7 +141,7 @@ kept_off_driver()
 ```
 
 
-session keeps it elsewhere (a cluster), else None: the driver may add a state up when no merge plan does (`sverify._state.Merger`).
+session keeps it elsewhere (a cluster), else None: the driver may add a state up when no merge plan does (`sverify._state.Merger`), and list and read a part's files ([Part](engines.parts.Part.md#sverify.engines.parts.Part)).
 
 
 ------------------------------------------------------------------------
@@ -293,7 +293,7 @@ union(a, b)
 #### with_weight()
 
 
-[frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) with a [WEIGHT](profiles.WEIGHT.md#sverify.profiles.WEIGHT) column of `weight` appended.
+[frame](engines.parts.Backend.md#sverify.engines.parts.Backend.frame) with a [WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT) column of `weight` appended.
 
 
 Usage
@@ -319,7 +319,7 @@ write(frame, schema, path, *, merged=False)
 ```
 
 
-written to the directory `path`. `merged`: the frame is the merge plan's result, whose weight sum may have left 64 bits (raise it).
+written to the directory `path`. `merged`: the frame is the merge plan's result, whose weight sum may have left 64 bits (raise it). Returns how many rows the engine wrote, which the part's files must hold ([Part](engines.parts.Part.md#sverify.engines.parts.Part)), or None where the engine doesn't say.
 
 
 ------------------------------------------------------------------------
@@ -338,4 +338,4 @@ write_files(frame, schema, directory)
 ```
 
 
-files in `directory`, which the backend creates, never clearing one that exists: a sink's files ([Runtime.write_files](profiles.Runtime.md#sverify.profiles.Runtime.write_files)). Returns the files. Default: None, where the engine writes none.
+files in `directory`, which the backend creates, never clearing one that exists: a sink's files ([Store.write_files](engines.Store.md#sverify.engines.Store.write_files)). Returns the files. Default: None, where the engine writes none.

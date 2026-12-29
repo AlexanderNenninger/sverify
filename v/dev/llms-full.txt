@@ -844,8 +844,9 @@ Returns:
     are in Lean's notation, and nothing is known of the Ibis types.
 
 Raises:
-    ValueError: The plan carries no sverify contract, or the
-        checker rejects the plan.
+    ValueError: The plan carries no sverify contract, declares a
+        function under another extension than `to_substrait` does,
+        or the checker rejects it.
 
 to_substrait(self, format: "Literal['json', 'binary']" = 'json', *, shims: "Literal['apply', 'annotate', 'refuse']" = 'apply') -> 'str | bytes'
 
@@ -1220,7 +1221,7 @@ on one input column. `Report.needs` lists those the proof needs
 rule out one runtime error, and `Postcondition.needs` those under
 which an unproved postcondition is proved.
 
-Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, _open_measure: 'str | None' = None, detail: 'str | None' = None, _profile_open: 'tuple[str, ...]' = (), _profile_why: 'str | None' = None, _raises: 'tuple[str, ...]' = (), ties: 'bool' = False) -> None
+Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, without_assumed: 'bool' = False, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, _open_measure: 'str | None' = None, detail: 'str | None' = None, _profile_open: 'tuple[str, ...]' = (), _profile_why: 'str | None' = None, _raises: 'tuple[str, ...]' = (), ties: 'bool' = False) -> None
 
 One postcondition in a `Report`, and what became of its proof.
 Frozen: a transform's cached report serves every call (#4502 Z2).
@@ -2144,7 +2145,10 @@ A refresh reads the files that appends added since the version a node's
 state was computed from; after row-level deletes or overwrites it diffs
 the data files that changed. A table dropped and created again under
 `identifier` (a new table UUID) is read in full. Equality deletes are read
-on local or S3 Parquet files of tables without partition fields. A table
+on local or S3 Parquet files, of a table that has no default name mapping and
+never had partition fields, whose nested fields keep their names, and whose
+deletes that still apply to a file are on top-level columns it has; otherwise
+the read raises and says which. A table
 of format version 1 is refused: its snapshots carry no sequence numbers.
 
 With `where` (a SQL condition on the columns), the source is the rows on
@@ -3945,7 +3949,9 @@ runs is their `max` (#2458).
 Attributes:
     PROVED: 0, every node proved, or its unproved postconditions
         checked on the data (`on_unproved="check"`, unless
-        `--require-proved`); a refresh committed every row.
+        `--require-proved`); a refresh committed every row; `explain`
+        explained the code; a dbt project passed `--fail-on`. The JSON's
+        `status` says what was proved.
     NOT_PROVED: 1, a node is not proved.
     USAGE: 2, a flag, a missing file or a node the file lacks.
     UNSUPPORTED: 3, a construct outside sverify's model.
@@ -4326,8 +4332,9 @@ sverify makes an instance where a pipeline needs the engine's state
 belongs to no engine.
 
 `S` is the engine's own handle on a weighted table (`Resident` for a table
-DuckDB holds, `sverify.engines.parts.PartsState` for Polars and Spark),
-opaque to sverify. The invariant: state stays a handle. The operations take
+DuckDB holds, `sverify.engines.parts.PartsState` for Polars and Spark,
+each a `sverify.engines.Native`: sverify reads its `schema` and `to_arrow()`),
+or an Arrow table. The invariant: state stays a handle. The operations take
 and give back handles, so the state stays where the engine keeps it; only
 answers cross into concrete data (a count, whether a weight is negative, how
 many buckets were retired, a bounded set of violating keys), and the rows a

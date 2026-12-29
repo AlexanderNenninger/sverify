@@ -16,7 +16,9 @@ types.QuarantineReport(
     total,
     examples=None,
     table=None,
-    retracted=0
+    retracted=0,
+    retracted_final=0,
+    released_final=0
 )
 ```
 
@@ -39,8 +41,14 @@ Of those, how many break each condition, by its label as [requires](ContractedTr
 `retracted: int`  
 Of the rows quarantined, how many the node had published: a new row repeated their key with other values, so the copies left the node (the sink deletes them).
 
+`retracted_final: int`  
+Of `retracted`, how many were in a final time bucket ([arrives_within](arrives_within.md#sverify.arrives_within)). The sink keeps that bucket as it was.
+
 `released: int`  
 Rows set aside before that went to the node: the key they repeated is now on one row.
+
+`released_final: int`  
+Of `released`, how many belong to a final time bucket. The sink keeps that bucket as it was, with or without them.
 
 `deleted: int`  
 Rows set aside before that the source deleted.

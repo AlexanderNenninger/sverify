@@ -60,7 +60,7 @@ The cursor of every source that can restore its table from one ([Source.restore]
 The id of every source table that has one (a Delta table's `metaData.id`), at its version in [sources](io.Stored.md#sverify.io.Stored.sources).
 
 `fingerprints: dict[str, str]`  
-What identifies every source that names its place where it has no table id (a Flight server and table), by name.
+What identifies every source that names its place where it has no table id (a server and table), by name.
 
 
 ## Methods
