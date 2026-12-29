@@ -125,16 +125,6 @@ def test_a_filter_refreshes_over_a_column_without_a_spark_type(of, step, rows, s
     assert stored() == [*ks, 4, 5]
 
 
-#: Steps for which the checker says that every column is read.
-WHOLE = {
-    "group": "SELECT g, count(*) AS n FROM w GROUP BY g",
-    "distinct": "SELECT DISTINCT g FROM w",
-    "count": "SELECT count(*) AS n FROM w",
-    "left": "SELECT w.k, v.k AS n FROM w LEFT JOIN w v ON w.k = v.g",
-    "window": "SELECT k, row_number() OVER (PARTITION BY g ORDER BY k) AS n FROM w",
-}
-
-
 class _Copied(StaticSource):
     """A source whose rows the pipeline keeps in the engine's store, as it does those of a
     `VersionedSource` that hands over Arrow tables."""
@@ -144,32 +134,24 @@ class _Copied(StaticSource):
 
 @pytest.mark.filterwarnings("error::sverify.errors.SverifyWarning")
 @pytest.mark.parametrize("source", [_Copied, StaticSource])
-@pytest.mark.parametrize("step", WHOLE)
 @pytest.mark.parametrize("of", ["struct", "null struct", "list", "map"])
-def test_a_step_that_reads_whole_rows_refreshes_over_a_column_without_a_spark_type(
-    of, step, source, spark
-):
-    """The store holds a stand-in for the column (#6568), through an insert and an audited
-    delete, and the rows are DuckDB's."""
+def test_an_aggregate_refreshes_over_rows_with_a_column_without_a_spark_type(of, source, spark):
+    """The rows come as an Arrow table (#6568); `test_store_pruned.py` has the other steps."""
     arrow, value = UNTYPED[of.removeprefix("null ")]
-    if of.startswith("null"):
-        value = None
 
     def data(ks):
-        gs = pa.array([k % 3 for k in ks], pa.int64())
-        values = [value if k % 2 else None for k in ks]
-        return pa.table({"k": pa.array(ks, pa.int64()), "g": gs, "c": pa.array(values, arrow)})
+        values = [value if k % 2 and not of.startswith("null") else None for k in ks]
+        return pa.table({"k": pa.array(ks, pa.int64()), "c": pa.array(values, arrow)})
 
-    def views(engine):
-        src = source(data([1, 2, 3, 4, 5]), name="w")
-        node = src.pipe(sv.sql(WHOLE[step], name="w"))
-        for change in (None, Changes(inserts=data([6, 7])), Changes(deletes=data([2, 3]))):
-            if change is not None:
-                src.apply(change)
-            node.refresh(engine=engine, audit=change is not None)
-            yield sorted(map(str, arrow_of(node._stage.view.state).to_pylist()))
-
-    assert list(views(spark)) == list(views("duckdb"))
+    src = source(data([1, 2, 3]), name="w")
+    node = src.pipe(sv.sql("SELECT k, count(*) AS n FROM w GROUP BY k", name="w"))
+    node.refresh(engine=spark)
+    src.apply(Changes(inserts=data([3, 4])))
+    node.refresh(engine=spark, audit=True)
+    src.apply(Changes(deletes=data([1, 3])))
+    node.refresh(engine=spark, audit=True)
+    rows = arrow_of(node._stage.view.state).to_pylist()
+    assert {(r["k"], r["n"]) for r in rows} == {(2, 1), (3, 1), (4, 1)}
 
 
 @pytest.mark.parametrize("value", [None, {"x": 1, "y": "a"}])

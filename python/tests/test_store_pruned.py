@@ -2,12 +2,18 @@
 conditions read (`substrait-check --reads`, `Rel.zeval_prune`); the others are
 NULL in the store, and the view is the one over the whole rows."""
 
+import json
+from types import SimpleNamespace
+from typing import Any
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
+from sverify import incremental
 from sverify._state import arrow_of
 from sverify._weighted import WEIGHT
 from sverify.errors import PreconditionError
@@ -46,6 +52,16 @@ class _Copied(StaticSource):
     `_vouches`, as a `VersionedSource` that is not an `sverify.io.Source`."""
 
     _vouches = None
+
+
+def _on(engine: str) -> Any:
+    """What `refresh` takes for the engine."""
+    pytest.importorskip(f"sverify_{engine}")
+    if engine != "spark":
+        return engine
+    from spark_session import session
+
+    return session()  # skips without pyspark or a JVM
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
@@ -107,22 +123,82 @@ def test_a_condition_keeps_the_column_it_reads():
         node.refresh()
 
 
-@pytest.mark.parametrize("engine", ["duckdb", "polars"])
-def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(engine):
-    """The plan of a `GROUP BY` leaves out a struct that the query doesn't mention, and so
-    does the store (#6568). A column the plan names stays, read or not."""
-    if engine != "duckdb":
-        pytest.importorskip(f"sverify_{engine}")
-    tag = pa.array([{"x": 1}, None, {"x": 2}, {"x": 3}], pa.struct([("x", pa.int64())]))
-    orders = _Copied(ORDERS.append_column("tag", tag), name="orders")
-    node = orders.pipe(sv.sql("SELECT customer, count(*) AS n FROM orders GROUP BY customer"))
-    node.refresh(engine=engine)
-    assert node._stage is not None
-    assert node._stage.pipe.kept["orders"] == set(ORDERS.schema.names)
-    orders.apply(Changes(deletes=orders.table.slice(0, 1)))
-    node.refresh(engine=engine)
-    rows = arrow_of(node._stage.view.state).select(["customer", "n"]).to_pylist()
-    assert {(r["customer"], r["n"]) for r in rows} == {(10, 1), (20, 1), (30, 1)}
+#: Steps for which the checker names no columns.
+WHOLE = {
+    "group": "SELECT g, count(*) AS n FROM w GROUP BY g",
+    "distinct": "SELECT DISTINCT g FROM w",
+    "count": "SELECT count(*) AS n FROM w",
+    "left": "SELECT w.k, v.k AS n FROM w LEFT JOIN w v ON w.k = v.g",
+    "window": "SELECT k, row_number() OVER (PARTITION BY g ORDER BY k) AS n FROM w",
+    "in": "SELECT k FROM w WHERE k IN (SELECT g FROM w)",
+}
+
+
+def _with_a_struct(ks: list[int], x: int = 1) -> pa.Table:
+    struct = pa.array([{"x": x} if k % 2 else None for k in ks], pa.struct([("x", pa.int64())]))
+    gs = pa.array([k % 3 for k in ks], pa.int64())
+    return pa.table({"k": pa.array(ks, pa.int64()), "g": gs, "c": struct})
+
+
+class _Told(_Copied):
+    """Its next change deletes `told`, whatever its table lost."""
+
+    told: pa.Table | None = None
+
+    def changes(self, since, until=None):
+        batch = super().changes(since, until)
+        if self.told is None:
+            return batch
+        return SourceBatch.from_changes(batch.start, batch.end, deletes=self.told, assumes="told")
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("step", WHOLE)
+def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(step, engine):
+    """The plan leaves out a struct that the query doesn't mention, and so does the store, on
+    every engine (#6568, ruling 656). A delete finds its row by the columns kept."""
+    on = _on(engine)
+
+    def rows(node):
+        return sorted(map(str, arrow_of(node._stage.view.state).to_pylist()))
+
+    def job(source):
+        node = source.pipe(sv.sql(WHOLE[step], name="w"))
+        node.refresh(engine=on)
+        return node
+
+    src = _Told(_with_a_struct([1, 2, 3, 4, 5]), name="w")
+    node = job(src)
+    assert node._stage.pipe.kept["w"] == {"k", "g"}
+    for change in (
+        Changes(inserts=_with_a_struct([6, 7])),
+        Changes(deletes=_with_a_struct([2, 3])),
+    ):
+        src.apply(change)
+        node.refresh(engine=on, audit=True)
+        assert rows(node) == rows(job(_Copied(src.table, name="w")))
+    src.apply(Changes(deletes=_with_a_struct([7])))
+    src.told = _with_a_struct([9])
+    with pytest.raises(ValueError, match="no such row"):
+        node.refresh(engine=on)
+    src.told = _with_a_struct([7], x=2)  # wrong only where no view reads
+    node.refresh(engine=on)
+    assert rows(node) == rows(job(_Copied(src.table, name="w")))
+
+
+@pytest.mark.parametrize("answer", [(0, '{"t": "all"}', ""), (2, "", "refused")])
+def test_where_the_checker_names_no_columns_the_plan_s_reads_do(answer, monkeypatch):
+    """Their union, where they name different ones."""
+
+    def view(*reads: list[str]) -> Any:
+        named = [{"namedTable": {"names": ["t"]}, "baseSchema": {"names": r}} for r in reads]
+        return SimpleNamespace(plan=json.dumps({"reads": named}))
+
+    monkeypatch.setattr(incremental, "run_checker", lambda *_: answer)
+    names = ["a", "b", "c", "d"]
+    assert incremental._reads(view(["a", "c"], ["a", "c"]), "t", names) == ["a", "c"]
+    assert incremental._reads(view(["a", "c"], ["b", "c"]), "t", names) == ["a", "c", "b"]
+    assert incremental._reads(view(), "t", names) == names
 
 
 def test_a_view_added_later_that_reads_a_dropped_column_is_refused():

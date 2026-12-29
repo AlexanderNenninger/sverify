@@ -1,0 +1,13 @@
+{
+  "id": "F656",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6568: the store's copy of a source keeps the columns that the checker names for its views (`--reads`), else the union of the columns that the plans' reads of the table name, else all: one rule for every engine and step. A column that no read names never reaches the plan, so leaving it out changes no result. A delete that is wrong only in such a column is no longer refused for aggregates, DISTINCT, outer joins, windows and IN, as it wasn't for filters and joins. A rule for Spark alone is declined.",
+  "issues": [
+    6568
+  ],
+  "source": "fable-ruling-656-6568-where-the-checker-names-no-columns-the-store-keeps-those-the-plans-reads-name-on-every-engine.md",
+  "note": "Extends F324 (J1) and amends F653 (B2): `_reads` is the one function that says what a view reads of a table. F324 J2 stays the way to keep fewer columns than the plan's reads name (#6584)."
+}
