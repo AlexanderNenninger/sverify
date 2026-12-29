@@ -1,0 +1,13 @@
+{
+  "id": "F655",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "core",
+  "status": "in-force",
+  "summary": "Under an engine's own verdict, what `first`, `last` and `array_agg` give where the engine keeps a NULL (`agg_nulls`) is described as the argument's values or NULL, by the engines' facts. No theorem covers it, since the core allows any value there, so a check cleared through it counts as tested. An operand that an option without a description moves as well stays an error.",
+  "issues": [
+    6545
+  ],
+  "source": "fable-ruling-655-6545-agg-nulls-may-be-described-for-the-own-verdict-as-tested-and-the-core-should-say-what-keep-computes.md",
+  "note": "Applies F527's R3 and R7. The amendment of D78 it allows, that the core states what KEEP computes, is not made here."
+}

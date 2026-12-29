@@ -533,6 +533,50 @@ def test_a_domain_in_a_condition_is_an_error_too(rest, at):
     assert any(e.kind == "own_raise" and f"in {at}" in str(e) for e in report.errors)
 
 
+KEEPS = {"t": {"a": "SMALLINT", "k": "BIGINT"}}
+KEYED = {"t": [sv.unique("k"), "k IS NOT NULL"]}
+
+
+@pytest.mark.parametrize(
+    ("what", "rest", "rows", "value"),
+    [
+        ("any_value(a)", "", [(None, 1), (7, 2)], 7),
+        ("first(a ORDER BY k)", "", [(None, 1), (7, 2)], None),
+        ("first(a ORDER BY k DESC)", "", [(None, 1), (7, 2)], 7),
+        ("last(a ORDER BY k)", "", [(7, 1), (None, 2)], None),
+        ("first(a ORDER BY k) FILTER (WHERE k > 5)", "", [(3, 1), (7, 2)], None),
+        ("first(a ORDER BY k)", "WHERE k > 5", [(3, 1), (7, 2)], None),
+        ("array_agg(a ORDER BY k)[1]", "", [(None, 1), (7, 2)], None),
+        ("array_agg(a ORDER BY k)[2]", "", [(None, 1), (7, 2)], 7),
+        ("array_agg(a ORDER BY k)[1]", "WHERE k > 5", [(3, 1)], None),
+    ],
+)
+def test_a_cast_of_a_value_that_first_or_a_list_kept_is_proved(what, rest, rows, value):
+    """DuckDB's `first` and `array_agg` keep a NULL that the portable semantics skips, and their
+    value is one of the argument's or NULL either way. No theorem covers that (ruling 655)."""
+    sql = f"SELECT CAST({what} AS SMALLINT) AS o FROM t {rest}"
+    report = sv.verify(sql, tables=KEEPS, requires=KEYED, semantics="duckdb", counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    assert report.route("duckdb").evidence == "tested"
+    a, k = zip(*rows, strict=True)
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array(a, pa.int16()), "k": pa.array(k, pa.int64())}))
+    out = report.run(con, "duckdb")
+    assert out.schema.field("o").type == pa.int16() and out["o"].to_pylist() == [value]
+
+
+@pytest.mark.parametrize("what", ["first(a ORDER BY k)", "array_agg(a ORDER BY k)[1]"])
+def test_a_cast_that_does_not_fit_what_first_kept_is_an_error(what):
+    report = sv.verify(
+        f"SELECT CAST({what} AS TINYINT) AS o FROM t",
+        tables=KEEPS,
+        requires=KEYED,
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.UNPROVED and report.errors
+
+
 def test_a_domain_kept_by_a_step_without_a_theorem_makes_the_native_route_tested():
     """The clamp's argument is DuckDB's rounded double, so what keeps it in the domain is a step
     of the engine's description (ruling 527, R7). The mean's own column rests on theorems."""
