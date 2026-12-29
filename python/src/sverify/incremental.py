@@ -319,6 +319,11 @@ def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = N
     else the default engine's (`default_store`). Where `new` starts with the
     rows of `old`, as a table that only grows does, the rest is the change."""
     new = _in_order(new, old.column_names)
+    # A column that allows no NULL from now on: the NULLs it had are deletes (#5698, G37).
+    left = {f.name for f in new.schema if not f.nullable and old.column(f.name).null_count}
+    if left:
+        loose = [f.with_nullable(f.nullable or f.name in left) for f in new.schema]
+        new = new.cast(pa.schema(loose))
     old = old.cast(new.schema)
     if new.slice(0, old.num_rows).equals(old):
         return default_store(store).consolidated(weighted(new.slice(old.num_rows), 1))
@@ -2077,7 +2082,7 @@ class IncrementalView:
         resume: Stored | None = None,
     ):
         self.con, self.name = con, name
-        self.engine: Engine = engine or con.engine
+        self.engine: Engine = con.engine if engine is None else engine
         self.tie_free = False
         """The view's plan has no window ties on data that meets its
         preconditions (a proved report's `deterministic`), so Spark runs its
@@ -2116,9 +2121,6 @@ class IncrementalView:
         self.not_null: list[str] = contract.not_null if contract else []
         """The columns the view's proved report shows never NULL, in every
         state (not nullable in `Report.output`)."""
-        self.check_engine: Engine | None = contract.check_engine if contract else None
-        """Where the view's data checks run: the transform's `check_engine`,
-        else the pipeline's engine (#4502 Z30)."""
         self.checked: list[Condition] = contract.checked if contract else []
         """Postconditions that were not proved, checked on every state
         instead (`on_unproved="check"`): on the first in full, then on the
@@ -2147,6 +2149,7 @@ class IncrementalView:
         before it stores rows the engine computed, each with its tables' names
         here (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
+        self._check_engine: Engine | None = contract.check_engine if contract else None
         self.pipeline._check_new_requires(
             self.requires,
             contract.policies if contract else None,
@@ -2745,6 +2748,12 @@ class IncrementalView:
         return f"the engine {changed} ({text}) and the plan leaves a value open", None
 
     @property
+    def check_engine(self) -> Engine:
+        """Where the view's data checks run: the transform's `check_engine`,
+        else the pipeline's engine (#4502 Z30)."""
+        return self.pipeline.engine if self._check_engine is None else self._check_engine
+
+    @property
     def contracted(self) -> bool:
         # A plain function's view requires nothing of each input: {"orders": []}.
         return any(self.requires.values()) or bool(self.guarantees) or bool(self.checked)
@@ -2762,7 +2771,7 @@ class IncrementalView:
         schema = self.table.schema()
         whole = [c for c in self.resting if _retention.whole(c) and not isinstance(c, Unique)]
         for c in [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]:
-            if not violations(self.table, c, self.check_engine or self.pipeline.engine):
+            if not violations(self.table, c, self.check_engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
             row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
@@ -3216,7 +3225,7 @@ class IncrementalView:
         """
         out = []
         for c in conds:
-            if n := violations(table, c, self.check_engine or self.pipeline.engine):
+            if n := violations(table, c, self.check_engine):
                 raise PostconditionError(
                     f"{n} {what} of {self.name} violate {label(named or c)}"
                     f"{self._why_resting(table, named or c)}; nothing was applied"
@@ -4585,7 +4594,7 @@ class _RowCheck:
             con = connection_of(table)
             assert con is not None
             try:
-                return table_holds(con, request, name, self.pipeline.engine or con.engine)
+                return table_holds(con, request, name, self.pipeline.engine)
             except SverifyError:
                 raise
             except Exception as e:  # noqa: BLE001 - the engine's own error, named
@@ -4694,7 +4703,7 @@ def _on_own_store[**P, R](
 
     @functools.wraps(method)
     def run(self: Pipeline, *args: P.args, **kwargs: P.kwargs) -> R:
-        engine = self._views[0].engine if self._views else self.engine or self.con.engine
+        engine = self._views[0].engine if self._views else self.engine
         with _store.running_on(engine):
             return method(self, *args, **kwargs)
 
@@ -4748,13 +4757,17 @@ class Pipeline:
         with none yet, the store of the engine it runs on."""
         if self._views:
             return self._views[0].store
-        return store_for(self.engine or self.con.engine)
+        return store_for(self.engine)
+
+    @property
+    def engine(self) -> Engine:
+        """The engine for plans and precondition checks: the one given, else the
+        connection's, which a node sets at each refresh."""
+        return self.con.engine if self._engine is None else self._engine
 
     def __init__(self, con: Connection, engine: Engine | None = None):
         self.con = con
-        self.engine: Engine | None = engine
-        """The engine for plans and precondition checks; None: the
-        connection's for plans, Ibis on the connection for checks."""
+        self._engine = engine
         self._views: list[IncrementalView] = []
         self.requires: dict[str, list[Condition]] = {}
         """Preconditions on base tables, of every contracted view."""
@@ -4991,7 +5004,7 @@ class Pipeline:
         """Whether each engine the views run on (the pipeline's, before there
         are views) reads `scan` itself (`Store.reads`): a Spark session that
         does not share the driver's filesystem does not (#2907)."""
-        engines = {v.engine for v in self._views} or {self.engine or self.con.engine}
+        engines = {v.engine for v in self._views} or {self.engine}
         return all(store_for(e).reads(scan, e) for e in engines)
 
     @_on_own_store
@@ -5012,9 +5025,8 @@ class Pipeline:
         engine's store (`store_for`), else on the pipeline's engine."""
         if name in self.views or name in self.sources:
             raise ValueError(f"the pipeline already has a view {name!r}")
-        return IncrementalView(
-            self.con, query, name, engine or self.engine, pipeline=self, resume=resume
-        )
+        on = self.engine if engine is None else engine
+        return IncrementalView(self.con, query, name, on, pipeline=self, resume=resume)
 
     @property
     def views(self) -> dict[str, IncrementalView]:
