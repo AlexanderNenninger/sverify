@@ -102,18 +102,19 @@ end Request
 /-- Where the plan `P` declares another type than `T`, in words. `Rel.values`
 has no schema and `Value.null` no type, so equal relations may differ in what
 their plans declare (#6088). Compared are the parser's own entries
-(`isInternalKey`) that both plans have, with the widths within a list or a struct (#6306),
-and the types of the result's columns,
-as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
-struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). -/
+(`isInternalKey`) that both plans have, with the widths within a list or a struct, and the
+types of the result's columns, as a run gives them (`Rel.kinds`, `Rel.outBits`). Equal
+expressions may have several entries under one key (`recordConstants`): these state the same
+types in the same order, or all of them one type, however many there are (#6306). `Rel.outBits` has no width for a list's or a struct's doubles, so
+theirs are the parser's (`Rel.bits`), where both plans have one (#6188). -/
 def typeConflict (T P : Plan) : Option String :=
-  let types := fun (s : Json) =>
-    (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)
+  let types := fun (p : Plan) (t : String) => p.tables.filterMap fun (t', _, s) =>
+    if t' == t then some (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)
+    else none
   let result := fun (p : Plan) => (p.root.kinds p.tables, p.root.outBits p.tables)
   if P.tables.any fun (t, _, _) => isInternalKey t &&
-      match T.tables.lookup t, P.tables.lookup t with
-      | some (_, s), some (_, s') => types s != types s'
-      | _, _ => false then
+      let (ts, ts') := (types T t, types P t)
+      ts != ts' && ts.head?.any fun ty => (ts ++ ts').any (· != ty) then
     some "a constant"
   else if result T != result P ||
       ((T.root.bits T.tables).zip (P.root.bits P.tables)).any fun (w, w') =>

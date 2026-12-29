@@ -531,7 +531,7 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
       let ks := Write.declaredKinds ps cat 64 below es
       let now := Write.declaredKinds (Write.planSchemas { plan with tables }) cat 64 below' es'
       if ks.isEmpty || now == ks then tables
-      else match (Parse.recordTypes es' (ks.map Parse.kindSchemaType)).run tables with
+      else match (Parse.recordKinds es' ks).run tables with
         | .ok (_, t) => t
         | .error _ => tables }
 

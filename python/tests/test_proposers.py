@@ -344,16 +344,74 @@ def test_a_plan_that_gives_a_null_another_precision_is_refused(ty: str):
     assert verdict.code == "refused"
 
 
-@pytest.mark.parametrize("narrow_first", [True, False])
-def test_two_nulls_of_a_union_have_the_wider_list(narrow_first: bool):
-    """The two projections share an entry, which has the wider type in either order (#6306)."""
-    branches = [f"SELECT CAST(NULL AS {ty}[]) AS n FROM t" for ty in ("INT", "BIGINT")]
-    query = " UNION ALL ".join(branches if narrow_first else reversed(branches))
+@pytest.mark.parametrize(
+    ("query", "old", "new"),
+    [
+        # Two equal projections, each a column of the result.
+        (
+            "SELECT u.n, v.m FROM (SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t) u "
+            "FULL JOIN (SELECT id, CAST(NULL AS BIGINT[]) AS m FROM t) v ON u.id = v.id",
+            "i64",
+            "i32",
+        ),
+        # The other `NULL` of a `CASE` has the wider type, or one of another kind.
+        (
+            "SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS INT[]) END AS n FROM t",
+            "i32",
+            "i64",
+        ),
+        (
+            "SELECT id, CASE WHEN g > 0 THEN CAST(NULL AS BIGINT) END AS n FROM t",
+            "i64",
+            "string",
+        ),
+    ],
+)
+def test_one_of_two_nulls_with_another_type_is_refused(query: str, old: str, new: str):
+    report = sv.verify(query, tables={"t": T})
+    plan = _transform(report)
+
+    def nulls(node: Any) -> list[dict[str, Any]]:
+        if isinstance(node, list):
+            return [n for v in node for n in nulls(v)]
+        if not isinstance(node, dict):
+            return []
+        return ([node] if "null" in node else []) + [n for v in node.values() for n in nulls(v)]
+
+    count = len(nulls(plan))
+    assert count == 2
+    for i in range(count):
+        other = json.loads(json.dumps(plan))
+        null = nulls(other)[i]
+        null["null"] = _retyped_type(null["null"], old, new)
+        assert other != plan
+        verdict, _ = proposers.confirm(report, Script((), other))
+        assert verdict.code == "refused", i
+
+
+def test_two_columns_that_swap_their_types_are_refused():
+    query = (
+        "SELECT u.n, v.m FROM (SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t) u "
+        "FULL JOIN (SELECT id, CAST(NULL AS INT[]) AS m FROM t) v ON u.id = v.id"
+    )
     report = sv.verify(query, tables={"t": T})
     plan = _transform(report)
     assert proposers.confirm(report, Script((), plan))[0].code == "confirmed"
-    verdict, _ = proposers.confirm(report, Script((), _retyped(plan, "i64", "i32")))
-    assert verdict.code == "refused"
+    swap = {"i32": "i64", "i64": "i32"}
+
+    def go(node: Any) -> Any:
+        if isinstance(node, list):
+            return [go(v) for v in node]
+        if not isinstance(node, dict):
+            return node
+        if "null" in node:
+            old = next(k for k in swap if k in node["null"]["list"]["type"])
+            return {**node, "null": _retyped_type(node["null"], old, swap[old])}
+        return {k: go(v) for k, v in node.items()}
+
+    other = go(plan)
+    assert other != plan
+    assert proposers.confirm(report, Script((), other))[0].code == "refused"
 
 
 def test_a_plan_that_gives_a_list_in_the_result_another_type_is_refused():
