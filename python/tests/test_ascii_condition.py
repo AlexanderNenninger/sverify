@@ -276,10 +276,11 @@ def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine
 def test_a_column_named_like_an_expression_is_read_only_in_quotes():
     from sverify.contracts import _declared_text
 
-    schema = ibis.schema({"s": "string", "upper(s)": "string", "a b": "string", 'q"t': "string"})
+    names = ["s", "upper(s)", "a b", 'q"t', "null"]
+    schema = ibis.schema(dict.fromkeys(names, "string"))
     for i, name in enumerate(schema.keys()):
         assert _declared_text(schema, [str(text_condition(name, "ascii"))]) == {str(i): ["ascii"]}
-    for expr in ("upper(s)", "ab"):
+    for expr in ("upper(s)", "ab", "null"):
         assert (
             _declared_text(schema, [f"{expr} IS NULL OR (strlen({expr}) = length({expr}))"]) == {}
         )
@@ -320,3 +321,45 @@ def test_a_length_condition_on_a_number_is_refused_for_what_it_is():
         sv.verify(
             "SELECT k FROM t", tables={"t": R.schema()}, requires={"t": ["strlen(k) = length(k)"]}
         )
+
+
+@pytest.mark.parametrize("fact", ["ascii", "upper_agreed"])
+def test_an_unquoted_name_states_a_fact_only_where_its_condition_reads_the_column(fact):
+    """`null IS NULL OR ...` holds of every row, whatever the column `null` has: the condition
+    is planned as SQL reads it. Asked of each keyword of DuckDB and some of its other names."""
+    import duckdb
+
+    from sverify._plugins import SQL_DIALECT, lift_sql
+    from sverify._unsupported import SverifyError
+    from sverify.contracts import _declared_text
+
+    def plan(cond, schema):
+        try:
+            query = f"SELECT ({cond}) AS c FROM t"
+            return lift_sql(SQL_DIALECT, query, {"t": schema}, "portable").plan
+        except SverifyError:
+            return None  # `verify` refuses the condition
+
+    with duckdb.connect() as con:
+        keywords = con.execute("SELECT keyword_name FROM duckdb_keywords()").fetchall()
+    names = {k for (k,) in keywords} | {"NULL", "True", "rowid", "today", "nan", "é", "t", "c"}
+    told = set()
+    for name in sorted(names):
+        schema = ibis.schema({name: "string"})
+        quoted = str(text_condition(name, fact))
+        bare = quoted.replace(f'"{name}"', name)
+        if _declared_text(schema, [bare]):
+            told.add(name)
+            assert (p := plan(bare, schema)) is None or p == plan(quoted, schema), name
+    assert {"t", "é", "rowid"} <= told
+    assert not {"null", "NULL", "true", "True", "current_date"} & told
+
+
+def test_a_condition_on_the_constant_null_proves_nothing_of_a_column_named_null():
+    schema = ibis.schema({"null": "string"})
+    sql = str(text_condition("null", "upper_agreed"))
+    given = {
+        c: sv.verify('SELECT upper("null") AS o FROM t', tables={"t": schema}, requires={"t": [c]})
+        for c in (sql, sql.replace('"null"', "null"))
+    }
+    assert [r.verdict for r in given.values()] == [sv.Verdict.PROVED, sv.Verdict.UNPROVED]

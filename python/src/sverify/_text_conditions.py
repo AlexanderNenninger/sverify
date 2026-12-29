@@ -6,6 +6,7 @@ Internal: not part of sverify's public API.
 
 from __future__ import annotations
 
+import functools
 import itertools
 import keyword
 from typing import TYPE_CHECKING, Any, cast, get_args
@@ -91,6 +92,23 @@ def text_condition(col: str, fact: TextFact, nulls: bool = True) -> Inferred:
     return out
 
 
+@functools.lru_cache(maxsize=1024)
+def reads_as_column(name: str) -> bool:
+    """Whether SQL reads `name`, written without quotes, as the column of that name: `null` and
+    `current_date` are values and `upper(s)` is a call. A condition is planned as SQL reads
+    it, so a fact told of another reading would hold of nothing the condition checks."""
+    import sqlglot
+    from sqlglot import exp
+
+    from sverify._plugins import SQL_DIALECT
+
+    try:
+        read = sqlglot.parse_one(name, read=SQL_DIALECT)
+    except sqlglot.errors.SqlglotError:
+        return False
+    return type(read) is exp.Column and read.name == name and len(read.parts) == 1
+
+
 def declared_text(cond: Condition, table: ir.Table) -> Inferred | None:
     """The text condition that a stated `cond` on `table` is; None where it is no such
     condition. An Ibis one is told by its expression, on whichever table it was written
@@ -108,8 +126,7 @@ def declared_text(cond: Condition, table: ir.Table) -> Inferred | None:
         named = [c for c in table.columns if names(c)[1][1:-1] in cond]
         for col, (fact, nulls) in itertools.product(named, ways):
             c = text_condition(col, fact, nulls)
-            # Unquoted, only an identifier names a column: `upper(s)` is a call.
-            bare = c.replace(names(col)[1], col) if col.isidentifier() else c
+            bare = c.replace(names(col)[1], col) if reads_as_column(col) else c
             if table[col].type().is_string() and stated in (squeeze(c), squeeze(bare)):
                 return c
         return None
