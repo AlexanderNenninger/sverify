@@ -151,8 +151,6 @@ def test_a_node_over_such_a_table(tmp_path, engine, kind, table, where) -> None:
     """At the first load, after a delete and after an append; then for a new job."""
     if engine == "duckdb" and kind == "in a list":
         pytest.skip("its SQL refuses a table with such a column")
-    if engine == "polars" and table == "iceberg" and kind == "in a map" and where is None:
-        pytest.skip("Polars's scan refuses the column until #6613")
     t, values = KINDS[kind]
 
     def rows(*ids: int) -> pa.Table:
