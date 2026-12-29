@@ -23,6 +23,7 @@ from sverify.nodes import SinkKept
 pytest.importorskip("deltalake")
 sql = pytest.importorskip("pyiceberg.catalog.sql")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
+from pyiceberg.types import LongType  # noqa: E402
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
 
@@ -217,6 +218,26 @@ def test_the_same_table_keeps_its_watermark(tmp_path, source, engine, change) ->
     with pytest.raises(PreconditionError, match="before the watermark"):
         job()
     assert lake.rows() == rows
+
+
+@both
+@how
+def test_a_column_name_that_stands_for_another_field(tmp_path, engine, restart) -> None:
+    """The same Iceberg table, set aside after a restart (#5732): the running job
+    follows it."""
+    lake = Lake(tmp_path, "iceberg", "iceberg", engine)
+    lake.create(10, 10.5)
+    job = lake.job()
+    job()
+    for change in ("delete", "add"):
+        with lake.catalog.load_table("db.samples").update_schema(True) as update:
+            if change == "delete":
+                update.delete_column("cpu")
+            else:
+                update.add_column("cpu", LongType())
+    lake.arrive(2)
+    (lake.job() if restart else job)()
+    assert lake.rows() == {2: 1, 10: 2}
 
 
 @both
