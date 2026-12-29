@@ -3954,7 +3954,8 @@ class IncrementalView:
         a time, k pending parts cost k merges of a growing total."""
         empty = weighted(self.schema.empty_table(), 1)
         schema = empty.schema
-        return arrow_of(self._merge(pa.concat_tables([empty, *(to_schema(p, schema) for p in parts)])))
+        rows = pa.concat_tables([empty, *(to_schema(p, schema) for p in parts)])
+        return arrow_of(self._merge(rows))
 
     def _publish(self) -> None:
         put_table(self.con, self.name, self.store.expanded(self.state))
