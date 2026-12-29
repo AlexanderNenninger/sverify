@@ -26,7 +26,7 @@ from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
-from sverify._unsupported import SverifyWarning
+from sverify._unsupported import SverifyWarning, UnsupportedError
 from sverify._weighted import (
     ChangeLog,
     _call,
@@ -43,8 +43,11 @@ from sverify.incremental import (
     SourceBatch,
     Stored,
     VersionedSource,
+    _kind,
     content_digest,
     first_line,
+    fitted,
+    other_kind,
     remarked,
 )
 from sverify.io._common import (
@@ -344,6 +347,12 @@ class SinkChange:
         inserts, deletes = split(self.change)
         return inserts.cast(self.schema), deletes.cast(self.schema)
 
+    def _retype(self, schema: pa.Schema) -> None:
+        """Take `schema` for the change's rows, whose columns of another type in it hold
+        only NULLs, which Arrow doesn't cast to every type."""
+        inserts, deletes = self._split
+        self.schema, self._split = schema, (fitted(inserts, schema), fitted(deletes, schema))
+
     @property
     def inserts(self) -> pa.Table:
         """The rows to add (with `replace`, every row)."""
@@ -505,6 +514,8 @@ class Sink:
     their reads of such a source independently, so a record with other
     cursors is another job's, whatever its versions say (#4315)."""
     _kept: _Kept | None = None
+    _moved: str | None = None
+    """`IncrementalView.engine_moved`, until this process has written the sink."""
     _pending: tuple[int, Contract, str] | None = None
     """The view's serial, the contract and the id of a write that raised: its commit
     may have landed before the error (reading the version back, say)."""
@@ -598,13 +609,24 @@ class Sink:
         base: Contract | Stored | None = None,
     ) -> None:
         """Write `view` from now on; `stored` is what the view resumed from, or
-        `base` the record whose rows it replaces."""
+        `base` the record whose rows it replaces. Refused where a restart could leave a row
+        in the sink twice: it keeps retired rows, so it is never replaced, none of them can be
+        read, and two computations of the view may differ (#5222, ruling 654)."""
+        if self.keeps_retired and view.stored_rows_vary and not self._reads_back():
+            raise UnsupportedError(
+                f"{view.name}: two computations of the node may differ, such as in the last "
+                f"digits of a double, and the sink {self.location} keeps retired rows but can't "
+                "be read back, so a restart, or a second job, could leave a row in it twice. "
+                "Nothing was written. Write `source()` and `writes_atomically = True` on the "
+                "sink's class"
+            )
         self._view = view
         record: Any = stored or base
         self._base = None if record is None else view._as_now(record, self.keeps_retired)
         self._base_id = _UNREAD if stored is None else stored._commit_id
         view._sinks.append(self)
         self._written, self._pending = None, None
+        self._moved = view.engine_moved
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
 
@@ -731,15 +753,6 @@ class Sink:
         view = self._view
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
-        if self.keeps_retired and view.reruns_vary and not self._reads_back():
-            warnings.warn(
-                f"{view.name}: two computations of the node may differ in the last digits of a "
-                f"double, and the sink {self.location} keeps retired rows but can't be read back, "
-                "so a restart, or a second job, may leave a row in it twice (#5222). Implement "
-                "source() and set writes_atomically = True on the sink's class",
-                SverifyWarning,
-                stacklevel=2,
-            )
         contract = view_contract_record(view)
         done = self.contract()
         if done is not None:
@@ -808,6 +821,10 @@ class Sink:
             self._written = None
             changed = self._changed if foreign else None
             cause = _cause(done, contract, bool(other), rolled, changed, view.context is not None)
+        elif done is not None and self._of_other_engine(view, done, contract, at_cursor):
+            # The view was computed again as these rows may have other doubles than this
+            # engine gives. A skip would leave them, and each restart would compute it again.
+            self._written, cause = None, self._moved
         elif done is not None and (
             _at_or_after(done, contract, at_cursor)
             or _same_contents(view, done, contract, at_cursor)
@@ -928,14 +945,25 @@ class Sink:
             out = replace(out, cause=cause)
         return out
 
+    def _of_other_engine(
+        self, view: IncrementalView, done: Contract, contract: Contract, at_cursor: Any
+    ) -> bool:
+        """Whether the view was computed again since the engine changed, and `done` still
+        names another one, over the same source versions."""
+        return (
+            self._moved is not None
+            and (done.engine, done.engine_version) != (contract.engine, contract.engine_version)
+            and _same_contents(view, done, contract, at_cursor)
+        )
+
     def _wrote(
         self, serial: int, contract: Contract, drawn: str, seen: dict[str, Any] | None
     ) -> None:
         """The sink holds the view's state `serial`, under `contract`, by the
         write that drew the id `drawn`. In one statement, since a
         `KeyboardInterrupt` can come between two (#6089)."""
-        written = serial, contract, contract, drawn if self._marks_commits else None, seen
-        self._written, self._last, self._base, self._base_id, self._seen = written
+        written = serial, contract, contract, drawn if self._marks_commits else None, seen, None
+        self._written, self._last, self._base, self._base_id, self._seen, self._moved = written
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
@@ -998,7 +1026,7 @@ class Sink:
         if any(ids.get(t, i) != i for t, i in (done.table_ids or {}).items()):
             return False
         if self.keeps_retired and not self._reads_back():
-            return True
+            return not view.may_differ_on(done.engine)
         if known_id is _UNREAD or known_id == self._read_id:
             return True
         engines = [(c.engine, c.engine_version) for c in (done, known)]
@@ -1048,7 +1076,11 @@ class Sink:
         A sink that can't be read back (no `source()`, or not
         `writes_atomically`) is replaced at the next write, but for one that
         keeps retired buckets: it may hold the only copy of some, so this
-        process goes on as if the rows were its own."""
+        process goes on as if the rows were its own. Rows that another engine may have
+        rounded otherwise are replaced too: a table with rows of both has no engine that a
+        restarted job could go on with (ruling 654)."""
+        if view.may_differ_on(done.engine):
+            return False
         stored = self._stored()
         if stored is None:
             # A sink that reads back gives none where another writer changed rows.
@@ -1421,7 +1453,10 @@ class _TableSink[T](Sink, ABC):
                 raise
         else:
             self._check(table, contract, read)
-            change.schema = kept_schema(self._schema_of(table), change.schema, change._reported)
+            stored = self._schema_of(table)
+            change.schema = kept_schema(stored, change.schema, change._reported)
+            if not change.replace:
+                _fit_kinds(self.location, stored, change)
         table = self._opened(table, created, change)
         if created or change.replace:
             out = self._replace_native(table, created, change)
@@ -1493,6 +1528,26 @@ def kept_schema(
         )
 
     return pa.schema([f.with_type(have[f.name]) if keeps(f.name, f.type) else f for f in new])
+
+
+def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:
+    """Refuse to change a table that holds a column as another kind of value than the node
+    gives now, such as a text in a table of integers: the write would cast the rows without a
+    word (#5575, ruling 654). Another width, unit or encoding is no other kind, and a column
+    of NULLs alone takes the table's type."""
+    have = {f.name: f.type for f in stored}
+    nulls = {}
+    for f in change.schema:
+        held, given = have.get(f.name), f.type
+        given = given.value_type if pa.types.is_dictionary(given) else given
+        if held is None or _kind(held) == _kind(given):
+            continue
+        columns = [rows.column(f.name) for rows in (change.inserts, change.deletes)]
+        if any(c.null_count < len(c) for c in columns):
+            raise other_kind(where, f.name, held, f.type)
+        nulls[f.name] = held
+    if nulls:
+        change._retype(pa.schema([f.with_type(nulls.get(f.name, f.type)) for f in change.schema]))
 
 
 def _state_key(record: Contract | Stored) -> tuple:

@@ -47,6 +47,9 @@ def Profile.polars.table : ProfileTable where
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31 (polars-date-range); past 64
     -- bits the translation raises.
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- `str.slice` takes any 64-bit offset (polars-substring-range); the written slice raises
+    -- outside `[-2³², 2³²)`.
+    (none, "substring_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     -- A zero result is a member of the zero class (D47 rule 1, as amended): the literal
@@ -336,6 +339,10 @@ def Profile.polars.obs : ObsTable := [
   (some "agg.stat", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
     "Polars.agg_makes_infinite"),
   (none, "negative_start", (ObsRow.native ["polars-substring"]).proved "Lowering.polars_exact"),
+  -- The written slice raises for an offset outside the range before it reads one.
+  (none, "substring_range", (ObsRow.shimmed "substring from the slice"
+      "substring positions rewritten as the portable semantics reads them"
+    ["polars-substring-range"]).proved "Polars.substrWrap_agree"),
   (none, "case_sensitivity", (ObsRow.native ["polars-match-functions"]).proved "Lowering.polars_exact"),
   -- `substring` from Polars's `str.slice`, code points from 0 (ruling 286 B).
   (some "str.sub", "string_positions", (ObsRow.shimmed "substring from the slice"
