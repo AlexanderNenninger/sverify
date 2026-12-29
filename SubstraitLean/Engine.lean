@@ -183,10 +183,9 @@ theorem builtinEntries_honoursNulls :
    ("polars", [("int.shift", "shift_range"), ("dec.arith", "decimal_rescale"),
       ("fp.div", "rounding"), ("fp.round", "rounding"), ("fp.round", "float_to_int"),
       ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
-      ("agg.var", "distribution"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
+      ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
    ("spark", [("fp.round", "float_to_int"),
-      ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
-      ("agg.var", "distribution")])]
+      ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set")])]
 
 
 -- `#check_engine_profiles builtinEntries` is in `SubstraitCheck.lean`, after every theorem an entry
