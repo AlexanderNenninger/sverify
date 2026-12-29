@@ -2137,10 +2137,7 @@ class IncrementalView:
         before it stores rows the engine computed, each with its tables' names
         here (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
-        checks = contract.check_engine if contract else None
-        self.check_engine: Engine = self.pipeline.engine if checks is None else checks
-        """Where the view's data checks run: the transform's `check_engine`,
-        else the pipeline's engine (#4502 Z30)."""
+        self._check_engine: Engine | None = contract.check_engine if contract else None
         self.pipeline._check_new_requires(
             self.requires,
             contract.policies if contract else None,
@@ -2737,6 +2734,12 @@ class IncrementalView:
         if diffed or self.deterministic:
             return None, f"the engine changed: {text}" if changed == "changed" else None
         return f"the engine {changed} ({text}) and the plan leaves a value open", None
+
+    @property
+    def check_engine(self) -> Engine:
+        """Where the view's data checks run: the transform's `check_engine`,
+        else the pipeline's engine (#4502 Z30)."""
+        return self.pipeline.engine if self._check_engine is None else self._check_engine
 
     @property
     def contracted(self) -> bool:
@@ -4729,10 +4732,15 @@ class Pipeline:
             return self._views[0].store
         return store_for(self.engine)
 
+    @property
+    def engine(self) -> Engine:
+        """The engine for plans and precondition checks: the one given, else the
+        connection's, which a node sets at each refresh."""
+        return self.con.engine if self._engine is None else self._engine
+
     def __init__(self, con: Connection, engine: Engine | None = None):
         self.con = con
-        self.engine: Engine = con.engine if engine is None else engine
-        """The engine for plans and precondition checks, by default the connection's."""
+        self._engine = engine
         self._views: list[IncrementalView] = []
         self.requires: dict[str, list[Condition]] = {}
         """Preconditions on base tables, of every contracted view."""
