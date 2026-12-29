@@ -61,7 +61,7 @@
     },
     {
       "checked_at": "2026-12-29",
-      "method": "differential",
+      "method": "probe",
       "checked_by": "claude/6362-corr (#6362)",
       "evidence": [
         {
