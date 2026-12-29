@@ -1130,9 +1130,11 @@
     "evidence": "proved",
     "facts": [
      "duckdb-var-distribution",
-     "duckdb-var-pop-one-value"
+     "duckdb-var-pop-one-value",
+     "duckdb-stat-arg-types"
     ],
     "group": "agg.var",
+    "note": "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN.",
     "option": "stat_degenerate",
     "q": {},
     "shim": "nan_through",
@@ -10592,7 +10594,8 @@
      "evidence": {
       "facts": [
        "duckdb-var-distribution",
-       "duckdb-var-pop-one-value"
+       "duckdb-var-pop-one-value",
+       "duckdb-stat-arg-types"
       ],
       "proved": "Stat.nanGuard_varStat"
      },
