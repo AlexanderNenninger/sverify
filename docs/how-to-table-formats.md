@@ -176,6 +176,15 @@ whose files hold one. A pyiceberg release
 with the fix ends the refusal
 ([_iceberg_nulls.py](../python/src/sverify/io/_iceberg_nulls.py)).
 
+pyiceberg 0.12 also finds a field by its name inside a list or map that is itself in a
+list or map, such as `list<list<struct>>` (#6578). If such a field was renamed, a node that reads the
+column is refused while the table has a data file from before the rename: select the
+other columns, or have an engine that maps nested fields by their ids write
+those files again
+([_iceberg_renames.py](../python/src/sverify/io/_iceberg_renames.py)). A
+compaction of an `IcebergSink` leaves every file that pyiceberg would read wrong as it
+is, and warns with the names.
+
 An Iceberg column dropped and added again under its name, or renamed onto
 another, is another field, and the rows written before have no value in it, or
 the other column's. Nodes reading the table are then computed again, also after

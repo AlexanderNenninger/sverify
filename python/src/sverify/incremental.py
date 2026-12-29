@@ -779,6 +779,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#5870",
     "#5677",
     "#5794",
+    "#6578",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1243,6 +1244,7 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
     # The sources know (`known_changes`): a source's `where` is no part of the plan.
     "#5677": lambda plan: False,
     "#5794": lambda plan: False,  # the same: which table format a source reads
+    "#6578": lambda plan: False,  # the same
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1264,7 +1266,7 @@ the last one, and a determined view resumes across engines
 (`IncrementalView._engine_change`)."""
 
 
-KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794")
+KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578")
 """The entries of `MEANING_CHANGES` that can move a node whose plan doesn't show it: its
 query or its sources do (`known_changes`, ruling 544 A2). They are in the digest of such a
 node as if the plan's test had said yes."""
@@ -1277,7 +1279,8 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     the query has a column with the name of a range's bound (#5807); or a source has a
     `where`, which is read in UTC on every path since #5677; or a source is an Iceberg table
     and a table of the query has a list or map of structs, whose NULL was read as an empty one
-    (#5794), whether the view reads that column or not. The names that this
+    (#5794), whether the view reads that column or not, or a struct in two of them, whose
+    fields were read by name after a rename (#6578). The names that this
     release gives the bounds wouldn't do: it may keep a view by another strategy, with no
     bounds, than the release that stored the rows did. Nor would today's choice of the count
     per key for a step's column `__weight`, which stood for the change's weight (#5870)."""
@@ -1286,12 +1289,15 @@ def known_changes(query: ir.Table | str, sources: Iterable[Any]) -> tuple[str, .
     file = any(c.lower() == "file" for c in columns)
     weight = any(c.lower() == WEIGHT for c in _step_names(query))
     where = any(_has_where(s) for s in sources)
+    iceberg = any(getattr(s, "_by_pyiceberg", False) for s in sources)
+    lists = _lists_around_a_struct(query) if iceberg else 0
     found = {
         "#5801": file,
         "#5807": _touched.names_a_bound(query),
         "#5870": weight,
         "#5677": where,
-        "#5794": any(getattr(s, "_by_pyiceberg", False) for s in sources) and _holds_structs(query),
+        "#5794": lists > 0,
+        "#6578": lists > 1,
     }
     return tuple(c for c in KNOWABLE if found[c])
 
@@ -1304,21 +1310,21 @@ def _has_where(source: Any) -> bool:
     return getattr(source, "_given", None) is not None
 
 
-def _holds_structs(query: ir.Table | str) -> bool:
-    """Whether a table that `query` reads has a column with a struct inside a list or a map;
-    True for a text, whose tables aren't known here."""
+def _lists_around_a_struct(query: ir.Table | str) -> float:
+    """The most lists and maps, each right inside the last, that a table which `query` reads has
+    around a struct; infinite for a text, whose tables aren't known here."""
 
-    def within(t: dt.DataType, *, listed: bool = False) -> bool:
+    def around(t: dt.DataType, lists: int = 0) -> int:
         if isinstance(t, dt.Struct):
-            return listed or any(within(f) for f in t.values())
-        if isinstance(t, dt.Array):
-            return within(t.value_type, listed=True)
-        return isinstance(t, dt.Map) and within(t.value_type, listed=True)
+            return max([lists, *map(around, t.values())])
+        if isinstance(t, dt.Map):  # a key counts as two: pyiceberg goes by name in it at once
+            return max(around(t.value_type, lists + 1), around(t.key_type, 2))
+        return around(t.value_type, lists + 1) if isinstance(t, dt.Array) else 0
 
     if isinstance(query, str):
-        return True
+        return math.inf
     tables = query.op().find(ops.PhysicalTable)
-    return any(within(t) for table in tables for t in table.schema.types)
+    return max((around(t) for table in tables for t in table.schema.types), default=0)
 
 
 def _knowable() -> Iterator[tuple[str, ...]]:

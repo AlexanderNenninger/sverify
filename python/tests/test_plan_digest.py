@@ -173,7 +173,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
         *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870", "#5677"),
-        "#5794",
+        *("#5794", "#6578"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
