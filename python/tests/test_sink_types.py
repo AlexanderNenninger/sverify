@@ -313,8 +313,10 @@ def test_a_node_reads_a_stored_small_integer_after_a_restart(query, kind, engine
     job(src, one, query).refresh(engine=on)
     types = _types(read())
     for ids in ((5, 6), (7, 8)):
+        node = job(src, one, query)
+        node.refresh(engine=on)  # finds the stored tables; the batch then reads the first's
         src.apply(Changes(inserts=_small(*ids)))
-        job(src, one, query).refresh(engine=on, audit=True)
+        node.refresh(engine=on, audit=True)
         assert _types(read()) == types
     fresh = src.pipe(sv.sql(one, name="t")).pipe(sv.sql(query, name="o"))
     fresh.refresh(engine=on)
@@ -338,6 +340,29 @@ def test_a_small_integer_added_later_is_read_after_a_restart(engine, tmp_path):
     job(src, *later).refresh(engine=on, audit=True)
     assert _types(read()) == {"id": pa.int64(), "a": pa.int32(), "b": pa.int32()}
     assert [r["a"] for r in _sorted(read())] == [1, 2, 0, 2]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_value_beyond_the_stored_type_stops_a_restarted_job(engine, tmp_path, monkeypatch):
+    """No report should state INTEGER for such a value. Were one to, the write still checks it."""
+    on = _on(engine)
+    job, read = _stored_twice("iceberg", tmp_path)
+    src = StaticSource(_small(1, 2, 3), name="t")
+    queries = "SELECT id, a FROM t", "SELECT id, a * id AS c FROM o"
+    with monkeypatch.context() as before:
+        before.setattr(sinks, "sink_types", _narrow_c)
+        job(src, *queries).refresh(engine=on)
+        node = job(src, *queries)
+        node.refresh(engine=on)
+        src.apply(Changes(inserts=_small(2**40 + 1)))
+        with pytest.raises(Exception, match="(?i)not fit|out of (range|bounds)|overflow|conver"):
+            node.refresh(engine=on)
+    assert _types(read())["c"] == pa.int32()
+    assert [r["id"] for r in _sorted(read())] == [1, 2, 3]
+
+
+def _narrow_c(stored: Any, engine: pa.Schema, reported: Any) -> pa.Schema:
+    return pa.schema([f.with_type(pa.int32()) if f.name == "c" else f for f in engine])
 
 
 @pytest.mark.parametrize("least", [None, pa.int32()], ids=["delta", "iceberg"])
