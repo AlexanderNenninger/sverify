@@ -375,8 +375,8 @@ def _picks(path: str, column: str, table: _Table) -> Any:
     return node(DeltaSource(path, name="t")).write(table.sink())
 
 
-def _more(path: str, columns: dict[str, pa.Array]) -> None:
-    write_deltalake(path, pa.table({"id": [100], **columns}), mode="append")
+def _more(path: str, columns: dict[str, pa.Array], row: int = 100) -> None:
+    write_deltalake(path, pa.table({"id": [row], **columns}), mode="append")
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -457,6 +457,73 @@ def test_another_width_or_encoding_goes_on(tmp_path, alike, old, new, values):
     _picks(path, "b", table).refresh(engine="duckdb")
     stored, rows = table.held()
     assert stored == old and [r["y"] for r in rows] == [*values, values[0]]
+
+
+DOUBLES, FLOATS = pa.list_(pa.float64()), pa.list_(pa.float32())
+ROW = pa.struct([("p", pa.decimal128(9, 4)), ("q", pa.float64())])
+NARROW = pa.struct([("p", pa.decimal128(9, 2)), ("q", pa.float32())])
+FIT: dict[str, tuple[pa.DataType, pa.DataType, Any, Any]] = {
+    # The table's type, the node's now, a value that fits and one that doesn't.
+    "scale": (pa.decimal128(9, 2), pa.decimal128(9, 4), Decimal("1.2300"), Decimal("1.2345")),
+    "float": (pa.float32(), pa.float64(), 0.5, 0.1),
+    "list of scale": (
+        *(pa.list_(pa.decimal128(9, 2)), pa.list_(pa.decimal128(9, 4))),
+        *([Decimal("1.2300"), None], [Decimal("1.2345")]),
+    ),
+    "list of floats": (FLOATS, DOUBLES, [0.5, None, float("nan")], [0.5, 0.1]),
+    "struct": (NARROW, ROW, {"p": Decimal("1.2300"), "q": 0.5}, {"p": Decimal("1.2345"), "q": 0.1}),
+    "map": (
+        pa.map_(pa.string(), FLOATS),
+        pa.map_(pa.string(), DOUBLES),
+        [("k", [0.5])],
+        [("k", [0.1])],
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
+@pytest.mark.parametrize("kind", FIT)
+def test_a_value_survives_the_stored_type_or_the_write_stops(tmp_path, alike, fmt, kind, engine):
+    """A Delta table stored 1.2345 as 1.23 and 0.1 as 0.10000000149011612, and DuckDB gave
+    an Iceberg one a file that nobody could read (#6581). Polars and Spark store a list of
+    floats as doubles, which hold each value."""
+    if kind in {"duckdb": ("struct", "map"), "spark": ("struct", "map")}.get(engine, ()):
+        pytest.skip("the engine keeps no such column")
+    old, new, fits, lost = FIT[kind]
+    columns = {"a": pa.array([None, None], old), "b": pa.array([None, None], new)}
+    path, table = _source(tmp_path, columns), _Table(tmp_path, fmt)
+    _picks(path, "a", table).refresh(engine=engine)
+    job = _picks(path, "b", table)
+    want: list[Any] = [None, None]
+    for row, value in enumerate((fits, lost), 100):
+        _more(path, {"a": pa.nulls(1, old), "b": pa.array([value], new)}, row)
+        held = str(table.held())  # as text, where a NaN equals itself
+        try:
+            job.refresh(engine=engine)
+        except ResumeRefused as e:
+            assert value is lost, e
+            assert str(table.held()) == held
+            return
+        want.append(value)
+        got = pa.array([r["y"] for r in table.held()[1]], new)
+        assert str(got) == str(pa.array(want, new))
+    assert engine != "duckdb" and kind in ("list of floats", "map"), "stored a narrower type"
+
+
+def test_leaves_are_compared_without_what_lies_under_a_null() -> None:
+    from sverify.incremental import fitted
+
+    def fit(rows: pa.Array, to: pa.DataType) -> pa.Table:
+        return fitted(pa.table({"y": rows}), pa.schema([("y", to)]))
+
+    hidden = pa.array([True, False])
+    fit(pa.ListArray.from_arrays([0, 1, 2], pa.array([0.1, 0.5]), mask=hidden), FLOATS)
+    for kind in ("list of floats", "struct", "map"):
+        old, new, fits, lost = FIT[kind]
+        fit(pa.array([lost, None, fits, fits], new).slice(1), old)
+        with pytest.raises(ValueError, match="fit"):
+            fit(pa.array([fits, None, lost], new).slice(1), old)
 
 
 # --- NOT NULL that a column loses between the proof and the first refresh (#5921) ----

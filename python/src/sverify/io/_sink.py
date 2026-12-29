@@ -40,6 +40,7 @@ from sverify._weighted import (
     weighted,
 )
 from sverify.incremental import (
+    ResumeRefused,
     Snapshot,
     SourceBatch,
     Stored,
@@ -350,8 +351,7 @@ class SinkChange:
         return fitted(inserts, self.schema), fitted(deletes, self.schema)
 
     def _retype(self, schema: pa.Schema) -> None:
-        """Take `schema` for the change's rows, whose columns of another type in it hold
-        only NULLs, which Arrow doesn't cast to every type."""
+        """Take `schema` for the change's rows. Raises on a value that doesn't fit it."""
         inserts, deletes = self._split
         self.schema, self._split = schema, (fitted(inserts, schema), fitted(deletes, schema))
 
@@ -1459,6 +1459,7 @@ class _TableSink[T](Sink, ABC):
             change.schema = sink_types(stored, change._engine, change._reported)
             if not change.replace:
                 _fit_kinds(self.location, stored, change)
+                _fit_values(self.location, stored, change)
         table = self._opened(table, created, change)
         if created or change.replace:
             out = self._replace_native(table, created, change)
@@ -1557,6 +1558,27 @@ def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:
         nulls[f.name] = held
     if nulls:
         change._retype(pa.schema([f.with_type(nulls.get(f.name, f.type)) for f in change.schema]))
+
+
+def _fit_values(where: str, stored: pa.Schema, change: SinkChange) -> None:
+    """Take the types of the table, `stored`, for a change that keeps them, and refuse one
+    with a value that doesn't fit. A Delta table of `DECIMAL(9, 2)` took 1.2345 as 1.23,
+    and an Iceberg one took a file that nobody could read (#6581, ruling 654). The kinds
+    are the same (`_fit_kinds`), and `change.schema` has the table's type already where that
+    is the wider one (`sink_types`)."""
+    have = {f.name: f.type for f in stored}
+    for i, f in enumerate(change.schema):
+        held = have.get(f.name, f.type)
+        if held == f.type:
+            continue
+        try:
+            change._retype(change.schema.set(i, f.with_type(held)))
+        except ValueError as e:  # Arrow's own too
+            raise ResumeRefused(
+                f"{where}: the table holds column {f.name!r} as {held}, and the node now gives "
+                f"{f.type}, with a value that doesn't fit ({first_line(e)}). Nothing was "
+                "written. Write the node to a new sink"
+            ) from e
 
 
 def _state_key(record: Contract | Stored) -> tuple:
