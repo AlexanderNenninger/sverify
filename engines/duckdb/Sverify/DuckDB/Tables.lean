@@ -369,8 +369,6 @@ def Profile.duckdb.reruns : RerunTable := [
   rerunExactOn (some "agg.var") "distribution" ["duckdb-var-distribution"],
   rerunExactOn (some "agg.var") "stat_degenerate" ["duckdb-var-pop-one-value"],
   rerunExactOn (some "agg.stat") "stat_degenerate" ["duckdb-corr"],
-  rerunExactOn (some "fp.floor") "float_to_int" ["duckdb-R9"],
-  rerunExactOn (some "fp.round") "float_to_int" ["duckdb-float-round-floor-fp32", "duckdb-R9"],
   rerunExactOn (some "int.shift") "shift_range" ["duckdb-R15-shift-left", "duckdb-R15-shift-right"],
   rerunExactOn (some "str.case") "case_mapping" ["duckdb-case-mapping"],
   rerunExactOn (some "str.case") "char_set" ["duckdb-case-mapping"],

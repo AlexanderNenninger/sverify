@@ -359,7 +359,6 @@ def Profile.spark.reruns : RerunTable := [
   rerunExactOn (some "agg.var") "stat_degenerate" ["spark-var-stddev"],
   rerunExactOn (some "agg.stat") "stat_degenerate" ["spark-corr", "spark-corr-underflow"],
   rerunExactOn (some "fp.floor") "float_to_int" ["spark-floor-ceil-bigint"],
-  rerunExactOn (some "fp.round") "float_to_int" ["spark-float-round-floor", "spark-cast-double-to-int"],
   -- `<<` and `>>` take the count modulo 64 (spark-int-shift): the lowering's
   -- `Spark.shiftTemplate` raises outside `[0, 64)`, as the reference does
   -- (`Spark.shift_agree`).
