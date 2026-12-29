@@ -89,11 +89,12 @@ _AS_WRITTEN = (ValueError, ConditionTypeError)
 
 
 def _hooked(hooks: list[Hook]) -> str:
-    """Why a project with hooks or Python models keeps its proved tests in `dbt build`
-    (rulings 437 and 652)."""
+    """Why `hooks` keep a model's proved tests in `dbt build` (rulings 437 and 652)."""
     return (
         f"the project has {writers_named(hooks)} (listed at the end), and dbt may run one after "
-        "this model's inputs are tested: it may change them, so dbt build keeps running its tests"
+        "this model's inputs are tested: it may change them, so dbt build keeps running its "
+        "tests. One on a model that reads this one, directly or through others, runs later and "
+        "doesn't count"
     )
 
 
@@ -130,8 +131,8 @@ class _Checker:
         first: proved, and skippable (`_settle`)."""
         self.select_only: set[str] = set()
         """Unique ids of the tests proved of a model's SELECT only, not of
-        the table dbt builds from it (an incremental run), or proved in a
-        project with hooks."""
+        the table dbt builds from it (an incremental run), or proved where a
+        hook may run before the test."""
         self.unchecked: set[str] = set()
         """Unique ids of the tests whose proof assumes something that dbt does not
         check (`Postcondition.without_assumed`): they run (`_unchecked`)."""
@@ -168,6 +169,21 @@ class _Checker:
             )
         ]
         """The nodes that write, or may write, files a source can read."""
+        self.before_hook = {
+            h.node: self._upstream({h.node}) - {h.node} if h.node in project.relations else set()
+            for h in project.hooks
+        }
+        """Per node with a hook, the relations strictly upstream of it. dbt runs the hook after
+        them and after their tests (`_hooks_beside`). None are for a test's own hook: dbt puts
+        no test after another one."""
+
+    def _hooks_beside(self, uids: Iterable[str]) -> list[Hook]:
+        """The hooks that may run before a test over `uids`, or before a model it reads: all
+        but those on a node strictly downstream of every one of `uids` (ruling 437, H2).
+        dbt-core 1.12.6 starts such a node only after each test whose relations are all
+        upstream of it: `Compiler.add_test_edges` (dbt/compilation.py)."""
+        read = set(uids)
+        return [h for h in self.p.hooks if not read <= self.before_hook[h.node]]
 
     def run(self, select: set[str] | None) -> CheckResult:
         models = self.p.models
@@ -411,12 +427,14 @@ class _Checker:
     def _constraint_conditions(self, r: Relation) -> list:
         """The conditions of `r`'s contract constraints that hold of the
         relation downstream: proved of its SELECT, which is the built relation
-        only for a table or view in a project without a hook or a Python model. An
+        only for a table or view that every hook and Python model runs after. An
         incremental run appends to a table its SELECT's proof does not cover, and a hook
         may change it (#4518). One whose proof assumes something dbt does not check is left out:
         unlike a test, a constraint does not run (ruling 631)."""
         res = self.results.get(r.unique_id)
-        if not (r.is_model and r.contract and res) or self._not_the_select(r) or self.p.hooks:
+        if not (r.is_model and r.contract and res) or self._not_the_select(r):
+            return []
+        if self._hooks_beside([r.unique_id]):
             return []
         return [
             k
@@ -643,9 +661,12 @@ class _Checker:
         before it, then record the tests proved of the built table: readers
         downstream assume those, and only those, when they do not block
         `dbt build` (#3693)."""
+        proved = [t.test for t in res.tests if t.status == "proved" and t.test in self.p.tests]
+        reads = {m.unique_id, *(d for t in proved for d in self.p.tests[t].depends_on)}
+        hooks = self._hooks_beside(reads)
         why = (
             self._not_the_select(m)
-            or (_hooked(self.p.hooks) if self.p.hooks else None)
+            or (_hooked(hooks) if hooks else None)
             or (_unordered(unordered) if unordered else None)
         )
         if why:
@@ -672,8 +693,10 @@ class _Checker:
             for t in res.tests + res.constraints:
                 t.must_run = True
             self.unchecked.update(t.test for t in res.tests if t.status == "proved" and t.test)
-            # With a hook every proved test runs, and `_settle` says why.
-            if not self.p.hooks and (m.contract or any(t.status == "proved" for t in res.tests)):
+            # With a hook that may run before it, `_settle` says why every test runs.
+            if not self._hooks_beside([m.unique_id]) and (
+                m.contract or any(t.status == "proved" for t in res.tests)
+            ):
                 res.notes += _older_types(older, self.writers, self.file_writers, self.engine)
         if not self._made_anew(m):
             self.older[m.unique_id] = [m]
