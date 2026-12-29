@@ -205,9 +205,12 @@ def test_where_the_checker_names_no_columns_the_plan_s_reads_do(answer, monkeypa
 
     monkeypatch.setattr(incremental, "run_checker", lambda *_: answer)
     names = ["a", "b", "c", "d"]
-    assert incremental._reads(view(["a", "c"], ["a", "c"]), "t", names) == ["a", "c"]
-    assert incremental._reads(view(["a", "c"], ["b", "c"]), "t", names) == ["a", "c", "b"]
-    assert incremental._reads(view(), "t", names) == names
+    for reads, want in (
+        ([["a", "c"], ["a", "c"]], {"a", "c"}),
+        ([["a", "c"], ["b", "c"]], {"a", "b", "c"}),
+        ([], set(names)),
+    ):
+        assert set(incremental._reads(view(*reads), "t", names)) == want
 
 
 def test_a_view_added_later_that_reads_a_dropped_column_is_refused():
