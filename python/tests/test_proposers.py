@@ -449,7 +449,7 @@ def _retype(node: Any, key: str, old: str, new: str) -> Any:
     ],
 )
 def test_the_arguments_decide_a_calls_type(query: str):
-    """A run derives a call's type from its arguments, not from the `outputType` it states (#6306)."""
+    """A run derives a call's type from its arguments, not from its `outputType` (#6306)."""
     report = _sql(query)
     plan = _transform(report)
     stated = _retype(plan, "outputType", "i64", "i32")
