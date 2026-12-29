@@ -1,0 +1,55 @@
+{
+  "id": "duckdb-alias-hidden-by-column",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "In a correlated subquery, a struct or map column of the inner table hides an outer table alias of its name",
+  "verdict": "`a.b` in a subquery is first the field or key `b` of an inner column `a`, and only then the column `b` of an outer table `a`",
+  "area": "relations",
+  "constructs": [
+    "EXISTS",
+    "table alias",
+    "struct column",
+    "map column"
+  ],
+  "settings": {},
+  "description": [
+    "A qualified name `a.b` in a correlated `EXISTS` is looked up in the subquery's own tables first, their columns included: where one of them has a STRUCT or MAP column `a` (compared without case), `a.b` reads that column, also where `a` is the alias of a table outside the subquery.",
+    "A struct with a field `b` and a map with text keys give a value and no error, so `s.id = c.id` compares other values. A map without the key gives NULL. A struct without the field raises a BinderException, and a map with integer keys a ConversionException, since `b` is no integer.",
+    "A column of another type (an integer, text, a list, a list of structs, a date, a timestamp, a blob) leaves the alias alone. Within one scope the alias of a table comes before a column of its name: joins, semi and anti joins, and `range` beside a table aren't affected."
+  ],
+  "reference": "Not part of the reference, which has no names: a plan refers to columns by position. The SQL writer names its columns `c0`, `c1`, … and no writer gives a struct column a table's alias. The store's and the scans' own statements over a user's columns choose the outer alias against the inner table's names (`sverify_duckdb.weighted.matched`, #6604).",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "store lane, #6604 (duckdb 2.0.1, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "sql": "SELECT count(*) FROM (SELECT 1 AS id) s WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS id, {'id': 7} AS s) c WHERE s.id = c.id)",
+          "observed": "0"
+        },
+        {
+          "sql": "SELECT count(*) FROM (SELECT 1 AS id) s WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS id, MAP {'k': 7} AS s) c WHERE s.id = c.id)",
+          "observed": "0"
+        },
+        {
+          "sql": "SELECT count(*) FROM (SELECT 1 AS id) s WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS id, 7 AS s) c WHERE s.id = c.id)",
+          "observed": "1"
+        },
+        {
+          "sql": "SELECT count(*) FROM (SELECT 1 AS id) s SEMI JOIN (SELECT 1 AS id, {'id': 7} AS s) c ON s.id = c.id",
+          "observed": "1"
+        },
+        {
+          "file": "engines/duckdb/tests/test_hidden_aliases.py",
+          "note": "every statement of the store and the scans, with a struct and a map column of each alias's name"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6604
+  ]
+}
