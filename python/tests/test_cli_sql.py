@@ -167,8 +167,8 @@ def test_each_dialect_verifies_the_query_as_its_own(tmp_path, capsys, dialect: s
     # A double-quoted name is a column in DuckDB's SQL and a string in Spark's
     # (#3129): Spark's lift reads the string, and refuses its cast by name.
     # T-SQL's lift reads no CAST yet (#3016), and refuses it by name.
-    # In Snowflake's an unquoted name is upper case, so `"amount"` is another name (#3262).
-    q, s = _files(tmp_path, 'SELECT id, CAST("amount" AS BIGINT) AS n FROM orders')
+    # In Snowflake's `"amount"` and `amount` are two names, one in DuckDB's (#3262).
+    q, s = _files(tmp_path, 'SELECT id, CAST("amount" AS BIGINT) AS n, amount AS m FROM orders')
     code, out = _run(capsys, "check", q, "--schema", s, "--dialect", dialect)
     if dialect == "spark":
         assert code == 3 and "CAST('amount' AS BIGINT)" in out

@@ -347,6 +347,57 @@ def test_a_table_in_another_case_is_another_table(tmp_path: Path, sql: str) -> N
     assert stg.refused
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select id from {}",
+        "select o.id from {} as o",
+        'select "{name}".id from {}',
+        "with s as (select * from {}) select id from s",
+        "with {name} as (select * from {}) select id from {name}",
+        "with {name} as (select * from {}) select {name}.id from {name}",
+        "select id from {} union all select a.id from {} as a",
+        "select id from (select id from {}) as {name}",
+    ],
+)
+@pytest.mark.parametrize("over", ["model", "source"])
+def test_a_table_that_dbt_names_in_quotes_is_read(tmp_path: Path, sql: str, over: str) -> None:
+    """dbt writes `"stg_orders"` under `quoting: identifier: true` (the review of #6529)."""
+    if over == "model":
+        table, name, reads = '"ANALYTICS"."PUBLIC"."stg_orders"', "stg_orders", STG
+        nodes = None
+    else:
+        table, name, reads = '"RAW"."PUBLIC"."lines"', "lines", "source.shop.raw.lines"
+        nodes = {
+            reads: {
+                "resource_type": "source",
+                "name": "lines",
+                "source_name": "raw",
+                "relation_name": table,
+                "columns": _columns({"id": "number(38,0)"}),
+            }
+        }
+    query = sql.replace("{name}", name).replace("{}", table)
+    models = [
+        _model("stg_orders", SELECT, SRC, relation_name='"ANALYTICS"."PUBLIC"."stg_orders"'),
+        _model("down", query, reads),
+    ]
+    tests = [*KEYS, _test(reads, "not_null", "id"), _test("model.shop.down", "not_null", "id")]
+    down = _check(tmp_path, models, tests, nodes=nodes)["down"]
+    assert down.refused is None, down.refused
+    assert _statuses(down) == {"not_null(id)": "proved"}
+
+
+def test_a_quoted_table_is_not_read_by_an_unquoted_name(tmp_path: Path) -> None:
+    """Snowflake has no `STG_ORDERS` in this query."""
+    sql = 'select stg_orders.id from "ANALYTICS"."PUBLIC"."stg_orders"'
+    models = [
+        _model("stg_orders", SELECT, SRC, relation_name='"ANALYTICS"."PUBLIC"."stg_orders"'),
+        _model("down", sql, STG),
+    ]
+    assert _check(tmp_path, models)["down"].refused
+
+
 def test_a_contracts_name_is_upper_case_unless_quoted(tmp_path: Path) -> None:
     sql = 'select id, amount as "amt" from RAW.PUBLIC.orders'
     contract: dict[str, Any] = {

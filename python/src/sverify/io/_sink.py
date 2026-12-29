@@ -1481,7 +1481,8 @@ def _refuse_over_final(
     if record is None and not may_have_dropped(view, sink, stored):
         return  # the record predates the field, and the view kept every bucket
     if record is not None and record["final_through"] is None:
-        holds = "may hold final buckets that an earlier release dropped into it"
+        # The source's old files were gone at a commit, or the record before said less.
+        holds = "may hold final buckets, as its record can't say that the source had every row"
     elif record is not None:
         holds = f"holds final buckets of {record['column']}, through {record['final_through']}"
     else:

@@ -48,6 +48,12 @@
       "class": "error",
       "detail": "^spark raises .*sverify: integer overflow in SUM.*\\(Lean: .*\\binf\\b",
       "issue": 6439
+    },
+    {
+      "kind": "sql:stops",
+      "shape": "",
+      "detail": "^to_sql: raises CatalogException: Catalog Error: Table with name \"\"",
+      "issue": 6402
     }
   ]
 }

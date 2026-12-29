@@ -118,7 +118,7 @@ class _Checker:
         self.counterexamples = counterexamples
         self._not_nulls: dict[str, set[str]] = {}
         self.engine = adapters.engine(project.adapter)
-        self.names = _input_names(project.relations.values(), self.engine.name)
+        self.names = _input_names(project.relations.values(), self.engine.name, self.engine.dialect)
         self.by_input = {n: uid for uid, n in self.names.items()}
         """The relation of each input table name (`names` inverted)."""
         self.dialect = self.engine.dialect
@@ -1141,14 +1141,27 @@ def _changed_settings(project: Project, engine: adapters.Engine) -> str | None:
     return None
 
 
-def _input_names(relations: Iterable[Relation], fold: Callable[[str], str] = str) -> dict[str, str]:
+def _input_names(
+    relations: Iterable[Relation], fold: Callable[..., str] = str, dialect: str = "duckdb"
+) -> dict[str, str]:
     """A table name per relation, unique across the project: the model's or
     seed's name, `<model>_v<version>` for a versioned model's versions, a
     source's table name, or `<source>__<table>` where two collide. `fold` gives
-    the name the engine keeps of an unquoted one."""
+    the name the engine keeps of an unquoted one. A relation that dbt names in quotes, as
+    `"orders"` where the engine keeps `ORDERS`, is `ORDERS__QUOTED`: the query may call it
+    `"orders"`, another name than `ORDERS`."""
     rels = list(relations)
+
+    def quoted(r: Relation) -> str:
+        if not (_folds_up(fold) and r.relation_name):
+            return ""
+        this = sg.exp.to_table(r.relation_name, dialect=dialect).this
+        kept = isinstance(this, sg.exp.Identifier) and this.quoted and this.name != fold(this.name)
+        return "__quoted" if kept else ""
+
     base = {
-        r.unique_id: fold(r.name if r.version is None else f"{r.name}_v{r.version}") for r in rels
+        r.unique_id: fold((r.name if r.version is None else f"{r.name}_v{r.version}") + quoted(r))
+        for r in rels
     }
     counts = Counter(base.values())
     out = {}
@@ -1191,6 +1204,19 @@ def _name_of(t: sg.exp.Table, fold: Callable[..., str] = str) -> sg.exp.Identifi
     """What the query calls `t`, a table it gives no alias."""
     quoted = _folds_up(fold) and t.this.quoted and t.name != fold(t.name)
     return sg.exp.to_identifier(t.name, quoted=quoted or None)
+
+
+def _called(t: sg.exp.Table, tree: sg.exp.Expr, dialect: str, fold: Callable[..., str]) -> str:
+    """The alias that keeps what the query calls `t`, for a table that gets another name. A
+    quoted name no column is read by, as in `with orders as (select * from "orders")`, is
+    left out: the engine keeps it apart from `ORDERS`, and sverify refuses the two names."""
+    name = _name_of(t, fold)
+    if name.quoted and not any(
+        isinstance(i := c.args.get("table"), sg.exp.Identifier) and i.quoted and i.name == name.name
+        for c in tree.find_all(sg.exp.Column)
+    ):
+        return ""
+    return f" AS {name.sql(dialect)}"
 
 
 def _check_ctes(tree: sg.exp.Expr, ctes: Container[int], fold: Callable[..., str]) -> None:
@@ -1312,7 +1338,7 @@ def _rewrite(
             # names, and on a subquery by position as the engines do (#3773).
             new = f"(SELECT * FROM {new})"
         if not (alias and alias.this) and (t.name != name or (alias and alias.columns)):
-            new += f" AS {_name_of(t, fold).sql(dialect)}"
+            new += _called(t, tree, dialect, fold)
         edits.append((*_span(_name_parts(t)), new))
     if unknown:
         raise _Unreadable(
@@ -1412,7 +1438,7 @@ def _renamed_ctes(
         new = renamed.get(id(cte))
         if new is None:
             continue
-        kept = "" if t.alias else f" AS {_name_of(t, fold).sql(dialect)}"
+        kept = "" if t.alias else _called(t, tree, dialect, fold)
         edits.append((*_span(_name_parts(t)), _quoted(new, dialect) + kept))
     return edits
 
