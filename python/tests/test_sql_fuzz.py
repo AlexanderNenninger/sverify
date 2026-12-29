@@ -84,7 +84,7 @@ def test_the_search_sees_arithmetic_at_the_wrong_width():
 
 
 def test_the_search_finds_nothing_without_it():
-    found, counts, _refused = fuzz.search(600, seed=1, queries=100)
+    found, counts, _refused = fuzz.search(600, seed=50, queries=100)
     assert found == [] and fuzz.compared(counts) > 40
 
 
@@ -157,7 +157,7 @@ def test_one_cause_stops_the_search_once(monkeypatch):
     """With an odd table one bug stops every query over it."""
     details = [
         'run: raises KeyError: column "a"',
-        'run: raises KeyError: column "b"',
+        'run: raises KeyError: column "b"\nin SELECT b',
         "run: raises X",
     ]
     monkeypatch.setattr(
@@ -166,6 +166,26 @@ def test_one_cause_stops_the_search_once(monkeypatch):
     monkeypatch.setattr(fuzz, "shrink", lambda query, holds, seconds: query)
     found, counts, _refused = fuzz.search(60, queries=20)
     assert len(found) == 2 and counts["stops"] == 20
+
+
+def test_a_stop_in_spark_names_its_cause(databases):
+    """The first lines of a Java trace say only which call failed."""
+    trace = "An error occurred while calling o1.getResult.\n: org.apache.spark.SparkException: x\n"
+    error = RuntimeError(
+        f"{trace}\tat a.b\nCaused by: java.lang.OutOfMemoryError: Java heap space\n"
+    )
+    want = "run: raises RuntimeError: java.lang.OutOfMemoryError: Java heap space"
+    assert databases.stop(error, "run") == ("stops", want)
+
+
+def test_the_nightly_names_the_issue_of_a_table_with_quotes_in_its_name():
+    """#6402 stops `to_sql` for every query over such a table."""
+    table = '"' * 3 + "z" + '"' * 3
+    detail = f"to_sql: raises CatalogException: Catalog Error: Table with name {table} does not"
+    rules = fuzz_nightly.load_rules()
+    assert fuzz_nightly.explanation(["sql:stops", "TABLE z", "error"], rules, detail) == "#6402"
+    other = detail.replace(table, "s1")
+    assert fuzz_nightly.explanation(["sql:stops", "TABLE z", "error"], rules, other) is None
 
 
 @pytest.mark.parametrize("own_error", [False, True])

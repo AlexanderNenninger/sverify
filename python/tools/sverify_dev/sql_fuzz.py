@@ -47,7 +47,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import duckdb
 import pyarrow as pa
@@ -56,9 +56,7 @@ import sverify as sv
 from sverify.cli._limits import Budget, BudgetExceeded
 from sverify.errors import PreconditionError
 from sverify_dev import untidy
-
-if TYPE_CHECKING:
-    from sverify_dev.fuzz import Counts
+from sverify_dev.fuzz import Counts, said
 
 Type = str
 """`i`: an integer, `s`: text, `b`: a boolean, `r`: a double. The rest are types of the untidy
@@ -1015,7 +1013,8 @@ class Databases:
         # The data meets `REQUIRES`, so a proved plan has no precondition to stop on.
         if name in REFUSALS and not isinstance(e, PreconditionError):
             return "refused", str(getattr(e, "construct", None) or name)
-        return "stops", f"{way}: raises {name}: {str(e)[:200]}"
+        text = said(e) if "Caused by: " in str(e) else f"{name}: {e}"
+        return "stops", f"{way}: raises {text[:300]}"
 
 
 def from_the_data(e: Exception) -> bool:
@@ -1118,8 +1117,9 @@ def renamed(query: str) -> str:
 
 def cause(detail: str) -> str:
     """What a stop's message says without names, numbers and texts: with an odd table, one
-    bug stops every query over it."""
-    return re.sub(r"""'[^']*'|"[^"]*"|[\w.$]*[\d$][\w.$]*""", "_", detail)[:120]
+    bug stops every query over it. Only its first line: DuckDB quotes the query below."""
+    first = detail.split("\n")[0]
+    return re.sub(r"""'[^']*'|"[^"]*"|[\w.$]*[\d$][\w.$]*""", "_", first)[:120]
 
 
 # --- the search -----------------------------------------------------------------------
@@ -1177,10 +1177,12 @@ def search(
             )
         )
         spare -= time.monotonic() - began
+        # The shortened query's own detail, if it still fares so.
+        again, why = (kind, detail) if fatal else outcome(databases, least, data)
         f = {
             "oracle": kind,
             "sql": renamed(least),
-            "detail": (not fatal and outcome(databases, least, data)[1]) or detail,
+            "detail": why if again == kind else detail,
             "query": query,
             "data": data,
             "tables": [table.record() for table in tables],
