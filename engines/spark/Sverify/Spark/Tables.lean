@@ -149,8 +149,10 @@ def Profile.spark.obs : ObsTable := [
   -- is not (`Lowering.sparkRenderings`), so it is not this row's theorem (ruling 576).
   (some "fp.round", "rounding", ({ ObsRow.native ["spark-round"] with
     note := "round(x) rounds halves away from zero and bround(x) to even; round(x, d) rounds the double's shortest decimal text (round(1.005, 2) is 1.01, the portable profile's 1.00), so the writer computes ROUND(x · 10ᵈ) / 10ᵈ as the portable semantics does (FloatCode.roundTo) and never calls it." }).tracking 2544),
-  -- A value past the calendar is never returned: a plan is proved not to reach one, or the
-  -- writer checks it.
+  -- Read by days and months added to a date, months added to a timestamp, `date_diff` and
+  -- `date_bin`: a plan is proved to keep them inside the calendar, or the writer checks the
+  -- value. A timestamp plus an interval is integer arithmetic, doesn't read the option and may
+  -- leave the calendar.
   (none, "date_range", (ObsRow.native ["spark-date-range"]).tracking 2544),
   (none, "nan_creation", (ObsRow.native ["spark-double-arith", "spark-nonfinite-aggregates", "spark-double-divide", "spark-double-modulus"]).proved "Rel.spark_sound"),
   (none, "float_overflow", (ObsRow.native ["spark-double-arith", "spark-double-divide", "spark-nonfinite-aggregates"]).proved "Shim.makes_infinite"),

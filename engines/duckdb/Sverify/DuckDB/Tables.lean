@@ -179,8 +179,10 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "min_mod_neg_one", (ObsRow.shimmed "MIN % -1 written out"
       "MIN % -1 written out" ["duckdb-R15-int-modulus", "duckdb-int-modulus-min-neg-one"]).proved "Lowering.duckdb_exact"),
   (none, "rounding", (ObsRow.native ["duckdb-float-ieee", "duckdb-ieee-arith-macos-arm64", "duckdb-ieee-arith-linux-x86-64", "duckdb-R15-elementary", "duckdb-float-math-double", "duckdb-stat-arg-types", "duckdb-ulp-arith", "duckdb-ulp-libm"]).tracking 1985),
-  -- A value past the calendar is never returned: a plan is proved not to reach one, or the
-  -- writer checks it.
+  -- Read by days and months added to a date, months added to a timestamp, `date_diff` and
+  -- `date_bin`: a plan is proved to keep them inside the calendar, or the writer checks the
+  -- value. A timestamp plus an interval is integer arithmetic, doesn't read the option and may
+  -- leave the calendar.
   (none, "date_range", (ObsRow.native ["duckdb-date-range"]).tracking 1985),
   (none, "nan_creation", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-R15-double-modulus",
     "duckdb-nonfinite-aggregates", "duckdb-R4", "duckdb-float-sum-order"]).proved "Rel.duckdb_shim_sound"),
