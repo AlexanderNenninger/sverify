@@ -1,0 +1,15 @@
+{
+  "id": "F648",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6515 to #6517: a table's column of a type no plan holds is left out of the plan where nothing reads it, though the digest of some Polars sinks of 0.13.0 moves and their nodes are computed again once, with the same rows. Where the source no longer has the rows, the refresh stops with SinkKept and writes nothing. No second list of a table's columns is kept for the digest, and 0.13.0's plans are not recognised.",
+  "issues": [
+    6515,
+    6516,
+    6517
+  ],
+  "source": "fable-ruling-648-6515-leaving-an-unread-column-out-of-the-plan-recomputes-some-polars-sinks-of-0-13-0-once-accepted-with-a-note.md",
+  "note": "Applies F573 (P2, P3, Q1), F339 and F560, which stay as they are. An upgrade test over sinks that 0.13.0 wrote names the 14 that are computed again."
+}

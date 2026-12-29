@@ -58,6 +58,11 @@ ROWS: dict[str, list[tuple]] = {
 }
 
 
+def _day(*ymd: int) -> int:
+    """A date as Lean's evaluator gives it: the days since 1970."""
+    return (datetime.date(*ymd) - datetime.date(1970, 1, 1)).days
+
+
 def rows(query: str) -> list[tuple]:
     """The rows Lean's evaluator gives for `query` over `ROWS`, sorted."""
     plan = lift_snowflake(query, SCHEMAS, "portable").plan
@@ -261,6 +266,25 @@ READ: dict[str, tuple[str, list[tuple]]] = {
     "distinct": ("SELECT DISTINCT cust FROM orders", [(10,), (20,), (None,)]),
     "count distinct": ("SELECT COUNT(DISTINCT cust) AS n FROM orders", [(2,)]),
     "in with a NULL": ("SELECT id FROM orders WHERE NOT id IN (1, NULL)", []),
+    "dateadd of days": (
+        "SELECT id, DATEADD(DAY, 1, d) AS a, DATEADD('day', -1, d) AS b FROM orders WHERE id > 1",
+        [
+            (2, None, None),
+            (3, _day(2024, 3, 1), _day(2024, 2, 28)),
+            (4, _day(2024, 1, 2), _day(2023, 12, 31)),
+        ],
+    ),
+    "lag and lead": (
+        "SELECT id, LAG(status) OVER (ORDER BY id) AS a, LEAD(id, 2) OVER (ORDER BY id) AS b,"
+        " LAG(status, 1, '-') OVER (PARTITION BY cust ORDER BY id) AS c FROM orders",
+        [(1, None, 3, "-"), (2, "x", 4, "x"), (3, None, None, "-"), (4, "y", None, "-")],
+    ),
+    "the day before the next row's": (
+        "SELECT id, CASE WHEN LEAD(d) OVER (PARTITION BY flag ORDER BY id) IS NOT NULL"
+        " THEN DATEADD(DAY, -1, LEAD(d) OVER (PARTITION BY flag ORDER BY id))"
+        " ELSE DATE '2099-12-31' END AS until FROM orders WHERE flag",
+        [(1, _day(2023, 12, 31)), (4, _day(2099, 12, 31))],
+    ),
     "star": (
         "WITH s AS (SELECT * EXCLUDE (d, flag, amount) RENAME (cust AS c) FROM orders)"
         " SELECT * FROM s WHERE c = 20",
@@ -366,6 +390,29 @@ REFUSED: dict[str, tuple[str, str]] = {
     "a window partitioned by a double": (
         "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
         "a window partitioned by",
+    ),
+    "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
+    "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
+    "DATEADD of a text": ("SELECT DATEADD(DAY, 1, '2024-01-01') AS e", "of a DATE only"),
+    "DATEADD of a column's days": (
+        "SELECT DATEADD(DAY, id, d) AS e FROM orders",
+        "a constant whole number only",
+    ),
+    "DATEADD of a fraction": (
+        "SELECT DATEADD(DAY, 1.5, d) AS e FROM orders",
+        "a constant whole number only",
+    ),
+    "a COALESCE of DATEADD": (
+        "SELECT COALESCE(d, DATEADD(DAY, 1, d)) AS e FROM orders",
+        "it may raise there",
+    ),
+    "LEAD without an ORDER BY": (
+        "SELECT LEAD(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "LAG that skips NULLs": (
+        "SELECT LAG(id) IGNORE NULLS OVER (ORDER BY id) AS e FROM orders",
+        "IGNORE NULLS",
     ),
     "QUALIFY without a window": ("SELECT id FROM orders QUALIFY id = 1", "window function"),
     "ROW_NUMBER without an ORDER BY": (

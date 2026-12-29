@@ -524,15 +524,13 @@ def _of_sql_steps(steps: Sequence[Any]) -> ibis.Schema | None:
     reads it, from its lift (`Lifted.context`), else None. The step's lift
     reads the context only in a dialect with its engine fact, and refuses it
     in the others."""
-    from sverify.ibis_substrait.relations import _lift
+    from sverify.ibis_substrait.relations import lifted
 
     found: ibis.Schema | None = None
     for op in steps:
         if not CONTEXT_WORDS.search(op.query):
             continue
-        tables = {n: i.schema for n, i in zip(op.names, op.inputs, strict=True)}
-        lifted = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
-        context = getattr(lifted, "context", None)
+        context = getattr(lifted(op), "context", None)
         if context is None:
             continue
         step = schema(dict(context))
