@@ -202,8 +202,9 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
       let eenv := described false
       let senv := described true
       let own := ownCols es E.name cat A F T s.input
-      let byRule (y : Expr) : Bool :=
-        !exact y && !(match y with | .field k => own.getD k false && !nulls.col k | _ => false)
+      -- A condition on what `agg_nulls` moves may narrow a column that it doesn't name.
+      let byRule (y : Expr) : Bool := !exact y &&
+        !(match y with | .field k => own.getD k false && !nulls.rows && !nulls.col k | _ => false)
       let moved (doubles : Bool) (x : Expr) : List Expr :=
         ((subExprs x).flatMap (raisingArgs doubles)).filter fun d => !exact d
       let all : List (Issue × Expr × Bool) := s.exprs.flatMap fun x =>
@@ -421,6 +422,18 @@ private def kept (f : AggFn) : Rel := .aggregate (.read "t") [.field 0] [{ fn :=
       let o := ownIssues builtinEngines E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
         WindowKeys.none ["agg_nulls"] (.project (kept f) [.un (.fmath .sqrt) e])
       o.issues.isEmpty && o.byRule
+-- Neither does one cover a column that gets its range from `FIRST` through a second equality:
+-- `sqrt(z)` where `v = z` and `v = first(x)`.
+#guard letI := Boxes.Ambient.none
+  let x : AVal := { int := some ⟨some 0, some (FloatCode.ofFloat 0.1)⟩, nk := some .float }
+  let w : AVal := { nk := some .float }
+  let pairs : Rel := .filter (.read "w") (.bin .eq (.field 0) (.field 1))
+  (builtinEngines.filter (·.name == "duckdb")).all fun E =>
+    let o := ownIssues builtinEngines E (fun _ => ⟨2, []⟩)
+      (fun t => if t == "w" then [w, w] else [AVal.top, x]) (fun _ => []) WindowKeys.none ["agg_nulls"]
+      (.project (.filter (.cross pairs (kept (.pick false))) (.bin .eq (.field 0) (.field 3)))
+        [.un (.fmath .sqrt) (.field 1)])
+    o.issues.isEmpty && o.byRule
 -- An operand that an option without a description moves as well stays an error.
 private def medians : Rel :=
   .aggregate (.read "t") [.field 0] [{ fn := .quantile true 1 2, arg := .field 1 }]

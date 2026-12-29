@@ -595,6 +595,26 @@ def test_a_cast_of_a_windows_first_value_is_proved(nulls, frame, values):
     assert [r["o"] for r in rows] == values
 
 
+def test_a_range_from_first_through_a_second_equality_is_tested():
+    """`z` is safe only because `v = z` and `v` is one of `x`'s values (ruling 655, R1)."""
+    report = sv.verify(
+        """SELECT sqrt(z) AS o
+        FROM (SELECT a.v AS v, b.v AS z FROM w a JOIN w b ON a.v = b.v) p,
+             (SELECT first(x ORDER BY k) AS f FROM t) q
+        WHERE p.v = f""",
+        tables={"w": {"v": "DOUBLE"}, "t": {"x": "DOUBLE", "k": "BIGINT"}},
+        requires={"t": [*KEYED["t"], "x IS NULL OR x BETWEEN 1 AND 9"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    assert report.route("duckdb").evidence == "tested"
+    con = sv.connect()
+    con.put("w", pa.table({"v": pa.array([4.0, -1.0, None])}))
+    con.put("t", pa.table({"x": pa.array([4.0, None]), "k": pa.array([1, 2], pa.int64())}))
+    assert report.run(con, "duckdb")["o"].to_pylist() == [2.0]
+
+
 @pytest.mark.parametrize("what", ["first(a ORDER BY k)", "array_agg(a ORDER BY k)[1]"])
 def test_a_cast_that_does_not_fit_what_first_kept_is_an_error(what):
     report = sv.verify(
