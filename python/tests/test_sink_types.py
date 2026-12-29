@@ -309,12 +309,14 @@ def test_a_node_reads_a_stored_small_integer_after_a_restart(query, kind, engine
     on = _on(engine)
     job, read = _stored_twice(kind, tmp_path)
     src = StaticSource(_small(1, 2, 3, 4), name="t")
-    one = "SELECT id, a, b, l FROM t"
+    # A change replaces an Iceberg table that has a list, and hides how a batch is merged.
+    one = f"SELECT id, {'l' if ' l ' in query else 'a, b'} FROM t"
     job(src, one, query).refresh(engine=on)
     types = _types(read())
-    for ids in ((5, 6), (7, 8)):
+    for i, ids in enumerate(((5, 6), (7, 8), (9,))):
         node = job(src, one, query)
-        node.refresh(engine=on)  # finds the stored tables; the batch then reads the first's
+        if i:  # the restarted job finds the stored tables before the batch comes
+            node.refresh(engine=on)
         src.apply(Changes(inserts=_small(*ids)))
         node.refresh(engine=on, audit=True)
         assert _types(read()) == types
@@ -348,7 +350,7 @@ def test_a_value_beyond_the_stored_type_stops_a_restarted_job(engine, tmp_path, 
     on = _on(engine)
     job, read = _stored_twice("iceberg", tmp_path)
     src = StaticSource(_small(1, 2, 3), name="t")
-    queries = "SELECT id, a FROM t", "SELECT id, a * id AS c FROM o"
+    queries = "SELECT id, a FROM t", "SELECT id, a, id AS c FROM o"
     with monkeypatch.context() as before:
         before.setattr(sinks, "sink_types", _narrow_c)
         job(src, *queries).refresh(engine=on)
