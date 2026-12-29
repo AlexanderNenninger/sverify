@@ -53,10 +53,12 @@ import duckdb
 import pyarrow as pa
 
 import sverify as sv
+from sverify import _engines
 from sverify.cli._limits import Budget, BudgetExceeded
 from sverify.errors import PreconditionError
 from sverify_dev import untidy
 from sverify_dev.fuzz import Counts, said
+from sverify_dev.route_pins import ENGINES
 
 Type = str
 """`i`: an integer, `s`: text, `b`: a boolean, `r`: a double. The rest are types of the untidy
@@ -119,12 +121,11 @@ COVERS = (
     "Not covered: windows over anything but integers, Ibis expressions, stored results that are "
     "refreshed, {others}"
 )
-ENGINES = {"duckdb": "DuckDB", "polars": "Polars", "spark": "Spark"}
 
 
 def covers(engine: str) -> str:
-    others = ", ".join(name for key, name in ENGINES.items() if key != engine)
-    return COVERS.format(engine=ENGINES[engine], others=others)
+    others = ", ".join(_engines.title(e) for e in ENGINES if e != engine)
+    return COVERS.format(engine=_engines.title(engine), others=others)
 
 
 #: The least share of the queries DuckDB runs that must be compared.
