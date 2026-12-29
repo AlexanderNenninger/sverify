@@ -1,0 +1,3 @@
+### A subquery's `t.id` is refused where a column hides the table `t`
+
+In `SELECT t.k FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.id)`, DuckDB and Spark read `t.id` as the field `id` of the column `t` if `u` has a struct or map column of that name. sverify read the outer table's column, so on Polars such a query, or a node over it, could give other rows than DuckDB or Spark does for the same text, also with the verdict `proved` ([#6615](https://github.com/AlexanderNenninger/sverify/issues/6615)). 0.13.0 does this too. Such a name is now refused, and the message names both readings and the alias that settles it. In Spark's SQL a column of any type counts, since Spark raises there.

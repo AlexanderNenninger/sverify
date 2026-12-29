@@ -90,9 +90,8 @@ def check_hidden_tables(
                     f"{shown} in a subquery may be the column {col.name} of the outer table "
                     f"{table} or the field {col.name} of the column {table} of "
                     f"{source.alias_or_name}, and sverify doesn't choose between them",
-                    hint=f"for the outer table's column, give that table an alias that no column "
-                    f"of the subquery's tables has, as in FROM {table} AS outer_{table} and "
-                    f"outer_{table}.{col.name}",
+                    hint=f"write `outer_{table}.{col.name}` for the outer table's column, with "
+                    f"`outer_{table}` as that table's alias",
                     construct="NAME RESOLUTION",
                     sql=shown,
                 )
