@@ -359,10 +359,13 @@ def test_a_restart_stops_where_a_bucket_may_have_been_final(
         lake.put(5, 6)
         node = lake.job(having)
         node.refresh(engine=engine)
-    lake.put(7)
-    lake.vacuum()
     if why == "an expiry":
+        lake.vacuum()
         lake.delete(0)
+        lake.put(7)
+    else:
+        lake.put(7)
+        lake.vacuum()
     with monkeypatch.context() as m:
         if why == "an old record":  # as 0.13 wrote it
             old = {"column": "hour", "final_through": None, "expired": None}
