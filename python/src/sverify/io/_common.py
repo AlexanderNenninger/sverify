@@ -29,10 +29,8 @@ from sverify._cursor import UNRECORDED, cursor_json, cursor_value  # noqa: F401 
 from sverify._lineage import table_ids
 from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
-from sverify._state import arrow_of
 from sverify._store import sql_store
 from sverify._unsupported import MemoryLimitError, SverifyError
-from sverify._weighted import through
 from sverify.conditions import TableCondition, Unique, resolve
 from sverify.contracts import Fact, _prove_from
 from sverify.ibis_substrait.numbers import exact_text
@@ -912,17 +910,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
             return None
         # None after a record that couldn't say whether some were dropped and expired.
         return {"column": late, "final_through": None, "expired": view.expired_rows}
-    cutoff = spec.cutoff(view.pipeline.latest.get((spec.table, spec.ts)))
-    # Nothing retired yet: the state holds every bucket, and one is final only
-    # if it starts at or before the cutoff. A filter over the groups may have
-    # left a final bucket out, so there the cutoff alone names it (#5172).
-    if (
-        cutoff is not None
-        and not spec.filtered
-        and not view.retired_rows
-        and not through(arrow_of(view.state), spec.column, cutoff).num_rows
-    ):
-        cutoff = None
+    cutoff = view._final_cutoff()
     last = None if cutoff is None else spec.start(cutoff).isoformat()
     out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
     if view.unchecked_since is not None:

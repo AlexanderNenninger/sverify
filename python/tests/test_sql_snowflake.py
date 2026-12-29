@@ -531,7 +531,7 @@ def parse_lean_rows(out: str) -> list[tuple]:
 
 def lean_rows(plan: dict, tables: Mapping[str, list[tuple]]) -> list[tuple]:
     """`Rel.eval` of `plan` with its named tables replaced by `tables`."""
-    code, out, err = run_checker((), json.dumps(inline(plan, tables)))
+    code, out, err = run_checker(("--rows",), json.dumps(inline(plan, tables)))
     assert code == 0, err
     return parse_lean_rows(out)
 

@@ -269,9 +269,9 @@ def _checked(plan_json: str, flags: tuple[str, ...] = ()) -> str:
 def lean_rows(plan_json: str) -> list[tuple]:
     """The rows `Rel.eval` gives for a plan with only virtual tables, in
     Lean's order. Doubles, timestamps and dates come back as their integer
-    codes (`core/Sverify/Core/Float.lean`); doubles are refused."""
-    out = _checked(plan_json)
-    return parse_rows(out)
+    codes (`core/Sverify/Core/Float.lean`); doubles are refused. The plan is a front end's or a
+    written one, as for every function here."""
+    return parse_rows(_checked(plan_json, ("--rows",)))
 
 
 class LeanRaised(Exception):
@@ -319,11 +319,10 @@ def lean_values(plan_json: str, rows_only: bool = False, codes: bool = False) ->
     aggregate or a window's aggregate on its frame (`--raises`). A join's
     condition is checked on the pairs the checker's hash join tests only, so a
     raise on a pair without matching keys can be missed. Every error it raises
-    is the portable profile's. `rows_only` asks the checker for the rows alone
-    (`--rows`), without the plan's other facts and without that check."""
+    is the portable profile's. `rows_only` leaves that check out."""
     if not rows_only and (err := _raised(plan_json)) is not None:
         raise LeanRaised(err)
-    flags = ("--rows-codes",) if codes else ("--rows",) if rows_only else ()
+    flags = ("--rows-codes",) if codes else ("--rows",)
     return parse_rows(_checked(plan_json, flags), doubles=not codes)
 
 

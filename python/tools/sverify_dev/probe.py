@@ -205,7 +205,9 @@ def _plan(p: Probe, rows: Sequence[Sequence[Any]], option: str | None) -> str:
             [[pj.literal(v, ibis.dtype(t)) for v, t in zip(r, p.args, strict=True)] for r in rows],
         )
         consts = [pj.literal(v, ibis.dtype(t)) for v, t in p.constants]
-        e = pj.call(p.function, [pj.field_ref(i) for i in range(len(p.args))] + consts)
+        # The table's `greatest` and `least` skip NULLs, which a front end's plan says (#5905).
+        name = p.function + "_skip_null" * (p.function in ("greatest", "least"))
+        e = pj.call(name, [pj.field_ref(i) for i in range(len(p.args))] + consts)
         opts = dict(p.fixed)
         if p.option is not None and option is not None:
             opts[p.option] = option

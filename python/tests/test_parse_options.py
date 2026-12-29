@@ -98,6 +98,7 @@ def base_calls() -> dict[tuple[str, str], tuple[dict, int]]:
     for case in CASES:
         try:
             plan = json.loads(written_plan(json.dumps(to_substrait(case.build()))))
+            written_plan(json.dumps(plan))  # one with `greatest` is no front end's (#5905)
         except Exception:  # noqa: BLE001 - a case the producer or the checker refuses
             continue
         for index, (name, f) in enumerate(calls(plan)):

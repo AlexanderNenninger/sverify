@@ -1,7 +1,9 @@
 """The search for decisions on rounded doubles (`sverify_dev.decision_fuzz`)."""
 
+import itertools
 import random
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
@@ -62,7 +64,9 @@ def test_a_wrong_sum_is_a_finding(monkeypatch):
 def test_a_class_without_rows_is_a_finding(monkeypatch):
     refuses = (lambda rng: {}, lambda case: ("refused", ""), ())
     monkeypatch.setattr(fuzz, "CLASSES", {"ties": refuses})
-    found, counts = fuzz.search(0.01)
+    clock = itertools.count()  # 1 s later at each reading: one case on any machine
+    monkeypatch.setattr(fuzz, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    found, counts = fuzz.search(2)
     assert [f["oracle"] for f in found] == ["empty"] and counts["ties"]["refused"]
 
 

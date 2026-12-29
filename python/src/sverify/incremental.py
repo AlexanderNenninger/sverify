@@ -115,6 +115,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
+from sverify._threads import holding, locked
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
@@ -142,6 +143,7 @@ from sverify._weighted import (
     positive,
     rows_of,
     split,
+    through,
     total,
     weighted,
 )
@@ -1630,6 +1632,7 @@ class StaticSource(Pipeable):
         digest = table_digest(table)
         self.table, self.version, self.digest, self._log = table, version, digest, log
 
+    @holding(lambda self, *_, **__: self._lock)
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
         next `refresh` diffs it against the old one, and recomputes the
@@ -1645,9 +1648,8 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `version` is not above the current version.
         """
-        with self._lock:
-            self._check_above(version)
-            self._set(table, version, self._log.emptied(version))
+        self._check_above(version)
+        self._set(table, version, self._log.emptied(version))
 
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
@@ -1691,21 +1693,24 @@ class StaticSource(Pipeable):
             assert big.to_arrow().to_pylist() == [{"id": 3, "amount": 50}]
             ```
         """
-        with self._lock:
-            version = self.version + 1 if version is None else version
-            self._check_above(version)
+
+        def apply() -> None:
+            new = self.version + 1 if version is None else version
+            self._check_above(new)
             change = change_table(changes, self.table.schema)
             table = _apply_change(self.table, change, self.name)
-            self._set(table, version, self._log.plus(version, change))
+            self._set(table, new, self._log.plus(new, change))
+
+        locked(self._lock, apply)
 
     def _check_above(self, version: int) -> None:
         if version <= self.version:
             raise ValueError(f"a new table needs a version above {self.version}")
 
+    @holding(lambda self, *_, **__: self._lock)
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version` (`ChangeLog.consumed`)."""
-        with self._lock:
-            self._log.consumed(reader, version)
+        self._log.consumed(reader, version)
 
     def schema(self) -> pa.Schema:
         """The current table's schema."""
@@ -1715,6 +1720,7 @@ class StaticSource(Pipeable):
         """The current version."""
         return self.version
 
+    @holding(lambda self, *_, **__: self._lock)
     def snapshot(self, version: int | None = None) -> Snapshot:
         """The current table, as a refresh reads it.
 
@@ -1728,10 +1734,9 @@ class StaticSource(Pipeable):
             ValueError: `version` is not the current one; a static table
                 keeps only its current contents.
         """
-        with self._lock:
-            if version not in (None, self.version):
-                raise ValueError(f"a static table only has version {self.version}")
-            return Snapshot(version=self.version, table=self.table, facts=[])
+        if version not in (None, self.version):
+            raise ValueError(f"a static table only has version {self.version}")
+        return Snapshot(version=self.version, table=self.table, facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the current one, as a refresh
@@ -1748,8 +1753,9 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `until` is not the current version.
         """
-        with self._lock:
-            table, version, applied = self.table, self.version, self._log.since(since)
+        table, version, applied = locked(
+            self._lock, lambda: (self.table, self.version, self._log.since(since))
+        )
         if until not in (None, version):
             raise ValueError(f"a static table only has version {version}")
         if since == version:
@@ -4277,6 +4283,21 @@ class IncrementalView:
         keeps what the state drops."""
         return self.retention is not None and all(s.keeps_retired for s in self._sinks)
 
+    def _final_cutoff(self) -> Any:
+        """Where the view has a final bucket at the watermark, the last start at which one
+        is final; None where it has none, or keeps them all.
+
+        Until some are retired, the state holds every bucket, and one is final only if it
+        starts at or before the cutoff. A filter over the groups may have left a final
+        bucket out, so there the cutoff alone names it (#5172)."""
+        spec = self.retention
+        if spec is None or not self._retires():
+            return None
+        cutoff = spec.cutoff(self.pipeline.latest.get((spec.table, spec.ts)))
+        if cutoff is None or spec.filtered or self.retired_rows:
+            return cutoff
+        return cutoff if through(arrow_of(self.state), spec.column, cutoff).num_rows else None
+
     def _kept(self, result: State) -> State:
         """The rows of a result (or a weighted table) whose change the view
         computes: with retention, the buckets that are not final at the
@@ -5877,8 +5898,11 @@ class Pipeline:
                         )
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,
-                    # unseen as deletes: how many the source expired is lost.
-                    uncounted.update(v.name for v in self._retiring(t))
+                    # unseen as deletes: how many the source expired is lost. A row
+                    # of an open bucket is a delete, which the new snapshot shows (F464).
+                    uncounted.update(
+                        v.name for v in self._retiring(t) if v._final_cutoff() is not None
+                    )
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:
