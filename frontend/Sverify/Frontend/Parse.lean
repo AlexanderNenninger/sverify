@@ -4348,9 +4348,9 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
 another column and for a `CASE` whose branches have none in common (#6306). Equal projections
 have an entry each: two `NULL`s with other types are equal expressions. -/
 def recordConstants (cols : List Kind) (ejs : List Json) (es : List Expr) : P Unit := do
-  let types := (ejs.zip es).map fun (j, e) =>
-    let nested := e.kind cols matches .list _ | .struct _
-    ((constantType? j).filter fun (null, _) => null || nested).map (·.2)
+  let types : List (Option Json) := (ejs.zip es).map fun (j, e) =>
+    let nested : Bool := e.kind cols matches .list _ | .struct _
+    ((constantType? j).filter fun (c : Bool × Json) => c.1 || nested).map (·.2)
   if types.any (·.isSome) then
     let types := types.map (·.getD (Json.mkObj []))
     modify ((constantsKey es, es.length, Json.mkObj [("struct", Json.mkObj [
