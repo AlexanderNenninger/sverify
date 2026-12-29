@@ -9,5 +9,5 @@
     6595
   ],
   "source": "fable-ruling-659-6595-an-iceberg-sink-is-refused-by-its-columns-type-where-pyiceberg-writes-a-renamed-field-as-null-at-the-attachment-and-without-an-entry.md",
-  "note": "Applies F657, F653 and F573. A table that an older release wrote keeps its NULLs until it is written anew (F573 P1). The quarantine table has a schema of its own without such a column."
+  "note": "Applies F657, F653 and F573. By amendment A, `#6578` of `MEANING_CHANGES` also counts for a view that has such a column, by a test of sverify's own on the field's name, and for a text over a table with one: once pyiceberg is fixed, a group by the column would keep a row with a stored NULL beside the right one. The two tests must ship in one release. On the pinned pyiceberg an affected table keeps its NULLs until it is written anew. The quarantine table has a schema of its own without such a column."
 }

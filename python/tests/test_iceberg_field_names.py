@@ -3,6 +3,7 @@ finds no such field inside a list or map that is in another one: an `IcebergSink
 `first-name` in a `list<list<struct>>` (`PI-4`, #6595). Such a sink is refused at the node's first
 refresh, by the column's type (ruling 659)."""
 
+import sys
 from typing import Any, Literal
 
 import ibis
@@ -228,18 +229,75 @@ def test_a_pyiceberg_with_the_fix_computes_the_rows_again(
     assert "#6578" not in str(_job(catalog, tmp_path, view).refresh(engine="polars"))
 
 
-def test_the_entry_counts_for_every_view_that_was_miswritten():
-    """Also over a source that isn't an Iceberg table; and by pyiceberg's own rule for a name."""
+def _counts(of: pa.DataType, tables: Any = None, *, text: bool = False) -> bool:
+    """Whether `#6578` is in the digest of a view with a column of the type `of`."""
     source = StaticSource(pa.table({"id": [1]}), name="t")
-    names = [*NAMES, "a-b", "_a", "a1", "A_1", "é", "²a", "a²", "٣", "a٣", "ß", "a.b", "-", "_"]
+    query = ibis.table(ibis.Schema.from_pyarrow(pa.schema([("v", of)])), name="t")
+    asked = "SELECT v FROM t" if text else query
+    return "#6578" in incremental.known_changes(asked, [source], tables)
+
+
+def test_the_entry_counts_for_every_view_that_was_miswritten():
+    """Also over a source that isn't an Iceberg table: for each name that the pinned pyiceberg
+    changes, of all of one or two characters from a sample of those that matter."""
+    of = "aZ_09 -.,/:é²٣ß½Ⅷ中\u0301\u200d\U0001f600"
+    names = ["", *NAMES, "plain", *of, *(a + b for a in of for b in of)]
+    counted = [n for n in names if _counts(_of("list of lists", n)[0])]
+    assert not {n for n in names if n and make_compatible_name(n) != n} - {*counted}
+    assert not {"a", "Z", "_", "a0", "_9", "plain"} & {*counted}
     for kind in ("list", *LOST):
-        for name in names:
-            of = _of(kind, name)[0]
-            query = ibis.table(ibis.Schema.from_pyarrow(pa.schema([("v", of)])), name="t")
-            counted = "#6578" in incremental.known_changes(query, [source])
-            changed = make_compatible_name(name) != name
-            assert counted == (changed and kind in LOST), (kind, name)
-            assert counted or not miswritten(pa.field("v", of)), (kind, name)
+        for name in (*NAMES, "plain"):
+            t = _of(kind, name)[0]
+            assert _counts(t) == (kind in LOST and name != "plain"), (kind, name)
+            assert _counts(t) or not miswritten(pa.field("v", t)), (kind, name)
+
+
+def test_the_entry_asks_nothing_of_pyiceberg(monkeypatch):
+    """Its answer is in stored digests, so no release of pyiceberg may move it."""
+    monkeypatch.setitem(sys.modules, "pyiceberg", None)
+    monkeypatch.setitem(sys.modules, "pyiceberg.schema", None)
+    assert _counts(_of("list of lists", "first-name")[0])
+    assert not _counts(_of("list of lists", "plain")[0])
+
+
+def test_the_entry_counts_for_a_text_over_such_a_table():
+    """A text's own columns aren't known before it runs. It can't build a struct, so it has such
+    a column only from a table that it reads."""
+    risky, plain = (_of("list of lists", n)[0] for n in ("first-name", "plain"))
+    assert _counts(INT, [pa.schema([("v", risky)])], text=True)
+    assert not _counts(INT, [pa.schema([("v", plain)])], text=True)
+    assert _counts(INT, None, text=True)
+    con = sv.connect(engine="polars")
+    pipe = incremental.Pipeline(con, "polars")
+    pipe.source("t", StaticSource(_table("list of lists", "first-name"), name="t"))
+    pipe.source("u", StaticSource(_table("list of lists", "plain"), name="u"))
+    assert "#6578" in pipe.view("a", "SELECT v, count(*) AS n FROM t GROUP BY v").known
+    assert "#6578" not in pipe.view("b", "SELECT v, count(*) AS n FROM u GROUP BY v").known
+    assert "#6578" in pipe.view("c", "SELECT n FROM a").known  # through the view it reads
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_a_delta_sink_is_computed_again_with_the_same_rows(tmp_path, monkeypatch, view):
+    """The entry doesn't know the sink: a `DeltaSink` never lost such a field, and its node is
+    computed again once too."""
+
+    def job():
+        source = DeltaSource(str(tmp_path / "s"), name="t")
+        return source.pipe(VIEWS[view]).write(DeltaSink(str(tmp_path / "o")))
+
+    def rows():
+        return _rows(DeltaTable(str(tmp_path / "o")).to_pyarrow_table())
+
+    _put(tmp_path, (0, 7), (1, 7), (2, 9), mode="error")
+    changes = incremental.MEANING_CHANGES
+    with monkeypatch.context() as earlier:
+        earlier.setattr(incremental, "MEANING_CHANGES", changes[: changes.index("#6578")])
+        job().refresh(engine="polars")
+    before = rows()
+    assert "None" not in str(before)
+    assert "#6578" in str(job().refresh(engine="polars"))
+    assert rows() == before
+    assert "#6578" not in str(job().refresh(engine="polars"))
 
 
 def test_a_quarantine_holds_such_a_row_as_text(catalog, tmp_path):  # noqa: F811
