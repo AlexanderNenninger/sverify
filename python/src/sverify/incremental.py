@@ -115,6 +115,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
+from sverify._threads import holding, locked
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
@@ -1631,6 +1632,7 @@ class StaticSource(Pipeable):
         digest = table_digest(table)
         self.table, self.version, self.digest, self._log = table, version, digest, log
 
+    @holding(lambda self, *_, **__: self._lock)
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
         next `refresh` diffs it against the old one, and recomputes the
@@ -1646,9 +1648,8 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `version` is not above the current version.
         """
-        with self._lock:
-            self._check_above(version)
-            self._set(table, version, self._log.emptied(version))
+        self._check_above(version)
+        self._set(table, version, self._log.emptied(version))
 
     def apply(self, changes: Changes, version: int | None = None) -> None:
         """Insert and delete rows (an Arrow table, or tuples in schema
@@ -1692,21 +1693,24 @@ class StaticSource(Pipeable):
             assert big.to_arrow().to_pylist() == [{"id": 3, "amount": 50}]
             ```
         """
-        with self._lock:
-            version = self.version + 1 if version is None else version
-            self._check_above(version)
+
+        def apply() -> None:
+            new = self.version + 1 if version is None else version
+            self._check_above(new)
             change = change_table(changes, self.table.schema)
             table = _apply_change(self.table, change, self.name)
-            self._set(table, version, self._log.plus(version, change))
+            self._set(table, new, self._log.plus(new, change))
+
+        locked(self._lock, apply)
 
     def _check_above(self, version: int) -> None:
         if version <= self.version:
             raise ValueError(f"a new table needs a version above {self.version}")
 
+    @holding(lambda self, *_, **__: self._lock)
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version` (`ChangeLog.consumed`)."""
-        with self._lock:
-            self._log.consumed(reader, version)
+        self._log.consumed(reader, version)
 
     def schema(self) -> pa.Schema:
         """The current table's schema."""
@@ -1716,6 +1720,7 @@ class StaticSource(Pipeable):
         """The current version."""
         return self.version
 
+    @holding(lambda self, *_, **__: self._lock)
     def snapshot(self, version: int | None = None) -> Snapshot:
         """The current table, as a refresh reads it.
 
@@ -1729,10 +1734,9 @@ class StaticSource(Pipeable):
             ValueError: `version` is not the current one; a static table
                 keeps only its current contents.
         """
-        with self._lock:
-            if version not in (None, self.version):
-                raise ValueError(f"a static table only has version {self.version}")
-            return Snapshot(version=self.version, table=self.table, facts=[])
+        if version not in (None, self.version):
+            raise ValueError(f"a static table only has version {self.version}")
+        return Snapshot(version=self.version, table=self.table, facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the current one, as a refresh
@@ -1749,8 +1753,9 @@ class StaticSource(Pipeable):
         Raises:
             ValueError: `until` is not the current version.
         """
-        with self._lock:
-            table, version, applied = self.table, self.version, self._log.since(since)
+        table, version, applied = locked(
+            self._lock, lambda: (self.table, self.version, self._log.since(since))
+        )
         if until not in (None, version):
             raise ValueError(f"a static table only has version {version}")
         if since == version:

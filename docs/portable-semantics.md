@@ -944,6 +944,12 @@ gives `C`), and a quoted one stays as written. A column without an alias keeps t
 table is listed with, so list tables with the names Snowflake shows. An expression without
 an alias gets a name of sverify's own, which isn't Snowflake's: give it an alias.
 
+A quoted name is read as Snowflake reads it: `"id"` is the column `id`, and not the column
+`ID` that `id` and `"ID"` name. sverify refuses a query with two names that differ only in
+case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in lower case
+stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
+`"Id"`.
+
 A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A
 query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and

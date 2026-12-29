@@ -10,9 +10,3 @@ then rewrites the sink from the new table where the sink holds no final time buc
 
 A sink that holds final buckets of the old table still stops the refresh with `SinkKept`,
 and nothing is written. Write the node to a new sink, and keep the old one as the record.
-
-If another job had already written the new table's rows to a `DeltaSink`, a job that had
-still read the old table could add its rows beside them. The sink then held rows of both
-tables, and often only a restart put that right. It now holds the rows of one table. The
-job that read the old table can still write last
-([#6550](https://github.com/AlexanderNenninger/sverify/issues/6550)).

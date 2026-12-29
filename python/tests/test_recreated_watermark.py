@@ -17,6 +17,7 @@ import pytest
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
+from spark_session import needs_jvm
 from sverify.errors import ConcurrentWriteError, PreconditionError, SverifyError
 from sverify.io import Batch, DeltaSink, DeltaSource, IcebergSink, IcebergSource, Sink, Source
 from sverify.nodes import SinkKept
@@ -456,38 +457,201 @@ def test_two_jobs_in_turn(tmp_path, source, sink, engine, new) -> None:
     assert not stops or lake.rows() == before
 
 
+def _before_the_write(patch: pytest.MonkeyPatch, *steps: Callable[[], Any]) -> list[int]:
+    """The next writes of a sink run one of `steps` each, once their refresh has read its
+    sources. The steps' own writes run none. Returns the steps that ran."""
+    commit, ran, busy = Sink._commit, [], []
+
+    def first(self: Any) -> Any:
+        if not busy and len(ran) < len(steps):
+            busy.append(True)
+            try:
+                steps[len(ran)]()
+            finally:
+                busy.clear()
+            ran.append(len(ran))
+        return commit(self)
+
+    patch.setattr(Sink, "_commit", first)
+    return ran
+
+
+def _rows_of(new: Any) -> dict[int, int]:
+    return dict(Counter(int(h) for h in new))
+
+
+@pytest.mark.parametrize("engine", [*DUCKDB_POLARS, "spark"])
+@sources
+@sinks
+@pytest.mark.parametrize("new", [(2, 2.5), (14, 14.5)], ids=["before the watermark", "after it"])
+@pytest.mark.parametrize("arrives", [10.75, 13], ids=["none final", "one final"])
+def test_a_job_that_read_the_old_table_does_not_write_last(
+    tmp_path, monkeypatch, source, sink, engine, new, arrives
+) -> None:
+    """#6550: the table is created again, and the other job reads and writes it, between this
+    job's read and its write. Released 0.13.0 ended with the old table's rows, with rows of
+    both, or with a sink that no job could write any more."""
+    if engine == "spark":
+        needs_jvm()
+        if (source, sink) != ("delta", "delta"):
+            pytest.skip("the commit is the same on every engine: one format is enough")
+    lake = Lake(tmp_path, source, sink, engine)
+    lake.create(10, 10.5)
+    other, older = lake.job(), lake.job()
+    other()
+    older()
+    lake.arrive(arrives)
+
+    def created_again() -> None:
+        lake.create(*new)
+        # A running job may hold the old table as its files, which are gone.
+        lake.job()()
+        assert lake.rows() == _rows_of(new)
+
+    stops = []
+    commit = Sink._commit
+
+    def watched(self: Any) -> Any:
+        before = lake.rows(), lake.record()
+        try:
+            return commit(self)
+        except ConcurrentWriteError as e:
+            stops.append(str(e))
+            assert (lake.rows(), lake.record()) == before
+            assert self._written is None and self._pending is None
+            raise
+
+    monkeypatch.setattr(Sink, "_commit", watched)
+    _before_the_write(monkeypatch, created_again)
+    older()  # stops, and tries once more by itself (F567)
+    assert len(stops) == 1 and "samples" in stops[0] and "Nothing was written" in stops[0]
+    assert lake.rows() == _rows_of(new)
+    lake.arrive(new[1] + 0.25)
+    for job in (other, older, lake.job(), older):
+        job()
+        assert lake.rows() == _rows_of((*new, new[1] + 0.25))
+
+
 @both
 @sources
 @sinks
-def test_a_job_that_read_the_old_table_writes_after_the_other_one(
-    tmp_path, monkeypatch, source, sink, engine
-) -> None:
-    """The table is created again, and the other job reads and writes it, between
-    this job's read and its write."""
+def test_a_table_created_again_twice(tmp_path, monkeypatch, source, sink, engine) -> None:
+    """Between this job's check of the id and its commit, the table is created again and the
+    other job writes: the commit is refused, since the sink's record is another by then."""
     lake = Lake(tmp_path, source, sink, engine)
     lake.create(10, 10.5)
-    one, two = lake.job(), lake.job()
-    one()
-    two()
-    lake.arrive(10.75)
-    commit, raced = Sink._commit, []
+    older = lake.job()
+    older()
+    lake.create(2, 2.5)
+    write, raced = type(lake.into("out")).write, []
 
-    def races(self: Any, *args: Any, **kw: Any) -> Any:
+    def races(self: Any, change: Any) -> Any:
         if not raced:
             raced.append(True)
-            lake.create(2, 2.5)
-            one()
-            assert lake.rows() == {2: 2}
-        return commit(self, *args, **kw)
+            lake.create(3)
+            lake.job()()
+            assert lake.rows() == {3: 1}
+        return write(self, change)
 
-    monkeypatch.setattr(Sink, "_commit", races)
-    two()
-    # The older rows replace the newer ones whole, until the next refresh (#6550). A Delta sink
-    # had rows of both tables here.
-    assert lake.rows() == {10: 3}
-    two()
-    one()
-    assert lake.rows() == {2: 2}
+    monkeypatch.setattr(type(lake.into("out")), "write", races)
+    older()
+    assert raced and lake.rows() == {3: 1}
+    # Each of the refresh's two tries meets a table created again: it says so.
+    steps = [lambda n=n: (lake.create(n), lake.job()()) for n in (4, 5)]
+    lake.create(1)
+    ran = _before_the_write(monkeypatch, *steps)
+    with pytest.raises(ConcurrentWriteError, match="Nothing was written"):
+        older()
+    assert ran == [0, 1] and lake.rows() == {5: 1}
+    older()
+    assert lake.rows() == {5: 1}
+
+
+@both
+@sources
+@sinks
+def test_one_of_two_tables_created_again(tmp_path, monkeypatch, source, sink, engine) -> None:
+    lake = Lake(tmp_path, source, sink, engine)
+    lake.create(10, 10.5)
+    lake.create(10, 10.75, name="known")
+    bound = sv.arrives_within("ts", timedelta(hours=1))
+
+    @sv.transform(requires={"samples": [bound], "known": [bound]})
+    def union(samples: Any, known: Any) -> Any:
+        t = samples.union(known)
+        return t.group_by(hour=t.ts.truncate("h")).aggregate(n=t.count())
+
+    def start() -> Callable[[], Any]:
+        node = union(lake.read(), lake.read("known")).write(lake.into("out"))
+        return lambda: node.refresh(engine=engine)
+
+    older = start()
+    older()
+    lake.arrive(10.6, name="known")
+
+    def created_again() -> None:
+        lake.create(2)
+        start()()
+        assert lake.rows() == {2: 1, 10: 3}
+
+    _before_the_write(monkeypatch, created_again)
+    older()
+    assert lake.rows() == {2: 1, 10: 3}
+
+
+@both
+@sinks
+def test_a_column_name_that_moves_before_the_write(tmp_path, monkeypatch, sink, engine) -> None:
+    lake = Lake(tmp_path, "iceberg", sink, engine)
+    lake.create(10, 10.5)
+    older = lake.job()
+    older()
+    lake.arrive(10.75)
+
+    def moved() -> None:
+        for change in ("delete", "add"):
+            with lake.catalog.load_table("db.samples").update_schema(True) as update:
+                if change == "delete":
+                    update.delete_column("cpu")
+                else:
+                    update.add_column("cpu", LongType())
+        lake.arrive(11)
+        lake.job()()
+
+    _before_the_write(monkeypatch, moved)
+    older()
+    assert lake.rows() == {10: 3, 11: 1}
+
+
+@both
+@sources
+@sinks
+def test_an_id_that_cannot_be_read_stops_the_write(
+    tmp_path, monkeypatch, source, sink, engine
+) -> None:
+    lake = Lake(tmp_path, source, sink, engine)
+    lake.create(10, 10.5)
+    job = lake.job()
+    job()
+    lake.create(2)
+    before, reader = (lake.rows(), lake.record()), type(lake.read())
+    commit = Sink._commit
+
+    def unread(self: Any, version: Any) -> Any:
+        raise OSError("storage is away")
+
+    def away(self: Any) -> Any:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(reader, "_id_at", unread)
+            return commit(self)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Sink, "_commit", away)
+        with pytest.raises(OSError, match="storage is away"):
+            job()
+    assert (lake.rows(), lake.record()) == before
+    job()
+    assert lake.rows() == {2: 1}
 
 
 @both

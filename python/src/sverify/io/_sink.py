@@ -51,6 +51,7 @@ from sverify.io._common import (
     ConcurrentWriteError,
     Contract,
     SinkWrite,
+    _TableSource,
     check_same_sources,
     check_same_state,
     other_tables,
@@ -731,6 +732,14 @@ class Sink:
                     "this refresh read, as another job wrote it. Nothing was written; the next "
                     "refresh reads the sources again"
                 )
+        if left := _left(view, contract, other):
+            self._written = None
+            raise ConcurrentWriteError(
+                f"{self.location}: the sink holds rows of another table of the name "
+                f"{', '.join(left)}, and this refresh read a table that the source no longer is: "
+                "it was dropped and created again meanwhile, and another job may have written "
+                "the new rows. Nothing was written; the next refresh reads the sources again"
+            )
         if done is not None and (apart or done.plan != contract.plan or other):
             # Another plan's rows, rows kept by other conditions (#3688),
             # rows computed from other tables (a source dropped and created
@@ -1470,6 +1479,21 @@ def _gone(view: IncrementalView, rolled: list[str]) -> Callable[[str, int], bool
         return False
 
     return gone
+
+
+def _left(view: IncrementalView, contract: Contract, other: Collection[str]) -> list[str]:
+    """Which of `other`, the sources whose rows in the sink are of another table, are by now
+    another table than `contract` read. No version orders two tables, but an id never comes
+    back: asked after the sink's record was read, a source that still is the table read is
+    the newer of the two (ruling 650). An error reading an id is raised."""
+    out = []
+    for t in other:
+        src, read = view.pipeline.sources.get(t), contract.table_ids.get(t)
+        if read is not None and isinstance(src, _TableSource):
+            now = src._id_at(None)
+            if now is None or src._named(now) != read:
+                out.append(t)
+    return out
 
 
 def _refuse_over_final(
