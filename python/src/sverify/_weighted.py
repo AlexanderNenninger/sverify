@@ -26,6 +26,7 @@ import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
 from sverify._meta import WEIGHT
+from sverify._to_schema import to_schema
 
 if TYPE_CHECKING:
     from sverify._scan import Native
@@ -80,7 +81,7 @@ def concat(parts: Sequence[pa.Table]) -> pa.Table:
     """The tables one after the other, in the first one's schema (types and
     nullability may differ in name only, as `string` and `large_string`)."""
     schema = parts[0].schema
-    return pa.concat_tables([p.cast(schema) if p.schema != schema else p for p in parts])
+    return pa.concat_tables([to_schema(p, schema) if p.schema != schema else p for p in parts])
 
 
 def positive(z: pa.Table) -> pa.Table:
@@ -236,7 +237,7 @@ def instants_in_utc(table: pa.Table) -> pa.Table:
     """`table` with its instants labelled UTC (`instants_schema`): a native
     relabelling of the type, no loop over the values."""
     schema = instants_schema(table.schema)
-    return table if schema.equals(table.schema) else table.cast(schema)
+    return table if schema.equals(table.schema) else to_schema(table, schema)
 
 
 def arrow_of(z: pa.Table | Native) -> pa.Table:

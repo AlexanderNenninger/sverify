@@ -33,6 +33,7 @@ from sverify.engines.parts import (
     holding,
     part_files,
     probed_footer_type,
+    to_schema,
 )
 from sverify.engines.plan import function_names, objects
 from sverify_duckdb.scan import reaches, read_scan
@@ -194,7 +195,8 @@ class PolarsBackend(Backend):
         from sverify_polars import engine
 
         with self.sized():
-            table = engine.collect(frame).to_arrow().rename_columns(schema.names).cast(schema)
+            rows = engine.collect(frame).to_arrow().rename_columns(schema.names)
+            table = to_schema(rows, schema)
         if merged and WEIGHT in schema.names and table.column(WEIGHT).null_count:
             raise engine.SumOverflow(_OVERFLOW)
         return table
