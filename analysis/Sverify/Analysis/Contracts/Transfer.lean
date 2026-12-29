@@ -591,8 +591,9 @@ list may be `NULL` or another value, or too short. -/
 def AVal.elementAbs (off : Int) (a : AVal) : AVal :=
   if a.nonList || !a.card.hasElem off then a.elemsOf.nullable else a.elemsOf
 
-/-- What the elements of a list in `a` may be; nothing where `a` has no list. -/
-def AVal.items (a : AVal) : AVal := if a.list then a.elemsOf else AVal.bot
+/-- What the elements of a list in `a` may be; nothing where `a` has no list, or empty ones only. -/
+def AVal.items (a : AVal) : AVal :=
+  if a.list && a.card.hi != some 0 then a.elemsOf else AVal.bot
 
 /-- `list_prepend(x, l)`: `x` or an element of `l`, and at least one; `NULL` where `l` is
 neither a list nor `NULL`, which counts as an empty one (#812). -/
