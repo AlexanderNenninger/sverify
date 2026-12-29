@@ -431,18 +431,40 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
             warnings.simplefilter("ignore")
             r = sv.verify(expr, semantics="duckdb", counterexamples=0)
         assert any("min_mod_neg_one" in str(e) for e in r.errors if e.kind == "own_raise") is raises
-    # The lift guards no other option: a sample deviation keeps its issue.
+    # The lift guards no other option: a covariance keeps its issue.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        std = sv.verify(
-            "SELECT g, stddev_samp(x) AS s FROM t GROUP BY g",
+        cov = sv.verify(
+            "SELECT g, covar_samp(x, x) AS s FROM t GROUP BY g",
             tables=TABLES,
             semantics="duckdb",
             counterexamples=0,
         )
-    assert any("stat_degenerate" in str(e) for e in std.errors if e.kind == "own_raise")
+    assert any("stat_degenerate" in str(e) for e in cov.errors if e.kind == "own_raise")
     # The sums' open options raise less on DuckDB (NaN, infinity): no error.
     assert not _verify("duckdb", ensures=[]).errors
+
+
+@pytest.mark.parametrize("fn", ["var_samp", "var_pop", "stddev_samp", "stddev_pop"])
+@pytest.mark.parametrize("over", ["GROUP BY g", "OVER (PARTITION BY g)"])
+def test_a_variance_is_proved_unless_it_may_meet_a_nan(fn, over):
+    """Too few values are NULL on DuckDB as well. `var_pop` of one NaN is 0 there (DD-3) and NaN
+    here, so a column that may hold one is refused."""
+    call = (
+        f"SELECT g, {fn}(x) AS s FROM t {over}"
+        if "GROUP" in over
+        else (f"SELECT g, {fn}(x) {over} AS s FROM t")
+    )
+    for allowed, proved in [("x IS NULL OR ", True), ("x IS NULL OR isnan(x) OR ", False)]:
+        report = sv.verify(
+            call,
+            tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+            requires={"t": [f"{allowed}x BETWEEN -1000 AND 1000"]},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+        assert bool(report.errors) is not proved, report.errors
+        assert proved or any(e.kind == "domain error" for e in report.errors)
 
 
 #: Three `0.1`s, whose exact mean is `0.1` and DuckDB's above it (#5309): per expression over

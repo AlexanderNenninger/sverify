@@ -1306,15 +1306,13 @@
      "float_overflow",
      "nan_creation",
      "stat_algo",
-     "stat_degenerate",
      "sum_order",
      "window_sum_algo"
     ],
     "route": {
      "outcome": "refused",
      "kinds": [
-      "domain error",
-      "own_raise"
+      "domain error"
      ]
     }
    }
@@ -1631,15 +1629,13 @@
      "nan_creation",
      "on_domain_error",
      "on_log_zero",
-     "stat_algo",
-     "stat_degenerate"
+     "stat_algo"
     ],
     "route": {
      "outcome": "refused",
      "kinds": [
       "division by zero",
-      "domain error",
-      "own_raise"
+      "domain error"
      ]
     }
    }
@@ -1918,7 +1914,7 @@
     "verdict": "proved_with_checks",
     "route": {
      "outcome": "translated",
-     "evidence": "tested",
+     "evidence": "proved",
      "class": "shim"
     }
    },
@@ -1933,14 +1929,12 @@
      "float_overflow",
      "nan_creation",
      "quantile_interp",
-     "stat_algo",
-     "stat_degenerate"
+     "stat_algo"
     ],
     "route": {
      "outcome": "refused",
      "kinds": [
-      "an ensures not proved",
-      "own_raise"
+      "an ensures not proved"
      ]
     }
    }
@@ -1948,9 +1942,10 @@
   "routes": {
    "duckdb": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
-     "agg.quant's quantile_interp: quantile_guard"
+     "agg.quant's quantile_interp: quantile_guard",
+     "agg.var's stat_degenerate: nan_through"
     ],
     "rerun": {
      "multiset": "refused",
@@ -1973,7 +1968,7 @@
    },
    "spark": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "agg.quant's quantile_interp: quantile_guard"
     ],
@@ -4875,15 +4870,13 @@
      "float_overflow",
      "nan_creation",
      "stat_algo",
-     "stat_degenerate",
      "sum_order",
      "window_sum_algo"
     ],
     "route": {
      "outcome": "refused",
      "kinds": [
-      "domain error",
-      "own_raise"
+      "domain error"
      ]
     }
    }

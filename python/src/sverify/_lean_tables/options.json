@@ -1087,6 +1087,61 @@
    {
     "choice": {
      "behaviours": [
+      "SAMPLE",
+      "POPULATION"
+     ],
+     "default": [
+      "SAMPLE"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "duckdb-var-distribution"
+    ],
+    "group": null,
+    "issue": 1985,
+    "option": "distribution",
+    "q": {},
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "stat_degenerate"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "evidence": "proved",
+    "facts": [
+     "duckdb-var-distribution",
+     "duckdb-var-pop-one-value"
+    ],
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": "nan_through",
+    "theorem": "Stat.nanGuard_varStat",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -1909,20 +1964,6 @@
    {
     "choice": {
      "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "default": [
-      "SAMPLE"
-     ],
-     "kind": "asked"
-    },
-    "group": "agg.var",
-    "option": "distribution"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "ACCEPT_NULLS"
      ],
      "kind": "oneOf"
@@ -2030,18 +2071,6 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -2049,17 +2078,6 @@
     },
     "group": null,
     "option": "cast_failure"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "distribution"
    },
    {
     "choice": {
@@ -3090,6 +3108,61 @@
     "q": {},
     "shim": "substring from the slice",
     "theorem": "Polars.substrWrap_agree",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "SAMPLE",
+      "POPULATION"
+     ],
+     "default": [
+      "SAMPLE"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-var-std-streaming"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "distribution",
+    "q": {},
+    "shim": null,
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "stat_degenerate"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "polars-var-std-streaming",
+     "polars-var-pop-one-nan-2"
+    ],
+    "group": "agg.var",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
     "version": "2.2.0"
    },
    {
@@ -4189,18 +4262,6 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -4208,23 +4269,6 @@
     },
     "group": null,
     "option": "cast_failure"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "open_scope": {
-     "groups": [
-      "agg.var"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
-    "option": "distribution"
    },
    {
     "choice": {
@@ -6220,6 +6264,61 @@
    {
     "choice": {
      "behaviours": [
+      "SAMPLE",
+      "POPULATION"
+     ],
+     "default": [
+      "SAMPLE"
+     ],
+     "kind": "asked"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-var-stddev"
+    ],
+    "group": null,
+    "issue": 2544,
+    "option": "distribution",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "stat_degenerate"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-var-stddev",
+     "spark-var-pop-one-nan"
+    ],
+    "group": "agg.var",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "NAN"
      ],
      "kind": "oneOf"
@@ -7182,18 +7281,6 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "THROW_EXCEPTION",
       "RETURN_NULL"
      ],
@@ -7201,23 +7288,6 @@
     },
     "group": null,
     "option": "cast_failure"
-   },
-   {
-    "choice": {
-     "behaviours": [
-      "SAMPLE",
-      "POPULATION"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "open_scope": {
-     "groups": [
-      "agg.var"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
-    "option": "distribution"
    },
    {
     "choice": {
@@ -10492,6 +10562,55 @@
    },
    {
     "group": null,
+    "option": "distribution",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-var-distribution"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-var-distribution",
+       "duckdb-var-pop-one-value"
+      ],
+      "proved": "Stat.nanGuard_varStat"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "nan_through"
+    }
+   },
+   {
+    "group": null,
     "option": "case_sensitivity",
     "row": {
      "class": "refines",
@@ -12107,6 +12226,55 @@
       "zeros": "exact"
      },
      "shim": "substring from the slice"
+    }
+   },
+   {
+    "group": null,
+    "option": "distribution",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-var-std-streaming"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-var-std-streaming",
+       "polars-var-pop-one-nan-2"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
     }
    },
    {
@@ -14634,6 +14802,55 @@
    },
    {
     "group": null,
+    "option": "distribution",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-var-stddev"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.var",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-var-stddev",
+       "spark-var-pop-one-nan"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
     "option": "case_sensitivity",
     "row": {
      "class": "refines",
@@ -16279,7 +16496,7 @@
    "option": "stat_degenerate",
    "precondition": "",
    "shims": {
-    "duckdb": 0,
+    "duckdb": 1,
     "polars": 0,
     "spark": 0
    },

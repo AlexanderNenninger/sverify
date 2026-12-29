@@ -304,9 +304,12 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
     "Lowering.duckdb_exact"),
   (none, "distribution", (ObsRow.native ["duckdb-var-distribution"]).tracking 1985),
-  -- `VAR_POP` of one NaN is 0 on DuckDB (DD-3): the written guard gives the reference's NaN.
+  -- Too few values are NULL, as in the reference. `VAR_POP` of one NaN is 0 on DuckDB (DD-3): the
+  -- written guard gives the reference's NaN. DuckDB's own verdict reads no guard, but it refuses a
+  -- variance that may meet a NaN (`test_duckdb_own_verdict.py`).
   (some "agg.var", "stat_degenerate", (ObsRow.shimmed "nan_through" "nan through"
-    ["duckdb-var-distribution", "duckdb-var-pop-one-value"]).proved "Stat.nanGuard_varStat"),
+    ["duckdb-var-distribution", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"]).proved
+    "Stat.nanGuard_varStat"),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
