@@ -955,7 +955,7 @@ def engineMeasure (sized tree : Bool) (a : AVal) (m : Measure) (nonEmpty : Bool)
   | _ => AVal.top
 
 /-- `FIRST` and `LAST` may be NULL whatever their argument, filter and group: an engine may keep a
-NULL (`agg_nulls`), and a group may have no value (ruling 655, R5). -/
+NULL (`agg_nulls`), and a group or a window's frame may have no value (ruling 655, R5 and A2). -/
 theorem engineMeasure_pick_null {sized tree : Bool} {a : AVal} {m : Measure} {nonEmpty : Bool}
     {rows : Option Nat} {last : Bool} (h : m.fn = .pick last) :
     (engineMeasure sized tree a m nonEmpty rows).null = true := by

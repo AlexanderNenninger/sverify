@@ -565,6 +565,36 @@ def test_a_cast_of_a_value_that_first_or_a_list_kept_is_proved(what, rest, rows,
     assert out.schema.field("o").type == pa.int16() and out["o"].to_pylist() == [value]
 
 
+@pytest.mark.parametrize(
+    ("nulls", "frame", "values"),
+    [
+        # The first row's frame is empty, and the second's starts with a NULL.
+        ("", "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING", [None, None, None]),
+        ("IGNORE NULLS", "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING", [None, None, 7]),
+        ("", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW", [None, None, None]),
+        ("IGNORE NULLS", "ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW", [None, 7, 7]),
+    ],
+)
+def test_a_cast_of_a_windows_first_value_is_proved(nulls, frame, values):
+    """With `IGNORE NULLS` it is `first` over the frame, which reads `agg_nulls` as a group's does
+    (ruling 655, A)."""
+    report = sv.verify(
+        f"SELECT k, CAST(first_value(a {nulls}) OVER (ORDER BY k {frame}) AS SMALLINT) AS o FROM t",
+        tables=KEEPS,
+        requires=KEYED,
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.PROVED, report.errors
+    if nulls:
+        assert report.route("duckdb").evidence == "tested"
+    con = sv.connect()
+    a = pa.array([None, 7, 8], pa.int16())
+    con.put("t", pa.table({"a": a, "k": pa.array([1, 2, 3], pa.int64())}))
+    rows = sorted(report.run(con, "duckdb").to_pylist(), key=lambda r: r["k"])
+    assert [r["o"] for r in rows] == values
+
+
 @pytest.mark.parametrize("what", ["first(a ORDER BY k)", "array_agg(a ORDER BY k)[1]"])
 def test_a_cast_that_does_not_fit_what_first_kept_is_an_error(what):
     report = sv.verify(
