@@ -712,8 +712,8 @@ in the files linked at each item:
   where Spark does not raise (ruling 277). Spark's own values on the error
   side (NaN, a `date_add` wrapped past 2³¹ days, SP-2) are where the
   portable semantics raises. The NaN values are rows of `Profile.spark.table`, and
-  the wrap is `sparkBin`'s `date_add` arm, within the table through the
-  uncharacterized `date_range` option.
+  the wrap is `sparkBin`'s `date_add` arm, within the table, which allows
+  `COMPUTE` at `date_range`.
 - `Spark.decimal_negate_sub`. Spark's `-x` and `abs` round a decimal past
   34 significant digits ([SP-1](upstream/bugs/SP-1.json)). There the writer
   negates as `0 - x`, which is exact where its type keeps the scale (up to

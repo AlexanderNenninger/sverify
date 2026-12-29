@@ -68,6 +68,9 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- `CAST` of a double rounds half to even, of a decimal half away from zero
     -- (duckdb-R9): `cast.num` holds both.
     (some "cast.num", "float_to_int", .oneOf ["TIE_TO_EVEN", "TIE_AWAY_FROM_ZERO"]),
+    -- Dates and timestamps go on past 0001-01-01 … 9999-12-31, and raise past the limits of
+    -- DuckDB's own types (duckdb-date-range).
+    (none, "date_range", .oneOf ["COMPUTE", "ERROR"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -176,6 +179,9 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "min_mod_neg_one", (ObsRow.shimmed "MIN % -1 written out"
       "MIN % -1 written out" ["duckdb-R15-int-modulus", "duckdb-int-modulus-min-neg-one"]).proved "Lowering.duckdb_exact"),
   (none, "rounding", (ObsRow.native ["duckdb-float-ieee", "duckdb-ieee-arith-macos-arm64", "duckdb-ieee-arith-linux-x86-64", "duckdb-R15-elementary", "duckdb-float-math-double", "duckdb-stat-arg-types", "duckdb-ulp-arith", "duckdb-ulp-libm"]).tracking 1985),
+  -- A value past the calendar is never returned: a plan is proved not to reach one, or the
+  -- writer checks it.
+  (none, "date_range", (ObsRow.native ["duckdb-date-range"]).tracking 1985),
   (none, "nan_creation", (ObsRow.native ["duckdb-R15-double-arith", "duckdb-R15-double-modulus",
     "duckdb-nonfinite-aggregates", "duckdb-R4", "duckdb-float-sum-order"]).proved "Rel.duckdb_shim_sound"),
   -- Values are raw (D31), and the zeros are one at `=`, `<`, keys and
