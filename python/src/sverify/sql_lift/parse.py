@@ -512,10 +512,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         s.read,
     )
     _keep_case(tree)
-    _name_unnest_columns(tree)
-    note_qualified(tree)
-    for c in tree.find_all(sge.Coalesce):
-        c.meta[_WRITTEN] = True
+    nested = _mark_written(tree)
     _check_star_lists(tree, catalog, s.read)
     try:
         tree = qualify(
@@ -540,7 +537,8 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         ) from e
     if not isinstance(tree, sge.Select | sge.SetOperation):
         raise Unsupported(_ONLY_SELECT.format(type(tree).__name__), construct=_keywords(tree))
-    check_hidden_tables(s, tree, schemas, catalog)
+    if nested:
+        check_hidden_tables(s, tree, schemas, catalog)
     _one_spelling(tree)
     if s.context is not None:
         _join_context(s, tree)
@@ -1617,16 +1615,25 @@ def _star_chain_kept(joins: list[Any]) -> bool:
     return True
 
 
-def _name_unnest_columns(tree: sge.Expr) -> None:
-    """`FROM t, UNNEST(l) AS u` as `AS u(u)`: DuckDB names the column after the
-    bare alias, and binds `u` to it, where SQLGlot's `qualify` reads the
-    alias as a table only."""
-    for node in tree.find_all(sge.Unnest):
-        alias = node.args.get("alias")
-        if (
-            isinstance(node.parent, sge.From | sge.Join)
-            and isinstance(alias, sge.TableAlias)
-            and alias.name
-            and not alias.columns
-        ):
-            alias.set("columns", [alias.this.copy()])
+def _mark_written(tree: sge.Expr) -> bool:
+    """Note what `qualify` rewrites, in one walk: the names written with a table
+    (`note_qualified`) and the query's own COALESCEs. And write `FROM t, UNNEST(l)
+    AS u` as `AS u(u)`: DuckDB names the column after the bare alias, and binds
+    `u` to it, where SQLGlot's `qualify` reads the alias as a table only.
+
+    Returns:
+        Whether a SELECT is inside another, so that a name may be of an outer table.
+    """
+    selects = 0
+    for node in list(tree.find_all(sge.Column, sge.Coalesce, sge.Unnest, sge.Select)):
+        if isinstance(node, sge.Column):
+            note_qualified(node)
+        elif isinstance(node, sge.Coalesce):
+            node.meta[_WRITTEN] = True
+        elif isinstance(node, sge.Select):
+            selects += 1
+        elif isinstance(node.parent, sge.From | sge.Join):
+            alias = node.args.get("alias")
+            if isinstance(alias, sge.TableAlias) and alias.name and not alias.columns:
+                alias.set("columns", [alias.this.copy()])
+    return selects > 1

@@ -27,12 +27,11 @@ INPUT = "sverify_input"
 _QUALIFIED = "sverify_qualified"
 
 
-def note_qualified(tree: sge.Expr) -> None:
-    """Mark the columns written `t.id`, before `qualify` writes every column so: a bare name and
-    one with its schema, `main.t.id`, never read a field."""
-    for c in tree.find_all(sge.Column):
-        if c.table and not c.db:
-            c.meta[_QUALIFIED] = c.table.lower()
+def note_qualified(c: sge.Column) -> None:
+    """Mark `c` if it is written `t.id`, before `qualify` writes every column so: a bare name
+    and one with its schema, `main.t.id`, never read a field."""
+    if c.table and not c.db:
+        c.meta[_QUALIFIED] = c.table.lower()
 
 
 def from_items(select: sge.Expr) -> list[sge.Expr]:
@@ -75,13 +74,15 @@ def check_hidden_tables(
     outer table's column (#6615; duckdb-alias-hidden-by-column). At a column of another type
     DuckDB reads the outer table and Spark raises (`Surface.every_column_hides`). `tree` is
     qualified."""
+    around: dict[int, dict[str, sge.Expr]] = {}
     for col in tree.find_all(sge.Column):
         name = col.meta.get(_QUALIFIED)
         if name is None or name != col.table.lower():
             continue
         inner: list[sge.Expr] = []
         for select in selects_around(col):
-            own = sources(select)
+            if (own := around.get(id(select))) is None:
+                own = around[id(select)] = sources(select)
             if name in own:
                 break
             inner += own.values()
