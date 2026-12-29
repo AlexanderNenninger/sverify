@@ -537,7 +537,7 @@ def _statistic(fn: str, ibis_plan: bool) -> sv.Report:
     bound = "(x IS NULL OR x BETWEEN -1000 AND 1000) AND (y IS NULL OR y BETWEEN -1000 AND 1000)"
     return sv.verify(
         t.aggregate(s=call) if ibis_plan else f"SELECT {fn}(x, y) AS s FROM t",
-        **({} if ibis_plan else {"tables": {"t": {"x": "DOUBLE", "y": "DOUBLE"}}}),
+        tables=None if ibis_plan else {"t": {"x": "DOUBLE", "y": "DOUBLE"}},
         requires={"t": [bound, sv.max_rows(1000)]},
         semantics="duckdb",
         counterexamples=0,
