@@ -25,7 +25,7 @@ from sqlglot.tokens import TokenType
 
 from sverify_dbt.adapters import CONDITIONS
 from sverify_dbt.manifest import Test, _norm, _unquoted
-from sverify_dbt.mapping_tables import TABLE_LEVEL, _as_list, table_level
+from sverify_dbt.mapping_tables import ARGUMENTS, TABLE_LEVEL, _as_list, table_level
 
 Condition = Any
 """A condition `sv.verify` takes: a SQL string, `sv.unique(...)` or
@@ -295,6 +295,8 @@ def test_conditions(
         return Mapped([], f"sverify cannot read it: {e}; dbt still runs it")
     if (got.conditions or got.schema) and other:
         return Mapped([], f"dbt runs {other} for it, not a test sverify-dbt reads; {_RUNS}")
+    if (got.conditions or got.schema) and (unread := _unread_argument(test)):
+        return Mapped([], f"{unread}; dbt still runs it")
     if side == "ensures" and (got.conditions or got.schema) and not test.strict:
         # A test with thresholds holds when no row fails it, so its strict
         # conditions prove it, if dbt passes it then. dbt compares
@@ -376,6 +378,39 @@ def _jinja_argument(test: Test) -> str | None:
     return None
 
 
+#: What dbt gives every generic test besides its own arguments, or takes into its config.
+_GENERIC = frozenset(
+    {
+        *("model", "column_name", "name", "description", "config", "severity", "tags"),
+        *("enabled", "where", "limit", "warn_if", "error_if", "fail_calc", "store_failures"),
+        *("store_failures_as", "sql_header", "meta", "group", "database", "schema", "alias"),
+    }
+)
+
+
+#: The arguments that dbt_utils, dbt_expectations and dbt_constraints write in quotes
+#: with `quote_columns: true`.
+_QUOTED_COLUMNS = {"combination_of_columns", "column_list", "column_names", "column_name"}
+_QUOTED_COLUMNS |= {"fk_column_names", "fk_column_name"}
+
+
+def _unread_argument(test: Test) -> str | None:
+    """Why `test` may check something else than its mapping says: it has an argument the mapping
+    doesn't know (`ARGUMENTS`, #6554), or a column that dbt puts in quotes twice (#6541)."""
+    known = ARGUMENTS.get(test.kind or "", frozenset()) | _GENERIC
+    if unknown := sorted(test.kwargs.keys() - known):
+        return f"sverify-dbt does not read its argument {unknown[0]}"
+    if test.kwargs.get("quote_columns"):
+        for k in sorted(_QUOTED_COLUMNS & test.kwargs.keys()):
+            for name in _as_list(test.kwargs[k]):
+                if isinstance(name, str) and ('"' in name or "`" in name):
+                    return (
+                        f"with quote_columns dbt puts the name {name} in quotes once more, which "
+                        "names another column or none: write it without quotes"
+                    )
+    return None
+
+
 def _in_values(
     col: str, kw: dict[str, Any], negate: bool, dialect: str, nulls_pass: bool = True
 ) -> str | Mapped | None:
@@ -438,6 +473,10 @@ def _test_conditions(
         row_filter = (
             f"({row_filter}) AND ({kw['row_condition']})" if row_filter else kw["row_condition"]
         )
+    if k == "dbt_utils.expression_is_true" and (only := kw.get("condition")) is not None:
+        if not isinstance(only, str) or not only.strip():
+            return Mapped([], "its condition is no SQL text; dbt still runs it")
+        row_filter = f"({row_filter}) AND ({only})" if row_filter else only
     cond: str | None = None
     if base in ("not_null", "expect_column_values_to_not_be_null") and col:
         cond = f"{ident(col)} IS NOT NULL"
@@ -503,6 +542,7 @@ def _test_conditions(
 _SQL_ARGUMENTS = frozenset(
     {
         "expression",
+        "condition",
         "row_condition",
         "min_value",
         "max_value",
