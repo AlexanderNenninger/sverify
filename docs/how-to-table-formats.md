@@ -187,7 +187,8 @@ is, and warns with the names.
 
 For the same reason, an `IcebergSink` refuses such a column if a field's name has a character
 that isn't a letter, digit or underscore, or starts with a digit, such as `first-name`
-(#6595): pyiceberg changes the name in the file and would store `NULL`. Write the node to a
+(#6595): pyiceberg changes the name in the file and would store `NULL`. A compaction
+leaves every file of a table with such a column. Write the node to a
 `DeltaSink`. Or leave the column out, or rename the field in the source, and write the node
 to a new Iceberg table.
 

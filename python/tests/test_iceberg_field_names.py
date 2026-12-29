@@ -7,6 +7,7 @@ import sys
 from typing import Any, Literal
 
 import ibis
+import polars as pl
 import pyarrow as pa
 import pyiceberg.io.pyarrow as projection
 import pytest
@@ -19,11 +20,11 @@ import sverify.errors
 from _engines import PROFILED
 from sverify import incremental
 from sverify._quarantine import TABLE_SCHEMA
-from sverify.errors import UnsupportedError
+from sverify.errors import SverifyWarning, UnsupportedError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink, StaticSource
 from sverify.io import iceberg as store
 from sverify.io._iceberg_renames import at_risk, misreads, miswritten
-from test_iceberg_nulls import _rows, catalog, ids, keep  # noqa: F401 - `catalog` is a fixture
+from test_iceberg_nulls import _add, _create, _rows, catalog, ids, keep  # noqa: F401 - `catalog` is a fixture
 
 INT = pa.int64()
 NAMES = ["first-name", "first name", "1st"]
@@ -298,6 +299,47 @@ def test_a_delta_sink_is_computed_again_with_the_same_rows(tmp_path, monkeypatch
     assert "#6578" in str(job().refresh(engine="polars"))
     assert rows() == before
     assert "#6578" not in str(job().refresh(engine="polars"))
+
+
+@pytest.mark.parametrize("has_ids", [True, False], ids=["field ids", "a name mapping"])
+@pytest.mark.parametrize(
+    ("kind", "name"),
+    [(k, "first-name") for k in ("list", *LOST)] + [("list of lists", "1st"), (LOST[0], "plain")],
+)
+def test_a_compaction_leaves_another_writers_files(
+    catalog,  # noqa: F811
+    tmp_path,
+    mended,
+    kind,
+    name,
+    has_ids,
+):
+    """Another writer's files have the field's own name, so pyiceberg reads them right. It would
+    write the rows back with a NULL. `maintain()` attaches no sink, which would be refused."""
+    rows = [_table(kind, name).set_column(0, "id", pa.array([i], INT)) for i in range(2)]
+    _create(catalog, "db.o", rows[0].schema, ids=has_ids)
+    for i, r in enumerate(rows):
+        _add(catalog, "db.o", r, tmp_path / f"{i}.parquet")
+
+    def read(*, polars: bool = True) -> list[dict]:
+        table = catalog.load_table("db.o")
+        if polars:
+            return _rows(pl.scan_iceberg(table).collect().to_arrow())
+        return _rows(table.scan().to_arrow())
+
+    before, metadata = read(), catalog.load_table("db.o").metadata
+    assert len(before) == 2
+    assert "None" not in str(before)
+    if kind in LOST and name != "plain":
+        with pytest.warns(SverifyWarning, match="leaves .*0.parquet, .*1.parquet as they are") as w:
+            IcebergSink(catalog, "db.o").maintain()
+        assert repr(name) in str(w[0].message)
+        assert catalog.load_table("db.o").metadata == metadata
+        mended()
+    IcebergSink(catalog, "db.o").maintain()
+    assert catalog.load_table("db.o").metadata != metadata
+    # Polars finds no field of a map's key under the name that pyiceberg gave it.
+    assert read(polars=kind != "map's key") == before
 
 
 def test_a_quarantine_holds_such_a_row_as_text(catalog, tmp_path):  # noqa: F811

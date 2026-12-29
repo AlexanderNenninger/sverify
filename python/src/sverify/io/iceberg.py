@@ -115,7 +115,7 @@ from sverify.io._common import (
 from sverify.io._credentials import Access, CredentialUse, use
 from sverify.io._iceberg_files import lost_in, refuse_lost_in
 from sverify.io._iceberg_nulls import loses, refuse_lost
-from sverify.io._iceberg_renames import refuse_miswritten
+from sverify.io._iceberg_renames import miswritten, refuse_miswritten
 from sverify.io._sink import (
     ROWS_CHANGED,
     SinkChange,
@@ -1528,13 +1528,24 @@ def _picked(group: Sequence[FileScanTask], target: int) -> list[FileScanTask]:
     return list({x.file.file_path: x for x in deleted + small * (len(small) > 1)}.values())
 
 
-def _read_wrong(t: Table, tasks: Iterable[FileScanTask]) -> set[str]:
-    """The files of `tasks` that pyiceberg would read wrong: a compaction would store what it
-    read, and remove the file with the right values, so it leaves them (rulings 653 and 657).
+def _left(t: Table, tasks: Iterable[FileScanTask]) -> set[str]:
+    """The files of `tasks` whose rows pyiceberg would read wrong, or write back wrong: a
+    compaction would store that, and remove the file with the right values, so it leaves them
+    (rulings 653, 657 and 659). What it writes wrong depends on the table alone, so all are left.
     Warns once, and names them."""
+    files = [x.file for x in tasks]
     lost: dict[str, str] = {}
-    for _column, file, what in lost_in(t, (x.file for x in tasks)):
-        lost.setdefault(file, what)
+    for column in _arrow_schema(t):
+        if names := miswritten(column):
+            what = (
+                f"would write NULL in column {column.name!r} for a field whose name isn't plain, "
+                f"here {', '.join(map(repr, names))} (#6595)"
+            )
+            lost = {f.file_path: what for f in files}
+            break
+    else:
+        for _column, file, what in lost_in(t, files):
+            lost.setdefault(file, what)
     if lost:
         warnings.warn(
             f"{'.'.join(t.name())}: the compaction leaves {', '.join(sorted(lost))} as they are. "
@@ -1549,7 +1560,7 @@ def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
     """What a compaction of the current snapshot rewrites: in each partition
     of the current spec, the data files with position deletes and, if there
     are two or more, the files under the target file size, but none that
-    pyiceberg reads wrong (`_read_wrong`); and the delete files that no data file
+    pyiceberg reads or writes wrong (`_left`); and the delete files that no data file
     it keeps reads."""
     s = t.current_snapshot()
     if s is None:
@@ -1571,7 +1582,7 @@ def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
         for group in groups.values()
         if all(d.content == DataFileContent.POSITION_DELETES for x in group for d in x.delete_files)
     ]
-    left = _read_wrong(t, (x for group in whole for x in _picked(group, target)))
+    left = _left(t, (x for group in whole for x in _picked(group, target)))
     rewrite = [
         x
         for group in whole

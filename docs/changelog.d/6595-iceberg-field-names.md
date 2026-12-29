@@ -11,6 +11,8 @@ the file, and then doesn't find the field. 0.13.0 has this fault.
   fix ends the refusal.
 - Write the node to a `DeltaSink`. Or leave the column out, or rename the field in the source, and write the
   node to a new Iceberg table.
+- `IcebergSink.maintain()` stored the same `NULL`s over right values if another writer had written such a column to
+  the sink's table. It now leaves the files of such a table as they are, and warns with their names.
 - A table that an earlier release wrote keeps its `NULL`s until you write it anew. The right values are in the
   node's source.
 - A node whose result has such a column is computed again once, also with a `DeltaSink`.

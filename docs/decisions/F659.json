@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "engines",
   "status": "in-force",
-  "summary": "An `IcebergSink` is refused for a column whose nested field the installed pyiceberg stores as NULL, since it changes the field's name in the file and then goes by name. The column's type decides, not its rows. sverify writes a sample with the function the sink writes with, and reads the file back by its field ids, not through pyiceberg's projection. The refusal comes where the sink is attached, at the first refresh, and before the sink's own rows are read back, so a node over an affected table stops whether its source changed or not.",
+  "summary": "An `IcebergSink` is refused for a column whose nested field the installed pyiceberg stores as NULL, since it changes the field's name in the file and then goes by name. The column's type decides, not its rows. sverify writes a sample with the function the sink writes with, and reads the file back by its field ids, not through pyiceberg's projection. The refusal comes where the sink is attached, at the first refresh, and before the sink's own rows are read back, so a node over an affected table stops whether its source changed or not. A compaction, which attaches no sink, leaves every file of a table with such a column and warns.",
   "issues": [
     6595
   ],
