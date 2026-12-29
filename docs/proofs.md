@@ -245,7 +245,7 @@ declares no instance. An engine's theorems name the instance: DuckDB's is
 | `Decomposable.lean` | Aggregates that combine from parts or ignore the order of their rows; `Measure.eval_perm` |
 | `Allowed.lean` | `Rel.Allowed`, the results the reference allows |
 | `Ties.lean` | Every row order the reference allows is one `Rel.Allowed` allows |
-| `StatProps.lean` | The properties any variance, covariance or correlation algorithm keeps; the written variance's NaN guard keeps them (`Stat.nanGuard_varStat`, DD-3); `CORR`'s doesn't depend on which side comes first (`Stat.corrProps_swap`) |
+| `StatProps.lean` | The properties any variance, covariance or correlation algorithm keeps; the written variance's NaN guard keeps them (`Stat.nanGuard_varStat`, DD-3); so does a written `CORR` that decides its NULL cases itself, however it finds a side flat (`Stat.corrGuard_corrStat`); `CORR`'s doesn't depend on which side comes first (`Stat.corrProps_swap`) |
 | `Functions.lean` | The function tables: names, anchors, groups, how the parser reads each |
 | `Options.lean` | The option catalogue and each profile's choices |
 | `Scopes.lean` | Each option's scope, where its behaviours may differ from the reference (D34) |
@@ -571,7 +571,7 @@ is proved ([trusted base](trusted-base.md#what-a-proved-engine-run-covers)).
 | `EngineTables.lean` | `builtinEntries`, the engines with their soundness proofs, `builtinEngines`, their tables, and the dependency and transfer reports over them |
 | `Obligations.lean` | The realizability table: how each engine discharges each option; and the check that each theorem an entry names states its claim of that entry (`EngineEntry.checkClaims`) |
 | `Epsilon.lean` | The float tolerance of a plan's double outputs |
-| `OwnRaises.lean` | What an engine's own values may raise under its own verdict: every position that evaluates an expression, asked with the engine's description of its operands (#5309), and the population variances that DuckDB gives 0 for one NaN or infinity (DD-3) |
+| `OwnRaises.lean` | What an engine's own values may raise under its own verdict: every position that evaluates an expression, asked with the engine's description of its operands (#5309), and the population variances that DuckDB gives 0 for one NaN or infinity (DD-3), and every correlation, which is NaN on DuckDB where the plan's is NULL or a number |
 | `EngineRobust.lean` | Postconditions that hold on every engine's doubles: each bounded column widened by its `ε`, in the sign the engine's own value keeps (#1045) |
 | `Realize.lean` | Each engine's verdict on a plan for `--contract` (`"engines"`): its class over the options the proof depends on, the evidence and its theorems and facts, the shims, the transfer check per profile (`transferB`), #568's threshold rule (#1166), and how the rows meet the postcondition's observation: the observation the plan realizes, the doubles held to the reference's value, and the plan's bound against a stated tolerance (#1071) |
 
