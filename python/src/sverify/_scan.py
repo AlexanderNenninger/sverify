@@ -245,10 +245,8 @@ class Scan(Native):
     @staticmethod
     def widens(actual: pa.DataType, expected: pa.DataType) -> bool:
         """Whether a file's column of type `actual` is read as the schema's
-        `expected` by every engine without changing a value: the same type, a
-        signed integer to a wider one, `float32` to `float64`, a decimal to a
-        greater precision at the same scale, a list whose element widens, or
-        one string, binary or list type to another of its family."""
+        `expected` by every engine without changing a value: the rule of
+        `sverify._scan.widens`."""
         return widens(actual, expected)
 
     def partition_columns(self) -> list[str]:
@@ -337,9 +335,9 @@ def widens(actual: pa.DataType, expected: pa.DataType) -> bool:
     `float32` to `float64`; a decimal to a greater precision at the same scale;
     a list whose element widens; one string, binary or list type to another of
     the same family, since a Parquet file stores no offset width (ruling 420
-    amendment A)."""
+    amendment A), also within a struct or a map, whose numbers do not widen."""
     types = pa.types
-    if actual == expected:
+    if _same_values(actual, expected):
         return True
     if types.is_signed_integer(actual) and types.is_signed_integer(expected):
         return actual.bit_width < expected.bit_width
@@ -349,6 +347,26 @@ def widens(actual: pa.DataType, expected: pa.DataType) -> bool:
         return actual.scale == expected.scale and actual.precision <= expected.precision
     if _is_list(actual) and _is_list(expected):
         return widens(actual.value_type, expected.value_type)
+    return False
+
+
+def _same_values(actual: pa.DataType, expected: pa.DataType) -> bool:
+    """Whether the two types hold the same values and differ at most in how Arrow lays out
+    a text, a binary or a list, at any depth. A struct has the same fields in the same
+    order, and none that may be NULL only in `actual`."""
+    if actual == expected:
+        return True
+    if _is_list(actual) and _is_list(expected):
+        return _same_values(actual.value_type, expected.value_type)
+    if pa.types.is_map(actual) and pa.types.is_map(expected):
+        return _same_values(actual.key_type, expected.key_type) and _same_values(
+            actual.item_type, expected.item_type
+        )
+    if pa.types.is_struct(actual) and pa.types.is_struct(expected):
+        return [f.name for f in actual] == [f.name for f in expected] and all(
+            _same_values(a.type, e.type) and a.nullable <= e.nullable
+            for a, e in zip(actual, expected, strict=True)
+        )
     return any(family(actual) and family(expected) for family in (_is_text, _is_binary))
 
 
