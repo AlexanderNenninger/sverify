@@ -99,7 +99,7 @@ from sverify import (
 )
 from sverify._enums import refuse_unread
 from sverify._fired import fired_check
-from sverify._lineage import doubles_of, table_changed, table_ids
+from sverify._lineage import doubles_of, sums_stored, table_changed, table_ids
 from sverify._meta import release
 from sverify._pipe import Pipeable
 from sverify._plan_read import (
@@ -359,6 +359,15 @@ def _kind(t: pa.DataType) -> Any:
     if pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t):
         return "binary"
     return str(t)
+
+
+def other_kind(where: str, name: str, held: pa.DataType, given: pa.DataType) -> ResumeRefused:
+    """The error for a stored column that holds another kind of value than the node gives for
+    the same query: what it computes changed in sverify or in an engine (#5575)."""
+    return ResumeRefused(
+        f"{where}: the table holds column {name!r} as {held}, and the node gives {given} for the "
+        "same query. Nothing was written. Write the node to a new sink"
+    )
 
 
 def _other_type(given: pa.DataType, stated: pa.DataType) -> bool:
@@ -1489,8 +1498,9 @@ def content_digest(table: pa.Table) -> str:
 
 
 class ResumeRefused(PostconditionError):
-    """Stored rows break a guarantee their record doesn't carry (ruling 474):
-    the node neither resumes nor recomputes over them."""
+    """Stored rows break a guarantee their record doesn't carry (ruling 474), or hold a
+    column as another kind of value than the node gives (#5575): the node neither resumes
+    nor recomputes over them."""
 
 
 @dataclass
@@ -2270,7 +2280,14 @@ class IncrementalView:
             stored = resume.table.schema
             schema = self._stated(given, lambda c, t: not _other_type(stored.field(c).type, t))
             self._lost_types = not schema.equals(given)
-            result = fitted(resume.table.select(schema.names), schema)
+            try:
+                result = fitted(resume.table.select(schema.names), schema)
+            except pa.ArrowException:
+                for f in schema:
+                    if _kind(stored.field(f.name).type) != _kind(f.type):
+                        held = stored.field(f.name).type
+                        raise other_kind(resume.location, f.name, held, f.type) from None
+                raise
             self.pipeline._claim_keys(self, query, result)
             self.resumed = f"resumed from {resume.location}" + (f" ({note})" if note else "")
             if resume.retention is not None:
@@ -2719,9 +2736,11 @@ class IncrementalView:
 
         A view that is recomputed and diffed resumes, as the diff is sound for any
         state. A view maintained from the state resumes where its plan is
-        determined (every engine holds the same rows, so a delta retracts the row
-        the state holds), and is recomputed once where the plan leaves a value
-        open. The release alone is recorded in `record_changes`."""
+        determined and, on another engine, where both give the same rows
+        (`_same_rows_on`), so a delta retracts the row the state holds. Else it
+        is recomputed once. Another version of one engine is taken to give the
+        same doubles (ruling 654, E4). The release alone is recorded in
+        `record_changes`."""
         now = _plugins.runtime(self.engine)
         self.record_changes = {
             f: (was, now[f])
@@ -2743,9 +2762,49 @@ class IncrementalView:
             and self.semi is None
         )
         changed = "changed" if moved.keys() & self.record_changes.keys() else "may have changed"
-        if diffed or self.deterministic:
+        why = None
+        if not diffed:
+            if not self.deterministic:
+                why = "the plan leaves a value open"
+            elif "engine" in moved and not self._same_rows_on(*moved["engine"]):
+                why = "the two may round a double differently"
+        if why is None:
             return None, f"the engine changed: {text}" if changed == "changed" else None
-        return f"the engine {changed} ({text}) and the plan leaves a value open", None
+        return f"the engine {changed} ({text}) and {why}", None
+
+    def _same_rows_on(self, *engines: str) -> bool:
+        """Whether the view's rows are the same on each of `engines`, bit for bit (rulings
+        521, H10, and 654): each row decision is exact there (`Report._rows_exact`), and each
+        double has a bound of zero or is a sum the store keeps exactly."""
+        if (report := self._whole_report()) is None:
+            return False
+        exact = report._rows_exact or {}
+        doubles = [c for c, t in report.output.items() if t.is_floating()]
+        return all(exact.get(e) and not self._inexact(report, e, doubles) for e in engines)
+
+    def _whole_report(self) -> Report | None:
+        """The report that bounds the doubles of the view's rows: its whole query's, or its
+        own where the view is SQL; None where there is none."""
+        if not isinstance(self.query, ir.Table):
+            return None if self._prov is None else self._prov.report
+        try:
+            return self._joined_report()
+        except UnsupportedError:
+            return None
+
+    def _inexact(self, report: Report, engine: str, doubles: list[str]) -> list[str]:
+        """Those of the view's `doubles` that `engine` may round in its own way: `report`
+        proves no bound of zero for them there, and they aren't sums the store keeps exactly."""
+        from sverify.routes import epsilon_on
+
+        kept = self.linear is not None and bool(self.linear.exact)
+        bounds = epsilon_on(report, engine)
+        return [
+            c
+            for c in doubles
+            if bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") != 0
+            and not (kept and isinstance(self.query, ir.Table) and sums_stored(self.query, c))
+        ]
 
     @property
     def check_engine(self) -> Engine:
@@ -2848,23 +2907,17 @@ class IncrementalView:
         """The columns whose doubles an engine may give in other last digits when
         it computes them again: those for which the checker proves no bound of
         zero. Every floating one where no report says."""
-        from sverify.routes import engine_name, epsilon_on
+        from sverify.routes import engine_name
 
         if not self.reruns_vary:
             return []
         floating = [f.name for f in self.schema if pa.types.is_floating(f.type)]
-        report = None if self._prov is None else self._prov.report
-        if isinstance(self.query, ir.Table):
-            try:
-                report = self._joined_report()
-            except UnsupportedError:
-                report = None
-        bounds = {} if report is None else epsilon_on(report, engine_name(self.engine))
-
-        def exact(c: str) -> bool:
-            return bounds.get(c, {}).get("bounds", {}).get("abs", {}).get("value") == 0
-
-        return [c for c in floating if not exact(c)]
+        report = self._whole_report()
+        return (
+            floating
+            if report is None
+            else self._inexact(report, engine_name(self.engine), floating)
+        )
 
     def rounded_apart(self, rows: pa.Table) -> str:
         """What a message adds where a stored row differs from the view's in

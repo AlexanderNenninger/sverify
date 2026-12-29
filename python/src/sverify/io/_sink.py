@@ -26,7 +26,7 @@ from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
-from sverify._unsupported import SverifyWarning
+from sverify._unsupported import SverifyWarning, UnsupportedError
 from sverify._weighted import (
     ChangeLog,
     _call,
@@ -43,8 +43,11 @@ from sverify.incremental import (
     SourceBatch,
     Stored,
     VersionedSource,
+    _kind,
     content_digest,
     first_line,
+    fitted,
+    other_kind,
     remarked,
 )
 from sverify.io._common import (
@@ -310,6 +313,12 @@ class SinkChange:
         inserts, deletes = split(self.change)
         return inserts.cast(self.schema), deletes.cast(self.schema)
 
+    def _retype(self, schema: pa.Schema) -> None:
+        """Take `schema` for the change's rows, whose columns of another type in it hold
+        only NULLs, which Arrow doesn't cast to every type."""
+        inserts, deletes = self._split
+        self.schema, self._split = schema, (fitted(inserts, schema), fitted(deletes, schema))
+
     @property
     def inserts(self) -> pa.Table:
         """The rows to add (with `replace`, every row)."""
@@ -564,7 +573,17 @@ class Sink:
         base: Contract | Stored | None = None,
     ) -> None:
         """Write `view` from now on; `stored` is what the view resumed from, or
-        `base` the record whose rows it replaces."""
+        `base` the record whose rows it replaces. Refused where a restart could leave a row
+        in the sink twice: it keeps retired rows, so it is never replaced, none of them can be
+        read, and two computations of the view may differ (#5222, ruling 654)."""
+        if self.keeps_retired and view.reruns_vary and not self._reads_back():
+            raise UnsupportedError(
+                f"{view.name}: two computations of the node may differ, such as in the last "
+                f"digits of a double, and the sink {self.location} keeps retired rows but can't "
+                "be read back, so a restart, or a second job, could leave a row in it twice. "
+                "Nothing was written. Write `source()` and `writes_atomically = True` on the "
+                "sink's class"
+            )
         self._view = view
         record: Any = stored or base
         self._base = None if record is None else view._as_now(record, self.keeps_retired)
@@ -697,15 +716,6 @@ class Sink:
         view = self._view
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
-        if self.keeps_retired and view.reruns_vary and not self._reads_back():
-            warnings.warn(
-                f"{view.name}: two computations of the node may differ in the last digits of a "
-                f"double, and the sink {self.location} keeps retired rows but can't be read back, "
-                "so a restart, or a second job, may leave a row in it twice (#5222). Implement "
-                "source() and set writes_atomically = True on the sink's class",
-                SverifyWarning,
-                stacklevel=2,
-            )
         contract = view_contract_record(view)
         done = self.contract()
         if done is not None:
@@ -1387,7 +1397,10 @@ class _TableSink[T](Sink, ABC):
                 raise
         else:
             self._check(table, contract, read)
-            change.schema = kept_schema(self._schema_of(table), change.schema, change._reported)
+            stored = self._schema_of(table)
+            change.schema = kept_schema(stored, change.schema, change._reported)
+            if not change.replace:
+                _fit_kinds(self.location, stored, change)
         table = self._opened(table, created, change)
         if created or change.replace:
             out = self._replace_native(table, created, change)
@@ -1459,6 +1472,26 @@ def kept_schema(
         )
 
     return pa.schema([f.with_type(have[f.name]) if keeps(f.name, f.type) else f for f in new])
+
+
+def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:
+    """Refuse to change a table that holds a column as another kind of value than the node
+    gives now, such as a text in a table of integers: the write would cast the rows without a
+    word (#5575, ruling 654). Another width, unit or encoding is no other kind, and a column
+    of NULLs alone takes the table's type."""
+    have = {f.name: f.type for f in stored}
+    nulls = {}
+    for f in change.schema:
+        held, given = have.get(f.name), f.type
+        given = given.value_type if pa.types.is_dictionary(given) else given
+        if held is None or _kind(held) == _kind(given):
+            continue
+        columns = [rows.column(f.name) for rows in (change.inserts, change.deletes)]
+        if any(c.null_count < len(c) for c in columns):
+            raise other_kind(where, f.name, held, f.type)
+        nulls[f.name] = held
+    if nulls:
+        change._retype(pa.schema([f.with_type(nulls.get(f.name, f.type)) for f in change.schema]))
 
 
 def _state_key(record: Contract | Stored) -> tuple:

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import shutil
 import warnings
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,6 +22,7 @@ pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake
 from ibis import _
 
+from sverify.errors import UnsupportedError
 from sverify.incremental import AuditError, IncrementalView, ResumeRefused
 from sverify.io import DeltaSink, DeltaSource, Sink
 
@@ -402,29 +404,73 @@ def tops_in_sql(t):
     )
 
 
-@pytest.mark.parametrize("readable", [False, True])
-@pytest.mark.parametrize("tops", [tops, tops_in_sql])
-def test_a_sink_that_may_store_a_row_twice_warns_at_each_refresh(tmp_path, tops, readable):
-    """Until #5222: a restart computes the sum again, and can't compare it."""
-    _put(tmp_path, NEAR)
-    held: dict[str, Any] = {"rows": {}, "record": None, "modes": []}
+class ByGroup(Unread):
+    """`Unread` over `tops`: `held` has its rows with their copies."""
 
-    class ByGroup(Unread):
-        writes_atomically = readable
+    def write(self, change):
+        def rows(table):
+            return Counter((r["g"], r["s"], r["top"]) for r in table.to_pylist())
+
+        kept = Counter() if change.replace else self.held["rows"] - rows(change.deletes)
+        self.held.update(rows=kept + rows(change.inserts), record=change.contract)
+
+
+def _by_group(tmp_path, held, node, sink=ByGroup):
+    return node(DeltaSource(str(tmp_path / "t"), name="t")).write(sink(held))
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("node", [tops, tops_in_sql])
+def test_a_sink_that_could_hold_a_row_twice_is_refused(tmp_path, node, engine):
+    """#5222: a restart adds the doubles in another order, and can't read which sum the sink
+    has, so its delete meets no row and the group is there twice."""
+    _put(tmp_path, NEAR)
+    held: dict[str, Any] = {"rows": Counter(), "record": None}
+    job = _by_group(tmp_path, held, node)
+    for _i in range(2):
+        with pytest.raises(UnsupportedError, match=r"in it twice.*source\(\).*writes_atomically"):
+            job.refresh(engine=engine)
+    assert held == {"rows": Counter(), "record": None}
+
+
+def test_such_a_sink_stored_before_the_refusal_is_left_as_it_is(tmp_path, monkeypatch):
+    """0.12 and 0.13.0 wrote it and warned."""
+    _put(tmp_path, NEAR)
+    held: dict[str, Any] = {"rows": Counter(), "record": None}
+    with monkeypatch.context() as earlier:
+        earlier.setattr(IncrementalView, "reruns_vary", False)
+        _by_group(tmp_path, held, tops).refresh()
+    before = dict(held)
+    assert len(before["rows"]) == 2
+    _put(tmp_path, [(1, 2.0)])
+    with pytest.raises(UnsupportedError, match="in it twice"):
+        _by_group(tmp_path, held, tops).refresh()
+    assert held == before
+
+
+def test_a_sink_that_reads_back_or_a_node_with_exact_sums_goes_on(tmp_path):
+    _put(tmp_path, NEAR)
+
+    class Readable(ByGroup):
+        writes_atomically = True
 
         def write(self, change):
             self.held["record"] = change.contract
 
         def source(self):
-            return DeltaSource(str(tmp_path / "t")) if readable else None
+            return DeltaSource(str(tmp_path / "t"))
 
-    node = tops(DeltaSource(str(tmp_path / "t"), name="t")).write(ByGroup(held))
-    for _i in range(2):
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            node.refresh()
-        said = [w for w in caught if "may leave a row in it twice" in str(w.message)]
-        assert len(said) == (0 if readable else 1)
+    @sv.transform(requires={"t": REQUIRES})
+    def exact(t):
+        return t.group_by("g").aggregate(s=t.x.sum(), top=t.count())
+
+    for node, sink in ((tops, Readable), (exact, ByGroup)):
+        held: dict[str, Any] = {"rows": Counter(), "record": None}
+        _by_group(tmp_path, held, node, sink).refresh()
+        assert held["record"] is not None
+    _put(tmp_path, [(1, 2.0)])
+    _by_group(tmp_path, held, exact).refresh()
+    assert sorted(held["rows"].elements()) == [(1, 3.0, 4), (2, 5.0, 1)]
 
 
 @pytest.mark.parametrize("engine", PROFILED)
