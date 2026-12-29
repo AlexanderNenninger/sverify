@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 V12 = "https://schemas.getdbt.com/dbt/manifest/v12.json"
 NOTE = "does not make that table anew"
 OWN = "the project builds that table itself"
+FILES = "the project may write files itself"
 CONTRACT = {"materialized": "table", "contract": {"enforced": True}}
 BIGINT = {"id": {"name": "id", "data_type": "bigint"}}
 
@@ -35,12 +36,13 @@ def _check(
     catalog: str | None = None,
     source: str = "o",
     writer: dict[str, Any] | None = None,
+    meta: dict[str, Any] | None = None,
 ) -> CheckResult:
     """The check of a chain of models over one source, or a `base` of another kind with the
     `base_config` and the type `catalog` in catalog.json, each reading the one before it. Each
     has a `not_null` test, of its `severity` (None: no test), which follows from the
     source's. A model's `sql` has `{table}` for what it reads. The project also has the node
-    `writer`, and the source's relation name is `source`."""
+    `writer`, and the source's relation name is `source` and its meta `meta`."""
     src = "source.shop.raw.o" if base == "source" else f"{base}.shop.o"
     nodes: dict[str, Any] = {}
 
@@ -104,6 +106,7 @@ def _check(
         "relation_name": source if base == "source" else "o",
         "columns": {"id": {"data_type": "bigint"}},
         "config": {"materialized": base} | (base_config or {}),
+        "meta": meta or {},
     }
     if base == "seed":
         (root / "o.csv").write_text("id\n1\n", encoding="utf-8")
@@ -113,7 +116,8 @@ def _check(
         (root / "target" / "catalog.json").write_text(json.dumps({"nodes": {src: entry}}))
     (root / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     result = sverify_dbt.check(root, counterexamples=0)
-    assert all(m.refused is None for m in result.models), str(result)
+    # A Python model `w` is never read.
+    assert all(m.refused is None for m in result.models if m.name != "w"), str(result)
     return result
 
 
@@ -574,3 +578,130 @@ def test_a_source_over_a_table_the_project_builds(make_project, over: str, chang
     status = {r.node.name: str(r.status) for r in run.result.results}
     if (over, change) != ("seed", "rows"):  # there dbt's order decides
         assert status["unique_m_a"] == "warn", status
+
+
+FILE = {"external_location": "o.parquet"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "meta", "overrides"),
+    [
+        ("external", FILE, ()),
+        ("external", {"plugin": "excel"}, ()),
+        ("a_packages_own", FILE, ()),
+        ("table", FILE, ("table",)),
+    ],
+    ids=["external", "plugin-source", "unknown", "overridden"],
+)
+def test_the_readers_of_a_file_keep_their_tests_where_the_project_writes_files(
+    tmp_path: Path, kind: str, meta: dict[str, Any], overrides: tuple[str, ...]
+) -> None:
+    """dbt may run the source's tests before it writes the file (#6525)."""
+    writer = _writer("model", "w", materialized=kind)
+    models = [("up", {"materialized": "view"}), ("down", {"materialized": "view"})]
+    result = _check(tmp_path, models, writer=writer, meta=meta, overrides=overrides)
+    for name in ("up", "down"):
+        assert [t.status for t in result[name].tests] == ["proved"], str(result)
+        [note] = [n for n in result[name].notes if FILES in n]
+        assert "it reads source('raw', 'o'), " in note and "(ref('w'))" in note
+        assert not _marked(result, name) and not _marked(result, name, OWN)
+    assert _skippable(result) == []
+
+
+@pytest.mark.parametrize(
+    ("writer", "meta"),
+    [
+        (None, FILE),
+        (_writer("model", "w", materialized="table"), FILE),
+        (_writer("model", "w", materialized="incremental"), {"plugin": "excel"}),
+        (_writer("seed", "w", materialized="seed"), FILE),
+        # The source is a table of the database.
+        (_writer("model", "w", materialized="external"), None),
+    ],
+    ids=["no-writer", "table", "incremental", "seed", "no-file"],
+)
+def test_the_readers_of_a_file_keep_the_skips_where_the_project_writes_none(
+    tmp_path: Path, writer: dict[str, Any] | None, meta: dict[str, Any] | None
+) -> None:
+    result = _check(tmp_path, READERS, writer=writer, meta=meta)
+    assert _skippable(result) == ["up_id", "down_id"]
+    assert not _marked(result, "up", FILES)
+
+
+def test_a_contract_on_a_table_ends_the_mark_of_a_file(tmp_path: Path) -> None:
+    writer = _writer("model", "w", materialized="external")
+    models = [("up", CONTRACT | {"columns": BIGINT}), LAST]
+    result = _check(tmp_path, models, writer=writer, meta=FILE)
+    assert _marked(result, "up", FILES) and not _marked(result, "down", FILES)
+    assert _skippable(result) == ["down_id"]
+
+
+@pytest.mark.parametrize("change", ["rows", "type"])
+@pytest.mark.parametrize("where", ["given", "default", "glob"])
+def test_a_source_over_a_file_the_project_writes(make_project, where: str, change: str) -> None:
+    """The issue's steps with dbt on one thread. After the change, `a` is 1 twice; a disabled
+    `external` model writes nothing."""
+    from conftest import dbt
+
+    config = "materialized='external'" + ", location='out/b.parquet'" * (where != "default")
+    built = f"{{{{ config({config}) }}}}\nselect id, %s as amount from {{{{ ref('s') }}}}\n"
+    rows = change == "rows"
+    kind = "integer" if rows else "decimal(10,2)"
+    root = make_project(
+        {
+            "seeds/s.csv": "id,amount\n1,1\n2,2\n",
+            "seeds/_s.yml": f"""\
+            version: 2
+            seeds:
+              - name: s
+                config: {{column_types: {{id: bigint, amount: "{kind}"}}}}
+            """,
+            "models/built.sql": built % "cast(amount as integer)",
+            "models/m.sql": "select cast(amount as integer) as a from {{ source('app', 'o') }}\n",
+            "models/_m.yml": """\
+            version: 2
+            sources:
+              - name: app
+                tables:
+                  - name: o
+                    meta: {external_location: "LOCATION"}
+                    columns:
+                      - {name: id, data_type: bigint}
+                      - {name: amount, data_type: integer, data_tests: [unique, not_null]}
+            models:
+              - name: m
+                columns: [{name: a, data_tests: [{unique: {config: {severity: warn}}}]}]
+            """,
+        }
+    )
+    (root / "out").mkdir()
+    # dbt runs in another directory, so each path is absolute.
+    folder = root / "out"
+    files = {"given": "b.parquet", "default": "built.parquet", "glob": "*.parquet"}
+    for path in (root / "models").iterdir():
+        text = path.read_text().replace("LOCATION", str(folder / files[where]))
+        path.write_text(text.replace("'out/", f"'{folder}/"))
+    profile = (root / "profiles.yml").read_text()
+    (root / "profiles.yml").write_text(
+        profile.replace("type: duckdb", f"type: duckdb, external_root: '{folder}'")
+    )
+    dbt(root, "build", "--select", "s", "built")
+    dbt(root, "build", "--exclude", "test_type:data")
+    (root / "seeds" / "s.csv").write_text(f"id,amount\n1,1\n2,{'1' if rows else '1.4'}\n")
+    sql = (root / "models" / "built.sql").read_text()
+    (root / "models" / "built.sql").write_text(sql.replace("cast(amount as integer)", "amount"))
+    dbt(root, "compile")
+    result = sverify_dbt.check(root, counterexamples=0)
+    assert "unique_m_a" in {t.name for t in result.proved_tests}, str(result)
+    assert _marked(result, "m", FILES) and _skippable(result) == [], str(result)
+
+    runner = pytest.importorskip("dbt.cli.main").dbtRunner()
+    run = runner.invoke(["build", "--project-dir", str(root), "--profiles-dir", str(root)])
+    status = {r.node.name: str(r.status) for r in run.result.results}
+    assert status["unique_m_a"] == "warn", status
+
+    disabled = sql.replace("config(", "config(enabled=false, ")
+    (root / "models" / "built.sql").write_text(disabled)
+    dbt(root, "compile")
+    result = sverify_dbt.check(root, counterexamples=0)
+    assert _skippable(result) == ["unique_m_a"], str(result)
