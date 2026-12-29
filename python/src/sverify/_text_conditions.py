@@ -15,7 +15,6 @@ import ibis.expr.types as ir
 
 from sverify.conditions import (
     Inferred,
-    PlannedCondition,
     TableCondition,
     TextFact,
     outside,
@@ -95,24 +94,23 @@ def text_condition(col: str, fact: TextFact, nulls: bool = True) -> Inferred:
 def declared_text(cond: Condition, table: ir.Table) -> Inferred | None:
     """The text condition that a stated `cond` on `table` is; None where it is no such
     condition. An Ibis one is told by its expression, on whichever table it was written
-    (`_.s`, `t.s`, a lambda); a string by the SQL that a report prints, its column quoted
-    or not, or by the Ibis code, which an export keeps as the
-    condition's text. Either may leave out that NULL passes: it then rejects more rows."""
+    (`_.s`, `t.s`, a lambda); a SQL one by the SQL that a report prints, its column quoted
+    or not. Either may leave out that NULL passes: it then rejects more rows."""
     if isinstance(cond, Inferred):
         return cond if cond.fact and cond.column in table.columns else None
-    if isinstance(cond, TableCondition | PlannedCondition):
+    if isinstance(cond, TableCondition):
         return None
     ways = itertools.product(get_args(TextFact), (True, False))
     if isinstance(cond, str):
         stated = squeeze(cond)
-        if not any(f in stated for f in ("strlen", "regexp_matches", "re_search")):
+        if not any(f in stated for f in ("strlen", "regexp_matches")):
             return None
         named = [c for c in table.columns if names(c)[1][1:-1] in cond]
         for col, (fact, nulls) in itertools.product(named, ways):
             c = text_condition(col, fact, nulls)
             # Unquoted, only an identifier names a column: `upper(s)` is a call.
             bare = c.replace(names(col)[1], col) if col.isidentifier() else c
-            if table[col].type().is_string() and stated in map(squeeze, (c, bare, c.text)):
+            if table[col].type().is_string() and stated in (squeeze(c), squeeze(bare)):
                 return c
         return None
     try:

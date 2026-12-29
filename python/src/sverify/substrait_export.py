@@ -1892,12 +1892,10 @@ def _refuse_unverified(report: Report) -> None:
 
 
 def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
-    import ibis
     from google.protobuf import struct_pb2
 
     from sverify import routes
     from sverify._substrait_ranges import without_guards
-    from sverify._text_conditions import declared_text
     from sverify.conditions import Inferred, TableCondition, label
     from sverify.engine import written_plan
     from sverify.report import _assumption
@@ -1949,14 +1947,9 @@ def _export(report: Report, shims: Shims = "apply") -> tuple[Json, Any]:
     for table, conds in report._conditions.items():
         inferred = {str(x) for x in report._inferred.get(table, [])}
         for cond in conds:
-            # A text condition on a bound table or in a lambda has no label that says
-            # what it states: the export keeps the Ibis code on `_` (#6636).
-            told = None
-            if not isinstance(cond, str) and table in report.inputs:
-                told = declared_text(cond, ibis.table(report.inputs[table], name=table))
             entry = condition_cls(
                 table=table,
-                text=label(cond) if told is None else told.text,
+                text=label(cond),
                 inferred=str(cond) in inferred and isinstance(cond, str),
             )
             if isinstance(cond, TableCondition):

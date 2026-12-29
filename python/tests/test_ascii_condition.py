@@ -285,33 +285,15 @@ def test_a_column_named_like_an_expression_is_read_only_in_quotes():
         )
 
 
-@pytest.mark.parametrize(
-    "state",
-    [
-        lambda p: ~R.s.re_search(p) | R.s.isnull(),
-        lambda p: lambda t: ~t.s.re_search(p),
-        lambda p: ibis._.s.isnull() | ~ibis._.s.re_search(p),
-    ],
-    ids=["table", "lambda", "deferred"],
-)
-def test_an_export_keeps_what_a_text_condition_states(state):
-    """Through a plan that Substrait can hold: it has no `ILIKE`, nor the engines' `upper`."""
-    import pyarrow as pa
+def test_a_stated_text_condition_is_not_exported():
+    """Substrait has no regular expression, so no export has to say what one states."""
+    from sverify.errors import SverifyError
 
-    from sverify.engine import connect, put_table
-    from sverify.errors import PreconditionError
-
-    report = sv.verify(R.select("s"), requires={"t": [state(r"[^\x00-\x7f]")]})
-    assert (report._contract or {})["text"] == {"t": {"1": ["ascii"]}}
-    back = sv.Report.from_substrait(report.to_substrait())
-    assert back.verdict == sv.Verdict.PROVED
-    assert (back._contract or {})["text"] == {"t": {"1": ["ascii"]}}
-    con = connect()
-    put_table(con, "t", pa.table({"k": [1], "s": ["ab"], "u": ["é"]}))
-    assert back.run(con).num_rows == 1
-    put_table(con, "t", pa.table({"k": [1], "s": ["é"], "u": ["ab"]}))
-    with pytest.raises(PreconditionError):
-        back.run(con)
+    for c in (~R.s.re_search(r"[^\x00-\x7f]"), "strlen(s) = length(s)"):
+        report = sv.verify(R.select("s"), requires={"t": [c]})
+        assert report.verdict == sv.Verdict.PROVED
+        with pytest.raises(SverifyError, match="not a function of Substrait"):
+            report.to_substrait()
 
 
 ASCII = "strlen(s) = length(s)"
