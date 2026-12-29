@@ -68,6 +68,76 @@ def test_a_refresh_leaves_out_a_struct_and_keeps_a_partition_column(rows, spark,
     assert sorted((r["k"], r["p"]) for r in got) == want
 
 
+#: Columns Spark's loader has no type for.
+UNTYPED = {
+    "struct": (STRUCT, {"x": 1, "y": "a"}),
+    "list": (pa.list_(STRUCT), [{"x": 1, "y": None}]),
+    "map": (pa.map_(pa.string(), STRUCT), [("a", {"x": 1, "y": "a"})]),
+}
+FILTERS = {
+    "sql": lambda w: sv.sql("SELECT k FROM w WHERE k > 0")(w),
+    "ibis": lambda w: w.filter(w.k > 0).select("k"),
+    "group": lambda w: sv.sql("SELECT k, count(*) AS n FROM w WHERE k > 0 GROUP BY k")(w),
+}
+
+
+@pytest.mark.filterwarnings("error::sverify.errors.SverifyWarning")
+@pytest.mark.parametrize("rows", [2, 0])
+@pytest.mark.parametrize("step", FILTERS)
+@pytest.mark.parametrize("of", UNTYPED)
+def test_a_filter_refreshes_over_a_column_without_a_spark_type(of, step, rows, spark, tmp_path):
+    """The pipeline keeps the source's rows in Spark's store (#6533): through an insert, an
+    empty batch, a delete and a new job, and no state is added up in the driver."""
+    pytest.importorskip("deltalake")
+    from deltalake import DeltaTable, write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    uri, out = str(tmp_path / "w"), str(tmp_path / "out")
+    arrow, value = UNTYPED[of]
+
+    def data(ks):
+        values = [value if k % 2 else None for k in ks]
+        return pa.table({"k": pa.array(ks, pa.int32()), "c": pa.array(values, arrow)})
+
+    def job():
+        return DeltaSource(uri, name="w").pipe(FILTERS[step]).write(DeltaSink(out))
+
+    def stored():
+        return sorted(r["k"] for r in DeltaTable(out).to_pyarrow_table().to_pylist())
+
+    ks = [1, 2][:rows]
+    write_deltalake(uri, data(ks))
+    node = job()
+    node.refresh(engine=spark)
+    assert stored() == ks
+    for batch in ([3, 4, 0], []):
+        write_deltalake(uri, data(batch), mode="append")
+        node.refresh(engine=spark)
+    assert stored() == [*ks, 3, 4]
+    DeltaTable(uri).delete("k = 3")
+    node.refresh(engine=spark)
+    assert stored() == [*ks, 4]
+    write_deltalake(uri, data([5]), mode="append")
+    job().refresh(engine=spark)
+    assert stored() == [*ks, 4, 5]
+
+
+@pytest.mark.parametrize("value", [None, {"x": 1, "y": "a"}])
+def test_a_filter_that_reads_a_struct_is_refused_also_where_all_are_null(value, spark, tmp_path):
+    """It would run until the first value arrives."""
+    pytest.importorskip("deltalake")
+    from deltalake import write_deltalake
+
+    from sverify.io import DeltaSink, DeltaSource
+
+    uri = str(tmp_path / "w")
+    write_deltalake(uri, _table(STRUCT, value, 2))
+    node = DeltaSource(uri, name="w").pipe(lambda w: w.filter(w.k > 0).select("k", "c"))
+    with pytest.raises((TypeError, sv.errors.UnsupportedError), match="struct|STRUCT"):
+        node.write(DeltaSink(str(tmp_path / "out"))).refresh(engine=spark)
+
+
 def test_a_column_the_plan_names_still_needs_a_type():
     """Left out only where no read of the plan names it, also when the session
     already holds the table."""

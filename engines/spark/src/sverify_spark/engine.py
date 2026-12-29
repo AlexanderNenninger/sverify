@@ -249,9 +249,13 @@ def _typed(table: Any, read: Collection[str]) -> Any:
         TypeError: The plan names one of them (`read`), an equality delete
             compares it, or the table has no other column.
     """
-    from sverify.engines import Scan
+    from sverify.engines import Native, Scan
 
     if not isinstance(table, pa.Table | Scan):
+        if isinstance(table, Native):  # a stored state, which holds a stand-in for one
+            for f in table.schema:
+                if f.name in read:
+                    spark_type(f.type)
         return table
     if isinstance(table, Scan):
         read = {*read, *(c for e in table.equality for c in e.columns)}
