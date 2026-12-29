@@ -2160,12 +2160,12 @@ class IcebergSink(_TableSink[Table]):
                 files = change._write_files(directory, target)
                 if files is None:
                     raise _NoFiles
-                metas = [pq.ParquetFile(f).metadata for f in files]
-                broken = change._checks_broken() | change._nulls_broken(metas, self.location)
+                footers = {f: pq.ParquetFile(f).metadata for f in files}
+                broken = change._checks_broken() | change._nulls_broken(footers, self.location)
                 if broken:
                     raise breaks_constraints(self.location, contract, broken)
                 added = []
-                for f, meta in zip(files, metas, strict=True):
+                for f, meta in footers.items():
                     if not meta.num_rows:  # a file DuckDB may leave optional columns in
                         os.remove(f)
                         continue
@@ -2180,7 +2180,7 @@ class IcebergSink(_TableSink[Table]):
 
                 shutil.rmtree(directory, ignore_errors=True)
                 raise
-        return metas
+        return list(footers.values())
 
     def _write_arrow(self, table: Table, created: bool, change: SinkChange) -> SinkWrite:
         """Create or overwrite the table, or write the change as position

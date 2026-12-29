@@ -138,21 +138,52 @@ def breaks_constraints(location: str, contract: Contract, broken: dict[str, int]
     )
 
 
-def _footer_nulls(metas: list[pq.FileMetaData], column: str) -> int | None:
-    """The NULLs of a top-level `column` in files, from their footers; None
-    where a row group records no NULL count."""
+def _width(t: pa.DataType) -> int:
+    """How many Parquet leaves a column of type `t` has."""
+    if not pa.types.is_nested(t):
+        return 1
+    return sum(_width(t.field(i).type) for i in range(t.num_fields))
+
+
+def file_leaves(meta: pq.FileMetaData) -> dict[str, range]:
+    """The leaves of each top-level column of a file, by position. Their paths don't say it:
+    `a.b` is a column of that name, or the field `b` of a struct `a`."""
+    out, at = {}, 0
+    for f in meta.schema.to_arrow_schema():
+        out[f.name] = range(at, at := at + _width(f.type))
+    return out
+
+
+def _leaf_nulls(meta: pq.FileMetaData, leaf: int) -> int | None:
+    """The NULLs that a file's footer counts in a leaf; None where a row group has no count."""
     n = 0
-    for meta in metas:
-        leaves = {meta.schema.column(j).path: j for j in range(meta.num_columns)}
-        j = leaves.get(column)
-        if j is None:
+    for g in range(meta.num_row_groups):
+        stats = meta.row_group(g).column(leaf).statistics
+        if stats is None or not stats.has_null_count:
             return None
-        for g in range(meta.num_row_groups):
-            st = meta.row_group(g).column(j).statistics
-            if st is None or not st.has_null_count:
-                return None
-            n += st.null_count
+        n += stats.null_count
     return n
+
+
+def _file_nulls(
+    path: str, meta: pq.FileMetaData, field: pa.Field, leaves: dict[str, range]
+) -> int | None:
+    """The NULLs of the top-level column `field` in the file `path`, whose footer `meta` has
+    the `leaves`; None where the footer has no count for a column that isn't nested.
+
+    A leaf of a nested column counts a NULL list, an empty one and a NULL element alike, so
+    its count decides only where it is 0: then no value above it is NULL. Else the column is
+    read, and its own NULLs are counted (#6592)."""
+    counts = [_leaf_nulls(meta, j) for j in leaves.get(field.name, ())]
+    if not pa.types.is_nested(field.type):
+        return counts[0] if counts else None
+    if 0 in counts:
+        return 0
+    with pq.ParquetFile(path, metadata=meta) as file:
+        return sum(
+            batch.column(batch.schema.get_field_index(field.name)).null_count
+            for batch in file.iter_batches(columns=[field.name])
+        )
 
 
 class SinkChange:
@@ -282,20 +313,23 @@ class SinkChange:
         nulls = {f"{c} NOT NULL": rows.column(c).null_count for c in self.contract.not_null}
         return self._checks_broken() | {name: n for name, n in nulls.items() if n}
 
-    def _nulls_broken(self, metas: list[pq.FileMetaData], location: str) -> dict[str, int]:
+    def _nulls_broken(self, files: dict[str, pq.FileMetaData], location: str) -> dict[str, int]:
         """How many NULLs each NOT NULL column of the contract has in the
-        files whose footers are `metas`, by constraint name, where any do.
+        files that the engine wrote, whose footers `files` has by path, by
+        constraint name, where any do.
         Raises `ValueError` where a footer records no NULL count of one."""
         out: dict[str, int] = {}
-        for col in self.contract.not_null:
-            n = _footer_nulls(metas, col)
-            if n is None:
-                raise ValueError(
-                    f"{location}: the files the engine wrote record no NULL count of "
-                    f"{col}, which the table holds NOT NULL"
-                )
-            if n:
-                out[f"{col} NOT NULL"] = n
+        for path, meta in files.items():
+            leaves = file_leaves(meta)
+            for col in self.contract.not_null:
+                n = _file_nulls(path, meta, self.schema.field(col), leaves)
+                if n is None:
+                    raise ValueError(
+                        f"{location}: the files the engine wrote record no NULL count of "
+                        f"{col}, which the table holds NOT NULL"
+                    )
+                if n:
+                    out[f"{col} NOT NULL"] = out.get(f"{col} NOT NULL", 0) + n
         return out
 
     def _scan(self, scan: Scan | None) -> Scan | None:
