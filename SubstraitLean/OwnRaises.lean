@@ -240,6 +240,11 @@ def _root_.Substrait.AggFn.mayMeetOneNonFinite : AggFn → AVal → Bool
           varOf sample sqrt [.float c] != Value.null
   | _, _ => false
 
+/-- Does the engine's translation guard the group `g` at `stat_degenerate`? The user's own SQL has no
+such guard, so the engine's value may differ there. -/
+def guardsDegenerate (E : EngineProfile) (g : String) : Bool :=
+  E.obs.any fun (g', o, r) => g' == some g && o == "stat_degenerate" && r.shim.isSome
+
 /-- **The population variances whose value on the engine `E` may be 0 where the reference's is NaN**,
 each argument with its position (DD-3, duckdb-var-pop-one-value; ruling 662, R2). It asks an engine
 whose row at `stat_degenerate` names a guard: its translation writes the guard, the user's own SQL
@@ -248,9 +253,7 @@ is neither NaN nor infinite there. Remove this check with the guard, once DD-3 i
 DuckDB version that sverify supports (#6362). -/
 def ownVariances (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : List (Expr × String) :=
-  let guarded := E.obs.any fun (g, o, r) =>
-    g == some "agg.var" && o == "stat_degenerate" && r.shim.isSome
-  if !guarded then [] else
+  if !guardsDegenerate E "agg.var" then [] else
   (raiseSites cat false root).flatMap fun s =>
     let asked := s.measures.filter (·.fn.mayMeetOneNonFinite AVal.top)
     if asked.isEmpty then [] else
@@ -260,13 +263,28 @@ def ownVariances (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
       (asked.filter fun m => m.fn.mayMeetOneNonFinite
         (if t.rows || m.arg.tainted S t then AVal.top else m.arg.absD env [])).map fun m => (m.arg, s.what)
 
+/-- **The correlations of the plan, where the engine `E`'s own value may differ from the reference's**
+(ruling 665, R3): DuckDB gives NaN for one pair, for a side whose values are all equal, where the
+reference is NULL, and for a side whose squared deviations underflow to 0, where it is a number
+(duckdb-corr, duckdb-covar-zero-sign). No declared fact excludes such pairs, so each is listed. -/
+def ownCorrelations (E : EngineProfile) (cat : Catalog) (root : Rel) : List (Expr × String) :=
+  if !guardsDegenerate E "agg.stat" then [] else
+  (raiseSites cat false root).flatMap fun s =>
+    (s.measures.filter (·.fn == .corr)).map fun m => (m.arg, s.what)
+
+/-- Does the plan have a covariance? That the engine's own is the reference's for too few pairs is
+known from its facts and no theorem (ruling 665, R4). -/
+def hasCovariance (cat : Catalog) (root : Rel) : Bool :=
+  (raiseSites cat false root).any fun s => s.measures.any (·.fn matches .cov _)
+
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
-list, by its kind, expression, function and position, and `"raises_tested"`. `ownVariances` are
-listed there too, as `"degenerate variance"`. -/
+list, by its kind, expression, function and position, and `"raises_tested"`, why a run rests on
+tests here. `ownVariances` and `ownCorrelations` are listed there too, as `"degenerate variance"` and
+`"degenerate correlation"`. -/
 def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X : List String)
     (report : Json) : List (String × Json) :=
   match P.I? with
-  | none => [("raises", Json.arr #[]), ("raises_tested", toJson false)]
+  | none => [("raises", Json.arr #[]), ("raises_tested", Json.arr #[])]
   | some ⟨_, _, cat, A, F, _, root, T⟩ =>
     let found := ownIssues es E cat A F T X root
     let listed : List (String × String) :=
@@ -282,10 +300,15 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
           | some r => toJson r.name
           | none => Json.null),
         ("at", toJson what)]
-    let variances := (ownVariances E cat A F T X root).eraseDups.map fun (e, what) =>
-      Json.mkObj [("kind", toJson "degenerate variance"), ("expr", toJson e.render),
-        ("function", Json.null), ("at", toJson what)]
-    [("raises", Json.arr (rows ++ variances).toArray), ("raises_tested", toJson found.byRule)]
+    let degenerate (kind : String) (found : List (Expr × String)) :=
+      found.eraseDups.map fun (e, what) =>
+        Json.mkObj [("kind", toJson kind), ("expr", toJson e.render), ("function", Json.null),
+          ("at", toJson what)]
+    let statistics := degenerate "degenerate variance" (ownVariances E cat A F T X root) ++
+      degenerate "degenerate correlation" (ownCorrelations E cat root)
+    [("raises", Json.arr (rows ++ statistics).toArray),
+      ("raises_tested", toJson ((if found.byRule then ["domain_by_rule"] else []) ++
+        if hasCovariance cat root then ["covariance_by_facts"] else []))]
 
 /-! ## The check of the assumed preconditions, over rows and values the engine chose (#5272, #5615)
 
@@ -467,6 +490,17 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
 #guard variancesOn (varOver means false false (.field 1)) (upTo (FloatCode.ofInt 9)) ["sum_order"] ==
   [.field 1]
 #guard variancesOn (varOver means false false (.field 1)) (upTo (FloatCode.ofInt 9)) == []
+-- A correlation is always listed on DuckDB, over a window too, and a covariance never (ruling 665).
+private def pairsOver (f : AggFn) (window : Bool) : Rel :=
+  let pair : Expr := .bin .pair (.field 1) (.field 1)
+  if window then .window (.read "t") [0] [] [.agg { fn := f, arg := pair } [] .all]
+  else .aggregate (.read "t") [.field 0] [{ fn := f, arg := pair }]
+#guard letI := Boxes.Ambient.none
+  (builtinEngines.filter (·.name == "duckdb")).all fun E => [false, true].all fun w =>
+    (ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver .corr w)).length == 1 &&
+      [false, true].all fun sample =>
+        ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w) == [] &&
+          hasCovariance (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w)
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
 -- `FIRST` keeps a NULL on DuckDB, and is one of the values or NULL (#6545). A list's elements are too.

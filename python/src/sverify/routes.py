@@ -758,6 +758,9 @@ _BECAUSE = {
         "a function with a domain reads a rounded double, and no theorem says that its "
         "argument stays inside"
     ),
+    "covariance_by_facts": (
+        "the engine's own covariance of too few pairs is known from its facts, without a theorem"
+    ),
     "robust_by_facts": "a guarantee reads a rounded double by a step without a theorem",
     "bound": "a column's error bound has no theorem",
     "row_without_facts": "a row of the engine's profile has no evidence that covers it",
@@ -843,12 +846,21 @@ _ONE_NONFINITE = (
     "variance of rounded values such as averages, verify under the portable semantics"
 )
 
+#: `Epsilon.ownCorrelations` lists every `corr` under the engine's own semantics (ruling 665).
+_CORRELATION = (
+    "{engine}'s own `corr` is NaN for one pair and for a side whose values are all equal, where "
+    "the portable semantics gives NULL, and for a side whose values lie so close together that "
+    "their squared differences are 0, where it gives a number: verify under the portable semantics"
+)
+
 
 def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     """What `engine`'s own values may raise at one call, in the words of the refusal on the
     translated route: `row` is one of the checker's `meaning["raises"]` (ruling 527)."""
     if row["kind"] == "degenerate variance":
         return _ONE_NONFINITE.format(engine=engine)
+    if row["kind"] == "degenerate correlation":
+        return _CORRELATION.format(engine=engine)
     if row["kind"] == "division by zero":
         return _DIVISOR.format(engine=engine)
     if row["kind"] == "overflow to infinity":

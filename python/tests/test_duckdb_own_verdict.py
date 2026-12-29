@@ -515,6 +515,73 @@ def test_dd_3_a_population_variance_of_one_nan_is_zero_on_duckdb(fn):
     assert math.isnan(row["s"])
 
 
+#: Per case, the pairs (ruling 665).
+PAIRS = {
+    "one pair": [(1.0, 2.0)],
+    "a constant side": [(1.0, 2.0), (1.0, 3.0)],
+    "no pairs": [(None, 1.0), (2.0, None)],
+    "underflow": [(1e-200, -1e-200), (-1e-200, 1e-200)],
+}
+
+
+def _pairs(case: str) -> pa.Table:
+    x, y = zip(*PAIRS[case], strict=True)
+    return pa.table({"x": pa.array(x, pa.float64()), "y": pa.array(y, pa.float64())})
+
+
+def _statistic(fn: str, ibis_plan: bool) -> sv.Report:
+    """`fn` of two bounded columns, under DuckDB's own semantics."""
+    how = {"corr": "pop", "covar_pop": "pop", "covar_samp": "sample"}[fn]
+    t = ibis.table({"x": "float64", "y": "float64"}, name="t")
+    call = t.x.corr(t.y, how=how) if fn == "corr" else t.x.cov(t.y, how=how)
+    bound = "(x IS NULL OR x BETWEEN -1000 AND 1000) AND (y IS NULL OR y BETWEEN -1000 AND 1000)"
+    return sv.verify(
+        t.aggregate(s=call) if ibis_plan else f"SELECT {fn}(x, y) AS s FROM t",
+        **({} if ibis_plan else {"tables": {"t": {"x": "DOUBLE", "y": "DOUBLE"}}}),
+        requires={"t": [bound, sv.max_rows(1000)]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+
+
+@pytest.mark.parametrize("ibis_plan", [False, True], ids=["sql", "ibis"])
+def test_a_correlation_is_refused_for_what_duckdb_gives(ibis_plan):
+    [e] = _statistic("corr", ibis_plan).errors
+    assert e.kind == "own_raise" and "`corr` is NaN for one pair" in str(e), e
+
+
+@pytest.mark.parametrize("case", PAIRS)
+def test_duckdbs_own_correlation_is_nan_where_the_plans_is_not(case):
+    """When this fails, look at `Epsilon.ownCorrelations` again (#6362)."""
+    own = duckdb.connect()
+    own.register("t", _pairs(case))
+    [(value,)] = own.sql("SELECT corr(x, y) FROM t").fetchall()
+    assert value is None if case == "no pairs" else math.isnan(value)
+
+
+@pytest.mark.parametrize("ibis_plan", [False, True], ids=["sql", "ibis"])
+@pytest.mark.parametrize("fn", ["covar_pop", "covar_samp"])
+def test_a_covariance_of_too_few_pairs_is_duckdbs(fn, ibis_plan):
+    """No option of the profile refuses it. Its run gives native DuckDB's value and the portable
+    semantics' own, and rests on facts."""
+    report = _statistic(fn, ibis_plan)
+    assert not report.errors, report.errors
+    assert report.route("duckdb").evidence == "tested"
+    portable = sv.verify(
+        f"SELECT {fn}(x, y) AS s FROM t",
+        tables={"t": {"x": "DOUBLE", "y": "DOUBLE"}},
+        counterexamples=0,
+    )
+    for case in PAIRS:
+        own, con = duckdb.connect(), sv.connect()
+        own.register("t", _pairs(case))
+        con.put("t", _pairs(case))
+        [(native,)] = own.sql(f"SELECT {fn}(x, y) FROM t").fetchall()
+        [row] = report.run(con, "duckdb").to_pylist()
+        [written] = portable.run(con, "duckdb", unverified=True).to_pylist()
+        assert row["s"] == native == written["s"], case
+
+
 #: Three `0.1`s, whose exact mean is `0.1` and DuckDB's above it (#5309): per expression over
 #: the mean `a`, how the report names the call, and the same with its argument clamped.
 ROUNDED = {

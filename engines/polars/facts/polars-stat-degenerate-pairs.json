@@ -1,0 +1,57 @@
+{
+  "id": "polars-stat-degenerate-pairs",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "`corr` and `cov` of too few pairs, a constant side, and one pair with a NaN or an infinity",
+  "verdict": "`cov` as the reference, but for `ddof=0` of one pair with a NaN or an infinity: 0 grouped, NaN ungrouped; `corr` NaN for one pair or a constant side, NULL for no pairs",
+  "area": "aggregates",
+  "options": [
+    "stat_degenerate"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_degenerate",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "corr",
+    "covar_pop",
+    "covar_samp"
+  ],
+  "settings": {},
+  "description": [
+    "On the streaming engine. `cov` with `ddof=1` is NULL for no pairs and for one, and 0 for a constant side. With `ddof=0` it is NULL for no pairs and 0 for one pair or a constant side.",
+    "Of one pair with a NaN or an infinity, `cov` with `ddof=0` is NaN ungrouped and 0.0 grouped, as DuckDB's `var_pop` of one NaN is (DD-3). The translation decides both cases before it reads the value: NaN for a NaN (`shims.cov_guard`), and a raise for an infinity.",
+    "`corr` is NULL for no pairs, and NaN for one pair and for a constant side here; ungrouped, a constant side of more rows may give a number (polars-corr-degenerate-ungrouped). It is NaN for the pairs (1e-200, -1e-200) and (-1e-200, 1e-200), whose squares underflow."
+  ],
+  "reference": [
+    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN or an infinity gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it."
+  ],
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "claude/6362-corr (#6362)",
+      "evidence": [
+        {
+          "sql": "pl.DataFrame({'g': [1], 'x': [nan], 'y': [2.0]}).lazy().group_by('g').agg(pl.cov('x', 'y', ddof=0)).collect(engine='streaming')",
+          "observed": "0.0"
+        },
+        {
+          "sql": "the same with .select(pl.cov('x', 'y', ddof=0)) in place of the group_by",
+          "observed": "nan"
+        }
+      ],
+      "notes": "Each input ungrouped and as the one group of a `GROUP BY`: no pairs, a NULL on one side only, one pair, one pair beside half-NULL ones, a constant side, one pair with a NaN or an infinity on a side, a side of both zeros, and pairs whose squares underflow."
+    }
+  ],
+  "issues": [
+    6362
+  ]
+}

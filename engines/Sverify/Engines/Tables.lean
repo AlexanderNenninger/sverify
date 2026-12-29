@@ -603,36 +603,59 @@ def degenerateFacts : List (String × AggFn × List Value × Bool × Bool) :=
     ("duckdb-var-pop-one-value", .var false true, [inf], true, true),
     ("duckdb-var-pop-one-value", .var false false, [d 3], false, false),
     ("duckdb-var-distribution", .var true false, [d 3], true, false),
-    ("duckdb-var-pop-one-value", .cov false, [.list [.float FloatCode.nan, .float FloatCode.nan]],
-      false, false),
-    -- `CORR` is NaN for one pair or a constant side, where the reference is NULL.
-    ("duckdb-corr", .corr, [p 1 2], true, true),
-    ("duckdb-corr", .corr, [p 1 2, p 1 3], true, true),
-    ("polars-corr-2", .corr, [p 1 2], true, true),
-    ("polars-corr-2", .corr, [p 1 2, p 1 3], true, true),
     ("polars-corr-degenerate-ungrouped", .corr, [p 1 2, p 1 3, p 1 5], true, true),
-    -- `cov` of no pairs or one pair matches the reference.
-    ("polars-corr-degenerate-ungrouped", .cov true, [], true, false),
-    ("polars-corr-degenerate-ungrouped", .cov true, [p 1 2], true, false),
     -- NaN for one NaN or ±∞, a one-row streaming input included, as in the reference.
     ("polars-var-pop-one-nan-2", .var false false, [nan], true, false),
     ("polars-var-pop-one-nan-2", .var false false, [inf], true, false),
     ("polars-var-pop-one-nan-2", .var false false, [nan, d 1], false, false),
     -- A sample of one is NULL, as in the reference.
     ("polars-var-std-streaming", .var true false, [d 3], true, false),
-    -- Spark: NaN for one NaN, NULL for one pair or a constant side, as in the reference.
+    -- Spark: NaN for one NaN, as in the reference.
     ("spark-var-pop-one-nan", .var false false, [nan], true, false),
     ("spark-var-pop-one-nan", .var false false, [nan, d 1], false, false),
     ("spark-var-stddev", .var true false, [d 3], true, false),
     ("spark-var-stddev", .var false true, [d 3], false, false),
-    ("spark-nonfinite-aggregates", .var false false, [inf, d 1], false, false),
-    ("spark-corr", .corr, [p 1 2], true, false),
-    ("spark-corr", .corr, [p 1 2, p 1 3], true, false)]
+    ("spark-nonfinite-aggregates", .var false false, [inf, d 1], false, false)]
 
 #guard degenerateFacts.all fun (_, f, vs, inScope, differs) =>
   f.degenerate vs == inScope && (!differs || inScope)
 -- Polars's and Spark's variances have none, so their rows at `agg.var` need no shim (ruling 662, R6).
 #guard degenerateFacts.all fun (fact, f, _, _, differs) =>
   !(f matches .var _ _) || !differs || fact == "duckdb-var-pop-one-value"
+
+/-- The degenerate inputs of `CORR` and `COVAR_*` (ruling 665, C2): no pairs, one pair, a constant
+side, a NULL on one side only, one pair with a NaN and one with an infinity. -/
+def degeneratePairs : List (List Value) :=
+  let d (i : Int) : Value := .float (FloatCode.ofInt i)
+  [[], [.list [d 1, d 2]], [.list [d 1, d 2], .list [d 1, d 3]], [.list [.null, d 1], .list [d 2, .null]],
+   [.list [.float FloatCode.nan, d 2]], [.list [.float FloatCode.posInf, d 2]]]
+
+/-- What each engine's own function gives on `degeneratePairs`, by the fact that records it. -/
+def degeneratePairFacts : List (String × AggFn × List Value) :=
+  let z : Value := .float (FloatCode.ofInt 0)
+  let nan : Value := .float FloatCode.nan
+  let samp : List Value := [.null, .null, z, .null, .null, .null]
+  let pop : List Value := [.null, z, z, .null, nan, nan]
+  [("duckdb-stat-degenerate-pairs", .corr, [.null, nan, nan, .null, nan, nan]),
+   ("duckdb-stat-degenerate-pairs", .cov true, samp), ("duckdb-stat-degenerate-pairs", .cov false, pop),
+   ("polars-stat-degenerate-pairs", .corr, [.null, nan, nan, .null, nan, nan]),
+   ("polars-stat-degenerate-pairs", .cov true, samp),
+   -- Grouped. Ungrouped the last two are NaN.
+   ("polars-stat-degenerate-pairs", .cov false, [.null, z, z, .null, z, z]),
+   ("spark-stat-degenerate-pairs", .corr, [.null, .null, .null, .null, .null, .null]),
+   ("spark-stat-degenerate-pairs", .cov true, samp), ("spark-stat-degenerate-pairs", .cov false, pop)]
+
+-- Each value is the reference's, or its input is in `stat_degenerate`'s scope. Polars's covariance of
+-- one NaN or infinity is neither: the guard of its `stat_algo` row decides it (`Polars.covGuard_covStat`),
+-- and the written query raises for an infinity.
+#guard letI := Boxes.Ambient.none
+  degeneratePairFacts.all fun (fact, f, got) => got.length == degeneratePairs.length &&
+    (degeneratePairs.zip got).all fun (vs, v) => f.apply vs == v || f.degenerate vs ||
+      (fact == "polars-stat-degenerate-pairs" && f == .cov false && nonFinite (pairCodes (pairsOf vs)) != none)
+-- `COVAR_*` differs from the reference at none on DuckDB and Spark, and `CORR` at none on Spark.
+#guard letI := Boxes.Ambient.none
+  degeneratePairFacts.all fun (fact, f, got) =>
+    fact == "polars-stat-degenerate-pairs" || (fact == "duckdb-stat-degenerate-pairs" && f == .corr) ||
+      degeneratePairs.map f.apply == got
 
 end Substrait

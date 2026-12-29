@@ -220,35 +220,6 @@ where a value is NaN, else Polars's own `corr` (`Polars.corr_degenerate_null`).
 section Stats
 open FloatCode Stat
 
-/-- The code of a double of the reference: the one zero `0`, or `±(2m + 1)`
-for a magnitude `m ≥ 1` (`FloatFormat.ofMag`). `canon` gives one for each
-code a column holds. -/
-def IsValueCode (c : Int) : Prop := c = 0 ∨ (c % 2 = 1 ∧ 3 ≤ c.natAbs)
-
-omit [Boxes.Ambient] in
-/-- **A side's numerator is `0` only where its doubles are all equal.** -/
-theorem all_eq_of_comomentNum_zero {cs : List Int} (hc : ∀ x ∈ cs, IsValueCode x)
-    (h : comomentNum cs = 0) : cs.all (· == cs.headD 0) = true := by
-  simpa [h] using (comomentNum_zero_iff hc).symm
-
-set_option exponentiation.threshold 2100 in
-omit [Boxes.Ambient] in
-/-- A NaN is past `fits`'s range. -/
-theorem fits_false_of_nan {cs : List Int} (h : nan ∈ cs) : fits cs = false := by
-  have hM : 2 ^ 1472 < maxMag := by
-    rw [maxMag_def]
-    exact Nat.lt_of_lt_of_le (Nat.pow_lt_pow_right (by decide) (by decide))
-      (Nat.le_mul_of_pos_left _ (by decide))
-  have hnan := nan_eq
-  have hs : ¬ (scaled nan).natAbs ≤ 2 ^ 1472 := by
-    unfold scaled
-    generalize (2 : Nat) ^ 1472 = A at hM ⊢
-    generalize nan = q at hnan ⊢
-    generalize maxMag = M at hM hnan
-    split <;> omega
-  simp only [fits, Bool.and_eq_false_iff, List.all_eq_false]
-  exact .inr ⟨nan, h, by simpa using hs⟩
-
 /-- Is every value of a side the same double, as the run tests it: every
 value NaN, or none NaN and Polars's `min` equal to its `max` (`==` of two
 doubles that are not NaN: one zero). Polars's `min` and `max` skip NaN, so
@@ -293,49 +264,10 @@ theorem flatSide_iff {rs : List Int} {mn mx : Value} (hv : ∀ x ∈ rs, DoubleC
       · exact .inl fun x hx => (heq x hx).trans hr
       · exact .inr ⟨fun x hx e => hr ((heq x hx).symm.trans e), by rw [heq c hc, heq d hd]⟩
 
-/-- `CORR` as the run writes it: NULL for fewer than two pairs or a flat side
-(`flatSide`, of the codes `xs` and `ys` Polars holds on each side, with its
-`min` and `max` of them), NaN where a value is NaN, else Polars's `body`. -/
-def corrGuard (vs : List Value) (xs ys : List Int) (mnx mxx mny mxy body : Value) : Value :=
-  if decide ((pairsOf vs).length < 2) || flatSide xs mnx mxx || flatSide ys mny mxy then .null
-  else if anyCode (fun c => decide (nan ≤ c)) (pairCodes (pairsOf vs)) then .float nan
-  else body
-
-omit [Boxes.Ambient] in
-theorem canon_pairsOf {vs : List Value} {p : Int × Int} (hp : p ∈ pairsOf vs) :
-    canon p.1 = p.1 ∧ canon p.2 = p.2 := by
-  simp only [pairsOf, List.mem_filterMap] at hp
-  obtain ⟨v, -, hv⟩ := hp
-  match v, hv with
-  | .list [.float a, .float b], hv =>
-    simp only [Option.some.injEq] at hv
-    subst hv
-    exact ⟨canon_idem a, canon_idem b⟩
-
-omit [Boxes.Ambient] in
-/-- A NaN among the pairs' codes is one of the sides' codes, `nan` itself. -/
-theorem nan_mem_of_anyCode {ps : List (Int × Int)}
-    (hle : ∀ p ∈ ps, p.1 ≤ nan ∧ p.2 ≤ nan) (hcan : ∀ p ∈ ps, canon p.1 = p.1 ∧ canon p.2 = p.2)
-    (h : anyCode (fun c => decide (nan ≤ c)) (pairCodes ps) = true) :
-    nan ∈ ps.map (·.1) ++ ps.map (·.2) := by
-  simp only [anyCode, pairCodes, List.any_flatMap, List.any_eq_true, List.any_cons, List.any_nil,
-    Bool.or_false, Bool.or_eq_true, decide_eq_true_eq] at h
-  obtain ⟨p, hp, h⟩ := h
-  simp only [List.mem_append, List.mem_map]
-  rcases h with h | h
-  · rw [(hcan p hp).1] at h; exact .inl ⟨p, hp, by have := (hle p hp).1; omega⟩
-  · rw [(hcan p hp).2] at h; exact .inr ⟨p, hp, by have := (hle p hp).2; omega⟩
-
-omit [Boxes.Ambient] in
-theorem nonFinite_of_anyCode {vs : List Value}
-    (h : anyCode (fun c => decide (nan ≤ c)) vs = true) : nonFinite vs = some nan := by
-  simp [nonFinite, h]
-
-set_option exponentiation.threshold 2200 in
-/-- **`Polars.corr_degenerate_null`**: the written `CORR` gives what `corrStat`
-allows on every input without an infinity (where the written plan raises,
-#257), wherever Polars's own `body` does on pairs without a NaN: NULL exactly
-where the reference says, by `flatSide_iff`, and the reference's NaN. -/
+/-- **`Polars.corr_degenerate_null`**: the written `CORR` (`Stat.corrGuard`, a side's flatness by
+`flatSide`, of the codes `xs` and `ys` Polars holds on each side, with its `min` and `max` of them)
+gives what `corrStat` allows on every input without an infinity (where the written plan raises,
+#257), wherever Polars's own `body` does on pairs without a NaN. -/
 theorem corr_degenerate_null {t : StatTol} {vs : List Value} {xs ys : List Int}
     {mnx mxx mny mxy body : Value}
     (hdx : ∀ x ∈ xs, DoubleCode x) (hdy : ∀ y ∈ ys, DoubleCode y)
@@ -345,64 +277,14 @@ theorem corr_degenerate_null {t : StatTol} {vs : List Value} {xs ys : List Int}
     (hcode : ∀ p ∈ pairsOf vs, IsValueCode p.1 ∧ IsValueCode p.2)
     (hfin : anyCode (fun c => decide (nan ≤ c)) (pairCodes (pairsOf vs)) = false →
       corrStat t vs body) :
-    corrStat t vs (corrGuard vs xs ys mnx mxx mny mxy body) := by
-  have hfx := flatSide_iff hdx hmnx hmxx
-  have hfy := flatSide_iff hdy hmny hmxy
-  rw [hx] at hfx
-  rw [hy] at hfy
-  have hle : ∀ p ∈ pairsOf vs, p.1 ≤ nan ∧ p.2 ≤ nan := fun p hp => by
-    have h1 : p.1 ∈ xs.map canon := hx ▸ List.mem_map_of_mem hp
-    have h2 : p.2 ∈ ys.map canon := hy ▸ List.mem_map_of_mem hp
-    obtain ⟨x, hxm, ex⟩ := List.mem_map.mp h1
-    obtain ⟨y, hym, ey⟩ := List.mem_map.mp h2
-    constructor
-    · rw [← ex]; exact canon_le_nan (hdx x hxm)
-    · rw [← ey]; exact canon_le_nan (hdy y hym)
-  have hap : AggFn.corr.apply vs = corrOf vs := by cases vs <;> rfl
-  unfold corrGuard
-  rw [hfx, hfy]
-  by_cases hD : (pairsOf vs).length < 2 ∨
-      ((pairsOf vs).map (·.1)).all (· == ((pairsOf vs).map (·.1)).headD 0) = true ∨
-      ((pairsOf vs).map (·.2)).all (· == ((pairsOf vs).map (·.2)).headD 0) = true
-  · have hg : (decide ((pairsOf vs).length < 2) ||
-        ((pairsOf vs).map (·.1)).all (· == ((pairsOf vs).map (·.1)).headD 0) ||
-        ((pairsOf vs).map (·.2)).all (· == ((pairsOf vs).map (·.2)).headD 0)) = true := by
-      rw [Bool.or_eq_true, Bool.or_eq_true]
-      rcases hD with h | h | h
-      · exact .inl (.inl (decide_eq_true h))
-      · exact .inl (.inr h)
-      · exact .inr h
-    simp only [hg, ↓reduceIte]
-    unfold corrStat
-    simp only [hD, ↓reduceIte]
-  · obtain ⟨hlen, hrest⟩ := not_or.mp hD
-    obtain ⟨hflx, hfly⟩ := not_or.mp hrest
-    have hg : (decide ((pairsOf vs).length < 2) ||
-        ((pairsOf vs).map (·.1)).all (· == ((pairsOf vs).map (·.1)).headD 0) ||
-        ((pairsOf vs).map (·.2)).all (· == ((pairsOf vs).map (·.2)).headD 0)) = false := by
-      rw [Bool.or_eq_false_iff, Bool.or_eq_false_iff]
-      exact ⟨⟨decide_eq_false hlen, Bool.eq_false_iff.mpr hflx⟩, Bool.eq_false_iff.mpr hfly⟩
-    simp only [hg, Bool.false_eq_true, ↓reduceIte]
-    by_cases hn : anyCode (fun c => decide (nan ≤ c)) (pairCodes (pairsOf vs)) = true
-    · simp only [hn, ↓reduceIte]
-      have hnf := nonFinite_of_anyCode hn
-      have hfit := fits_false_of_nan (nan_mem_of_anyCode hle (fun p hp => canon_pairsOf hp) hn)
-      have hnx : comomentNum ((pairsOf vs).map (·.1)) ≠ 0 := fun h0 =>
-        hflx (all_eq_of_comomentNum_zero (fun c hc => by
-          obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hc; exact (hcode p hp).1) h0)
-      have hny : comomentNum ((pairsOf vs).map (·.2)) ≠ 0 := fun h0 =>
-        hfly (all_eq_of_comomentNum_zero (fun c hc => by
-          obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hc; exact (hcode p hp).2) h0)
-      have hc : (decide ((pairsOf vs).length < 2) || comomentNum ((pairsOf vs).map (·.1)) == 0 ||
-          comomentNum ((pairsOf vs).map (·.2)) == 0) = false := by
-        simp [hlen, hnx, hny]
-      unfold corrStat
-      simp only [hD, hfit, hnf, Bool.false_eq_true, reduceCtorEq, ↓reduceIte, hap]
-      unfold corrOf
-      simp only [hc, Bool.false_eq_true, ↓reduceIte, hnf]
-    · simp only [Bool.not_eq_true] at hn
-      simp only [hn, Bool.false_eq_true, ↓reduceIte]
-      exact hfin hn
+    corrStat t vs (corrGuard vs (flatSide xs mnx mxx) (flatSide ys mny mxy) body) := by
+  refine corrGuard_corrStat (hx ▸ flatSide_iff hdx hmnx hmxx) (hy ▸ flatSide_iff hdy hmny hmxy)
+    (fun p hp => ?_) hcode hfin
+  have h1 : p.1 ∈ xs.map canon := hx ▸ List.mem_map_of_mem hp
+  have h2 : p.2 ∈ ys.map canon := hy ▸ List.mem_map_of_mem hp
+  obtain ⟨x, hxm, ex⟩ := List.mem_map.mp h1
+  obtain ⟨y, hym, ey⟩ := List.mem_map.mp h2
+  exact ⟨ex ▸ canon_le_nan (hdx x hxm), ey ▸ canon_le_nan (hdy y hym)⟩
 
 /-- `COVAR_SAMP` (`sample`) and `COVAR_POP` as the run writes them: NULL
 without pairs or for a sample of one, NaN where a value is NaN, else Polars's

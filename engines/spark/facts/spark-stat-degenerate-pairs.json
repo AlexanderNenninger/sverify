@@ -1,0 +1,56 @@
+{
+  "id": "spark-stat-degenerate-pairs",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "`corr` and `covar_*` of too few pairs, a constant side, and one pair with a NaN or an infinity",
+  "verdict": "the reference's value at each",
+  "area": "aggregates",
+  "options": [
+    "stat_degenerate"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_degenerate",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "corr",
+    "covar_pop",
+    "covar_samp"
+  ],
+  "settings": {},
+  "description": [
+    "`covar_samp` is NULL for no pairs and for one, and 0 for a constant side; `covar_pop` is NULL for no pairs, 0 for one pair or a constant side, and NaN for one pair with a NaN or an infinity; `corr` is NULL at each of them.",
+    "`corr` of the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) is NULL, where the reference is -1 (spark-corr-underflow)."
+  ],
+  "reference": [
+    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN or an infinity gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it."
+  ],
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "claude/6362-corr (#6362)",
+      "evidence": [
+        {
+          "sql": "SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM VALUES (1.0D, 2.0D) t(x, y)",
+          "observed": "NULL, NULL, 0.0"
+        },
+        {
+          "sql": "SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM VALUES (DOUBLE('NaN'), 2.0D) t(x, y)",
+          "observed": "NULL, NULL, NaN"
+        }
+      ],
+      "notes": "Each input ungrouped and as the one group of a `GROUP BY`: no pairs, a NULL on one side only, one pair, one pair beside half-NULL ones, a constant side, one pair with a NaN or an infinity on a side, a side of both zeros, and pairs whose squares underflow."
+    }
+  ],
+  "issues": [
+    6362
+  ]
+}
