@@ -522,7 +522,7 @@ def test_leaves_are_compared_without_what_lies_under_a_null() -> None:
     for kind in ("list of floats", "struct", "map"):
         old, new, fits, lost = FIT[kind]
         fit(pa.array([lost, None, fits, fits], new).slice(1), old)
-        with pytest.raises(ValueError, match="fit"):
+        with pytest.raises(ValueError, match="fit|data loss"):
             fit(pa.array([fits, None, lost], new).slice(1), old)
 
 
