@@ -453,7 +453,7 @@ def test_a_job_that_read_the_old_table_writes_after_the_other_one(
 
     monkeypatch.setattr(Sink, "_commit", races)
     two()
-    # The older rows replace the newer ones whole, until the next refresh. A Delta sink
+    # The older rows replace the newer ones whole, until the next refresh (#6550). A Delta sink
     # had rows of both tables here.
     assert lake.rows() == {10: 3}
     two()
