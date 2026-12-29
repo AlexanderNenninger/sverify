@@ -373,7 +373,7 @@ Of the 146 facts, 106 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 li
 | [range-offset-cast](spark-range-offset-cast.json) | no-finding | probe | none | — |
 | [rank](spark-rank.json) | no-finding | probe | 7 cases | — |
 | [rank-row-counter](spark-rank-row-counter.json) | decided | source | none | — |
-| [regex](spark-regex.json) | open | fuzz | 6 cases | 3600 of 3600 |
+| [regex](spark-regex.json) | shimmed | fuzz | 6 cases | 3600 of 3600 |
 | [repeat-count](spark-repeat-count.json) | open | probe | none | — |
 | [repeat-nonpositive](spark-repeat-nonpositive.json) | no-finding | probe | none | — |
 | [round](spark-round.json) | decided | fuzz | 7 cases | 11956 of 11956 |
