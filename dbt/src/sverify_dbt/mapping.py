@@ -663,8 +663,10 @@ def names_written(test: Test) -> set[tuple[str, bool]]:
     if args.get("quote_columns"):
         for k in _QUOTED_COLUMNS & args.keys():
             out |= {(x, True) for x in _as_list(args.pop(k)) if isinstance(x, str)}
-    texts = [test.where]
-    texts += [x for k, v in args.items() if k in _OWN for x in _as_list(v)]
+    own = _OWN
+    if not args.get("quote", args.get("quote_values", True)):  # the values are SQL then
+        own = own | {"values", "value_set"}
+    texts = [test.where, *(x for k, v in args.items() if k in own for x in _as_list(v))]
     for text in texts:
         if isinstance(text, str):
             out |= {
