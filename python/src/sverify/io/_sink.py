@@ -239,7 +239,9 @@ class SinkChange:
     def _reported(self) -> Mapping[str, dt.DataType]:
         """The types the node's report gives its columns; none without a report, or once
         a table it reads holds a number column at a type the reports don't cover: the
-        reports are those of the schemas that the node was built over."""
+        reports are those of the schemas that the node was built over. An Iceberg table holds
+        a SMALLINT or TINYINT as INTEGER, its smallest integer, so INTEGER covers them there
+        (#6618); in another format it says that the column has been widened."""
         view = self._view
         if view._prov is None:
             return {}
@@ -250,10 +252,10 @@ class SinkChange:
                 if not view.con.has(table := p.inputs.get(name, name)):
                     continue  # another step's result
                 now = view.con.schema(table)
+                least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
                 for c, t in schema.items():
-                    if _number(t.to_pyarrow()) and not (
-                        c in now.names and widens(now.field(c).type, t.to_pyarrow())
-                    ):
+                    want = _at_least(t.to_pyarrow(), least)
+                    if _number(want) and not (c in now.names and widens(now.field(c).type, want)):
                         return {}
         return view._prov.report.output
 
@@ -1509,6 +1511,15 @@ def _number(t: pa.DataType) -> str | None:
     while pa.types.is_list(t) or pa.types.is_large_list(t):
         t = t.value_type
     return "int" if pa.types.is_signed_integer(t) else None
+
+
+def _at_least(t: pa.DataType, least: pa.DataType | None) -> pa.DataType:
+    """`t` as a format holds it whose smallest integer is `least`, also in a list."""
+    if least is None or _number(t) != "int":
+        return t
+    if pa.types.is_signed_integer(t):
+        return least if widens(t, least) else t
+    return pa.list_(_at_least(t.value_type, least))
 
 
 def sink_types(

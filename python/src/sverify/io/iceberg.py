@@ -728,6 +728,8 @@ class IcebergSource(_TableSource):
             `"quarantine"`, `"hold"`, or None (`"error"`).
     """
 
+    _least_integer = pa.int32()
+
     _by_pyiceberg = True
     """Its rows may have come through pyiceberg's projection (`known_changes`, #5794, #6578)."""
 
