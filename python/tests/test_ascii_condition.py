@@ -12,7 +12,9 @@ import duckdb
 import ibis
 import pytest
 
-from sverify.contracts import _text_condition
+import sverify as sv
+from _engines import PROFILED
+from sverify._text_conditions import text_condition
 from sverify.sql.core import ascii_text
 from sverify_duckdb.dialect import DuckDBDialect
 
@@ -57,7 +59,7 @@ def test_the_guard_and_the_precondition_are_one_predicate(fact):
     def rows(where: str) -> set:
         return {r[0] for r in con.sql(f"SELECT s FROM t WHERE {where}").fetchall()}
 
-    cond = _text_condition("s", fact)
+    cond = text_condition("s", fact)
     # `verify` writes it without an engine (#3396), as DuckDB's dialect writes the guard.
     assert f"({cond.removeprefix('"s" IS NULL OR ')})".strip("()") == _guard(fact).strip("()")
     # The guard raises where the text is outside the fact (NULL passes its CASE); the
@@ -157,5 +159,111 @@ def test_a_space_inside_the_regex_is_not_squeezed_into_an_ascii_fact(pattern, fa
 
     from sverify.contracts import _declared_text
 
-    got = _declared_text(["s"], [~_.s.re_search(pattern)])
+    got = _declared_text(T, [~_.s.re_search(pattern)])
     assert got == ({"0": facts} if facts else {})
+
+
+R = ibis.table({"k": "int64", "s": "string", "u": "string"}, name="t")
+FACTS = ["ascii", "plain", "upper_agreed", "lower_agreed"]
+
+
+@pytest.mark.parametrize("fact", FACTS)
+def test_a_text_condition_is_read_in_each_way_it_is_written(fact):
+    """#6636: on `_`, on a bound table, in a lambda, and as the SQL a report prints."""
+    from ibis import _
+
+    from sverify.conditions import outside
+    from sverify.contracts import _declared_text
+
+    p = outside(fact)
+    sql = str(text_condition("s", fact))
+    bare = sql.removeprefix('"s" IS NULL OR ')
+    stated = [
+        _.s.isnull() | ~_.s.re_search(p),
+        ~_.s.re_search(p) | _.s.isnull(),
+        ~_.s.re_search(p),
+        R.s.isnull() | ~R.s.re_search(p),
+        lambda t: t.s.isnull() | ~t.s.re_search(p),
+        sql,
+        bare,
+        sql.replace('"s"', "s"),
+        f"({sql})",
+    ]
+    for c in stated:
+        assert _declared_text(R.schema(), [c]) == {"1": [fact]}, c
+
+
+@pytest.mark.parametrize("fact", FACTS)
+def test_a_condition_that_admits_other_text_states_no_fact(fact):
+    from ibis import _
+
+    from sverify.conditions import outside
+    from sverify.contracts import _declared_text
+
+    p = outside(fact)
+    sql = str(text_condition("s", fact))
+    stated = [
+        _.s.re_search(p),
+        _.u.isnull() | ~_.s.re_search(p),
+        _.s.isnull() | ~_.s.re_search(p) | (_.k > 0),
+        ~_.s.upper().re_search(p),
+        ~_.s.re_search(p[:-1]),
+        _.missing.isnull(),
+        R.mutate(s=R.u).s.isnull() | ~R.mutate(s=R.u).s.re_search(p),
+        f"{sql} OR k > 0",
+        sql.replace('"s" IS NULL', '"u" IS NULL'),
+        sql.replace("NOT", "") if "NOT" in sql else sql.replace("=", "<>"),
+    ]
+    for c in stated:
+        assert _declared_text(R.schema(), [c]) == {}, c
+
+
+#: Each way to give `verify` the plans of `PLANS`, whose reports suggest the conditions.
+GIVEN = {
+    "sql": lambda sql, **kw: sv.verify(sql, tables={"t": T}, **kw),
+    "ibis": lambda sql, **kw: sv.verify(sv.sql(sql, tables={"t": ibis.table(T, name="t")}), **kw),
+}
+
+
+@pytest.mark.parametrize("given", GIVEN)
+@pytest.mark.parametrize(("sql", "fact", "bad", "good"), PLANS)
+def test_each_condition_that_a_refusal_prints_is_accepted(sql, fact, bad, good, given):
+    """#6636: the Ibis code and the SQL of the suggestion, and `Needed.condition`."""
+    verify = GIVEN[given]
+    off = verify(sql)
+    assert off.verdict == sv.Verdict.UNPROVED
+    (need,) = off.needs
+    assert need.label in str(off) or need.sql in str(off)
+    code = eval(need.label, {"_": ibis._})  # noqa: S307 - the label is Ibis code
+    for c in (code, need.sql, need.condition):
+        assert verify(sql, requires={"t": [c]}).verdict == sv.Verdict.PROVED, c
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(("sql", "fact", "bad", "good"), PLANS)
+def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine):
+    """#6636: inferred, and stated in Ibis code and in SQL: a NULL passes, a value outside
+    the fact is refused."""
+    import pyarrow as pa
+
+    from sverify.engine import connect, put_table
+    from sverify.errors import PreconditionError
+    from sverify.report import InferredWarning
+
+    pytest.importorskip(f"sverify_{engine}")
+    if engine == "spark":
+        from spark_session import needs_jvm
+
+        needs_jvm()
+    (need,) = sv.verify(sql, tables={"t": T}).needs
+    with pytest.warns(InferredWarning):
+        reports = [sv.verify(sql, tables={"t": T}, on_inferred="warn")]
+    for c in (eval(need.label, {"_": ibis._}), need.sql):  # noqa: S307 - Ibis code
+        reports.append(sv.verify(sql, tables={"t": T}, requires={"t": [c]}))
+    con = connect()
+    for report in reports:
+        put_table(con, "t", pa.table({"s": [good, None, ""]}))
+        assert report.run(con, engine).num_rows == 3
+        put_table(con, "t", pa.table({"s": [good, bad, None]}))
+        with pytest.raises(PreconditionError):
+            report.run(con, engine)

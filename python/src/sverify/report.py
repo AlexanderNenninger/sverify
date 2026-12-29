@@ -54,6 +54,7 @@ from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
+from sverify._text_conditions import declared_text
 from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.black_box import Law
@@ -4220,8 +4221,10 @@ def condition_query(
         if declared is None and isinstance(table, ir.Table):
             declared = table.schema()
         _refuse_a_field(cond, dict(declared or {}))
-    if isinstance(cond, Inferred) and isinstance(table, ir.Table):
-        bound = cond.over(table)
+    if isinstance(cond, str) and isinstance(table, ir.Table):
+        # A text condition's SQL is DuckDB's: a stated one is checked as an inferred one (#6636).
+        told = declared_text(cond, table) or cond
+        bound = told.over(table) if isinstance(told, Inferred) else None
         if bound is not None:
             return table.select(c=bound)
     if isinstance(cond, str):

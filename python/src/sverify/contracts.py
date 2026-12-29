@@ -83,7 +83,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Literal, cast, get_args
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -109,6 +109,7 @@ from sverify._plugins import (
     sql_front_end,
 )
 from sverify._quarantine import Policy, check_policy
+from sverify._text_conditions import declared_text
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import ConditionFailure as _ConditionFailure
 from sverify._unsupported import SverifyWarning as _SverifyWarning
@@ -119,7 +120,6 @@ from sverify.conditions import (
     ON_DATA,
     Inferred,
     TableCondition,
-    TextFact,
     condition_key,
     distinct_labels,
     expand_keys,
@@ -161,7 +161,6 @@ from sverify.proposers import (
     SEARCH,
     Obligation,
     _not_null_condition,
-    _text_condition,
 )
 from sverify.report import (
     CONSTANT_HINT,
@@ -509,31 +508,6 @@ def _implied_sql(raw: Sequence[dict], schemas: Mapping[str, Any]) -> dict[str, s
     return out
 
 
-def _squeeze(code: str) -> str:
-    """Ibis code without the spaces between tokens or one pair of outer
-    parentheses. A string literal keeps its spaces: in a regular expression
-    they are characters."""
-    out: list[str] = []
-    quote = ""
-    escaped = False
-    for ch in code:
-        if quote:
-            out.append(ch)
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == quote:
-                quote = ""
-        elif ch in "'\"":
-            quote = ch
-            out.append(ch)
-        elif not ch.isspace():
-            out.append(ch)
-    code = "".join(out)
-    return code[1:-1] if code.startswith("(") and code.endswith(")") else code
-
-
 def _moves(cond: Condition, schema: Any) -> bool:
     """Whether `cond` is an `approx` whose tolerance moves a bound: one that
     moves none is an exact comparison for the routes (`Approx.moves`)."""
@@ -563,7 +537,7 @@ def _stated_labels(requires: Mapping[str, Sequence[Condition]]) -> dict[str, lis
 def _request_labels(
     requires: Mapping[str, Sequence[Condition]],
     planned: Sequence[tuple[str, Condition]],
-    names: Callable[[str], Sequence[str]],
+    schemas: Mapping[str, ibis.Schema],
 ) -> dict[str, Any]:
     """The labels of a contract request's precondition entries, in the request's
     order: `"requires"` beside its plans (`planned`), each table entry's beside its
@@ -579,36 +553,23 @@ def _request_labels(
             for t, cs in requires.items()
         }
     out["text"] = {
-        t: [f"{t}: {_label(c)}" for c in cs if _declared_text(names(t), [c])]
+        t: [f"{t}: {_label(c)}" for c in cs if t in schemas and _declared_text(schemas[t], [c])]
         for t, cs in requires.items()
     }
     return out
 
 
-def _declared_text(columns: Sequence[str], conds: Sequence[Condition]) -> dict[str, list[str]]:
+def _declared_text(schema: ibis.Schema, conds: Sequence[Condition]) -> dict[str, list[str]]:
     """The facts `conds` declare about the text columns, by column position, for the
-    request (#1506, D51): the inferred conditions', or those of the user's own copy of
-    their Ibis code (`_text_condition`'s `text`). A column keeps its strongest fact:
-    `"plain"` over `"ascii"` over the agreed alphabets (ASCII implies both)."""
+    request (#1506, D51): the inferred conditions', or the user's own (`declared_text`).
+    A column keeps its strongest fact: `"plain"` over `"ascii"` over the agreed alphabets
+    (ASCII implies both)."""
     found: dict[str, set[str]] = {}
+    table = ibis.table(schema, name="t")
     for c in conds:
-        if isinstance(c, TableCondition):
-            continue
-        if isinstance(c, Inferred):
-            if c.fact and c.column is not None and c.column in columns:
-                found.setdefault(str(list(columns).index(c.column)), set()).add(c.fact)
-            continue
-        shown = _squeeze(_label(c))
-        if "re_search" not in shown:
-            continue  # every text condition is one regular-expression search
-        for col in columns:
-            for fact in get_args(TextFact):
-                text = _text_condition(col, fact).text
-                # The suggestion lets NULL pass; a copy without that stays a fact
-                # (it only rejects more rows).
-                bare = text.split(".isnull() | ", 1)[-1]
-                if shown in (_squeeze(text), _squeeze(bare)):
-                    found.setdefault(str(list(columns).index(col)), set()).add(fact)
+        if (told := declared_text(c, table)) is not None:
+            assert told.column is not None and told.fact is not None
+            found.setdefault(str(table.columns.index(told.column)), set()).add(told.fact)
     out: dict[str, list[str]] = {}
     for pos, facts in found.items():
         strongest = next((f for f in ("plain", "ascii") if f in facts), None)
@@ -2128,7 +2089,9 @@ def _prove_once(
             "columns": {t: list(column_names(s)) for t, s in schemas.items()},
             # A table the plan does not read (a stacked transform's input,
             # read through the inner one's result) has no columns to state.
-            "text": {t: _declared_text(names(t), cs) for t, cs in requires.items() if t in schemas},
+            "text": {
+                t: _declared_text(schemas[t], cs) for t, cs in requires.items() if t in schemas
+            },
         },
     )
 
@@ -2193,7 +2156,7 @@ def _prove_once(
         raise checker_failed("--contract", stderr)
     # Each precondition's entry under the label the user wrote, beside the request
     # (the checker never reads it): what `Report._rewrite_reads` names (ruling 322).
-    contract["labels"] = _request_labels(requires, req_conds, names)
+    contract["labels"] = _request_labels(requires, req_conds, schemas)
     # A bound keeps the text it was printed as (`Printed`): its nearest double may
     # lie below it.
     from sverify.routes import Printed
