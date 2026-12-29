@@ -1,0 +1,14 @@
+{
+  "id": "F661",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "The fix of #6604, a column that hides a table alias of a DuckDB statement, has no entry in `MEANING_CHANGES`: it changes no row a plan computes and no row as it is read or written, and makes a delete of the store take effect. The alias is chosen against the names in scope. #6605, rows that Polars lost in a relation without columns, has an entry for Polars, with a test on the plan.",
+  "issues": [
+    6604,
+    6605
+  ],
+  "source": "fable-ruling-661-6604-no-entry-for-the-hidden-alias-the-fix-changes-no-row-a-plan-computes-and-6605-gets-its-entry.md",
+  "note": "Applies F573. It rests on no copy of a source outlasting the process: DuckDB's is in memory, and the parts of Polars's and Spark's stores lie in a directory whose name is new for each run. A sink that holds groups of deleted rows keeps them until the node is written anew."
+}
