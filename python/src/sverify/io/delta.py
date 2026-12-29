@@ -63,7 +63,7 @@ from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._meta import fresh
 from sverify._quarantine import Policy
-from sverify._scan import Native, Scan, ScanSnapshot, local_path
+from sverify._scan import Native, Scan, ScanSnapshot, local_path, to_schema
 from sverify._threads import in_threads
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
@@ -143,8 +143,8 @@ def _read(dt: DeltaTable) -> pa.Table:
         # delta-rs's Arrow reader refuses deletion vectors, and reads a column
         # mapping's columns as NULL; its DataFusion reader gets both right.
         reader = QueryBuilder().register("t", dt).execute("SELECT * FROM t")
-        return pa.table(reader.read_all()).cast(_arrow_schema(dt))
-    return pa.table(dt.to_pyarrow_table()).cast(_arrow_schema(dt))
+        return to_schema(pa.table(reader.read_all()), _arrow_schema(dt))
+    return to_schema(dt.to_pyarrow_table(), _arrow_schema(dt))
 
 
 def _add_actions(dt: DeltaTable) -> pa.Table:
@@ -746,7 +746,7 @@ class DeltaSource(_TableSource):
             table = ds.FileSystemDataset(
                 frags, dataset.schema, dataset.format, dataset.filesystem
             ).to_table()
-        rows = filter_rows(table.cast(_arrow_schema(dt)), self.where)
+        rows = filter_rows(to_schema(table, _arrow_schema(dt)), self.where)
         return rows, {p: s for p, s in files.items() if p in keep}
 
     def _native(self, version: int | None = None) -> ScanSnapshot | None:
@@ -998,7 +998,7 @@ class DeltaSource(_TableSource):
         if self.where is not None:
             cdf = filter_rows(cdf, self.where)
         kind = cdf.column("_change_type").cast(pa.string())
-        rows = cdf.select(schema.names).cast(schema)
+        rows = to_schema(cdf.select(schema.names), schema)
         # The net inserts are rows at `end` written after `since`, so they
         # lie in the files `end` has and `since` had not.
         if old is not None:

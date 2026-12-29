@@ -21,7 +21,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify.engines import Native
-from sverify.engines.parts import WEIGHT, fresh
+from sverify.engines.parts import WEIGHT, fresh, to_schema
 from sverify_duckdb import database
 from sverify_duckdb.scan import _q, attach
 from sverify_duckdb.where import where_refusal
@@ -54,7 +54,7 @@ def _indices(n: int) -> pa.Array:
 def concat(parts: Sequence[pa.Table]) -> pa.Table:
     """The tables one after the other, in the first one's schema."""
     schema = parts[0].schema
-    return pa.concat_tables([p.cast(schema) if p.schema != schema else p for p in parts])
+    return pa.concat_tables([to_schema(p, schema) if p.schema != schema else p for p in parts])
 
 
 def negative(z: pa.Table) -> pa.Table:
@@ -209,7 +209,7 @@ def matching(z: pa.Table | Native, rows: pa.Table) -> pa.Table:
     keys = [c for c in z.schema.names if c != WEIGHT]
     same = _same_rows(keys, "z", "r")
     out = _sql(f"SELECT * FROM z WHERE EXISTS (SELECT 1 FROM r WHERE {same})", z=z, r=rows)
-    return out.cast(z.schema)
+    return to_schema(out, z.schema)
 
 
 def split_matching(table: pa.Table, rows: pa.Table) -> tuple[pa.Table, pa.Table]:
@@ -320,7 +320,8 @@ def filter_rows(table: pa.Table, where: str) -> pa.Table:
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
     con.register("t", table)
-    return con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table().cast(table.schema)
+    kept = con.sql(f"SELECT * FROM t WHERE {where}").fetch_arrow_table()
+    return to_schema(kept, table.schema)
 
 
 class WeightedSQL:

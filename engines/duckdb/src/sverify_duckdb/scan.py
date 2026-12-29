@@ -26,7 +26,7 @@ import pyarrow as pa
 
 from sverify.engines import Native, Scan
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.engines.parts import fresh, holding
+from sverify.engines.parts import fresh, holding, to_schema
 from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
@@ -304,7 +304,7 @@ def read_scan(scan: Scan) -> pa.Table:
     try:
         db.execute("SET TimeZone = 'UTC'")
         attach_scan(scan, db, "t", shared=False)
-        return db.sql("SELECT * FROM t").to_arrow_table().cast(scan.schema)
+        return to_schema(db.sql("SELECT * FROM t").to_arrow_table(), scan.schema)
     finally:
         db.close()
 

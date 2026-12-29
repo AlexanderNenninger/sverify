@@ -84,8 +84,9 @@ TOOLKIT_USE = {
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,
     # which `sverify.profiles` held. `holding` since #6479: every engine package takes
-    # locks, and a `with` can leave one held after a Ctrl-C.
-    "sverify.engines.parts": 13,
+    # locks, and a `with` can leave one held after a Ctrl-C. `to_schema` since #6614: each
+    # store casts its engine's rows to a source's schema.
+    "sverify.engines.parts": 14,
 }
 
 #: The core's other names the engine packages read today, by module: each is

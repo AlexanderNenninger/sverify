@@ -24,7 +24,7 @@ import pyarrow.parquet as pq
 from sverify._cursor import cursor_json, same_cursor
 from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
-from sverify._scan import Native, Scan, widens
+from sverify._scan import Native, Scan, to_schema, widens
 from sverify._state import arrow_of
 from sverify._unsupported import SverifyWarning, UnsupportedError
 from sverify._weighted import (
@@ -224,7 +224,7 @@ class SinkChange:
     @cached_property
     def table(self) -> pa.Table:
         """The node's whole state."""
-        return expanded(arrow_of(self._view.state)).cast(self.schema)
+        return to_schema(expanded(arrow_of(self._view.state)), self.schema)
 
     @property
     def change(self) -> pa.Table:
@@ -345,7 +345,7 @@ class SinkChange:
         if self._change is None:
             return self.table, self.schema.empty_table()
         inserts, deletes = split(self.change)
-        return inserts.cast(self.schema), deletes.cast(self.schema)
+        return to_schema(inserts, self.schema), to_schema(deletes, self.schema)
 
     def _retype(self, schema: pa.Schema) -> None:
         """Take `schema` for the change's rows, whose columns of another type in it hold
@@ -1098,11 +1098,11 @@ class Sink:
     def _change_onto(self, view: IncrementalView, rows: pa.Table) -> pa.Table:
         """The change from the sink's `rows` in the view's open buckets to
         its state, as a weighted table."""
-        rows = rows.select(view.schema.names).cast(view.schema)
+        rows = to_schema(rows.select(view.schema.names), view.schema)
         if view.retired_through is not None:
             assert view.retention is not None
             rows = after(rows, view.retention.column, view.retired_through)
-        state = expanded(arrow_of(view.state)).cast(view.schema)
+        state = to_schema(expanded(arrow_of(view.state)), view.schema)
         return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
 
     def _onto_retired(
@@ -1141,7 +1141,7 @@ class Sink:
         try:
             version, own = source._recorded_rows()
             old, new = (
-                through(t.select(view.schema.names).cast(view.schema), column, last)
+                through(to_schema(t.select(view.schema.names), view.schema), column, last)
                 for t in (own, rows)
             )
         except Exception:  # noqa: BLE001 - its files were vacuumed, or a column is gone
@@ -1205,8 +1205,8 @@ class Sink:
             return
         if view.retired_through is not None:
             # The view's rows are its open buckets; the kept table has them all.
-            old = weighted(before.cast(table.schema), 1)
-            table = expanded(view.store.consolidated(old, since)).cast(table.schema)
+            old = weighted(to_schema(before, table.schema), 1)
+            table = to_schema(expanded(view.store.consolidated(old, since)), table.schema)
         kept.put(table, split(since), at)
 
 
@@ -1927,7 +1927,7 @@ class _Kept:
         empty = table.schema.empty_table()
 
         def rows(tables: list[pa.Table | None]) -> pa.Table:
-            kept = [t.cast(table.schema) for t in tables if t is not None]
+            kept = [to_schema(t, table.schema) for t in tables if t is not None]
             return pa.concat_tables([*kept, empty])
 
         return SourceBatch.from_changes(

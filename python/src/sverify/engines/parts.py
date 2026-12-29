@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from sverify._meta import WEIGHT, fresh
 from sverify._plugins import MERGE_A, MERGE_B, probed_footer_type
+from sverify._scan import to_schema
 from sverify._threads import holding
 
 if TYPE_CHECKING:
@@ -62,4 +63,5 @@ __all__ = [
     "holding",
     "part_files",
     "probed_footer_type",
+    "to_schema",
 ]
