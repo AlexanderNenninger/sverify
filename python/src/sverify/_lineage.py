@@ -131,6 +131,37 @@ class Tracer:
         return out
 
 
+def _computed(rel: Any, name: str) -> Any:
+    """What gives the column `name` of `rel`: the base table that holds it, or the expression
+    that computes it, past the steps that hand it on. None where that isn't known."""
+    while not isinstance(rel, ops.PhysicalTable):
+        if isinstance(rel, ops.Project | ops.JoinChain):
+            value = rel.values.get(name)
+            if not isinstance(value, ops.Field):
+                return value
+            rel, name = value.rel, value.name
+        elif isinstance(rel, ops.Aggregate):
+            return rel.metrics.get(name)
+        elif isinstance(rel, ops.Filter | ops.Sort | ops.Limit | ops.JoinReference):
+            rel = rel.parent
+        else:
+            return None
+    return rel
+
+
+def sums_stored(query: ir.Table, column: str) -> bool:
+    """Whether `column` of `query` is an aggregate of doubles as base tables hold them, so
+    that no engine rounds a value before it is added up."""
+    how = _computed(query.op(), column)
+    if not isinstance(how, ops.Reduction):
+        return False
+    doubles = [a for a in how.args if isinstance(a, ops.Value) and a.dtype.is_floating()]
+    return bool(doubles) and all(
+        isinstance(a, ops.Field) and isinstance(_computed(a.rel, a.name), ops.PhysicalTable)
+        for a in doubles
+    )
+
+
 def doubles_of(
     query: ir.Table | str, column: str, tables: Mapping[str, Collection[str]]
 ) -> set[tuple[str, str]]:

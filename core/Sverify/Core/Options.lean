@@ -101,7 +101,7 @@ def options : List OptionSpec := [
     core := ["WRAP_FROM_END", "LEFT_OF_BEGINNING", "ERROR"],
     yaml := ["WRAP_FROM_END", "LEFT_OF_BEGINNING", "ERROR"] },
   { id := "substring_range", substrait := none, core := ["ERROR", "COMPUTE"],
-    extra := [("ERROR", "duckdb-substring-range")] },
+    extra := [("ERROR", "duckdb-substring-range"), ("COMPUTE", "polars-substring-range")] },
   -- Text outside ASCII where an engine's answer is its own (D43, #1506).
   { id := "non_ascii_text", substrait := none, core := ["ERROR", "COMPUTE"] },
   -- A scalar the engines' `UPPER` or `LOWER` map differently (D51).

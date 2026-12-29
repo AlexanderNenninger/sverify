@@ -174,7 +174,6 @@ def test_options_rows_for_python():
     # outside the slice has no observation row: one a fact pins at the
     # reference's choice is that choice (ruling 376).
     pinned = {
-        ("duckdb", "str.sub", "substring_range"),
         ("duckdb", "agg.var", "distribution"),
         # The shift keeps the reference's value in ruling 290's form (ruling 414).
         ("spark", None, "shift_range"),
