@@ -512,8 +512,8 @@ end Degenerate
 
 Engines differ on `CORR` of one pair and of a side whose values are all equal, where the reference is
 NULL (`stat_degenerate`), so a written query decides the case itself, by the number of pairs and by
-each side's flatness. How a side is found flat is the engine's: `MIN(x) = MAX(x)` in SQL
-(`flat_iff_min_eq_max`), `Polars.flatSide` on Polars, whose `min` and `max` skip NaN. -/
+each side's flatness. How a side is found flat is the engine's: `MIN(x) = MAX(x)` where
+NaN is the greatest value (`flat_iff_min_eq_max`), a guard of its own where `min` and `max` skip NaN. -/
 
 namespace Stat
 open FloatCode

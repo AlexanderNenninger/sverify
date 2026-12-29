@@ -327,7 +327,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- The written `CORR` decides its NULL cases itself, by the count of pairs and each side's `MIN`
   -- and `MAX`. The user's own SQL doesn't: there `Epsilon.ownCorrelations` refuses it (ruling 665).
   (some "agg.stat", "stat_degenerate", { (ObsRow.shimmed "corr_degenerate_null" "corr degenerate null"
-      ["duckdb-corr", "duckdb-stat-degenerate-pairs"]).tracking 1985 with
+      ["duckdb-corr", "duckdb-stat-degenerate-pairs", "duckdb-stat-arg-types"]).tracking 1985 with
     note := "COVAR_* of too few pairs is NULL, as in the portable semantics. DuckDB's CORR of one pair or a constant side is NaN, where the written plan's guard gives NULL. `Stat.corrGuard_corrStat` proves the guard's value. What runs on the engine is tested." }),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),

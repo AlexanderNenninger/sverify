@@ -1182,11 +1182,9 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
+      "NULL"
      ],
-     "kind": "loose"
+     "kind": "oneOf"
     },
     "group": null,
     "option": "stat_degenerate"
@@ -1194,23 +1192,23 @@
    {
     "choice": {
      "behaviours": [
-      "NULL"
+      "NULL",
+      "NAN"
      ],
      "kind": "oneOf"
     },
     "class": "shim",
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
-     "duckdb-var-distribution",
-     "duckdb-var-pop-one-value",
-     "duckdb-stat-arg-types"
+     "duckdb-corr",
+     "duckdb-stat-degenerate-pairs"
     ],
-    "group": "agg.var",
-    "note": "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN.",
+    "group": "agg.stat",
+    "issue": 1985,
+    "note": "COVAR_* of too few pairs is NULL, as in the portable semantics. DuckDB's CORR of one pair or a constant side is NaN, where the written plan's guard gives NULL. `Stat.corrGuard_corrStat` proves the guard's value. What runs on the engine is tested.",
     "option": "stat_degenerate",
     "q": {},
-    "shim": "nan_through",
-    "theorem": "Stat.nanGuard_varStat",
+    "shim": "corr_degenerate_null",
     "version": "2.0.0"
    },
    {
@@ -2517,6 +2515,28 @@
     ],
     "rerun_issue": 1985,
     "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "evidence": "proved",
+    "facts": [
+     "duckdb-var-distribution",
+     "duckdb-var-pop-one-value",
+     "duckdb-stat-arg-types"
+    ],
+    "group": "agg.var",
+    "note": "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN.",
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": "nan_through",
+    "theorem": "Stat.nanGuard_varStat",
     "version": "2.0.0"
    },
    {
@@ -4784,6 +4804,30 @@
    {
     "choice": {
      "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "class": "shim",
+    "evidence": "tested",
+    "facts": [
+     "polars-corr-2",
+     "polars-corr-degenerate-ungrouped",
+     "polars-stat-degenerate-pairs"
+    ],
+    "group": "agg.stat",
+    "issue": 2544,
+    "note": "The run decides the NULL cases of CORR and COVAR_* itself, from counts, min and max. `Polars.corr_degenerate_null` proves the guard's value. What runs on the engine is tested.",
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": "corr_degenerate_null",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "TIE_TO_EVEN"
      ],
      "kind": "oneOf"
@@ -6454,34 +6498,12 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "NULL"
      ],
      "kind": "oneOf"
     },
-    "class": "refines",
-    "evidence": "tested",
-    "facts": [
-     "spark-var-stddev",
-     "spark-var-pop-one-nan"
-    ],
-    "group": "agg.var",
-    "issue": 2544,
-    "option": "stat_degenerate",
-    "q": {},
-    "shim": null,
-    "version": "4.3.0"
+    "group": null,
+    "option": "stat_degenerate"
    },
    {
     "choice": {
@@ -8048,6 +8070,47 @@
     ],
     "rerun_issue": 2544,
     "shim": "writer_sort",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-var-stddev",
+     "spark-var-pop-one-nan"
+    ],
+    "group": "agg.var",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-corr",
+     "spark-stat-degenerate-pairs",
+     "spark-corr-underflow"
+    ],
+    "group": "agg.stat",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
     "version": "4.3.0"
    },
    {
@@ -10841,6 +10904,31 @@
     }
    },
    {
+    "group": "agg.stat",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-corr",
+       "duckdb-stat-degenerate-pairs"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "corr_degenerate_null"
+    }
+   },
+   {
     "group": null,
     "option": "case_sensitivity",
     "row": {
@@ -12581,6 +12669,32 @@
       "zeros": "exact"
      },
      "shim": null
+    }
+   },
+   {
+    "group": "agg.stat",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-corr-2",
+       "polars-corr-degenerate-ungrouped",
+       "polars-stat-degenerate-pairs"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "corr_degenerate_null"
     }
    },
    {
@@ -15206,6 +15320,32 @@
     }
    },
    {
+    "group": "agg.stat",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-corr",
+       "spark-stat-degenerate-pairs",
+       "spark-corr-underflow"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": null,
     "option": "case_sensitivity",
     "row": {
@@ -16857,8 +16997,8 @@
    "option": "stat_degenerate",
    "precondition": "",
    "shims": {
-    "duckdb": 1,
-    "polars": 0,
+    "duckdb": 2,
+    "polars": 1,
     "spark": 0
    },
    "tool": "choose"

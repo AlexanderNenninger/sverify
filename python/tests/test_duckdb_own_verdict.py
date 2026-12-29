@@ -433,16 +433,16 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
             warnings.simplefilter("ignore")
             r = sv.verify(expr, semantics="duckdb", counterexamples=0)
         assert any("min_mod_neg_one" in str(e) for e in r.errors if e.kind == "own_raise") is raises
-    # The lift guards no other option: a covariance keeps its issue.
+    # The lift guards no other option: a correlation keeps its issue.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cov = sv.verify(
-            "SELECT g, covar_samp(x, x) AS s FROM t GROUP BY g",
+        corr = sv.verify(
+            "SELECT g, corr(x, x) AS s FROM t GROUP BY g",
             tables=TABLES,
             semantics="duckdb",
             counterexamples=0,
         )
-    assert any("stat_degenerate" in str(e) for e in cov.errors if e.kind == "own_raise")
+    assert any("`corr` is NaN" in str(e) for e in corr.errors if e.kind == "own_raise")
     # The sums' open options raise less on DuckDB (NaN, infinity): no error.
     assert not _verify("duckdb", ensures=[]).errors
 
