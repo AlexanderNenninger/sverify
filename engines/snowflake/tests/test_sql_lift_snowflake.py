@@ -169,6 +169,30 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT amount::NUMBER(10, 1) AS a, amount::INT AS b FROM orders WHERE id <> 3",
         [(D("-2.5"), -3), (D("0.1"), 0), (D("1.5"), 2)],
     ),
+    "round of a number": (
+        "SELECT ROUND(amount, 1) AS a, ROUND(amount) AS b, ROUND(amount, 2) AS c, ROUND(id) AS d,"
+        " ROUND(-0.5) AS e FROM orders WHERE id <> 3",
+        [
+            (D("-2.5"), -3, D("-2.50"), 2, -1),
+            (D("0.1"), 0, D("0.05"), 4, -1),
+            (D("1.5"), 2, D("1.50"), 1, -1),
+        ],
+    ),
+    "round past the column's digits": (
+        "SELECT ROUND(amount::NUMBER(3, 2) + 7.45, 0) AS a, ROUND(9.99, 1) AS b FROM orders"
+        " WHERE id = 1",
+        [(D(9), D("10.0"))],
+    ),
+    "year": (
+        "SELECT id, YEAR(d) AS y, YEAR(d) * 100 + 1 AS k, YEAR(DATE '0001-01-01') AS one"
+        " FROM orders WHERE YEAR(d) = 2024 OR d IS NULL",
+        [
+            (1, 2024, 202401, 1),
+            (2, None, None, 1),
+            (3, 2024, 202401, 1),
+            (4, 2024, 202401, 1),
+        ],
+    ),
     # `::` binds tighter than the minus: -(1.5::INT)
     "a minus before ::": ("SELECT -2.5::INT AS a FROM cust WHERE id = 10", [(-3,)]),
     "a number as text": (
@@ -390,6 +414,26 @@ REFUSED: dict[str, tuple[str, str]] = {
     "a window partitioned by a double": (
         "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
         "a window partitioned by",
+    ),
+    "ROUND of a double": ("SELECT ROUND(x) AS e FROM raw", "of a NUMBER only"),
+    "ROUND to tens": ("SELECT ROUND(id, -1) AS e FROM orders", "tens or hundreds"),
+    "ROUND past the scale": ("SELECT ROUND(amount, 3) AS e FROM orders", "leave ROUND out"),
+    "ROUND to a column's places": (
+        "SELECT ROUND(amount, id) AS e FROM orders",
+        "a constant whole number only",
+    ),
+    "ROUND to a fraction of places": (
+        "SELECT ROUND(amount, 1.5) AS e FROM orders",
+        "a constant whole number only",
+    ),
+    "ROUND half to even": (
+        "SELECT ROUND(amount, 0, 'HALF_TO_EVEN') AS e FROM orders",
+        "a rounding mode",
+    ),
+    "YEAR of a text": ("SELECT YEAR(status) AS e FROM orders", "date parts of a string"),
+    "YEAR of a timestamp with a zone": (
+        "SELECT YEAR(tz) AS e FROM raw",
+        "not read in Snowflake SQL",
     ),
     "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
     "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
@@ -999,6 +1043,19 @@ def test_a_stamp_is_carried_and_never_used(query: str) -> None:
 def test_snowflake_has_no_now() -> None:
     with pytest.raises(Unsupported, match=r"no function NOW\(\)"):
         lift_snowflake("SELECT id, NOW() AS at FROM orders", SCHEMAS, "portable")
+
+
+def test_tests_hold_through_round_and_year() -> None:
+    report = sv.verify(
+        "SELECT a, ROUND(a, 1) AS r, ROUND(w) AS q, YEAR(d) AS y FROM t",
+        tables={"t": {"a": "NUMBER(12, 2)", "w": "NUMBER(38, 4)", "d": "DATE"}},
+        requires={"t": ["a >= 0", "w IS NOT NULL", "d IS NOT NULL"]},
+        ensures=["r = a", "r >= 0", "q IS NOT NULL", "y IS NOT NULL"],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    rounded, *held = [c.portable for c in report.ensures]
+    assert all(held) and not rounded
 
 
 def test_a_stamp_keeps_the_key_and_is_never_null() -> None:
