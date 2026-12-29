@@ -230,10 +230,14 @@ class Timeline:
     may change it."""
     touched: set[str] = field(default_factory=set)
     """The tables another writer changed since a job last wrote them."""
+    newest: datetime | None = None
+    """The newest time that `hourly`'s table was ever built from: sverify's boundary of the
+    final buckets stays there when the source takes that row back."""
+    deleted: Counter = field(default_factory=Counter)
+    """The rows of final buckets that another writer deleted from `hourly`'s table, while no
+    refresh recorded that: they may still be written back."""
     erased: Counter = field(default_factory=Counter)
-    """The rows of final buckets that another writer deleted from `hourly`'s table."""
-    told: bool = False
-    """Whether sverify said that it recorded the table without them."""
+    """Those that sverify recorded the table without: they stay gone."""
     unread: set[str] = field(default_factory=set)
     """The tables whose record names a source version that was vacuumed."""
     rewritten: bool = False
@@ -503,9 +507,7 @@ class Timeline:
         if self.sink_kind == "own" and node == "hourly" and wrote and unsaid:
             right.append(self.rows)
         aside = self.aside() if node == "kept" else None
-        # The record of a delete from final buckets comes with a warning, unless the
-        # refresh stopped before it could give one (ruling 621).
-        less = self.erased if node == "hourly" and (self.told or not done) else Counter()
+        less = self.erased if node == "hourly" else Counter()
         over = next(
             (
                 r
@@ -516,7 +518,6 @@ class Timeline:
             None,
         )
         if over is not None:
-            self.told |= bool(less) and now != result(node, over)
             unseen = aside is not None and not done
             self.built_from[node] = {
                 r.k: r for r in over if r.cpu >= 0 or not unseen or r.k in (aside or ())
@@ -527,6 +528,9 @@ class Timeline:
                 self.final = False
             if node == "hourly":
                 read = self.built_from[node].values()
+                self.newest = max(filter(None, [self.newest, *(s.ts for s in read)]), default=None)
+                self.deleted -= now or Counter()  # written back
+                self.erased -= now or Counter()
                 self.final |= any(
                     r.hour + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS for r in read
                 )
@@ -563,19 +567,30 @@ class Timeline:
         self.touched.add(node)
         self.seen[node] = self.stored(node)
         if node == "hourly" and self.sink_kind == "delta":
-            read = self.built_from[node].values()
-            if first + timedelta(hours=1) <= max(s.ts for s in read) - LATENESS:
-                self.erased += rows - (self.seen[node] or Counter())
-                self.told = False
+            if self.newest and first + timedelta(hours=1) <= self.newest - LATENESS:
+                self.deleted += rows - (self.seen[node] or Counter())
 
     def refreshed(self, todo: Any) -> dict[str, str]:
-        """Refresh `todo`; how each node was written, by its name."""
+        """Refresh `todo`; how each node was written, by its name.
+
+        A delete from final buckets is recorded with a warning (ruling 621). A refresh that
+        stopped may have recorded it before it came to the warning."""
+        before, stopped = self.commits(), True
         with warnings.catch_warnings(record=True) as said:
             warnings.simplefilter("always")
             try:
-                return {w.contract.node: w.mode for w in todo.refresh(engine=self.engine).writes}
+                done = todo.refresh(engine=self.engine)
+                stopped = False
             finally:
-                self.told |= any(DELETED in str(w.message) for w in said)
+                warned = any(DELETED in str(w.message) for w in said)
+                if self.deleted and (warned or (stopped and self.commits() != before)):
+                    self.erased += self.deleted - (self.stored("hourly") or Counter())
+                    self.deleted.clear()
+        return {w.contract.node: w.mode for w in done.writes}
+
+    def commits(self) -> int | None:
+        """The version of `hourly`'s table, while a delete from it isn't recorded."""
+        return DeltaTable(self.out("hourly")).version() if self.deleted else None
 
     def play(self, script: list[Event]) -> None:
         play(self, script)
@@ -988,6 +1003,24 @@ FIXED = {
                 Refresh(),
                 Restart(),
                 Change("arrive", 3),
+                Refresh(),
+            ),
+            # Recorded by a refresh that stopped before its warning.
+            (
+                Change("arrive", 9),
+                Refresh(),
+                Meddle("hourly"),
+                Refresh(fault=Fault("delta.write", when="after")),
+                Change("arrive", 1),
+                Refresh(),
+            ),
+            # The source takes back the row that made the bucket final.
+            (
+                Change("arrive", 9),
+                Refresh(),
+                Change("take_back"),
+                Refresh(),
+                *[Meddle("hourly")] * 4,
                 Refresh(),
             ),
             # Two deletes, each with a warning of its own.

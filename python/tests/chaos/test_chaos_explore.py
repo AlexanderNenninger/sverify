@@ -215,7 +215,7 @@ def test_a_delete_from_final_buckets_needs_its_warning(monkeypatch):
     """Ruling 621: recorded without a word, it is a wrong table (#5759)."""
     script = FIXED[5759].script
     world = play_in("delta", script)
-    assert world.told and world.erased
+    assert world.erased and not world.deleted
     monkeypatch.setattr(_events, "DELETED", "a text that no warning has")
     with pytest.raises(Violation, match="hourly"):
         play_in("delta", script)
