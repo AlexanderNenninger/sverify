@@ -2,7 +2,7 @@
   "id": "F655",
   "date": "2026-12-29",
   "decided_by": "fable",
-  "scope": "core",
+  "scope": "engines",
   "status": "in-force",
   "summary": "Under an engine's own verdict, what `first`, `last` and `array_agg` give where the engine keeps a NULL (`agg_nulls`) is described as the argument's values or NULL, by the engines' facts. No theorem covers it, since the core allows any value there, so a check cleared through it counts as tested. An operand that an option without a description moves as well stays an error.",
   "issues": [
