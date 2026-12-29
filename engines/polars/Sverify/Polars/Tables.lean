@@ -46,7 +46,7 @@ def Profile.polars.table : ProfileTable where
     (some "fp.mod", "division_type", .oneOf ["FLOOR"]),
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31 (polars-date-range); past 64
     -- bits the translation raises.
-    (none, "date_range", .oneOf ["COMPUTE", "ERROR"]),
+    (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     -- A zero result is a member of the zero class (D47 rule 1, as amended): the literal

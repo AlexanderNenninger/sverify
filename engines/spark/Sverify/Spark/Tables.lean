@@ -48,7 +48,7 @@ def Profile.spark.table : ProfileTable where
     (some "cast.num", "float_to_int", .oneOf ["TRUNCATE"]),
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31. Past its own type a timestamp
     -- raises, and a date's day count wraps (spark-date-range, SP-2).
-    (none, "date_range", .oneOf ["COMPUTE", "ERROR"]),
+    (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
