@@ -5052,8 +5052,8 @@ class Pipeline:
                 if not self._quarantining(t):
                     raise
                 raise UnsupportedError(
-                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}: with '
-                    '"error", a column that nothing reads is left out'
+                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
+                    'on_violation="error", which leaves out a column that nothing reads'
                 ) from e
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
