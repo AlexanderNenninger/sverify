@@ -469,7 +469,7 @@ The tables stay in `con` and are handed to the engine as Arrow. Contracts
 take `engine=` for their runtime checks on data too:
 
 ```python
-view = IncrementalView(con, query, "v", engine="duckdb")
+view = IncrementalView(con, query, "by_engine", engine="duckdb")
 
 @sv.transform(ensures=[_.amount < 100], on_unproved="check", check_engine="duckdb")
 def passthrough(orders): ...
