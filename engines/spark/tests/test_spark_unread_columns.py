@@ -5,9 +5,11 @@ import datetime as dt
 
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
 from sverify._state import arrow_of
+from sverify.errors import UnsupportedError
 from sverify.io import Changes, StaticSource
 
 STRUCT = pa.struct([("x", pa.int32()), ("y", pa.string())])
@@ -214,3 +216,20 @@ def test_a_scan_keeps_each_column_s_own_id_and_name():
     )
     with pytest.raises(TypeError, match="struct"):
         _typed(deleted, {"k"})
+
+
+@pytest.mark.parametrize("nulls", [False, True])
+@pytest.mark.parametrize(
+    "query", ["SELECT k FROM w WHERE k > 0", "SELECT k, count(*) AS n FROM w GROUP BY k"]
+)
+def test_a_quarantine_over_a_struct_is_refused_by_name(query, nulls, spark):
+    """A copy with every column can't hold it (#6587), all NULL or not. Without the
+    quarantine, the message's way out, the node runs."""
+    arrow, value = UNTYPED["struct"]
+    values = pa.array([None if nulls else value, None], arrow)
+    src = _Copied(pa.table({"k": pa.array([1, -2], pa.int64()), "c": values}), name="w")
+    split = sv.transform(requires={"w": [_.k > -1]}, on_violation="quarantine")
+    aside = split(lambda w: sv.sql(query, tables={"w": w}))(src)
+    with pytest.raises(UnsupportedError, match="column `c` .*as a quarantine needs"):
+        aside.refresh(engine=spark)
+    src.pipe(sv.sql(query, name="w")).refresh(engine=spark)

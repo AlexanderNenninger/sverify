@@ -373,6 +373,21 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
                 )
         return super().weighted(rows, weight)
 
+    def kept(self, table: pa.Table) -> Any:
+        """Refuses a source whose copy keeps a column Spark has no type for, before anything
+        runs: a quarantine tells rows apart by every column, so no stand-in will do (#6587)."""
+        for f in table.schema:
+            if not _has_type(f.type):
+                from sverify.engines import UnsupportedError
+
+                raise UnsupportedError(
+                    f"column `{f.name}` ({f.type}): Spark has no type for it here, and the "
+                    "pipeline's copy of the source keeps every column, as a quarantine needs; "
+                    'drop the column before the source, use on_violation="error", or run on '
+                    "DuckDB or Polars"
+                )
+        return super().kept(table)
+
     def prune(self, rows: pa.Table, keep: frozenset[str]) -> pa.Table:
         rows = super().prune(rows, keep)
         return _stand_ins(rows, {c for c in rows.schema.names if c not in keep and c != WEIGHT})
