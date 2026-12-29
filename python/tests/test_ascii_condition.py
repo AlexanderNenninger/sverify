@@ -242,8 +242,8 @@ def test_each_condition_that_a_refusal_prints_is_accepted(sql, fact, bad, good, 
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize(("sql", "fact", "bad", "good"), PLANS)
 def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine):
-    """#6636: inferred, and stated in Ibis code and in SQL: a NULL passes, a value outside
-    the fact is refused."""
+    """#6636: inferred, stated in Ibis code or in SQL, and read back from an export: a
+    NULL passes, a value outside the fact is refused."""
     import pyarrow as pa
 
     from sverify.engine import connect, put_table
@@ -258,8 +258,13 @@ def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine
     (need,) = sv.verify(sql, tables={"t": T}).needs
     with pytest.warns(InferredWarning):
         reports = [sv.verify(sql, tables={"t": T}, on_inferred="warn")]
-    for c in (eval(need.label, {"_": ibis._}), need.sql):  # noqa: S307 - Ibis code
+    # Its SQL is DuckDB's: `strlen` runs there only.
+    stated = [eval(need.label, {"_": ibis._})]  # noqa: S307 - the label is Ibis code
+    if engine == "duckdb" or "strlen" not in need.sql:
+        stated.append(need.sql)
+    for c in stated:
         reports.append(sv.verify(sql, tables={"t": T}, requires={"t": [c]}))
+    reports += [sv.Report.from_substrait(r.to_substrait()) for r in reports]
     con = connect()
     for report in reports:
         put_table(con, "t", pa.table({"s": [good, None, ""]}))
@@ -278,4 +283,49 @@ def test_a_column_named_like_an_expression_is_read_only_in_quotes():
     for expr in ("upper(s)", "ab"):
         assert (
             _declared_text(schema, [f"{expr} IS NULL OR (strlen({expr}) = length({expr}))"]) == {}
+        )
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        lambda p: ~R.s.re_search(p) | R.s.isnull(),
+        lambda p: lambda t: ~t.s.re_search(p),
+        lambda p: ibis._.s.isnull() | ~ibis._.s.re_search(p),
+    ],
+    ids=["table", "lambda", "deferred"],
+)
+def test_an_export_keeps_what_a_text_condition_states(state):
+    report = sv.verify(
+        sv.sql("SELECT s ILIKE 'a%' AS u FROM t", tables={"t": R}),
+        requires={"t": [state(r"[^\x00-\x7f]")]},
+    )
+    assert report.verdict == sv.Verdict.PROVED
+    back = sv.Report.from_substrait(report.to_substrait())
+    assert back.verdict == sv.Verdict.PROVED
+
+
+ASCII = "strlen(s) = length(s)"
+PLAIN = f"({ASCII}) AND NOT (s LIKE '%\x0b%')"
+
+
+@pytest.mark.parametrize("nulls", ["", "s IS NULL OR "])
+@pytest.mark.parametrize("cond", [ASCII, PLAIN], ids=["ascii", "plain"])
+def test_a_text_condition_still_proves_the_same_postcondition(cond, nulls):
+    """The checker reads the condition as it was written: it can evaluate `strlen`, and
+    no pattern with an escape such as `\\x00`."""
+    c = f"{nulls}({cond})"
+    for q in ("SELECT s FROM t", sv.sql("SELECT s FROM t", tables={"t": R}), R.select("s")):
+        report = sv.verify(q, tables={"t": R.schema()}, requires={"t": [c]}, ensures=[c])
+        assert [e.proved for e in report.ensures] == [True], q
+    kept = sv.sql(f"SELECT s FROM t WHERE {c}", tables={"t": R})
+    assert [e.proved for e in sv.verify(kept, ensures=[c]).ensures] == [True]
+
+
+def test_a_length_condition_on_a_number_is_refused_for_what_it_is():
+    from sverify.errors import SverifyError
+
+    with pytest.raises(SverifyError, match="strlen of a int64"):
+        sv.verify(
+            "SELECT k FROM t", tables={"t": R.schema()}, requires={"t": ["strlen(k) = length(k)"]}
         )

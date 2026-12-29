@@ -1954,9 +1954,7 @@ def _prove_once(
         return out
 
     def table_ref(name: str, cond: Condition) -> Transform:
-        # A text condition is read on the Ibis table: its SQL is DuckDB's (`condition_query`).
-        sql = isinstance(cond, str) and declared_text(cond, unbound[name]) is None
-        if isinstance(transform, str) and sql:
+        if isinstance(transform, str) and isinstance(cond, str):
             # The key may be a path of names, such as `shop.orders` (#6389).
             return f"SELECT * FROM {keyed_table(name, SQL_DIALECT).sql(SQL_DIALECT)}"
         return unbound[name]

@@ -54,7 +54,6 @@ from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
-from sverify._text_conditions import declared_text
 from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.black_box import Law
@@ -4221,10 +4220,8 @@ def condition_query(
         if declared is None and isinstance(table, ir.Table):
             declared = table.schema()
         _refuse_a_field(cond, dict(declared or {}))
-    if isinstance(cond, str) and isinstance(table, ir.Table):
-        # A text condition's SQL is DuckDB's: a stated one is checked as an inferred one (#6636).
-        told = declared_text(cond, table) or cond
-        bound = told.over(table) if isinstance(told, Inferred) else None
+    if isinstance(cond, Inferred) and isinstance(table, ir.Table):
+        bound = cond.over(table)
         if bound is not None:
             return table.select(c=bound)
     if isinstance(cond, str):
@@ -4405,8 +4402,8 @@ def violation_counts(
 
     With an `engine`, the row-wise conditions that are SQL strings run there
     as one plan, and the Ibis ones as another (`_run_conditions`): one plan
-    per table where each condition had one. A text condition runs as its Ibis form, since
-    its SQL is DuckDB's (#6636). A plan that raises is a violation
+    per table where each condition had one. An inferred text condition runs as its Ibis
+    form, since its SQL is DuckDB's (#6636). A plan that raises is a violation
     of the first condition that raises alone. A condition the writer refuses
     for the engine refuses the check (`SverifyError`), with no fallback to
     Ibis. Without an `engine`, the connection's engine runs them; Ibis counts
@@ -4429,9 +4426,7 @@ def violation_counts(
                 else (violations(table, c), None)
             )
         return [(c, *counts[i]) for i, c in enumerate(conds)]
-    asked: list[Any] = [
-        c if (told := declared_text(c, table)) is None else told.over(table) for c in conds
-    ]
+    asked: list[Any] = [c.over(table) if isinstance(c, Inferred) and c.fact else c for c in conds]
     groups: dict[bool, list[int]] = {True: [], False: []}
     for i, c in enumerate(asked):
         if i in counts:
