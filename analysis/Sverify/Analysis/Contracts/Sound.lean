@@ -858,6 +858,7 @@ theorem EnvMem.measures {env : List AVal} {fs : List Fact} {grp : Relation}
   simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
   cases ms[j]? <;> simp [AVal.mem_top, Measure.abs_sound hall _ nonEmpty hne rows hrows]
 
+omit [Boxes.Ambient] in
 /-- A row of a window function's frame is one of the rows `env` describes. -/
 theorem EnvMem.frame {env : List AVal} {part : List Nat} {b a : List Row} {x : Row}
     (hall : ∀ y, (y = x ∨ y ∈ b ∨ y ∈ a) → EnvMem env y) {fr : Frame} {sort : List SortKey} {y : Row}
@@ -870,6 +871,7 @@ theorem EnvMem.frame {env : List AVal} {part : List Nat} {b a : List Row} {x : R
   · exact hall y (.inl rfl)
   · exact hall y (.inr (.inr ha))
 
+omit [Boxes.Ambient] in
 /-- A column of a row that `env` describes, or `NULL` where there is no row. -/
 theorem EnvMem.row? {env : List AVal} {c : Nat} {o : Option Row} (h : ∀ y ∈ o, EnvMem env y) :
     (env.getD c AVal.top).nullable.Mem (o.elim .null (·.getD c .null)) := by

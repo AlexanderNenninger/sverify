@@ -380,6 +380,7 @@ theorem AVal.nonList_of_ne_null {a : AVal} {v : Value} (h : a.Mem v) (h0 : v ≠
   case bool b => cases b <;> exact h
   all_goals exact h
 
+omit [Boxes.Ambient] in
 theorem AVal.prependAbs_sound {x l : AVal} {v w : Value} (hx : x.Mem v) (hl : l.Mem w) :
     (x.prependAbs l).Mem (Value.listPrepend v w) := by
   have one (n : Nat) : (Bound.ge 1).Mem ((n + 1 : Nat) : Int) := by
@@ -397,6 +398,7 @@ theorem AVal.prependAbs_sound {x l : AVal} {v w : Value} (hx : x.Mem v) (hl : l.
     exact AVal.mem_join_left hx
   all_goals exact AVal.nonList_of_ne_null hl (by simp) (by simp)
 
+omit [Boxes.Ambient] in
 theorem AVal.concatAbs_sound {l m : AVal} {v w : Value} (hl : l.Mem v) (hm : m.Mem w) :
     (l.concatAbs m).Mem (Value.listConcat v w) := by
   have lists {us : List Value} (h : ∀ u ∈ us, (l.items.join m.items).Mem u) :
