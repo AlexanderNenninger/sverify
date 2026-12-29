@@ -66,7 +66,7 @@ import pyarrow.parquet as pq
 from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
-from sverify._threads import under
+from sverify._threads import holding
 from sverify._weighted import WEIGHT
 
 if TYPE_CHECKING:
@@ -139,7 +139,7 @@ def _run_dir(parent: str, prefix: str) -> str:
     return path
 
 
-@under(lambda: _DIR_LOCK)
+@holding(lambda: _DIR_LOCK)
 def state_dir() -> str:
     """This process's run directory in the state location
     (`SVERIFY_STATE_LOCATION`, else the system's temporary directory),

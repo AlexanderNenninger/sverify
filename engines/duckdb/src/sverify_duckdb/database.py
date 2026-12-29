@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 
 from sverify.engines import Native
-from sverify.engines.parts import under
+from sverify.engines.parts import holding
 from sverify.errors import MemoryLimitError
 
 if TYPE_CHECKING:
@@ -96,7 +96,7 @@ def limits() -> dict[str, bool | float | int | list[str] | str]:
 _SPILL: tuple[int, str] | None = None
 
 
-@under(lambda: _LOCK)
+@holding(lambda: _LOCK)
 def _spill_directory() -> str:
     """This process's own directory under the system's temporary one, made
     once and removed at exit; a forked child makes its own. `mkdtemp` makes it
@@ -158,7 +158,7 @@ def memory_limit_error(e: BaseException, stage: str, db: Any = None) -> MemoryLi
     return error
 
 
-@under(lambda *_: _LOCK)
+@holding(lambda *_: _LOCK)
 def cursor() -> duckdb.DuckDBPyConnection:
     """A new connection to the process's database, under `limits`, at the
     time zone UTC: an instant (a UTC-zoned timestamp, #1725) then comes back
@@ -184,7 +184,7 @@ def _apply_limits() -> None:
         return
     db = _DB
 
-    @under(lambda: _LOCK)
+    @holding(lambda: _LOCK)
     def apply() -> None:
         global _LIMIT
         if not (now := limits()):
@@ -245,7 +245,7 @@ def fetched(db: duckdb.DuckDBPyConnection, sql: str) -> list[tuple]:
         raise
 
 
-@under(lambda *_: _LOCK)
+@holding(lambda *_: _LOCK)
 def reset() -> None:
     """Close the process's database; the next `cursor` opens a new one. For
     the sqllogictest replay (`sverify_dev.slt`): a DuckDB `FATAL` error
@@ -258,7 +258,7 @@ def reset() -> None:
     _GONE.clear()
 
 
-@under(lambda *_: _LOCK)
+@holding(lambda *_: _LOCK)
 def forget(name: str, kind: str) -> None:
     """Queue resident `name` (a `TABLE` or `VIEW`) to be dropped."""
     _GONE.append((name, kind))
@@ -267,7 +267,7 @@ def forget(name: str, kind: str) -> None:
 def collect(db: duckdb.DuckDBPyConnection) -> None:
     """Drop the residents nothing refers to any more, through `db`."""
 
-    @under(lambda: _LOCK)
+    @holding(lambda: _LOCK)
     def taken() -> list[tuple[str, str]]:
         gone = _GONE[:]
         # Keep what a finalizer queued since the copy.

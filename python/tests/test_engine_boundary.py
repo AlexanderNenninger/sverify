@@ -83,7 +83,7 @@ TOOLKIT_USE = {
     # One of them since #4448: `part_files`, a published name the stores need
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,
-    # which `sverify.profiles` held. `under` since #6479: every engine package takes
+    # which `sverify.profiles` held. `holding` since #6479: every engine package takes
     # locks, and a `with` can leave one held after a Ctrl-C.
     "sverify.engines.parts": 13,
 }

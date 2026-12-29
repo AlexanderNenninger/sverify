@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
-from sverify._threads import locked, under
+from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError
 
 Value = str | Mapping[str, str]
@@ -423,7 +423,7 @@ class Bao:
             return token.read_text(encoding="utf-8").strip()
         return self._login_token()
 
-    @under(lambda self: self._lock)
+    @holding(lambda self: self._lock)
     def _login_token(self) -> str:
         """The token of a login with the job's JWT, kept until its lease ends."""
         if self._login is not None and self._login[1] > time.monotonic():

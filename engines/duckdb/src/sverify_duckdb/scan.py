@@ -26,7 +26,7 @@ import pyarrow as pa
 
 from sverify.engines import Native, Scan
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.engines.parts import fresh, under
+from sverify.engines.parts import fresh, holding
 from sverify_duckdb import database
 from sverify_duckdb.database import _q
 
@@ -203,7 +203,7 @@ def _conflict(scope: str, storage: object, digest: str) -> str | None:
     return None
 
 
-@under(lambda *_: _HELD_LOCK)
+@holding(lambda *_: _HELD_LOCK)
 def _claim(secret: str, scope: str, storage: object, credentials: object) -> None:
     """Hold `scope` under `secret`, or refuse if a scan that is attached holds a scope
     that contains it or that it contains, with other credentials. Scans that share one
@@ -224,7 +224,7 @@ def _claim(secret: str, scope: str, storage: object, credentials: object) -> Non
     _HELD[secret] = (scope, storage, digest)
 
 
-@under(lambda _: _HELD_LOCK)
+@holding(lambda _: _HELD_LOCK)
 def _release(secret: str) -> None:
     _HELD.pop(secret, None)
 

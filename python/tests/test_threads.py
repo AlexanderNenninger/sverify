@@ -284,4 +284,4 @@ def test_the_main_thread_takes_no_lock_by_with():
         for item in node.items
         if (name := ast.unparse(item.context_expr).rpartition(".")[2]) in names
     }
-    assert found == WITH, "take the lock by `sverify._threads.locked` or `under`"
+    assert found == WITH, "take the lock by `sverify._threads.locked` or `holding`"

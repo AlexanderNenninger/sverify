@@ -33,7 +33,7 @@ import pyarrow as pa
 
 from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
-from sverify.engines.parts import under
+from sverify.engines.parts import holding
 from sverify.sql.core import to_sql
 from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK, SPARK_CONF, setting_of
 
@@ -214,7 +214,7 @@ def put_tables(tables: Mapping[str, Any], spark: SparkSession | None = None) -> 
         _frame(table, spark).createOrReplaceTempView(name)
 
 
-@under(lambda *_: _VIEWS_LOCK)
+@holding(lambda *_: _VIEWS_LOCK)
 def _view_name(table: Any, spark: SparkSession) -> str:
     """The name of a temporary view for `table`: the one the session keeps for
     this Arrow table, whose rows never change, or one no other run uses."""
@@ -222,13 +222,13 @@ def _view_name(table: Any, spark: SparkSession) -> str:
     return entry[0] if entry and entry[1]() is table else f"__sverify_{uuid.uuid4().hex}"
 
 
-@under(lambda _: _VIEWS_LOCK)
+@holding(lambda _: _VIEWS_LOCK)
 def _dead(spark: SparkSession) -> list[str]:
     """The views of the session's runs whose frames are gone."""
     return _DEAD.setdefault(spark, [])
 
 
-@under(lambda _: _VIEWS_LOCK)
+@holding(lambda _: _VIEWS_LOCK)
 def _sweep(spark: SparkSession) -> None:
     """Drop the views nothing reads any more: those of Arrow tables that are
     gone, and those of runs whose frames are."""
@@ -284,7 +284,7 @@ def _register(view: str, table: Any, typed: Any, spark: SparkSession) -> bool:
         put_tables({view: typed}, spark)
         return True
 
-    @under(lambda: _VIEWS_LOCK)
+    @holding(lambda: _VIEWS_LOCK)
     def register() -> bool:
         held = _VIEWS.setdefault(spark, {})
         entry = held.get(id(table))

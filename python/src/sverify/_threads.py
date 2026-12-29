@@ -74,7 +74,7 @@ _ACQUIRE, _RELEASE = methodcaller("acquire"), methodcaller("release")
 
 
 def locked[R](lock: Lock, fn: Callable[[], R]) -> R:
-    """`fn()`, with `lock` held. Use it, or `under`, where the main thread takes a lock.
+    """`fn()`, with `lock` held. Use it, or `holding`, where the main thread takes a lock.
 
     An interrupt leaves the lock free. A `with` can't promise that: on 3.14 one that
     arrives as the lock is taken skips the end of the block (#6479). Python looks for
@@ -90,8 +90,17 @@ def locked[R](lock: Lock, fn: Callable[[], R]) -> R:
         next(release, None)
 
 
-def under[**P, R](lock: Callable[..., Lock]) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """A function that runs with `lock(...)` of its arguments held (`locked`)."""
+def holding[**P, R](lock: Callable[..., Lock]) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """A function that runs with a lock held.
+
+    Use it for every lock that the main thread may take, in place of `with lock`: on
+    Python 3.14, a Ctrl-C that arrives as `with` takes the lock can leave it held.
+
+    `lock` is a function. It gets the arguments of the call and returns the lock.
+
+    Don't put it on a generator function: the lock would be free again before the first
+    value is computed.
+    """
 
     def wrap(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
@@ -126,7 +135,7 @@ if hasattr(os, "register_at_fork"):  # not on Windows
     os.register_at_fork(after_in_child=_forked)
 
 
-@under(lambda *_: _CLAIMING)
+@holding(lambda *_: _CLAIMING)
 def _claim(over: set[int], turn: threading.Lock, wait: bool) -> bool:
     """Give `turn` all the objects of `over`, by id, or none if another turn goes first:
     one that has an object, or, with `wait`, one that has waited longer for it and lacks

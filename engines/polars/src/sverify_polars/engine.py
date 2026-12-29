@@ -78,7 +78,7 @@ import polars.selectors as cs
 import pyarrow as pa
 
 from sverify import _plan_read, _support
-from sverify.engines.parts import under
+from sverify.engines.parts import holding
 from sverify.engines.plan import (
     function_names,
     quantile_fraction,
@@ -185,7 +185,7 @@ _FAILED_CAST = re.compile(
 )
 
 
-@under(lambda _: _CODES_LOCK)
+@holding(lambda _: _CODES_LOCK)
 def _code(i: Issue) -> int:
     key = (i.kind, i.message)
     if key not in _CODES:

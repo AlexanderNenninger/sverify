@@ -115,7 +115,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
-from sverify._threads import locked, under
+from sverify._threads import holding, locked
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
@@ -1631,7 +1631,7 @@ class StaticSource(Pipeable):
         digest = table_digest(table)
         self.table, self.version, self.digest, self._log = table, version, digest, log
 
-    @under(lambda self, *_, **__: self._lock)
+    @holding(lambda self, *_, **__: self._lock)
     def replace(self, table: pa.Table, version: int) -> None:
         """Swap in a new table at `version`, above the current one. The
         next `refresh` diffs it against the old one, and recomputes the
@@ -1706,7 +1706,7 @@ class StaticSource(Pipeable):
         if version <= self.version:
             raise ValueError(f"a new table needs a version above {self.version}")
 
-    @under(lambda self, *_, **__: self._lock)
+    @holding(lambda self, *_, **__: self._lock)
     def consumed(self, reader: object, version: int) -> None:
         """`reader` has committed `version` (`ChangeLog.consumed`)."""
         self._log.consumed(reader, version)
@@ -1719,7 +1719,7 @@ class StaticSource(Pipeable):
         """The current version."""
         return self.version
 
-    @under(lambda self, *_, **__: self._lock)
+    @holding(lambda self, *_, **__: self._lock)
     def snapshot(self, version: int | None = None) -> Snapshot:
         """The current table, as a refresh reads it.
 

@@ -41,7 +41,7 @@ from sverify import (
 from sverify._manifests import Answer, Handed
 from sverify._meta import PROTOCOL
 from sverify._plugins import Setting
-from sverify._threads import locked, under
+from sverify._threads import holding, locked
 from sverify._unsupported import (
     COVERAGE_ISSUES,
     GUARDS,
@@ -506,7 +506,7 @@ class _Checker:
             self.close()
         return code, out.decode(), err.decode()
 
-    @under(lambda self: self.sample)
+    @holding(lambda self: self.sample)
     def _done(self) -> None:
         """The request is over: the watchdog acts on it no more."""
         self.running = False

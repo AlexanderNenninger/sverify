@@ -30,9 +30,9 @@ from sverify.engines.parts import (
     PartsRows,
     PartsStore,
     fresh,
+    holding,
     part_files,
     probed_footer_type,
-    under,
 )
 from sverify.engines.plan import function_names, objects
 from sverify_duckdb.scan import reaches, read_scan
@@ -79,7 +79,7 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
     return pl.when(e == 0.0).then(pl.lit(0.0, pl.Float64)).otherwise(e)
 
 
-@under(lambda: _capping)
+@holding(lambda: _capping)
 def _cap() -> bool:
     """Cap the read-ahead, unless the user has set it; whether it is capped."""
     global _capped
@@ -90,7 +90,7 @@ def _cap() -> bool:
     return mine
 
 
-@under(lambda: _capping)
+@holding(lambda: _capping)
 def _uncap() -> None:
     global _capped
     _capped -= 1

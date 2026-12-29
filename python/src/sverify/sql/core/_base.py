@@ -31,7 +31,7 @@ from sverify import (
 )
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
-from sverify._threads import locked, under
+from sverify._threads import holding, locked
 from sverify._unsupported import DECIMAL_MOD_38, ISSUE_1725, ISSUE_3833, unstated_sort
 from sverify._unsupported import Unsupported as _Unsupported
 from sverify.black_box import BlackBox
@@ -7983,14 +7983,14 @@ _WRITTEN_LOCK = threading.Lock()
 WRITTEN_LIMIT = 256
 
 
-@under(lambda _: _WRITTEN_LOCK)
+@holding(lambda _: _WRITTEN_LOCK)
 def _kept(key: tuple[Any, ...]) -> str | None:
     if (sql := _WRITTEN.get(key)) is not None:
         _WRITTEN.move_to_end(key)
     return sql
 
 
-@under(lambda *_: _WRITTEN_LOCK)
+@holding(lambda *_: _WRITTEN_LOCK)
 def _keep(key: tuple[Any, ...], sql: str) -> None:
     _WRITTEN[key] = sql
     if len(_WRITTEN) > WRITTEN_LIMIT:

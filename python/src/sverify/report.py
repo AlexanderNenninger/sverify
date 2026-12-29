@@ -54,7 +54,7 @@ from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
-from sverify._threads import locked, under
+from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.black_box import Law
 from sverify.engine import (
@@ -613,7 +613,7 @@ class Confirmation:
         self._running = False
         self._done = False
 
-    @under(lambda self: self._lock)
+    @holding(lambda self: self._lock)
     def settle(self) -> None:
         if self._running or self._done:  # the proofs read the issues' advice themselves
             return
