@@ -67,7 +67,7 @@ from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._threads import in_threads
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
-from sverify.incremental import Snapshot, SourceBatch, Stored, first_line
+from sverify.incremental import Snapshot, SourceBatch, Stored, first_line, fitted
 from sverify.io._common import (
     ColumnStats,
     Contract,
@@ -1976,9 +1976,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         op = fresh(OP, schema.names)
         source = pa.concat_tables(
             [
-                t.rename_columns(schema.names)
-                .cast(nullable)
-                .append_column(op, pa.repeat(pa.scalar(kind), t.num_rows))
+                fitted(t, nullable).append_column(op, pa.repeat(pa.scalar(kind), t.num_rows))
                 for t, kind in ((gone, "d"), (came, "i"))
             ]
         )

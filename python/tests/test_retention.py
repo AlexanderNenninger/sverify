@@ -6,7 +6,6 @@ import itertools
 import math
 import random
 import shutil
-import warnings
 from collections import Counter
 from datetime import datetime, timedelta
 from typing import Any
@@ -249,7 +248,8 @@ def test_a_delete_in_a_final_bucket_is_an_expiry():
     }
 )
 def loads(samples):
-    """Two computations of the sum may differ, as doubles add up in any order."""
+    """`reruns_vary` holds for a double sum beside a MAX. This one can't vary: `cpu * 0.1`
+    is a decimal, so the engine adds it exactly."""
     hour = samples.ts.truncate("h")
     by = samples.group_by(host=samples.host, hour=hour)
     return by.aggregate(load=(samples.cpu * 0.1).sum(), top=samples.cpu.max())
@@ -277,18 +277,17 @@ def test_a_lost_acknowledgement_leaves_a_sink_that_alone_holds_retired_rows(batc
     rows = [("a", m, m) for m in range(0, 300, 30)]
     src, sink = StaticSource(samples(rows), name="samples"), Durable()
     node = src.pipe(loads).write(sink)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", sv.errors.SverifyWarning)  # that rows may differ (#5222)
+    node.refresh()
+    assert view(node).reruns_vary and not view(node).stored_rows_vary
+    assert view(node).retired_through is not None
+    sink.lose = True
+    src.apply(Changes(inserts=samples([("a", 330, 7)])))
+    with pytest.raises(OSError, match="after the commit"):
         node.refresh()
-        assert view(node).reruns_vary and view(node).retired_through is not None
-        sink.lose = True
-        src.apply(Changes(inserts=samples([("a", 330, 7)])))
-        with pytest.raises(OSError, match="after the commit"):
-            node.refresh()
-        if not batch_first:
-            assert [w.mode for w in node.refresh().writes] == ["skipped"]
-        src.apply(Changes(inserts=samples([("a", 390, 9)])))
-        node.refresh()
+    if not batch_first:
+        assert [w.mode for w in node.refresh().writes] == ["skipped"]
+    src.apply(Changes(inserts=samples([("a", 390, 9)])))
+    node.refresh()
     rows_held: list[Any] = sink.sorted()
     held = [(hour.hour, top) for _host, hour, _load, top in rows_held]
     assert held == [(0, 30), (1, 90), (2, 150), (3, 210), (4, 270), (5, 7), (6, 9)]
