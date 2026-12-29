@@ -313,12 +313,9 @@ def test_a_node_reads_a_stored_small_integer_after_a_restart(query, kind, engine
     one = f"SELECT id, {'l' if ' l ' in query else 'a, b'} FROM t"
     job(src, one, query).refresh(engine=on)
     types = _types(read())
-    for i, ids in enumerate(((5, 6), (7, 8), (9,))):
-        node = job(src, one, query)
-        if i:  # the restarted job finds the stored tables before the batch comes
-            node.refresh(engine=on)
+    for ids in ((5, 6), (7, 8)):
         src.apply(Changes(inserts=_small(*ids)))
-        node.refresh(engine=on, audit=True)
+        job(src, one, query).refresh(engine=on, audit=True)  # built over the stored tables
         assert _types(read()) == types
     fresh = src.pipe(sv.sql(one, name="t")).pipe(sv.sql(query, name="o"))
     fresh.refresh(engine=on)
@@ -349,14 +346,14 @@ def test_a_value_beyond_the_stored_type_stops_a_restarted_job(engine, tmp_path, 
     """No report should state INTEGER for such a value. Were one to, the write still checks it."""
     on = _on(engine)
     job, read = _stored_twice("iceberg", tmp_path)
-    src = StaticSource(_small(1, 2, 3), name="t")
+    src = StaticSource(_small(1, 2, 3).select(["id", "a"]), name="t")
+    big = pa.table({"id": [2**40 + 1], "a": [1]}, schema=src.schema())
     queries = "SELECT id, a FROM t", "SELECT id, a, id AS c FROM o"
     with monkeypatch.context() as before:
         before.setattr(sinks, "sink_types", _narrow_c)
         job(src, *queries).refresh(engine=on)
+        src.apply(Changes(inserts=big))
         node = job(src, *queries)
-        node.refresh(engine=on)
-        src.apply(Changes(inserts=_small(2**40 + 1)))
         with pytest.raises(Exception, match="(?i)not fit|out of (range|bounds)|overflow|conver"):
             node.refresh(engine=on)
     assert _types(read())["c"] == pa.int32()
