@@ -451,8 +451,7 @@ def profile_problems(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]:
         for row in f["rows"]:
             group, option = row.get("group"), row["option"]
             o, r = row_of(obs, group, option), row_of(reruns, group, option)
-            # A tested row cites facts at its table's version only (`tests/test_functions.py`):
-            # a fact of a later release it was also probed at need not be cited.
+            # A row need not cite a fact of a later release it was also probed at.
             if o is not None and f["id"] not in obs[o] and f["engine_version"] == versions[0]:
                 problems.append(
                     f"{where}: names {group or NO_GROUP} × {option}, whose row cites it not"

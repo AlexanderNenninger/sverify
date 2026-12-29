@@ -7,8 +7,10 @@ whether the result comes out of a sort.
 from __future__ import annotations
 
 import json
+from typing import cast
 
 import ibis
+import ibis.expr.types as ir
 import pytest
 from ibis import _
 
@@ -179,6 +181,52 @@ def test_the_translated_evidence_says_why_it_is_tested() -> None:
         assert isinstance(v["tested_because"], list), e
         proved = v["evidence"] == "proved" and not v["tested_because"]
         assert v["translated_evidence"] == ("proved" if proved else "tested"), e
+
+
+WIDE = {"t": [_.x.between(-1000, 1000)]}
+
+#: A column computed from `x`, and the engines whose own bound is proved; none where some engine
+#: gives no bound. DuckDB states no ulps for these functions, and its zero error holds only on the
+#: host that checked the plan (ruling 646). Polars states them for the logarithms.
+OWN_BOUND = {
+    "sin": (T.x.sin(), ["spark"]),
+    "cos": (T.x.cos(), ["spark"]),
+    "atan": (T.x.atan(), ["spark"]),
+    "sin of NULL": (cast(ir.FloatingScalar, ibis.null("float64")).sin(), None),
+    "a sum with an exact column": (T.x.sin() + 1.0, None),
+    "an exact column": (T.x + 1.0, ["duckdb", "polars", "spark"]),
+    "sin of an inexact argument": (T.x.sin().sin(), None),
+    "atan2": (T.x.atan2(T.x + 2000.0), None),
+    "pow": ((T.x + 2000.0) ** 0.5, None),
+}
+
+
+@pytest.mark.parametrize("case", sorted(OWN_BOUND))
+def test_an_engine_s_label_reads_its_own_bound(monkeypatch, case: str) -> None:
+    """A column's bound counts as proved on an engine that states its ulps, whatever the others
+    state, and in the portable report only where every engine's is (#6093, ruling 646)."""
+    from sverify import routes
+
+    column, expected = OWN_BOUND[case]
+    found = routes.translations()
+    monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
+    report = sv.verify(T.select("k", y=column), requires=WIDE)
+    verdicts = report._engines or {}
+    outside = verdicts["outside"]["epsilon"]["y"]
+    engines = {e: v for e, v in verdicts.items() if v["profile"]}
+    assert sorted(engines) == ["duckdb", "polars", "spark"]
+    portable = (report._epsilon or {})["y"]
+    if expected is None:
+        assert all(v["epsilon"]["y"]["unbounded"] for v in engines.values())
+        assert outside["unbounded"] and portable["unbounded"]
+        return
+    bounds = {e: v["epsilon"]["y"]["bounds"]["abs"] for e, v in engines.items()}
+    assert sorted(e for e, b in bounds.items() if b["proved"]) == expected
+    assert portable["bounds"]["abs"]["proved"] == (len(expected) == len(engines))
+    # One bound for every engine, the largest; an engine without a profile has none but a zero.
+    values = {b["value"] for b in [*bounds.values(), portable["bounds"]["abs"]]}
+    assert len(values) == 1
+    assert outside["unbounded"] == (values != {0})
 
 
 @pytest.mark.parametrize("semantics", sv.contracts.semantics_names())

@@ -99,7 +99,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
     }
     # A shim Polars writes the same way cites the shared lemma (`Shims.lean`).
     proofs = {
-        "int_sum_decimal": "Shim.sum_empty_null",
+        "int_sum_decimal": "Spark.partial_sums_fit",
         "int_avg_decimal": "Shim.avg_trunc",
         "null_order": "Shim.null_order",
         "decimal_negate_sub": "Spark.decimal_negate_sub",
@@ -285,7 +285,7 @@ def test_native_run(spark, report: sv.Report) -> None:
     )
 )
 def test_int_sum_decimal_is_the_exact_sum(spark, xs: list[int]) -> None:
-    """The trusted part of the `int_sum_decimal` shim (`Shim.sum_empty_null`):
+    """The trusted part of the `int_sum_decimal` shim (`Spark.partial_sums_fit`):
     Spark's `DECIMAL(38,0)` `SUM` of 64-bit values is the exact total, in any
     order, where a `BIGINT` one raises on a partial sum (spark-sum-int)."""
     from sverify_spark import engine as spark_engine

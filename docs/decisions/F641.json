@@ -8,7 +8,9 @@
   "issues": [
     3262
   ],
-  "prs": [],
+  "prs": [
+    6514
+  ],
   "source": "fable-ruling-641-3262-a-front-end-may-read-a-construct-whose-option-its-engines-table-leaves-open-where-that-read-has-no-basis-and-nothing-rests-on-its-value.md",
-  "note": "Applies F577 (A1, A3), F384, F289 and F451. Amendment A: an option joins `issueOptions` only where every profile gives the core's value outside the reference's issue, so `case_mapping` and `char_set` stay out while a table leaves them open. Amendment B: that they raise on no input is still to be recorded, and nothing rests on it: a call that raises fails the statement, which then stores no row. Until then no construct that turns an error into a value may read them. The table of Snowflake's case mapping is open."
+  "note": "Applies F577 (A1, A3), F384, F289 and F451. Amendment A: an option joins `issueOptions` only where every profile gives the core's value outside the reference's issue, so `case_mapping` and `char_set` stay out while a table leaves them open. Amendment B: that they raise on no input is not stated yet, and nothing rests on it: a call that raises fails the statement, which then stores no row. Until then no construct that turns an error into a value may read them. The table of Snowflake's case mapping is open."
 }

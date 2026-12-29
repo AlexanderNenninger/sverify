@@ -4,6 +4,7 @@ import Sverify.Engines.DoubleSites
 import Sverify.Polars.Held
 import Sverify.Core.MarginCheck
 import Sverify.Core.NoDouble
+import Sverify.Core.NoList
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
 import Sverify.Core.ExactBound
@@ -425,8 +426,10 @@ def trigArg? : Expr → Option Expr
 /-- An operation the engines may compute otherwise than the reference, on
 the same inputs, with no rule here: the platform's `libm` (`pow`, `atan2`,
 `log(b, x)`, every elementary function but `sqrt` and `exp`), rounding to
-decimals, decimal conversions and black boxes. Its error is probed or not
-known, never proved. -/
+decimals, decimal conversions and black boxes. A zero bound of one is no theorem: the `libm`
+is the reference's only where the plan runs on the host that checked it, which no engine's
+profile states (`sameLibm`, #3654, ruling 646). Ulps that a profile states are given, and
+`rule_elem` proves their bound. -/
 def inexact : Expr → Bool
   | .bin .fpow _ _ | .bin .fatan2 _ _ | .bin .flogb _ _ | .bin (.bbox2 _) _ _ => true
   | .un (.fmath f) _ => f != .sqrt && f != .exp
@@ -2464,6 +2467,18 @@ def boundJson (e : Rat) (rel : Option (PairwiseRel × Bool)) (p : Bool) : Json :
     [("proved", Json.mkObj ([("abs", toJson p)] ++
       match rel with | some (_, pr) => [("rel", toJson (p && pr))] | none => []))])
 
+/-- The bound of a column computed beside its measure, from its error on each engine: the largest,
+proved where every engine's is. Where some engines' are, `"proved_on"` names them, and an
+engine's own label reads its own (ruling 646): no engine's error is past the largest. Not in a
+plan with single precision (`f32`), which no engine's own bound covers. -/
+def columnJson (f32 : Bool) (bounds : List (String × Option (Rat × Bool))) : Json :=
+  if bounds.isEmpty || bounds.any (·.2.isNone) then Json.mkObj [("abs", Json.null)] else
+    let errs := bounds.filterMap fun (n, b) => b.map (n, ·)
+    let on := (errs.filter (·.2.2)).map (·.1)
+    let every := on.length == errs.length
+    let j := boundJson (errs.foldl (fun acc b => max acc b.2.1) 0) none every
+    if every || f32 || on.isEmpty then j else j.setObjVal! "proved_on" (toJson on)
+
 /-- Whether a measure is a statistical aggregate (D30): its engine's value is
 within the plan's bound of the reference's, not equal to it. -/
 def isStat (m : Measure) : Bool :=
@@ -2524,15 +2539,10 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   let mk := Rel.markDeps cat root
   let mnames := if plan.names.length == mk.length then plan.names
     else (List.range mk.length).map (s!"#{·}")
-  let perEngine := (es.map (·.name)).map fun engine => colEps es engine cat A F T root
+  let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
   let marked := ((mnames.zip mk).zipIdx).filterMap fun ((name, m), i) =>
-    if !m then none
-    else
-      let bs := perEngine.map fun cs? => cs?.bind (·.getD i none)
-      if bs.all Option.isSome && !bs.isEmpty then
-        let e := bs.foldl (fun acc b => max acc (b.map (·.1) |>.getD 0)) 0
-        some (name, boundJson e none (bs.all fun b => b.any (·.2)))
-      else some (name, Json.mkObj [("abs", Json.null)])
+    if m then some (name, columnJson (hasFp32 tj)
+      (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none)))) else none
   let some (r, gs, ms) := findAggregate root | return Json.mkObj (winCols ++ marked)
   let some (srcs, _) := colSrcs plan.root | return Json.mkObj (winCols ++ marked)
   let env := r.aeval cat A F T
@@ -2588,22 +2598,18 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
 where an engine's `colEps` gives none. An unhandled shape means no bound, never exact. -/
 def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let core ← epsilonCore es P
-  let some ⟨_, plan, cat, A, F, _, root, T⟩ := P.I? | return core
+  let some ⟨tj, plan, cat, A, F, _, root, T⟩ := P.I? | return core
   let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
   let names := if plan.names.length == kinds.length then plan.names
     else (List.range kinds.length).map (s!"#{·}")
   let present : List String := match core with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
-  let perEngine := (es.map (·.name)).map fun engine => colEps es engine cat A F T root
+  let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
   let extra := ((names.zip kinds).zipIdx).filterMap fun ((name, k), i) =>
     if k != .float || present.contains name then none
-    else
-      let bs := perEngine.map fun cs? => cs?.bind (·.getD i none)
-      if bs.all Option.isSome && !bs.isEmpty then
-        let e := bs.foldl (fun acc b => max acc (b.map (·.1) |>.getD 0)) 0
-        some (name, boundJson e none (bs.all fun b => b.any (·.2)))
-      else some (name, Json.mkObj [("abs", Json.null)])
+    else some (name, columnJson (hasFp32 tj)
+      (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none))))
   match core with
   | .obj kvs => return Json.mkObj (kvs.toList ++ extra)
   | _ => return core
@@ -2695,12 +2701,6 @@ def cmpDouble (cols : List Kind) : Expr → Bool
     [Expr.lit .null, .un (.raise "") (.field 0)].all fun e =>
       !cmpDouble [.int] (.bin .lt (.field 0) e) && cmpDouble [.float] (.bin .lt (.field 0) e)
 
-/-- May a value of this kind be a list: a list, a struct (whose fields may be),
-or a kind the analysis does not know. -/
-def mayListKind : Kind → Bool
-  | .list _ | .struct _ | .other => true
-  | _ => false
-
 /-- The kinds of a plan's sort keys: of an `ORDER BY`, a window's order and its functions', and an
 ordered measure's. -/
 def sortKeyKinds (schemas : Write.Schemas) (cat : Catalog) : Rel → List Kind
@@ -2727,7 +2727,7 @@ profile's own table (`SubstraitCheck.ordersOpen`) ask here, through `kindReads` 
 def sortKeyReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   let ks := sortKeyKinds schemas cat r
   sortKeyOptions.filter fun p =>
-    ks.any (if p.2.1 == "list_null_order" then mayListKind else Kind.mayDouble)
+    ks.any (if p.2.1 == "list_null_order" then Kind.mayList else Kind.mayDouble)
 
 -- **Every place a sort key stands names its options, by the key's kind**, and no other place does:
 -- `ORDER BY`, a window's order, with a rank or without, and an ordered measure, grouped or over a
@@ -2762,7 +2762,7 @@ what it is, and a raise gives no value (`holdsDouble` is the same for doubles). 
 def holdsList (cols : List Kind) : Expr → Bool
   | .lit v => v.mayList
   | .un (.raise _) _ => false
-  | e => mayListKind (e.kind cols)
+  | e => (e.kind cols).mayList
 
 /-- Does an expression order two lists (`Ctor.ordersScalars`)? Both arguments may be one: a list
 beside a value of another kind, or beside `NULL`, is not compared. It follows a lambda's body too,

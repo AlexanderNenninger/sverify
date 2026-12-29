@@ -25,7 +25,7 @@ import sys
 import threading
 import uuid
 import weakref
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -152,14 +152,13 @@ def spark_type(t: pa.DataType) -> str:
 
 def arrow_type(t: pa.DataType) -> pa.DataType:
     """The Arrow type Spark reads as `spark_type(t)`: 64-bit integers and
-    doubles, microsecond timestamps, plain strings and lists."""
+    doubles, microsecond timestamps, plain strings and lists. `spark_type` has
+    refused every other type."""
     if pa.types.is_integer(t):
         return pa.int64()
     if pa.types.is_floating(t):
         return pa.float64()
     if pa.types.is_timestamp(t):
-        if t.unit == "ns":
-            raise TypeError(f"{t}: {NANOS}")
         # An instant comes back at UTC, sverify's session's zone.
         return pa.timestamp("us", None if t.tz is None else "UTC")
     if pa.types.is_time(t):
@@ -235,20 +234,54 @@ def _sweep(spark: SparkSession) -> None:
             spark.catalog.dropTempView(dead.pop())
 
 
-def _register(view: str, table: Any, spark: SparkSession) -> bool:
-    """Register `table` as `view` (`_view_name`), unless the session holds it
-    already; whether the view is this run's own, to drop after it. Any table
-    but an Arrow one (a `Scan`'s files may change) gets a
-    view each run."""
+def _typed(table: Any, read: Collection[str]) -> Any:
+    """`table` without the columns Spark has no type for (`spark_type`): a plan
+    leaves out a struct nothing mentions, so its other columns can still run.
+
+    Raises:
+        TypeError: The plan names one of them (`read`), an equality delete
+            compares it, or the table has no other column.
+    """
+    from sverify.engines import Scan
+
+    if not isinstance(table, pa.Table | Scan):
+        return table
+    if isinstance(table, Scan):
+        read = {*read, *(c for e in table.equality for c in e.columns)}
+    kept, last = [], None
+    for i, f in enumerate(table.schema):
+        try:
+            spark_type(f.type)
+            kept.append(i)
+        except TypeError as e:
+            if f.name in read:
+                raise
+            last = e
+    if last is not None and not kept:
+        raise last
+    if len(kept) == len(table.schema):
+        return table
+    if isinstance(table, pa.Table):
+        return table.select(kept)
+    from sverify_spark.scan import narrowed
+
+    return narrowed(table, kept)
+
+
+def _register(view: str, table: Any, typed: Any, spark: SparkSession) -> bool:
+    """Register `typed`, the columns of `table` Spark reads, as `view`
+    (`_view_name`), unless the session holds it already; whether the view is this
+    run's own, to drop after it. Any table but an Arrow one (a `Scan`'s files may
+    change) gets a view each run."""
     if not isinstance(table, pa.Table):
-        put_tables({view: table}, spark)
+        put_tables({view: typed}, spark)
         return True
     with _VIEWS_LOCK:
         held = _VIEWS.setdefault(spark, {})
         entry = held.get(id(table))
         if entry and entry[0] == view:
             return False
-        put_tables({view: table}, spark)
+        put_tables({view: typed}, spark)
         if entry:  # a run beside this one sent the table first
             return True
         held[id(table)] = (view, weakref.ref(table))
@@ -285,9 +318,10 @@ def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:
     holds the rows only as long as something refers to it: no view names it."""
     schema = ", ".join(f"{SPARK.quote(f.name)} {spark_type(f.type)}" for f in table.schema)
     target = pa.schema([pa.field(f.name, arrow_type(f.type)) for f in table.schema])
-    # One chunk: `createDataFrame` of a table with an empty chunk loses the
-    # rows after it (SP-8).
-    data = table.cast(target).combine_chunks()
+    # One chunk: `createDataFrame` of a table with an empty chunk loses the rows
+    # after it (SP-8), and stops on a list or map column without any (SP-15), which
+    # `cast` can make of an empty column.
+    data = table.cast(target).combine_chunks() if table.num_rows else target.empty_table()
     key = "spark.sql.execution.arrow.localRelationThreshold"
     with setting(spark, key, str(LOCAL_RELATION_BYTES)):
         return spark.createDataFrame(data, schema)
@@ -379,19 +413,27 @@ def _start(
     share: Spark's temporary views are the session's, and a view of a fixed
     name would be replaced by a run beside it (#4492, Y8, Y9). Spark's views
     take plain names, not the delta plans' `t$delta`."""
-    from sverify.engines.plan import read_tables, rename_tables
+    from sverify.engines.plan import objects, read_tables, rename_tables
 
     check_time_type(plan, spark)
     # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
     parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
     names = [n for n in read_tables(parsed) if n in tables]
+    # A schema's `names` also has the fields of a struct, which has no Spark type itself.
+    declared: dict[str, set[str]] = {n: set() for n in names}
+    for o in objects(parsed):
+        if "namedTable" in o and (n := ".".join(o["namedTable"]["names"])) in declared:
+            declared[n].update(o.get("baseSchema", {}).get("names", ()))
+    typed = {n: _typed(tables[n], declared[n]) for n in names}
     _sweep(spark)
     views = {name: _view_name(tables[name], spark) for name in names}
     rename_tables(parsed, views)
     dialect = replace(SPARK, issue_free=True) if issue_free else SPARK
     sql = to_sql(parsed, dialect, deterministic=deterministic, finite=finite)
     # Only a plan the writer takes has its tables sent.
-    fresh = [view for name, view in views.items() if _register(view, tables[name], spark)]
+    fresh = [
+        view for name, view in views.items() if _register(view, tables[name], typed[name], spark)
+    ]
     connect = type(spark).__module__.startswith("pyspark.sql.connect")
     try:
         df = parse_sql(spark, sql)

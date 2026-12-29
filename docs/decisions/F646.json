@@ -1,0 +1,13 @@
+{
+  "id": "F646",
+  "date": "2026-12-28",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "An engine's own label reads that engine's error bound: a column with `sin` counts as proved on Spark, whose profile states the ulps. The zero error of an engine that calls the platform's `libm` (`sameLibm`) is not taken as given, since it holds only on the host that checked the plan, so the column stays tested on DuckDB, on Polars and in the portable report.",
+  "issues": [
+    6093
+  ],
+  "source": "fable-ruling-646-6093-the-zero-bound-of-samelibm-is-not-given-and-an-engines-label-reads-its-own-flag.md",
+  "note": "A run that compares its host's platform and libm with the report's `checker.platform` and `checker.libm`, and drops the bound where they differ (#3654), would let the zero count; the question then comes back."
+}

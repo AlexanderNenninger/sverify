@@ -271,6 +271,72 @@ def test_a_torn_job_ends_as_a_restarted_one_where_a_final_bucket_expired(tmp_pat
     assert len(said) == 1 and "sources expired since the last commit are lost from it" in said[0]
 
 
+RESTART = "If no source has a new version since the sink's last commit .*restart the job"
+
+
+def torn_after_the_write(path) -> tuple[Job, Any]:
+    """A job, and its node: the sink has the last write, and a fault came as the job
+    dropped the final buckets from its own state."""
+    for nth in range(1, 60):
+        (root := path / str(nth)).mkdir()
+        job = Job(root)
+        job.put(0, 1, 5)
+        node, _reads, _sink = job.start()
+        node.refresh()
+        job.expire(1)
+        job.put(9)  # 5:00 is final now, and leaves the state
+        assert lines_of({"retire"}, nth, node.refresh), "no line of `retire` leaves the state torn"
+        if node._stage.pipe.torn:
+            break
+    assert job.stored() == [(0, 1), (1, 1), (5, 1), (9, 1)]
+    assert job.held["record"].retention["expired"] == 1
+    return job, node
+
+
+def test_a_job_that_a_fault_stopped_after_the_write_goes_on_after_a_restart(tmp_path):
+    """#6429: the restarted job finds nothing new, and goes on."""
+    job, node = torn_after_the_write(tmp_path)
+    want = job.stored()
+    with pytest.raises(SinkKept, match=RESTART):
+        node.refresh()
+    node = job.start()[0]
+    node.refresh()
+    assert job.stored() == want
+    job.put(10)
+    node.refresh()
+    assert job.stored() == [*want, (10, 1)]
+
+
+def test_a_compaction_of_the_source_is_a_new_version_too(tmp_path):
+    """As the message says: no row has changed, and the restarted job stops."""
+    job, _node = torn_after_the_write(tmp_path)
+    want, version = job.stored(), DeltaTable(job.source).version()
+    DeltaTable(job.source).optimize.compact()
+    assert DeltaTable(job.source).version() > version
+    with pytest.raises(SinkKept, match="Write the node to a new sink"):
+        job.start()[0].refresh()
+    assert job.stored() == want
+
+
+def test_a_restart_stops_too_where_the_source_has_changed(tmp_path):
+    """The same fault, before the write of a new row: a new sink is the way on."""
+    job = Job(tmp_path)
+    job.put(0, 1, 5)
+    node, _reads, _sink = job.start()
+    node.refresh()
+    job.expire(1)
+    node.refresh()
+    assert job.held["record"].retention["expired"] == 1
+    want = job.stored()
+    job.put(6)
+    assert lines_of({"back"}, 2, node.refresh, fails=True)
+    with pytest.raises(SinkKept, match=f"{RESTART}.* write the node to a new sink"):
+        node.refresh()
+    with pytest.raises(SinkKept, match="Write the node to a new sink"):
+        job.start()[0].refresh()
+    assert job.stored() == want
+
+
 def _create_again(job: Job, *hours: int) -> None:
     shutil.rmtree(job.source)
     job.put(*hours)

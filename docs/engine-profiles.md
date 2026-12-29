@@ -513,8 +513,10 @@ of one of two kinds:
     never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
     argument and no `FILTER`, so `empty_group_aggregates` never applies;
-  - `no list`: no list or struct occurs, so `list_null_order` never
-    applies.
+  - `no list`: no list or struct occurs, or no `MIN`, `MAX` or other call that
+    reads `list_null_order` takes a value that may be one (`Rel.listSite`), so
+    the option never applies there. A sort by a list, or a comparison of two,
+    has no basis.
 
 Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks
@@ -690,7 +692,7 @@ option the proof depends on. Lean proves the following, the shims in
 [Spark/Shims.lean](../engines/spark/Sverify/Spark/Shims.lean) and the rest
 in the files linked at each item:
 
-- `Shim.sum_empty_null`, with `Spark.partial_sums_fit`. A `BIGINT` `SUM`
+- `Spark.partial_sums_fit`, with `Shim.sum_empty_null`. A `BIGINT` `SUM`
   on Spark raises as soon as a partial sum leaves 64 bits, which depends on
   the order of the rows ([sum-int](../engines/spark/facts/spark-sum-int.json)).
   The writer sums exact `DECIMAL(38,0)` values. No partial sum of fewer
