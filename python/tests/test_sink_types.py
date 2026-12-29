@@ -193,7 +193,7 @@ def test_a_table_with_the_engines_types_keeps_them(kind, engine, tmp_path, monke
     "query",
     [
         "SELECT id, f FROM t WHERE f > 0.05",
-        "SELECT id, max(f) AS f FROM t WHERE f > 0.05 GROUP BY id",
+        "SELECT id, max(f) AS top FROM t WHERE f > 0.05 GROUP BY id",
     ],
 )
 def test_a_float_that_is_never_null_is_stored(query, kind, engine, tmp_path):
@@ -204,9 +204,10 @@ def test_a_float_that_is_never_null_is_stored(query, kind, engine, tmp_path):
     src = StaticSource(_rows(1, 2, 3), name="t")
     node = src.pipe(sv.sql(query, name="t")).write(sink())
     node.refresh(engine=on)
-    assert _types(read()) == {"id": pa.int64(), "f": pa.float32()}
+    key, value = read().schema.names
+    assert _types(read()) == {key: pa.int64(), value: pa.float32()}
     contract = sink().contract()
-    assert contract is not None and "f" in contract.not_null
+    assert contract is not None and list(contract.not_null) == [value]
     src.apply(Changes(deletes=_rows(1), inserts=_rows(5)))
     assert "overwrite" not in str(node.refresh(engine=on, audit=True))
     assert [r["id"] for r in _sorted(read())] == [3, 5]
