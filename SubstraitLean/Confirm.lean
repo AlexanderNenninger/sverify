@@ -103,9 +103,10 @@ end Request
 
 `Rel` keeps no type of a list's elements or a struct's fields beside their kinds, so
 `NULL::BIGINT[]` and `NULL::INT[]` are one expression. These read the types from the plan's JSON,
-after the parser has read it: a column's from its table, a constant's own, a cast's target and
-what a call says it returns. `.null` is a type the plan doesn't state, and `{}` that of a `CASE`
-or a union whose inputs have none in common. -/
+after the parser has read it: a column's from its table, a constant's own and a cast's target. A call that
+returns, picks or collects its arguments' values has their type, whatever its `outputType` says,
+as in a run (`callType`). `.null` is a type the plan doesn't state, and `{}` that of a `CASE` or a
+union whose inputs have none in common. -/
 
 /-- The values of the array `key`. -/
 def arrayOf (j : Json) (key : String) : List Json :=
@@ -152,28 +153,60 @@ partial def referenceType (ty seg : Json) : Json :=
   else if let some s := field? seg "listElement" then child (elementType ty) s
   else .null
 
-/-- The type of an expression over columns of the types `cols`. -/
-partial def exprType (cols : List Json) (j : Json) : Json :=
+def listType (elem : Json) : Json := Json.mkObj [("list", Json.mkObj [("type", elem)])]
+
+/-- The type of a call of `name` whose arguments have the types `args`. Where they don't give it,
+it is the one the call states, which the parser reads for arithmetic. -/
+def callType (name : String) (args : List Json) (stated : Json) : Json :=
+  let given := match name, args with
+    | "nullif", a :: _ | "min", a :: _ | "max", a :: _ | "first", a :: _ | "last", a :: _
+    | "any_value", a :: _ | "mode", a :: _ | "arg_min", a :: _ | "arg_max", a :: _
+    | "quantile_disc", a :: _ | "first_value", a :: _ | "last_value", a :: _
+    | "nth_value", a :: _ | "filter", a :: _ | "lag", [a] | "lag", [a, _] | "lead", [a]
+    | "lead", [a, _] => a
+    | "lag", [a, _, d] | "lead", [a, _, d] => commonType a d
+    | "array_agg", a :: _ => listType a
+    | "list_prepend", [a, l] => listType (commonType a (elementType l))
+    | "list_concat", as => commonTypes as
+    | "flatten", [l] => elementType l
+    | "transform", [_, body] => listType body
+    | n, as => if returnsOperandFns.contains n then commonTypes as else .null
+  -- An element's type that isn't given leaves the whole one to what the call states.
+  if (leafTypes given).any (·.isNull) then stated else given
+
+/-- The type of an expression over columns of the types `cols`, where `fns` names the plan's
+functions. -/
+partial def exprType (fns : List (Nat × String)) (cols : List Json) (j : Json) : Json :=
   if let some l := field? j "literal" then literalType l
   else if let some c := field? j "cast" then (field? c "type").getD .null
   else if let some c := field? j "ifThen" then
     commonTypes (((arrayOf c "ifs").filterMap (field? · "then") ++ (field? c "else").toList).map
-      (exprType cols))
+      (exprType fns cols))
   else if let some s := field? j "selection" then
-    let base := ((field? s "expression").map (exprType cols)).getD (structType cols)
+    let base := ((field? s "expression").map (exprType fns cols)).getD (structType cols)
     ((field? s "directReference").map (referenceType base)).getD .null
   else
-    let call := (field? j "scalarFunction").or (field? j "windowFunction")
-    (call.bind (field? · "outputType")).getD .null
+    let f := ((field? j "scalarFunction").or (field? j "windowFunction")).getD j
+    let args := (arrayOf f "arguments").filterMap (field? · "value")
+    let types := args.map fun a =>
+      match (field? a "lambda").bind (field? · "body") with
+      -- The body reads its parameter, an element of the first argument, before the row (D28).
+      | some body => match openBody 0 body with
+        | .ok b =>
+          exprType fns (elementType ((args.head?.map (exprType fns cols)).getD .null) :: cols) b
+        | .error _ => .null
+      | none => exprType fns cols a
+    let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).map baseName
+    callType (name.getD "") types ((field? f "outputType").getD .null)
 
-/-- The types of a relation's columns. -/
-partial def relTypes (j : Json) : List Json :=
-  let input := fun (r : Json) (key : String) => ((field? r key).map relTypes).getD []
+/-- The types of a relation's columns, where `fns` names the plan's functions. -/
+partial def relTypes (fns : List (Nat × String)) (j : Json) : List Json :=
+  let input := fun (r : Json) (key : String) => ((field? r key).map (relTypes fns)).getD []
   let (r, types) : Json × List Json :=
     if let some r := field? j "read" then (r, columnTypes ((field? r "baseSchema").getD .null))
     else if let some r := field? j "project" then
       let cols := input r "input"
-      (r, cols ++ (arrayOf r "expressions").map (exprType cols))
+      (r, cols ++ (arrayOf r "expressions").map (exprType fns cols))
     else if let some r := field? j "cross" then (r, input r "left" ++ input r "right")
     else if let some r := field? j "join" then
       let ty := ((field? r "type").bind (·.getStr?.toOption)).getD ""
@@ -181,7 +214,7 @@ partial def relTypes (j : Json) : List Json :=
         else if ["JOIN_TYPE_RIGHT_SEMI", "JOIN_TYPE_RIGHT_ANTI"].contains ty then input r "right"
         else input r "left" ++ input r "right")
     else if let some r := field? j "set" then
-      (r, match (arrayOf r "inputs").map relTypes with
+      (r, match (arrayOf r "inputs").map (relTypes fns) with
         | [] => []
         | ts :: tss => tss.foldl (List.zipWith commonType) ts)
     else if let some r := field? j "aggregate" then
@@ -191,10 +224,10 @@ partial def relTypes (j : Json) : List Json :=
         (arrayOf g "expressionReferences").map (fun i => top.getD (i.getNat?.toOption.getD 0) .null) ++
           arrayOf g "groupingExpressions"
       let measures := (arrayOf r "measures").map fun m =>
-        ((field? m "measure").bind (field? · "outputType")).getD .null
+        ((field? m "measure").map (exprType fns cols)).getD .null
       -- Without either it is a `DISTINCT` of every column.
       (r, if groups.isEmpty && measures.isEmpty then cols
-        else groups.map (exprType cols) ++ measures)
+        else groups.map (exprType fns cols) ++ measures)
     else if let some r := field? j "extensionSingle" then
       let cols := input r "input"
       let c := ((field? r "detail").bind (natD · "column" |>.toOption)).getD 0
@@ -208,7 +241,8 @@ partial def relTypes (j : Json) : List Json :=
 
 /-- The types of a plan's result. -/
 def planTypes (j : Json) : List Json :=
-  (((arrayOf j "relations").findSome? (field? · "root")).bind (field? · "input")).elim [] relTypes
+  let root := ((arrayOf j "relations").findSome? (field? · "root")).bind (field? · "input")
+  root.elim [] (relTypes ((parseExtensions j).toOption.getD []))
 
 /-- Do two plans state other types for a column, where both state one that `Rel.outBits` has no
 width for: a list, a struct, or one of no common type? -/
@@ -223,7 +257,11 @@ def statesOther (a b : Json) : Bool :=
   let list (t : Json) := o "list" (o "type" t)
   let null (t : Json) := o "literal" (o "null" t)
   let case_ (a b : Json) := o "ifThen" (Json.mkObj [("ifs", Json.arr #[o "then" a]), ("else", b)])
-  let same (a b : Json) := !statesOther (exprType [list (ty "i64")] a) (exprType [] b)
+  let fns := [(1, "coalesce:any"), (2, "transform")]
+  let call (f : Nat) (args : List Json) (out : Json) := o "scalarFunction" (Json.mkObj
+    [("functionReference", Lean.toJson f), ("arguments", Json.arr (args.map (o "value")).toArray),
+     ("outputType", out)])
+  let same (a b : Json) := !statesOther (exprType fns [list (ty "i64")] a) (exprType fns [] b)
   let wide := null (list (ty "i64"))
   let narrow := null (list (ty "i32"))
   let field := o "selection" (o "directReference" (o "structField" (Json.mkObj [])))
@@ -232,6 +270,10 @@ def statesOther (a b : Json) : Bool :=
   same field wide && !same field narrow && same field (case_ narrow wide) &&
     !same wide (case_ wide (null (ty "string"))) &&
     !same (first (null (list (list (ty "i64"))))) (first (null (list (list (ty "i32"))))) &&
+    -- The arguments decide, whatever the call states.
+    !same wide (call 1 [narrow, narrow] (list (ty "i64"))) &&
+    same wide (call 1 [wide, wide] (list (ty "i32"))) &&
+    !same wide (call 2 [wide, o "lambda" (o "body" (null (ty "i32")))] (list (ty "i64"))) &&
     -- A call that states no type isn't compared.
     same wide (o "scalarFunction" (Json.mkObj []))
 
@@ -242,7 +284,8 @@ their plans declare (#6088). Compared are the parser's own entries
 as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
 struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). The
 types within a list or a struct are those that the plans state, `T`'s in `Tj` and `P`'s in `Pj`
-(`planTypes`, #6306). -/
+(`planTypes`, #6306); those of a constant that the result doesn't hold, such as one under a
+`COUNT`, aren't compared. -/
 def typeConflict (T P : Plan) (Tj Pj : Json) : Option String :=
   let types := fun (s : Json) =>
     (schemaKinds s, (columnTypes s).map fun ty => (leafTypes ty).map intBits)

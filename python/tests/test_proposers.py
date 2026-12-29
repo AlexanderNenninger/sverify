@@ -427,6 +427,39 @@ def test_a_list_built_from_a_constant_of_another_type_is_refused(narrow: str):
     assert proposers.confirm(report, Script((), other))[0].code == "refused"
 
 
+def _retype(node: Any, key: str, old: str, new: str) -> Any:
+    """`node` with the type `old` as `new` in each member `key`."""
+    if isinstance(node, list):
+        return [_retype(v, key, old, new) for v in node]
+    if not isinstance(node, dict):
+        return node
+    return {
+        k: json.loads(json.dumps(v).replace(f'"{old}"', f'"{new}"'))
+        if k == key
+        else _retype(v, key, old, new)
+        for k, v in node.items()
+    }
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT id, COALESCE(CAST(NULL AS BIGINT[]), CAST(NULL AS BIGINT[])) AS n FROM t",
+        "SELECT array_agg(n ORDER BY id) AS n FROM (SELECT id, CAST(1 AS BIGINT) AS n FROM t) q",
+    ],
+)
+def test_the_arguments_decide_a_calls_type(query: str):
+    """A run derives a call's type from its arguments, not from the `outputType` it states (#6306)."""
+    report = _sql(query)
+    plan = _transform(report)
+    stated = _retype(plan, "outputType", "i64", "i32")
+    assert stated != plan
+    assert proposers.confirm(report, Script((), stated))[0].code == "confirmed"
+    narrow = _transform(_sql(query.replace("BIGINT", "INT")))
+    lies = _retype(narrow, "outputType", "i32", "i64")
+    assert proposers.confirm(report, Script((), lies))[0].code == "refused"
+
+
 def test_two_columns_that_swap_their_types_are_refused():
     query = (
         "SELECT u.n, v.m FROM (SELECT id, CAST(NULL AS BIGINT[]) AS n FROM t) u "
