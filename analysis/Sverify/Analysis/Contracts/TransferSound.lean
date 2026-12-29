@@ -405,14 +405,21 @@ theorem AVal.concatAbs_sound {l m : AVal} {v w : Value} (hl : l.Mem v) (hm : m.M
     fun u hu => AVal.mem_join_right (AVal.mem_items h u hu)
   have other (h : { l with null := false }.nonList = true ∨ { m with null := false }.nonList = true) :
       (l.concatAbs m).Mem .null := show (l.concatAbs m).null = true from Bool.or_eq_true_iff.mpr h
-  cases v <;> cases w <;>
-    first
-    | exact lists (right hm)
-    | exact lists (left hl)
-    | exact lists fun u hu => (List.mem_append.mp hu).elim (left hl u) (right hm u)
-    | exact lists fun u hu => absurd hu List.not_mem_nil
-    | exact other (.inl (AVal.nonList_of_ne_null hl (by simp) (by simp)))
-    | exact other (.inr (AVal.nonList_of_ne_null hm (by simp) (by simp)))
+  have notRight (h0 : w ≠ .null) (h1 : ∀ ws, w ≠ .list ws) : (l.concatAbs m).Mem .null :=
+    other (.inr (AVal.nonList_of_ne_null hm h0 h1))
+  cases v
+  case null =>
+    cases w
+    case null => exact lists fun _ hu => absurd hu List.not_mem_nil
+    case list => exact lists (right hm)
+    all_goals exact notRight (by simp) (by simp)
+  case list =>
+    cases w
+    case null => exact lists (left hl)
+    case list => exact lists fun u hu => (List.mem_append.mp hu).elim (left hl u) (right hm u)
+    all_goals exact notRight (by simp) (by simp)
+  all_goals
+    cases w <;> exact other (.inl (AVal.nonList_of_ne_null hl (by simp) (by simp)))
 
 theorem AVal.flattenAbs_sound {a : AVal} {v : Value} (h : a.Mem v) :
     a.flattenAbs.Mem (UnFn.apply .flatten v) := by
