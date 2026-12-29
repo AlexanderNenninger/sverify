@@ -4,7 +4,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "sqlglot==30.35.0",
-#     "sverify[duckdb,polars,spark,snowflake]==0.12.2",
+#     "sverify[duckdb,polars,spark,snowflake]==0.13.0",
 # ]
 # ///
 
@@ -24,6 +24,9 @@ def _():
     import sqlglot
     import sverify as sv
     from sverify import display
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     # Spark runs in a JVM; without one its cells are skipped (a molab sandbox, say).
     SPARK = shutil.which("java") is not None or bool(os.environ.get("JAVA_HOME"))
@@ -94,7 +97,7 @@ def _(mo):
     `report.run(con, engine, route="auto")` runs the checked plan on an
     engine. Before it runs, `route="auto"` asks how the proof reaches that
     engine. The plan's class on that engine is one of these
-    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/trusted-base.md#what-a-proved-engine-run-covers)):
+    ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/trusted-base.md#what-a-proved-engine-run-covers)):
 
     - `exact`: every result the engine's model can give, the portable semantics
       allows;
@@ -112,15 +115,11 @@ def _(mo):
 def _(SPARK, con, display, mo, rollup):
     results = {}
     for _engine in ["duckdb", "polars", *(["spark"] if SPARK else [])]:
-        _table = rollup.run(con, _engine, route="auto")
-        results[_engine] = sorted(tuple(r.values()) for r in _table.to_pylist())
+        results[_engine] = rollup.run(con, _engine, route="auto").sort_by("customer")
     mo.vstack(
         [
             display.side_by_side(
-                *(
-                    display.table(rows, ["customer", "total", "lines"], title=name)
-                    for name, rows in results.items()
-                )
+                *(display.arrow(table, title=name) for name, table in results.items())
             ),
             *(
                 []
@@ -274,7 +273,7 @@ def _(mo):
     mo.md(r"""
     A refusal of an engine or a writer names its exit: run the plan on
     DuckDB, or rewrite the step. The
-    [engines page](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/stability.md#engines)
+    [engines page](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/stability.md#engines)
     says which engine runs what, and why.
 
     You can now prove a query once and run it on DuckDB, Polars or Spark.
@@ -282,7 +281,7 @@ def _(mo):
     directions. The last chapter,
     [Your dbt project](?file=08_dbt.py), proves the tests of a dbt project
     before its models run. The
-    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/tasks.md)
     covers every feature in more detail.
     """)
     return

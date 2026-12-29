@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "a82d0ddd31b30c27ec4d9a43fe786d15"
+    "script_metadata_hash": "2841e267449e4f8f1080cb7fa2662f78"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "e2879d7fe46b4e50a4a97084a544a4cc",
+      "code_hash": "c44c6da2f2e9fdd932c70b7feba09ae6",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"3-an-orders-mart-dbt-tests-proved\">3. An orders mart: dbt tests, proved</h1>\n<span class=\"paragraph\">Say you own the dashboard the sales team opens every morning:\nrevenue per city and day. The regional managers' bonuses depend on it,\nso when a number is off, you hear about it before lunch.</span>\n<span class=\"paragraph\">It's a mart model of the kind most analytics teams have, with one\nsubtlety: the city is the customer's city when the order was placed.\nCustomers move, so the city comes from a type-2 slowly changing\ndimension (dbt snapshots build these). The join is a point-in-time\njoin (<code>dbt-scd2-point-in-time</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>).</span>\n<span class=\"paragraph\">In dbt this model would come with tests: <code>not_null(city)</code>,\n<code>unique(city, day)</code>, <code>revenue &gt;= 0</code>. They run after the model is built,\non the data that happens to be there. Here they are the model's\ncontract, proved for every possible input before it runs. One of them\nfails for a reason the test data doesn't show. You'd rather see that\nfailure here than in a regional manager's inbox.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"3-an-orders-mart-dbt-tests-proved\">3. An orders mart: dbt tests, proved</h1>\n<span class=\"paragraph\">Say you own the dashboard the sales team opens every morning:\nrevenue per city and day. The regional managers' bonuses depend on it,\nso when a number is off, you hear about it before lunch.</span>\n<span class=\"paragraph\">It's a mart model of the kind most analytics teams have, with one\nsubtlety: the city is the customer's city when the order was placed.\nCustomers move, so the city comes from a type-2 slowly changing\ndimension (dbt snapshots build these). The join is a point-in-time\njoin (<code>dbt-scd2-point-in-time</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a>).</span>\n<span class=\"paragraph\">In dbt this model would come with tests: <code>not_null(city)</code>,\n<code>unique(city, day)</code>, <code>revenue &gt;= 0</code>. They run after the model is built,\non the data that happens to be there. Here they are the model's\ncontract, proved for every possible input before it runs. One of them\nfails for a reason the test data doesn't show. You'd rather see that\nfailure here than in a regional manager's inbox.</span></span>"
           }
         }
       ],
@@ -59,7 +59,7 @@
     },
     {
       "id": "lEQa",
-      "code_hash": "7b5b58a7f5f8f388cfd23e083b11bd9b",
+      "code_hash": "3f128a17cc42740b6247ccfe28869321",
       "outputs": [
         {
           "type": "data",
@@ -202,7 +202,7 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "proved with checks: 1 run-time check\nThe output guarantees:\n  city is not null\n  revenue_cents \u2265 0\n  no two rows share (city, day)\nEach run checks on the data:\n  orders: amount_cents \u2265 0\n  orders: no two rows share order_id\n  while it runs: SUM of sum(amount_cents) fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)\nKnown about the output:\n  city: a string\n  day: a timestamp \u2264 9999-12-31 00:00:00\n  n_orders: an integer \u2265 1\n  revenue_cents: an integer \u2265 0\n",
+          "text": "proved with checks: 1 run-time check\nThe output guarantees:\n  city is not null\n  revenue_cents \u2265 0\n  no two rows share (city, day)\nEach run checks on the data:\n  orders: amount_cents \u2265 0\n  orders: no two rows share order_id\n  while it runs: sum(amount_cents) fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)\nKnown about the output:\n  city: a string\n  day: a timestamp \u2264 9999-12-31 00:00:00\n  n_orders: an integer \u2265 1\n  revenue_cents: an integer \u2265 0\n",
           "mimetype": "text/plain"
         }
       ]
@@ -235,7 +235,7 @@
         {
           "type": "stream",
           "name": "stdout",
-          "text": "proved with checks: 1 run-time check\nThe output guarantees:\n  city is never NULL\n  day is never NULL\n  no two rows share (city, day)\n  revenue_cents \u2265 0\nEach run checks on the data:\n  orders: no two rows share order_id\n  orders: amount_cents \u2265 0\n  orders: order_ts \u2265 datetime(2000, 1, 1)\n  while it runs: SUM of sum(amount_cents) fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)\nKnown about the output:\n  city: a string\n  day: a timestamp in [2000-01-01 00:00:00, 9999-12-31 00:00:00]\n  n_orders: an integer \u2265 1\n  revenue_cents: an integer \u2265 0\n",
+          "text": "proved with checks: 1 run-time check\nThe output guarantees:\n  city is never NULL\n  day is never NULL\n  no two rows share (city, day)\n  revenue_cents \u2265 0\nEach run checks on the data:\n  orders: no two rows share order_id\n  orders: amount_cents \u2265 0\n  orders: order_ts \u2265 datetime(2000, 1, 1)\n  while it runs: sum(amount_cents) fits 64 bits in every group (checked at run time: the job raises if it does not; on_inferred=\"off\" makes it an error)\nKnown about the output:\n  city: a string\n  day: a timestamp in [2000-01-01 00:00:00, 9999-12-31 00:00:00]\n  n_orders: an integer \u2265 1\n  revenue_cents: an integer \u2265 0\n",
           "mimetype": "text/plain"
         }
       ]
@@ -314,12 +314,12 @@
     },
     {
       "id": "ecfG",
-      "code_hash": "d5481e628cbae09d5447760ba417eea8",
+      "code_hash": "ad6f23cf4ce90ce26a81e24fd368c6ee",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each engine's <code>/</code> on integers does something else:</span>\n<ul>\n<li>DuckDB's gives a double.</li>\n<li>SQLite's (and PostgreSQL's) truncates.</li>\n<li>Snowflake's gives a NUMBER with extra decimals.</li>\n<li>Spark's gives a double.</li>\n</ul>\n<span class=\"paragraph\">A model moved from DuckDB in development to Snowflake in production\nchanges its numbers without an error. Whoever reconciles the dashboard\nwith finance notices first. Sverify's translations write out what the\nplan means (here the SQL's <code>/</code> is DuckDB's, which divides as doubles, on\nevery engine). So the checked\nplan gives the same rows on each engine, whichever <code>engine=</code> the node is\nrefreshed with. Lean's model is the portable semantics, and\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists what each engine runs:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Each engine's <code>/</code> on integers does something else:</span>\n<ul>\n<li>DuckDB's gives a double.</li>\n<li>SQLite's (and PostgreSQL's) truncates.</li>\n<li>Snowflake's gives a NUMBER with extra decimals.</li>\n<li>Spark's gives a double.</li>\n</ul>\n<span class=\"paragraph\">A model moved from DuckDB in development to Snowflake in production\nchanges its numbers without an error. Whoever reconciles the dashboard\nwith finance notices first. Sverify's translations write out what the\nplan means (here the SQL's <code>/</code> is DuckDB's, which divides as doubles, on\nevery engine). So the checked\nplan gives the same rows on each engine, whichever <code>engine=</code> the node is\nrefreshed with. Lean's model is the portable semantics, and\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a> lists what each engine runs:</span></span>"
           }
         }
       ],

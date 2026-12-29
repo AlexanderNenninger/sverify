@@ -5,7 +5,7 @@
 #     "ibis-framework[duckdb]==12.0.0",
 #     "marimo",
 #     "pyarrow==27.0.0",
-#     "sverify[duckdb,polars,delta,spark]==0.12.2",
+#     "sverify[duckdb,polars,delta,spark]==0.13.0",
 # ]
 # ///
 
@@ -42,7 +42,7 @@ def _(mo):
     the same amount at the same merchant twice within five minutes, and
     refund them first.
 
-    The rule comes from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/catalogue/INDEX.md)
+    The rule comes from the [query catalogue](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/catalogue/INDEX.md)
     (`fin-duplicate-payments`). Stream processors write it as an interval
     join. Here it is a self-join on a Delta Lake table of card transactions.
     The refund queue relies on what you hand it: no charge matched with
@@ -56,7 +56,7 @@ def _(mo):
        the input and what the refund queue may rely on;
     3. have the checker prove the contract before any data runs;
     4. run the checked plan on DuckDB and Polars, and see the SQL a
-       warehouse would run ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/stability.md#engines) says what each
+       warehouse would run ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/stability.md#engines) says what each
        engine runs and which SQL sverify writes);
     5. keep the result up to date from the change feed as new transactions
        arrive and old ones are reversed, and compare it with the usual
@@ -86,6 +86,7 @@ def _(mo):
 @app.cell
 def _():
     import datetime as dt
+    import os
     import tempfile
     from pathlib import Path
 
@@ -95,6 +96,9 @@ def _():
     from deltalake import DeltaTable, write_deltalake
     from sverify.engines import ENGINES
     from sverify.io import DeltaSink, DeltaSource
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     lake = Path(tempfile.mkdtemp())  # a local "lake"; any Delta URI works, with storage_options
 
@@ -578,10 +582,10 @@ def _(mo):
     leaves them.
 
     Lean's portable profile is the portable semantics, one of the
-    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/core-semantics.md#terminology).
-    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/stability.md#engines) lists which engines run plans, each with a profile
+    [profiles that refine the core](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/core-semantics.md#terminology).
+    [The engines](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/stability.md#engines) lists which engines run plans, each with a profile
     of its own. With `route="auto"`, `refresh` also says how the proof reaches
-    the engine ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
+    the engine ([the guide](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-to-engines-and-sql.md#routes-classes-and-profiles)).
     A node refreshed with `engine=` has the same rows on each:
     """)
     return
@@ -606,7 +610,7 @@ def _(mo):
     it spells out every choice an engine would otherwise make. The Spark
     SQL is what `engine="spark"` runs. The Snowflake SQL, with
     `sverify[snowflake]` installed, runs in your account, from the written SQL
-    ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/stability.md#engines)):
+    ([the engines](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/stability.md#engines)):
     """)
     return
 

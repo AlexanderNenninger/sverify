@@ -5,7 +5,7 @@
 #     "ibis-framework==12.0.0",
 #     "marimo",
 #     "pyarrow==27.0.0",
-#     "sverify[duckdb,delta]==0.12.2",
+#     "sverify[duckdb,delta,polars,testing]==0.13.0",
 # ]
 # ///
 
@@ -29,6 +29,9 @@ def _():
     import marimo as mo
     import pyarrow as pa
     import sverify as sv
+
+    # DuckDB and Polars are both installed here: DuckDB runs what names no engine.
+    os.environ.setdefault("SVERIFY_ENGINE", "duckdb")
 
     return (
         Path,
@@ -133,15 +136,21 @@ def _(mo):
     payment with `qty = 0` raises a division by zero, at 3 a.m., on the
     first such row. `--diff` shows the precondition that rules it out, as a
     change to the decorator. `--fix` writes it. The exit code is 1 while
-    something is not proved, so the job fails until it is:
+    something is not proved, so the job fails until it is. A postcondition
+    that the pipeline checks on the data (`on_unproved="check"`) exits 0
+    unless you pass `--require-proved`, the flag for a proof-only gate:
     """)
     return
 
 
 @app.cell
-def _(sverify):
-    assert sverify("check", "payments.py", "--fix") == 0
-    return
+def _(project, sverify):
+    # The fix goes into a copy: payments.py stays as the author wrote it, so
+    # the diff above holds however often it runs.
+    fixed = project / "payments_fixed.py"
+    fixed.write_text((project / "payments.py").read_text())
+    assert sverify("check", fixed.name, "--fix") == 0
+    return (fixed,)
 
 
 @app.cell(hide_code=True)
@@ -153,7 +162,7 @@ def _(mo):
     sverify's model, 4 for a refusal and 5 for a time budget, which
     `SVERIFY_TIMEOUT` sets. `--format github` annotates the pull request's
     lines, and `--format sarif` feeds code scanning
-    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-to-command-line.md#the-command-line)).
+    ([the command line](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-to-command-line.md#the-command-line)).
 
     ## 2. A test for CI
 
@@ -169,14 +178,14 @@ def _(mo):
 
 
 @app.cell
-def _(project, sys):
+def _(fixed, project, sys):
     import importlib.util
 
     from sverify.testing import assert_contract
 
-    _spec = importlib.util.spec_from_file_location("payments", project / "payments.py")
+    _spec = importlib.util.spec_from_file_location("payments_fixed", fixed)
     pipeline = importlib.util.module_from_spec(_spec)
-    sys.modules["payments"] = pipeline
+    sys.modules["payments_fixed"] = pipeline
     _spec.loader.exec_module(pipeline)
 
     def test_unit_prices():
@@ -196,7 +205,7 @@ def _(mo):
     `assert_engines_agree(node, data)` runs the same rows on each local
     engine you have installed. `cases(node)` draws inputs that meet the preconditions, for
     Hypothesis
-    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-to-production.md#testing-with-pytest)).
+    ([testing with pytest](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-to-production.md#testing-with-pytest)).
 
     ## 3. Credentials by name
 
@@ -233,7 +242,7 @@ def _(mo):
     `node.credentials()` lists the names a node uses before it runs.
     `sverify check` warns when a sink lies outside what its credential may
     write
-    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-to-credentials.md#credentials)).
+    ([credentials](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-to-credentials.md#credentials)).
 
     ## 4. Tell the next team what it gets
 
@@ -241,8 +250,9 @@ def _(mo):
     the totals it read, and what holds of that version. OpenLineage is the
     standard for that. Airflow, Spark and dbt emit its events, and Marquez,
     DataHub and the cloud catalogs read them. A refresh with `lineage=`
-    emits a run per node. Each run carries the node's contract and the
-    columns each output column comes from.
+    emits a run per node. Each run of a stored node carries its contract
+    and the columns each output column comes from, where the plan exports
+    to Substrait; a node nothing stores has no output to carry them.
 
     The payments are a Delta table with its change feed, and the node totals
     each merchant's payments:
@@ -333,8 +343,9 @@ def _(mo):
     `sv.arrives_within("ts", "PT1H")` in `requires` says that no row arrives
     more than an hour behind the latest one. The refresh's `retention` line
     shows what that promise buys. The watermark is the latest `ts` seen
-    before the batch, minus an hour. The hours before the watermark are final. The node drops them from its state
-    and keeps them in the sink (`Retention.expiry_sound`):
+    before the batch, minus an hour. An hour that ends at or before the watermark
+    is final: no later batch changes it (`Retention.final_stable`). The node
+    drops it from its state and keeps it in the sink:
     """)
     return
 
@@ -389,7 +400,7 @@ def _(mo):
     mo.md(r"""
     Nothing was applied, so the closed hour finance reported on stays as it
     was. The message names the number of late rows, the watermark and the
-    promise they broke, and `rows` on the exception holds the rows. In the morning, whoever is on call decides whether the source or
+    promise they broke, and `rows` on the exception holds up to ten of them. In the morning, whoever is on call decides whether the source or
     the promise is wrong.
 
     ## What you got
@@ -403,9 +414,9 @@ def _(mo):
     The next chapter, [Engines](?file=07_engines.py), runs one proved plan
     on DuckDB, Polars and Spark and shows what an engine's refusal tells
     you. The
-    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/tasks.md)
+    [guide](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/tasks.md)
     covers every feature in more detail.
-    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-it-works.md)
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-it-works.md)
     goes under the hood: the checker, the producers and engines, and what
     is proved and what is trusted.
     """)

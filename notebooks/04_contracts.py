@@ -3,7 +3,7 @@
 # dependencies = [
 #     "ibis-framework==12.0.0",
 #     "marimo",
-#     "sverify[duckdb]==0.12.2",
+#     "sverify[duckdb]==0.13.0",
 # ]
 # ///
 
@@ -45,7 +45,7 @@ def _(mo):
     Ibis table, with a decorator that states the contract. This chapter
     covers the contract itself, keys, relations between columns, runtime
     errors, windows and composing contracts.
-    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-it-works.md)
+    [How it works](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-it-works.md)
     describes the proofs.
 
     ## A first contract
@@ -234,7 +234,7 @@ def _(display, ibis, sv):
     con = sv.connect()  # plans run on DuckDB
     _schema = ibis.schema({"id": "int64", "customer": "string", "amount": "int64"})
     con.create("orders", _schema, [(1, "ada", 30), (2, "bob", 5), (3, "cy", None)])
-    display.table(con.rows("orders"), ["id", "customer", "amount"], title="orders")
+    display.arrow(con.get("orders"), title="orders")
     return (con,)
 
 
@@ -595,7 +595,9 @@ def _(mo):
     The theorems behind the facts are `Expr.factsOf_sound` and
     `Rel.facts_sound`, in `analysis/Sverify/Analysis/Contracts.lean`. A fact
     `x − y ∈ [lo, hi]` or `x ≠ k` taken from a condition holds on every row
-    that passes it, and every operator above keeps it.
+    that passes it. An operator above keeps it only where its own rule proves
+    it: a filter, a sort or a join keeps it, a union keeps it if both inputs
+    have it, and an aggregation or an unnest doesn't.
 
     ## Typed values
 
@@ -636,7 +638,7 @@ def _(mo):
     The sum keeps the scale of two, and its width grows to hold it. The proof
     behind the kinds is `Rel.kinds_sound`: a well-kinded plan evaluates to
     values of the kinds it states
-    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/proofs.md)).
+    ([proofs.md](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/proofs.md)).
 
     ## Runtime errors
 
@@ -646,7 +648,7 @@ def _(mo):
 
     Some operations can fail. The portable semantics raises on each of these, and
     the report lists every one a plan may hit
-    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-to-guards.md#runtime-errors)).
+    ([Runtime errors](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-to-guards.md#runtime-errors)).
 
     * Integer `/` or `%` by zero, and `-9223372036854775808 / -1`, which
       does not fit in 64 bits.
@@ -740,7 +742,7 @@ def _(mo):
       closes it.
     * `n != 0` before `qty % n` in the same `AND` guards it: sverify reads
       `p AND q` so that `q` runs only where `p` is not FALSE
-      ([guards](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/how-to-guards.md#guards)).
+      ([guards](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/how-to-guards.md#guards)).
     * An earlier filter is no guard. An optimizer may merge the two
       filters into one `AND`. Lean models that (`Rel.loose`) and reports
       the error.
@@ -1057,7 +1059,7 @@ def _(mo):
     Each sample keeps its row because the ranking is per accelerometer row,
     numbered first. Framed window aggregates
     (`AVG(v) OVER (ROWS 5 PRECEDING)`), `RANK` and running sums verify too
-    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.12.2/docs/coverage.md)).
+    ([Ibis coverage](https://github.com/AlexanderNenninger/sverify/blob/v0.13.0/docs/coverage.md)).
 
     ## Composing contracts
 
@@ -1178,10 +1180,12 @@ def _(mo):
       link. Neither `not_null`'s `ensures` nor its code gives `amount ≥ 0`:
       the filter keeps negative amounts.
     * A plain Ibis step carries no contract. What follows from its
-      operations is still proved: `amount > 0` implies both preconditions of
-      `doubled_paid`. With only `amount IS NOT NULL`, the missing
-      `amount ≥ 0` is treated like a precondition on a base table: checked on
-      the data if there is data, assumed otherwise.
+      operations is still proved: `amount > 0` implies `amount ≥ 0` and
+      `amount IS NOT NULL`, two of the three preconditions of `doubled_paid`.
+      The third, `amount < 1_000_000_000`, does not follow. With only
+      `amount IS NOT NULL`, `amount ≥ 0` and the bound are missing. A missing
+      precondition is treated like one on a base table: checked on the data if
+      there is data, assumed otherwise.
     * A precondition can follow from more than the upstream `ensures`. It is
       then proved as an extra postcondition of the upstream function, from
       that function's own preconditions. Keys (`sv.unique`) propagate the same
@@ -1222,8 +1226,10 @@ def _(mo):
     mo.md(r"""
     The class `exact` says a consumer that follows Substrait's spec gives
     the portable profile's rows. Where the spec leaves open a choice that the proof
-    needs, the export says so and refuses. Substrait doesn't say how
-    `upper` treats non-ASCII text (ST-10 on the
+    needs, the export rewrites the plan so that the choice doesn't matter, or
+    refuses. With `shims="annotate"` it can instead list the choice as an
+    assumption the consumer must meet. For some functions it always refuses.
+    Substrait doesn't say how `upper` treats non-ASCII text (ST-10 on the
     [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html)).
     The function below declares the customers ASCII, which the proof needs.
     The export still refuses, and the refusal names the way out:
