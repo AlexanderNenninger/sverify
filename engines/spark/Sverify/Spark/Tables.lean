@@ -43,15 +43,27 @@ def Profile.spark.table : ProfileTable where
     -- which the writer never calls (spark-round).
     (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"] ["TIE_AWAY_FROM_ZERO"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
-    -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
+    -- elsewhere (`fp.floor`) it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
     (some "cast.num", "float_to_int", .oneOf ["TRUNCATE"]),
+    -- `round` returns a double, already whole: no conversion takes place
+    -- (spark-float-round-floor).
+    (some "fp.round", "float_to_int", .oneOf ["TRUNCATE"]),
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31. Past its own type a timestamp
     -- raises, and a date's day count wraps (spark-date-range, SP-2).
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     -- `substring` takes `INT`s and raises for a wider offset (spark-substring-range). The writer
     -- cuts one to that range, which no string reaches, so the written call computes.
     (none, "substring_range", .oneOf ["ERROR", "COMPUTE"]),
+    -- Text past ASCII gives the engine's own value (spark-ilike-past-ascii), where the
+    -- written query's guard raises.
+    (none, "non_ascii_text", .oneOf ["ERROR", "COMPUTE"]),
+    -- `var_samp` and `var_pop`, each by its name (spark-var-stddev).
+    (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
+    -- are NULL (spark-var-stddev).
+    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
+    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -287,6 +299,13 @@ def Profile.spark.obs : ObsTable := [
   -- An offset outside the range gives a string where the reference raises. It is never returned:
   -- a plan is proved not to have one, or the writer checks it.
   (none, "substring_range", (ObsRow.native ["spark-substring-range"]).tracking 2544),
+  -- The engine's own value past ASCII is never returned: a plan is proved to have ASCII text
+  -- there, or the written query checks it.
+  (none, "non_ascii_text", (ObsRow.native ["spark-string-plain", "spark-regex", "spark-ilike-past-ascii"]).tracking 2544),
+  (some "fp.round", "float_to_int", (ObsRow.native ["spark-float-round-floor"]).tracking 2544),
+  (none, "distribution", (ObsRow.native ["spark-var-stddev"]).tracking 2544),
+  (some "agg.var", "stat_degenerate", (ObsRow.native
+    ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
@@ -340,7 +359,6 @@ def Profile.spark.reruns : RerunTable := [
   rerunExactOn (some "agg.var") "stat_degenerate" ["spark-var-stddev"],
   rerunExactOn (some "agg.stat") "stat_degenerate" ["spark-corr", "spark-corr-underflow"],
   rerunExactOn (some "fp.floor") "float_to_int" ["spark-floor-ceil-bigint"],
-  rerunExactOn (some "fp.round") "float_to_int" ["spark-float-round-floor", "spark-cast-double-to-int"],
   -- `<<` and `>>` take the count modulo 64 (spark-int-shift): the lowering's
   -- `Spark.shiftTemplate` raises outside `[0, 64)`, as the reference does
   -- (`Spark.shift_agree`).

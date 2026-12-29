@@ -8,10 +8,12 @@ read the verdict of the profile the route realizes.
 
 from __future__ import annotations
 
+import math
 import re
 import warnings
 from dataclasses import replace
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -431,18 +433,86 @@ def test_a_raise_duckdbs_profile_adds_is_an_error():
             warnings.simplefilter("ignore")
             r = sv.verify(expr, semantics="duckdb", counterexamples=0)
         assert any("min_mod_neg_one" in str(e) for e in r.errors if e.kind == "own_raise") is raises
-    # The lift guards no other option: a sample deviation keeps its issue.
+    # The lift guards no other option: a covariance keeps its issue.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        std = sv.verify(
-            "SELECT g, stddev_samp(x) AS s FROM t GROUP BY g",
+        cov = sv.verify(
+            "SELECT g, covar_samp(x, x) AS s FROM t GROUP BY g",
             tables=TABLES,
             semantics="duckdb",
             counterexamples=0,
         )
-    assert any("stat_degenerate" in str(e) for e in std.errors if e.kind == "own_raise")
+    assert any("stat_degenerate" in str(e) for e in cov.errors if e.kind == "own_raise")
     # The sums' open options raise less on DuckDB (NaN, infinity): no error.
     assert not _verify("duckdb", ensures=[]).errors
+
+
+VARIANCES = ["var_samp", "var_pop", "stddev_samp", "stddev_pop"]
+
+
+@pytest.mark.parametrize("fn", VARIANCES)
+@pytest.mark.parametrize("window", [False, True])
+def test_a_variance_is_proved_unless_it_may_meet_a_nan(fn, window):
+    """Too few values are NULL on DuckDB as well. A population's variance of one NaN is 0 there
+    (DD-3) and NaN here, so a column that may hold one is refused for that (ruling 662)."""
+    call = (
+        f"SELECT g, {fn}(x) OVER (PARTITION BY g) AS s FROM t"
+        if window
+        else f"SELECT g, {fn}(x) AS s FROM t GROUP BY g"
+    )
+
+    def verify(bound):
+        return sv.verify(
+            call,
+            tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+            requires={"t": [bound]},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+
+    report = verify("x IS NULL OR x BETWEEN -1000 AND 1000")
+    assert not report.errors
+    data = pa.table({"g": [1, 2, 3, 3], "x": [None, 1.0, 2.0, 4.0]})
+    con, own = sv.connect(), duckdb.connect()
+    con.put("t", data)
+    own.register("t", data)
+    ran = [tuple(r.values()) for r in report.run(con, "duckdb").to_pylist()]
+    assert sorted(ran, key=str) == sorted(own.sql(call).fetchall(), key=str)
+
+    refused = verify("x IS NULL OR isnan(x) OR x BETWEEN -1000 AND 1000")
+    dd3 = [e for e in refused.errors if "single NaN or infinity" in str(e)]
+    assert refused.errors and bool(dd3) is fn.endswith("_pop")
+
+
+@pytest.mark.parametrize("fn", VARIANCES)
+def test_a_population_variance_of_means_is_refused(fn):
+    """DuckDB adds the doubles of a mean in an order of its own, so the checker doesn't take the
+    exact mean's range for its value."""
+    report = sv.verify(
+        f"SELECT {fn}(m) AS s FROM (SELECT g, avg(x) AS m FROM t GROUP BY g)",
+        tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x IS NULL OR x BETWEEN -1000 AND 1000"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert any("single NaN or infinity" in str(e) for e in report.errors) is fn.endswith("_pop")
+
+
+@pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
+def test_dd_3_a_population_variance_of_one_nan_is_zero_on_duckdb(fn):
+    """When DuckDB fixes DD-3 this fails: then take out `Epsilon.ownVariances` and the guard
+    `nan_through` (#6362)."""
+    data = pa.table({"x": pa.array([math.nan])})
+    own, con = duckdb.connect(), sv.connect()
+    own.register("t", data)
+    con.put("t", data)
+    sql = f"SELECT {fn}(x) AS s FROM t"
+    assert own.sql(sql).fetchall() == [(0.0,)]
+    report = sv.verify(sql, tables={"t": {"x": "DOUBLE"}}, counterexamples=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        (row,) = report.run(con, "duckdb", unverified=True).to_pylist()
+    assert math.isnan(row["s"])
 
 
 #: Three `0.1`s, whose exact mean is `0.1` and DuckDB's above it (#5309): per expression over

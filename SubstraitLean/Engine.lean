@@ -178,15 +178,12 @@ theorem builtinEntries_honoursNulls :
 -- `agg.pick` (D78), with the same `tie_pick` rows.
 #guard letI := Boxes.Ambient.none; builtinEntries.map (fun e => (e.engine.name, e.engine.table.anyValueReads)) ==
   [("duckdb", [("int.shift", "shift_range"),
-      ("fp.round", "float_to_int"), ("fp.floor", "float_to_int"), ("cast.num", "float_to_int"),
+      ("cast.num", "float_to_int"),
       ("str.case", "char_set"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
    ("polars", [("int.shift", "shift_range"), ("dec.arith", "decimal_rescale"),
-      ("fp.div", "rounding"), ("fp.round", "rounding"), ("fp.round", "float_to_int"),
-      ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
-      ("agg.var", "distribution"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
-   ("spark", [("fp.round", "float_to_int"),
-      ("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
-      ("agg.var", "distribution")])]
+      ("fp.div", "rounding"), ("fp.round", "rounding"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
+      ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
+   ("spark", [("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set")])]
 
 
 -- `#check_engine_profiles builtinEntries` is in `SubstraitCheck.lean`, after every theorem an entry

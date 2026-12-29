@@ -836,9 +836,19 @@ _ROUNDED = (
 )
 
 
+#: DD-3: `Epsilon.ownVariances` lists such a variance under the engine's own semantics.
+_ONE_NONFINITE = (
+    "`var_pop` and `stddev_pop` of a single NaN or infinity are 0 on {engine}, where the "
+    "portable semantics gives NaN: state in `requires` that the values are finite, or, for a "
+    "variance of rounded values such as averages, verify under the portable semantics"
+)
+
+
 def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     """What `engine`'s own values may raise at one call, in the words of the refusal on the
     translated route: `row` is one of the checker's `meaning["raises"]` (ruling 527)."""
+    if row["kind"] == "degenerate variance":
+        return _ONE_NONFINITE.format(engine=engine)
     if row["kind"] == "division by zero":
         return _DIVISOR.format(engine=engine)
     if row["kind"] == "overflow to infinity":

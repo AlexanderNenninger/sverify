@@ -103,7 +103,8 @@ def options : List OptionSpec := [
   { id := "substring_range", substrait := none, core := ["ERROR", "COMPUTE"],
     extra := [("ERROR", "duckdb-substring-range"), ("COMPUTE", "polars-substring-range")] },
   -- Text outside ASCII where an engine's answer is its own (D43, #1506).
-  { id := "non_ascii_text", substrait := none, core := ["ERROR", "COMPUTE"] },
+  { id := "non_ascii_text", substrait := none, core := ["ERROR", "COMPUTE"],
+    extra := [("COMPUTE", "duckdb-ascii")] },
   -- A scalar the engines' `UPPER` or `LOWER` map differently (D51).
   { id := "case_mapping", substrait := none, core := ["ERROR", "COMPUTE"] },
   { id := "case_sensitivity", substrait := some "case_sensitivity",

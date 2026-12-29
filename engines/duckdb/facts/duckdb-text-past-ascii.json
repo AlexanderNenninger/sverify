@@ -1,0 +1,66 @@
+{
+  "id": "duckdb-text-past-ascii",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`reverse`, `levenshtein`, `ILIKE` and the regular expressions' classes on text past ASCII",
+  "verdict": "computes past ASCII: `reverse` by grapheme cluster, `levenshtein` by code point, `ILIKE` with simple case mapping, ASCII classes; on ASCII text the reference's values",
+  "area": "strings",
+  "options": [
+    "non_ascii_text"
+  ],
+  "rows": [
+    {
+      "group": "str.ascii",
+      "option": "non_ascii_text",
+      "types": [
+        "string"
+      ]
+    }
+  ],
+  "constructs": [
+    "reverse",
+    "levenshtein",
+    "ilike",
+    "regexp_matches"
+  ],
+  "settings": {},
+  "description": [
+    "None of them raises past ASCII. `reverse` keeps a grapheme cluster together: `e` with a combining accent and a flag's two regional indicators stay in order. `levenshtein` counts code points.",
+    "`ILIKE` compares after a simple lowercase mapping: `'é' ILIKE 'É'`, `'K' ILIKE 'k'` (the Kelvin sign) and `'İ' ILIKE 'i'` are true; `'ſ' ILIKE 's'`, `'ΣΑΣ' ILIKE 'σας'` and `'ß' ILIKE 'ss'` are false.",
+    "The classes `\\d`, `\\w` and `\\s` are ASCII, `\\s` without the vertical tab: `regexp_matches('٣', '\\d')` and `regexp_matches('é', '\\w')` are false, and `\\b` lies between `é` and `h` in `'éh'`."
+  ],
+  "reference": [
+    "Text with a character past ASCII raises `Issue.nonAscii` under `non_ascii_text: ERROR` (D43), where the engines can differ. The written query raises on the same predicate, or the plan is proved to have ASCII text."
+  ],
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "claude/6362-ascii-round (#6362)",
+      "evidence": [
+        {
+          "sql": "SELECT reverse('éx') = 'xé'",
+          "observed": "true"
+        },
+        {
+          "sql": "SELECT levenshtein('héllo', 'hello')",
+          "observed": "1"
+        },
+        {
+          "sql": "SELECT 'é' ILIKE 'É', 'İ' ILIKE 'i', 'ſ' ILIKE 's', 'ΣΑΣ' ILIKE 'σας'",
+          "observed": "true, true, false, false"
+        },
+        {
+          "sql": "SELECT regexp_matches('٣', '\\d'), regexp_matches('é', '\\w'), regexp_matches('éh', '\\bh')",
+          "observed": "false, false, true"
+        }
+      ],
+      "notes": "28 ASCII strings (NULL, the empty string, letters of both cases, digits, `_`, `%`, tab, newline, vertical tab and 0x7F among them) and 20 strings past ASCII, on homelab. On ASCII text `reverse` (28 inputs), `levenshtein` (784 pairs) and `ILIKE` (504 pairs of text and pattern) give the values of a plain model of the reference."
+    }
+  ],
+  "issues": [
+    6362
+  ]
+}

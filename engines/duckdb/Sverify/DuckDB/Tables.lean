@@ -63,16 +63,30 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- writer gives `TIE_TO_EVEN` (duckdb-round-even).
     (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"] ["TIE_AWAY_FROM_ZERO"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
-    -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
+    -- elsewhere it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
     -- `CAST` of a double rounds half to even, of a decimal half away from zero
     -- (duckdb-R9): `cast.num` holds both.
     (some "cast.num", "float_to_int", .oneOf ["TIE_TO_EVEN", "TIE_AWAY_FROM_ZERO"]),
+    -- `round`, `floor` and `ceil` return a double, already whole: no conversion takes place
+    -- (duckdb-float-round-floor-fp32).
+    (some "fp.round", "float_to_int", .oneOf ["TRUNCATE"]),
+    (some "fp.floor", "float_to_int", .oneOf ["TRUNCATE"]),
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31, and raise past the limits of
     -- DuckDB's own types (duckdb-date-range).
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     -- `substring` raises outside `[-2³², 2³²)`, as the reference does (duckdb-substring-range).
     (none, "substring_range", .oneOf ["ERROR"]),
+    -- Text past ASCII gives the engine's own value (duckdb-text-past-ascii), where the
+    -- written query's guard raises.
+    (none, "non_ascii_text", .oneOf ["ERROR", "COMPUTE"]),
+    -- `variance` and `stddev` are the sample's, `var_pop` the population's
+    -- (duckdb-var-distribution).
+    (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
+    -- are NULL (duckdb-var-distribution).
+    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
+    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -118,10 +132,7 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     (some "dec.arith", "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     (some "cast.dec", "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
     -- Options outside the slice that a fact pins at the reference's choice
-    -- (ruling 376): `variance` and `stddev` are the sample's, and
-    -- `var_pop` the population's (duckdb-var-distribution); `ntile` fills the
-    -- standard's buckets (duckdb-ntile).
-    (some "agg.var", "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
+    -- (ruling 376): `ntile` fills the standard's buckets (duckdb-ntile).
     -- `||` is NULL where an input is (duckdb-null-concat), the form every writer
     -- emits for `str_concat`; DuckDB's `concat` skips NULLs, and no plan writes it
     -- (ruling 282).
@@ -299,6 +310,19 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
   (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
     "Lowering.duckdb_exact"),
+  -- The engine's own value past ASCII is never returned: a plan is proved to have ASCII text
+  -- there, or the written query checks it.
+  (none, "non_ascii_text", (ObsRow.native ["duckdb-ascii", "duckdb-text-past-ascii", "duckdb-R15-regexp"]).tracking 1985),
+  (some "fp.round", "float_to_int", (ObsRow.native ["duckdb-float-round-floor-fp32"]).tracking 1985),
+  (some "fp.floor", "float_to_int", (ObsRow.native ["duckdb-float-round-floor-fp32"]).tracking 1985),
+  (none, "distribution", (ObsRow.native ["duckdb-var-distribution"]).tracking 1985),
+  -- Too few values are NULL, as in the reference. `VAR_POP` and `STDDEV_POP` of one NaN or infinity
+  -- are 0 on DuckDB itself (DD-3), where the written guard gives the reference's NaN. The user's own
+  -- SQL has no guard: there `Epsilon.ownVariances` refuses one that may meet that input.
+  (some "agg.var", "stat_degenerate", ({ ObsRow.shimmed "nan_through" "nan through"
+      ["duckdb-var-distribution", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"] with
+    note := "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN." }).proved
+    "Stat.nanGuard_varStat"),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
@@ -345,8 +369,6 @@ def Profile.duckdb.reruns : RerunTable := [
   rerunExactOn (some "agg.var") "distribution" ["duckdb-var-distribution"],
   rerunExactOn (some "agg.var") "stat_degenerate" ["duckdb-var-pop-one-value"],
   rerunExactOn (some "agg.stat") "stat_degenerate" ["duckdb-corr"],
-  rerunExactOn (some "fp.floor") "float_to_int" ["duckdb-R9"],
-  rerunExactOn (some "fp.round") "float_to_int" ["duckdb-float-round-floor-fp32", "duckdb-R9"],
   rerunExactOn (some "int.shift") "shift_range" ["duckdb-R15-shift-left", "duckdb-R15-shift-right"],
   rerunExactOn (some "str.case") "case_mapping" ["duckdb-case-mapping"],
   rerunExactOn (some "str.case") "char_set" ["duckdb-case-mapping"],

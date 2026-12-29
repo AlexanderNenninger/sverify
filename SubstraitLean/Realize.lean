@@ -1041,7 +1041,6 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let input := P.R.input
   let all := plan.root.reads
   let ds := deps reads
-  let calls := plan.root.calls
   -- Without the threshold analysis's answer, the rows may differ.
   let exact (e : String) : Bool := (rowsExact.getObjValAs? Bool e).toOption.getD false
   let floors (e : String) : Bool := (Epsilon.floorsReciprocalOn es P e).getD false
@@ -1096,8 +1095,9 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let picks := rep.tiePlaces.any fun (_, _, kind, _) => kind == "class" || kind == "zero"
   -- A comparison returns no double: its `zero_sign` says whether the zeros are equal, so the
   -- group `cmp` chooses a member only where the plan calls another function of it (`GREATEST`).
+  let boolOnly := (ds.map (·.group)).eraseDups.filter (onlyBools plan.root.calls.eraseDups)
   let membersOf (ds : List Dep) (stated : Dep → Option (RerunStmt × Evidence)) : List Json :=
-    let rows := (ds.filter (!onlyBools calls ·.group)).map fun d => (d, stated d)
+    let rows := (ds.filter (!boolOnly.contains ·.group)).map fun d => (d, stated d)
     (stated?.map fun st => openMembers (!picks) st rows).getD [] |>.map fun p =>
       p.setObjVal! "tie_down" (toJson <|
         if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
