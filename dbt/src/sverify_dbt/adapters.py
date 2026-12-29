@@ -110,6 +110,16 @@ class Engine:
     types of its `column_types`. False where no dbt run has shown it, as on Spark and
     Snowflake."""
 
+    def reads_files(self, r: Relation) -> bool:
+        """Whether the source `r` is, or may be, no table of the database: dbt writes a path
+        in place of the table, as in Spark's ``delta.`/data/t` ``."""
+        return "/" in (r.relation_name or "")
+
+    def writes_files(self, r: Relation) -> bool:
+        """Whether the seed, model or snapshot `r` writes, or may write, files that a source
+        can read: any whose rows dbt stores, where the adapter can't say more."""
+        return (r.materialized or "view") not in ("view", "ephemeral")
+
     def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
         self.title = plugin.title or plugin.engine
@@ -274,6 +284,16 @@ class DuckDBEngine(Engine):
 
     creates_contract = True
     recreates_seeds = True
+
+    def reads_files(self, r: Relation) -> bool:
+        return r.external or r.plugin
+
+    def writes_files(self, r: Relation) -> bool:
+        """The other materializations of dbt-duckdb write to the database alone; one it
+        doesn't have may do anything."""
+        return r.is_model and (r.materialized or "view") not in (
+            *("table", "view", "incremental", "ephemeral", "table_function"),
+        )
 
     def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
