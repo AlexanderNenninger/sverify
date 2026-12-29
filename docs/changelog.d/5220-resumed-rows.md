@@ -1,7 +1,7 @@
 ### Resumed nodes stop or start over where their new rows can't match the stored ones
 
 - A node that goes on after a restart on another engine is now computed again once if the two
-  engines may round one of its doubles differently, as for `log10`, a division or an average
+  engines may round one of its doubles differently, as for `log10` or a division
   ([#5220](https://github.com/AlexanderNenninger/sverify/issues/5220)). In 0.13 and earlier it
   went on, and then stopped at every refresh with "changes delete rows that are not in the inputs"
   once a stored row changed. Nothing wrong was stored. If the node can't be computed again,
