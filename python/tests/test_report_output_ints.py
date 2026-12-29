@@ -10,7 +10,6 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.routes import RouteError
 
 SCHEMA = {"a": "int8", "b": "int16", "c": "timestamp", "s": "string", "d": "timestamp"}
 
@@ -97,6 +96,280 @@ def test_an_explicit_integer_cast_has_the_width_it_names(engine):
     assert dict(report.output) == run_types(report, engine)
 
 
+TYPES = {"TINYINT": "int8", "SMALLINT": "int16", "INTEGER": "int32", "BIGINT": "int64"}
+#: An integer from an integer, a double and a column of the type itself.
+SOURCES = ["CAST(n AS {t})", "CAST(floor(x) AS {t})", "{t}_c"]
+FORMS = [
+    "CASE WHEN n BETWEEN 0 AND 9 THEN {v} END",
+    "CASE WHEN n BETWEEN 0 AND 9 THEN {v} ELSE NULL END",
+    "CASE WHEN n BETWEEN 0 AND 9 THEN {v} ELSE {v} END",
+    "if(n BETWEEN 0 AND 9, {v}, NULL)",
+    "COALESCE({v}, {v})",
+    "NULLIF({v}, 2)",
+    "GREATEST({v}, {v})",
+    "LEAST({v}, {v})",
+    "CASE WHEN n > 0 THEN 1 ELSE 0 END",
+    "CASE WHEN n > 0 THEN 1::{t} ELSE 0::{t} END",
+]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("t", TYPES)
+def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
+    """Ruling 644 (#6447): `CASE`, `COALESCE`, `NULLIF`, `GREATEST` and `LEAST` give an int64,
+    also of casts, and a cast around them the type it names. Both stand in one plan."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    forms = [f.format(v=s.format(t=t), t=t) for f in FORMS for s in SOURCES]
+    exprs = [e for f in forms for e in (f, f"CAST({f} AS {t})")]
+    query = ", ".join(f"{e} AS c{i}" for i, e in enumerate(exprs))
+    schema = {"n": "BIGINT", "x": "DOUBLE", f"{t}_c": t}  # DuckDB's names: its `int8` is a BIGINT
+    report = sv.verify(
+        f"SELECT {query} FROM t",
+        tables={"t": schema},
+        requires={"t": [f"{c} IS NULL OR {c} BETWEEN 0 AND 100" for c in "nx"]},
+    )
+    assert report.verdict == "proved", report
+    want = ["int64", TYPES[t]] * len(forms)
+    assert [str(ty.copy(nullable=True)) for ty in report.output.values()] == want
+    for n in ([1, 20, None], []):
+        con = sv.connect()
+        x = pa.array(n, pa.float64())
+        columns = [pa.array(n, pa.int64()), x, pa.array(n, getattr(pa, TYPES[t])())]
+        con.put("t", pa.table(dict(zip(schema, columns, strict=True))))
+        out = report.run(con, engine)
+        assert [str(f.type) for f in out.schema] == want
+        rows = out.to_pydict()
+        assert all(rows[f"c{i}"] == rows[f"c{i + 1}"] for i in range(0, len(exprs), 2))
+
+
+#: Integers computed elsewhere, which an expression reads as a column.
+READ = {
+    "subquery": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t)",
+    "two subqueries": "SELECT {} AS o FROM (SELECT c FROM (SELECT GREATEST(a, a) AS c FROM t))",
+    "cte": "WITH u AS (SELECT if(k > 0, a, NULL) AS c FROM t) SELECT {} AS o FROM u",
+    "join": "SELECT {} AS o FROM t LEFT JOIN (SELECT k AS m, COALESCE(a, a) AS c FROM t) ON k = m",
+    "union": "SELECT {} AS o FROM (SELECT a AS c FROM t UNION ALL SELECT COALESCE(a, a) FROM t)",
+    "key": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t) GROUP BY c",
+    "aggregate": "SELECT {} AS o FROM (SELECT max(CASE WHEN k > 0 THEN a END) AS c FROM t)",
+    "negated": "SELECT {} AS o FROM (SELECT -a AS c FROM t)",
+}
+#: The same computed where the cast is.
+DIRECT = [
+    "max(CASE WHEN k > 0 THEN a END)",
+    "min(a)",
+    "lag(a) OVER (ORDER BY k)",
+    "-a",
+    "abs(a)",
+    "a % 3::SMALLINT",
+]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_cast_of_an_integer_computed_below_gives_its_type(engine):
+    """The cast stays also where it reads a column (#6447): only a table's own column, a
+    constant and another cast have the type they name without it."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    queries = [q.format("CAST(c AS SMALLINT)") for q in READ.values()]
+    queries += [f"SELECT CAST({e} AS SMALLINT) AS o FROM t" for e in DIRECT]
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
+    for query in queries:
+        report = sv.verify(
+            query,
+            tables={"t": {"a": "SMALLINT", "k": "BIGINT"}},
+            requires={"t": ["a IS NULL OR a BETWEEN -9 AND 9", sv.unique("k")]},
+        )
+        assert report.output["o"].copy(nullable=True) == dt.int16, query
+        if (query, engine) != ("SELECT CAST(abs(a) AS SMALLINT) AS o FROM t", "polars"):
+            assert report.run(con, engine).schema.field("o").type == pa.int16(), query
+
+
+#: Integers that are NULL in every row.
+NULLS = [
+    "CASE WHEN k > 0 THEN NULL::SMALLINT END",
+    "CASE WHEN k > 0 THEN CASE WHEN k > 1 THEN NULL::SMALLINT END ELSE NULL::SMALLINT END",
+    "COALESCE(NULL::SMALLINT, NULL::SMALLINT)",
+    "NULLIF(NULL::SMALLINT, a)",
+    "GREATEST(NULL::SMALLINT, NULL::SMALLINT)",
+    "-(NULL::SMALLINT)",
+    "any_value(NULL::SMALLINT)",
+    "lag(NULL::SMALLINT) OVER (ORDER BY k)",
+    "NULL::SMALLINT - NULL::SMALLINT",
+    "NULL::SMALLINT * NULL::SMALLINT",
+    "first(NULL::SMALLINT ORDER BY k)",
+    "last(NULL::SMALLINT ORDER BY k)",
+    "arg_max(NULL::SMALLINT, k)",
+    "nth_value(NULL::SMALLINT, 2) OVER (ORDER BY k)",
+    "TRY_CAST(NULL::VARCHAR AS SMALLINT)",
+]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("null", NULLS)
+def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
+    """The checker knows no kind for it and refuses a cast of it, so the plan has none."""
+    if "TRY_CAST" in null and engine == "polars":
+        pytest.skip("Polars refuses a cast of text (#806)")
+    below = f"SELECT {null} AS c FROM t"
+    queries = [
+        f"SELECT CAST({null} AS SMALLINT) AS o FROM t",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below})",
+        f"SELECT CAST(COALESCE(c, c) AS SMALLINT) AS o FROM ({below})",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL {below})",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below}) GROUP BY c",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} UNION ALL SELECT a FROM t WHERE a IS NULL)",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM ({below} EXCEPT SELECT a FROM t WHERE a > 0)",
+    ]
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, None], pa.int16()), "k": [1, 2]}))
+    for query in queries:
+        report = sv.verify(
+            query,
+            tables={"t": {"a": "SMALLINT", "k": "BIGINT"}},
+            requires={"t": [sv.unique("k")]},
+        )
+        assert report.verdict == "proved", query
+        assert set(report.run(con, engine)["o"].to_pylist()) == {None}, query
+
+
+#: Integers for which the checker finds no range, over the SMALLINT column `a`.
+NO_RANGE = {
+    "first(a ORDER BY k)": [7],
+    "last(a ORDER BY k)": [2],
+    "[a][1]": [7, 2],
+    "first_value(a) OVER (ORDER BY k)": [7, 7],
+    "last_value(a) OVER (ORDER BY k)": [7, 2],
+    "nth_value(a, 2) OVER (ORDER BY k)": [None, 2],
+    "max(TRY_CAST(v AS SMALLINT))": [2],
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("value", NO_RANGE)
+def test_a_cast_the_checker_finds_no_range_for_leaves_the_query_proved(value, engine):
+    """The plan has no cast there, as before #6447: the checker couldn't show that it fits."""
+    if "TRY_CAST" in value and engine == "polars":
+        pytest.skip("Polars refuses a cast of text (#806)")
+    queries = [
+        f"SELECT CAST({value} AS SMALLINT) AS o FROM t",
+        f"SELECT CAST(c AS SMALLINT) AS o FROM (SELECT {value} AS c FROM t)",
+        f"SELECT CAST(COALESCE(c, c) AS SMALLINT) AS o FROM (SELECT {value} AS c FROM t)",
+    ]
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7, 2], pa.int16()), "k": [1, 2], "v": ["1", "2"]}))
+    for query in queries:
+        report = sv.verify(
+            query,
+            tables={"t": {"a": "SMALLINT", "k": "BIGINT", "v": "VARCHAR"}},
+            requires={"t": ["a BETWEEN -9 AND 9", sv.unique("k")]},
+        )
+        assert report.verdict == "proved", query
+        rows = report.run(con, engine)["o"].to_pylist()
+        assert sorted(rows, key=str) == sorted(NO_RANGE[value], key=str), query
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("value", ["c", "COALESCE(c, c)", "-(-c)", "CASE WHEN c > 0 THEN c END"])
+def test_a_cast_of_a_values_column_to_its_type_runs(value, engine):
+    """Polars had the column at 32 bits and refused a cast of what was computed from it."""
+    query = f"SELECT CAST({value} AS INTEGER) AS o FROM (VALUES (1), (2), (NULL)) v(c)"
+    out = sv.verify(query).run(sv.connect(), engine)
+    assert out.schema.field("o").type == pa.int32()
+    assert sorted(out["o"].to_pylist(), key=str) == [1, 2, None]
+
+
+def test_a_cast_of_a_column_with_the_type_writes_nothing():
+    """Also through a subquery and as a grouping key: the plan keeps the bare column."""
+    from sverify import _plugins
+
+    for query in (
+        "SELECT {} AS o FROM (SELECT a AS c FROM t)",
+        "SELECT {} AS o FROM (SELECT CAST(COALESCE(a, a) AS SMALLINT) AS c FROM t)",
+        "SELECT {} AS o FROM (SELECT a AS c FROM t) GROUP BY c",
+        "SELECT {} AS o FROM (SELECT 5::SMALLINT AS c FROM t)",
+    ):
+        cast = query.format("CAST(c AS SMALLINT)")
+        schemas = {"t": ibis.schema({"a": "int16"})}
+        bare, kept = (
+            _plugins.lift_sql("duckdb", q, schemas, "duckdb").plan
+            for q in (query.format("c"), cast)
+        )
+        assert bare == kept, query
+        assert (
+            sv.verify(cast, tables={"t": {"a": "SMALLINT"}}).output["o"].copy(nullable=True)
+            == dt.int16
+        )
+
+
+@pytest.mark.parametrize("form", ["{v}", *(f for f in FORMS[:8] if "NULLIF" not in f)])
+def test_a_hugeint_is_a_decimal_and_an_unsigned_column_is_refused(form):
+    """The rule is about signed integers of up to 64 bits (#350 has the others)."""
+    query = "SELECT " + form.format(v="c") + " AS o FROM t"
+    report = sv.verify(query, tables={"t": {"n": "BIGINT", "c": "HUGEINT"}})
+    assert report.verdict == "proved"
+    assert report.output["o"].copy(nullable=True) == dt.Decimal(38, 0)
+    with pytest.raises(sv.errors.UnsupportedError, match="unsigned integers"):
+        sv.verify(query, tables={"t": {"n": "BIGINT", "c": "UTINYINT"}})
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_cast_and_the_same_expression_bare_keep_their_own_types(engine):
+    """A record of one width per expression would take 40000 for a SMALLINT."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    case = "CASE WHEN {} > 0 THEN {} END"
+    a, n = case.format("a", "a"), case.format("n", "n")
+    query = (
+        f"SELECT CAST({a} AS SMALLINT) AS c, {a} AS d FROM (SELECT a FROM t) "
+        f"UNION ALL SELECT 0 AS c, {n} AS d FROM (SELECT n FROM t)"
+    )
+    report = sv.verify(query, tables={"t": {"a": "int16", "n": "int64"}})
+    con = sv.connect()
+    con.put("t", pa.table({"a": pa.array([7], pa.int16()), "n": pa.array([40000], pa.int64())}))
+    assert sorted(report.run(con, engine)["d"].to_pylist()) == [7, 40000]
+    one = sv.verify(
+        "SELECT CAST(a + a AS SMALLINT) AS c, a + a AS d FROM t",
+        tables={"t": {"a": "int16"}},
+        requires={"t": ["a BETWEEN 0 AND 9"]},
+    )
+    assert [str(ty.copy(nullable=True)) for ty in one.output.values()] == ["int16", "int64"]
+
+
+IBIS_FORMS = {
+    "ifelse": lambda t: (t.b > 0).ifelse(t.b, ibis.null("int16")),
+    "cases": lambda t: ibis.cases((t.b > 0, t.b)),
+    "coalesce": lambda t: ibis.coalesce(t.b, t.b),
+    "nullif": lambda t: t.b.nullif(2),
+    "greatest": lambda t: ibis.greatest(t.b, t.b),
+    "least": lambda t: ibis.least(t.b, t.b),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_ibis_drops_a_cast_to_the_type_it_already_gives(engine):
+    """A limit (ruling 644): Ibis removes `.cast("int16")` of what it types int16 before
+    sverify sees it, so the column is an int64. A cast through another type arrives."""
+    t = table()
+    columns, want = {}, {}
+    for name, form in IBIS_FORMS.items():
+        e = form(t)
+        columns |= {name: e, f"{name}_cast": e.cast("int16")}
+        columns |= {f"{name}_twice": e.cast("int32").cast("int16")}
+        want |= {name: dt.int64, f"{name}_cast": dt.int64, f"{name}_twice": dt.int16}
+    report = sv.verify(t.select(**columns))
+    assert report.verdict == "proved", report
+    assert {c: ty.copy(nullable=True) for c, ty in report.output.items()} == want
+    assert dict(report.output) == run_types(report, engine)
+
+
 def test_a_timestamp_difference_does_not_run():
     """`ts - ts` is an interval, which the run cannot return (ruling 114)."""
     t = table()
@@ -133,11 +406,6 @@ def test_a_union_with_grouping_sets_keeps_its_bigint(query, engine):
     assert report.output["o"] == dt.int64
     con = sv.connect()
     con.put("t", pa.table({"a": pa.array([2_000_000_000, 3], pa.int32())}))
-    if engine == "polars" and "VALUES" in query:
-        # Polars refuses `VALUES (1)` beside any BIGINT branch, also without a grouping set.
-        with pytest.raises(RouteError, match="union column 0 of Int32 and Int64"):
-            report.run(con, engine)
-        return
     out = report.run(con, engine)
     assert out.schema.field("o").type == pa.int64()
     assert max(v for v in out["o"].to_pylist() if v is not None) >= 3_999_999_999_999_999_999

@@ -331,6 +331,29 @@ def test_a_pattern_holds_no_names(tmp_path: Path, kwargs: dict[str, Any], read: 
     assert ("another name" not in (t.why or "")) is read, t.why
 
 
+@pytest.mark.parametrize(
+    ("kwargs", "read"),
+    [
+        ({"values": ['"id"'], "quote": False}, False),
+        ({"values": ["ID"], "quote": False}, True),
+        ({"values": ["id"], "quote": False}, True),
+        ({"values": ['"id"'], "quote": True}, True),
+        ({"values": ['"id', "a"]}, True),
+    ],
+)
+@pytest.mark.parametrize("kind", ["accepted_values", "dbt_utils.not_accepted_values"])
+def test_a_value_is_a_name_only_as_sql(
+    tmp_path: Path, kind: str, kwargs: dict[str, Any], read: bool
+) -> None:
+    """With `quote: false` dbt writes `"id"` into the query, which a model with `ID` lacks."""
+    models = [_model("stg_orders", "select id, id as x from RAW.PUBLIC.orders", SRC)]
+    test = _test(STG, kind, "x", column_name="x", **kwargs)
+    [stg] = _check(tmp_path, models, [*KEYS, test]).values()
+    [t] = stg.tests
+    assert ("another name" not in (t.why or "")) is read, t.why
+    assert read or not t.skippable
+
+
 def test_a_name_with_one_quote_stops_no_check(tmp_path: Path) -> None:
     kwargs = {"combination_of_columns": ["id", 'sta"tus']}
     test = _test(STG, "dbt_utils.unique_combination_of_columns", **kwargs)

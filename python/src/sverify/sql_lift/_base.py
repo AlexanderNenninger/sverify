@@ -86,6 +86,7 @@ from sverify.sql_lift.toolkit import (
     Bound,
     Column,
     E,
+    Range,
     _and,
     _conjuncts,
     _count,
@@ -103,7 +104,9 @@ from sverify.sql_lift.toolkit import (
     _subqueries_below,
     _with_shared,
     fn,
+    joint_range,
     null_as,
+    range_of,
 )
 from sverify.sql_lift.windows import (
     _RANKING,
@@ -310,7 +313,10 @@ class _Lift:
         rel = self.fetch(rel, node)
         if extra_keys:
             rel = emit_rel(rel, list(range(len(outs))))
-        return rel, [Column(None, n, e.type, w) for n, e, w in zip(names, outs, shown, strict=True)]
+        return rel, [
+            Column(None, n, e.type, w, e.gives_type, range_of(e.json, scope))
+            for n, e, w in zip(names, outs, shown, strict=True)
+        ]
 
     def unnest(
         self, rel: Json, scope: list[Column], bound: Bound, explodes: list[sge.Explode]
@@ -432,7 +438,12 @@ class _Lift:
             )
             rel = {"join": {"left": left, "right": right, "expression": cond, "type": how}}
             rel = distinct_rel(rel, n) if distinct else emit_rel(rel, list(range(n)))
-        cols = [Column(None, c.name, t, c.shown) for c, t in zip(lcols, types, strict=True)]
+        # Only a union has rows of the right side.
+        union = isinstance(node, sge.Union)
+        cols = [
+            Column(None, a.name, t, a.shown, range=joint_range((a.range, *([b.range] * union))))
+            for a, b, t in zip(lcols, rcols, types, strict=True)
+        ]
         names = [c.name for c in cols]
         # Sort keys that are not output columns are expressions over them,
         # computed after them and dropped after the sort.
@@ -674,7 +685,7 @@ class _Lift:
                 )
             names[: len(renamed)] = renamed
             cols = [
-                Column(alias, _normalized(c), t, c)
+                Column(alias, _normalized(c), t, c, declared=True, range=Range.SOME)
                 for c, t in zip(names, schema.values(), strict=True)
             ]
             return read_rel(name, schema), cols
@@ -709,13 +720,13 @@ class _Lift:
             rel = {"project": {"input": rel, "expressions": [e.json for e in pre]}}
         rel = {"project": {"input": rel, "expressions": [j for js, _ in funcs for j, _ in js]}}
         rel = range_checked(rel, (self.guards.get(id(w)) for w in wins))
-        cols = scope + [Column(None, "", e.type) for e in pre]
+        cols = scope + [Column(None, "", e.type, range=range_of(e.json, scope)) for e in pre]
         bound = Bound(bound, grouped=bound.grouped)
         for w, (js, value) in zip(wins, funcs, strict=True):
             refs = []
-            for _, t in js:
+            for j, t in js:
                 refs.append(field_ref(len(cols)))
-                cols.append(Column(None, "", t))
+                cols.append(Column(None, "", t, range=range_of(j, cols)))
             bound[w] = value(refs)
         return rel, cols, bound
 
@@ -1010,8 +1021,8 @@ class _Lift:
                 right = {"filter": {"input": right, "condition": self.condition(_and(keep), inner)}}
         finally:
             self.outer.pop()
-        both = [Column("__outer", f"c{i}", c.type) for i, c in enumerate(scope)] + [
-            Column("__inner", f"c{j}", c.type) for j, c in enumerate(inner)
+        both = [Column("__outer", f"c{i}", c.type, range=c.range) for i, c in enumerate(scope)] + [
+            Column("__inner", f"c{j}", c.type, range=c.range) for j, c in enumerate(inner)
         ]
         corr = [_resolved(c.copy(), inner, scope) for c, r in zip(parts, reads, strict=True) if r]
         if needle is not None and item is not None:
@@ -1138,7 +1149,10 @@ class _Lift:
             agg = self.grouping_sets(rel, keys, groups, sets, parts, groupings)
         types = [g.type for g in groups] + [t for _, t in parts] + [dt.int64] * len(groupings)
         bound = Bound(
-            {k: E(field_ref(i), types[i], midnight=groups[i].midnight) for i, k in enumerate(keys)},
+            {
+                k: E(field_ref(i), types[i], midnight=g.midnight, declared=g.gives_type)
+                for i, (k, g) in enumerate(zip(keys, groups, strict=True))
+            },
             grouped=True,
         )
         j = len(keys)
@@ -1148,7 +1162,12 @@ class _Lift:
         for g in groupings:
             bound[g] = E(field_ref(j), dt.int64)
             j += 1
-        cols = [Column(None, f"_{i}", t) for i, t in enumerate(types)]
+        ranges = [range_of(j, scope) for j in (*(g.json for g in groups), *(m for m, _ in parts))]
+        ranges += [Range.NONE] * len(groupings)
+        cols = [
+            Column(None, f"_{i}", t, range=r)
+            for i, (t, r) in enumerate(zip(types, ranges, strict=True))
+        ]
         return agg, cols, bound
 
     def grouping_sets(
@@ -1839,7 +1858,8 @@ class _Lift:
                 )
             what = "unknown" if not found else "ambiguous"
             raise SqlUnsupported(f"{what} column {_shown(node)}", construct="COLUMN")
-        return E(field_ref(found[0]), scope[found[0]].type)
+        c = scope[found[0]]
+        return E(field_ref(found[0]), c.type, declared=c.declared)
 
     def to(self, e: E, t: Any, *, written: bool = False) -> E:
         """`e` as a `t`: a constant as a literal of `t`, else a cast. Once

@@ -55,6 +55,10 @@
       "as": "fact",
       "fact": "polars-sum-int",
       "reason": "Polars's sum over a partition (`over(\"g\")`) whose values are all NULL is 0; semantics=\"polars\" gives the reference's NULL"
+    },
+    "tests/unit/operations/test_join.py::test_join_numeric_key_upcast_order@95641bf309865e86": {
+      "as": "skipped: translation",
+      "reason": "an Int8 1 plus the literal 127: Polars adds in Int8 and wraps to -128; the translator writes the sum in Ibis, which types it int16, so it is 128"
     }
   }
 }

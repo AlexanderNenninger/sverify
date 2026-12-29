@@ -348,9 +348,8 @@ def literal(lit: dict) -> tuple[Any, DType]:
         case "bool":
             return v, pl.Boolean
         case "int":
-            # A virtual table's narrow column (Lean writes its rows typed).
-            key, i = v
-            return _int(i), {"i8": pl.Int8, "i16": pl.Int16, "i32": pl.Int32}.get(key, pl.Int64)
+            # 64 bits as every integer here; Lean types a virtual table's rows narrower.
+            return _int(v[1]), pl.Int64
         case "str":
             return v, pl.String
         case "float":
@@ -1697,10 +1696,6 @@ class Exprs:
                 return self.double_to_decimal(v, p, s)
             if t == pl.Null:
                 return Val(pl.lit(None, decimal_type(p, s)), decimal_type(p, s), v.issues)
-            if t in (pl.Int8, pl.Int16, pl.Int32):
-                # A virtual table's narrow column: its integers widen first.
-                v = Val(v.expr.cast(pl.Int64), pl.Int64, v.issues)
-                t = pl.Int64
             if t == pl.Int64 or is_decimal(t):
                 return decimal_rescale(v, p, s, f"CAST to DECIMAL({p}, {s})")
             raise Unsupported(f"unsupported cast from {t} to DECIMAL({p}, {s})")

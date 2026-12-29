@@ -19,7 +19,7 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from typing import Any
 
 import pyarrow as pa
@@ -90,6 +90,27 @@ def _rows_written(count: Any) -> int:
     if "rows" not in (said := count.get):
         raise OSError("Spark did not say how many rows it wrote: refresh again")
     return int(said["rows"])
+
+
+def _has_type(t: pa.DataType) -> bool:
+    """Whether Spark has a type for the Arrow type `t` (`spark_type`)."""
+    from sverify_spark.engine import spark_type
+
+    try:
+        spark_type(t)
+    except TypeError:
+        return False
+    return True
+
+
+def _stand_ins(rows: pa.Table, columns: Collection[str]) -> pa.Table:
+    """`rows`, whose `columns` are all NULL, with those Spark has no type for as BOOLEAN:
+    no plan reads them (`sverify_spark.engine._typed`), and a state holds its columns by
+    name (#6533)."""
+    for i, f in enumerate(rows.schema):
+        if f.name in columns and not _has_type(f.type):
+            rows = rows.set_column(i, f.name, pa.nulls(len(rows), pa.bool_()))
+    return rows
 
 
 class SparkBackend(Backend):
@@ -235,12 +256,21 @@ class SparkBackend(Backend):
         return df.toDF(*schema.names)
 
     def arrow(self, frame: Any, schema: pa.Schema, *, merged: bool = False) -> pa.Table:
-        return frame.toArrow().select(schema.names).cast(schema)
+        rows = frame.toArrow().select(schema.names)
+        for i, f in enumerate(schema):
+            if not _has_type(f.type) and rows.column(i).null_count == len(rows):  # `_stand_ins`
+                rows = rows.set_column(i, f, pa.nulls(len(rows), f.type))
+        return rows.cast(schema)
 
     def frame(self, table: pa.Table) -> Any:
         from sverify_spark import engine
 
-        return engine.arrow_frame(table, self.spark)
+        nulls = {
+            f.name
+            for f, c in zip(table.schema, table.columns, strict=True)
+            if c.null_count == len(c)
+        }
+        return engine.arrow_frame(_stand_ins(table, nulls), self.spark)
 
     def measure(self, path: str, weighted: bool) -> tuple[int, int | None, int | None]:
         from pyspark.sql import functions as F
@@ -342,6 +372,15 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
                     "the view and join it back by key downstream, or run on DuckDB or Polars"
                 )
         return super().weighted(rows, weight)
+
+    def prune(self, rows: pa.Table, keep: frozenset[str]) -> pa.Table:
+        rows = super().prune(rows, keep)
+        return _stand_ins(rows, {c for c in rows.schema.names if c not in keep and c != WEIGHT})
+
+    def widen(self, rows: Any, schema: pa.Schema) -> Any:
+        """`rows` in the table's own types: a stand-in (`prune`) is NULL in every row, which
+        reads as a NULL of any type (`SparkBackend.arrow`)."""
+        return rows.retyped(schema)
 
     def read(self, scan: Scan) -> pa.Table:
         return read_scan(scan)
