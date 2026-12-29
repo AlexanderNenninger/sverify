@@ -63,8 +63,9 @@ from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._meta import fresh
 from sverify._quarantine import Policy
-from sverify._scan import Native, Scan, ScanSnapshot, local_path, to_schema
+from sverify._scan import Native, Scan, ScanSnapshot, local_path
 from sverify._threads import in_threads
+from sverify._to_schema import to_schema
 from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line, fitted

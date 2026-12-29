@@ -89,7 +89,8 @@ except ImportError as e:
 from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._lineage import same_table
-from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path, to_schema
+from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
+from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
 from sverify.contracts import Fact

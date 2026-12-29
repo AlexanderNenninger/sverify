@@ -29,7 +29,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from sverify._plan_read import column_names, objects, type_kind
-from sverify._scan import _is_list, schema_mismatches
+from sverify._scan import schema_mismatches
+from sverify._to_schema import _is_list
 from sverify.plan_json import is_utc
 
 _BITS = {"i8": 8, "i16": 16, "i32": 32, "i64": 64}

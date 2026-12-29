@@ -24,8 +24,9 @@ import pyarrow.parquet as pq
 from sverify._cursor import cursor_json, same_cursor
 from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
-from sverify._scan import Native, Scan, to_schema, widens
+from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
+from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning, UnsupportedError
 from sverify._weighted import (
     ChangeLog,

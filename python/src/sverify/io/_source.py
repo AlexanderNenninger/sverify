@@ -31,7 +31,7 @@ import pyarrow.compute as pc
 from sverify._cursor import same_cursor
 from sverify._pipe import Pipeable
 from sverify._retention import SinkKept
-from sverify._scan import to_schema
+from sverify._to_schema import to_schema
 from sverify._weighted import ChangeLog, split, weighted, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (

@@ -38,8 +38,8 @@ from __future__ import annotations
 import pyarrow as pa
 
 from sverify._plugins import MERGE_A, MERGE_B, Store
-from sverify._scan import to_schema
 from sverify._store import State, store_for
+from sverify._to_schema import to_schema
 from sverify._unsupported import UnsupportedError
 from sverify._weighted import WEIGHT, arrow_of, by_keys
 

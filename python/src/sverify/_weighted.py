@@ -26,7 +26,7 @@ import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
 from sverify._meta import WEIGHT
-from sverify._scan import to_schema
+from sverify._to_schema import to_schema
 
 if TYPE_CHECKING:
     from sverify._scan import Native

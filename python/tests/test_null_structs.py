@@ -11,7 +11,7 @@ from pyiceberg.catalog.sql import SqlCatalog
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify._scan import to_schema
+from sverify._to_schema import to_schema
 from sverify.io import DeltaSource, IcebergSource
 
 INT, TEXT = pa.int64(), pa.string()

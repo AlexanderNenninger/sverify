@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING, Any
 
 from sverify._meta import WEIGHT, fresh
 from sverify._plugins import MERGE_A, MERGE_B, probed_footer_type
-from sverify._scan import to_schema
 from sverify._threads import holding
+from sverify._to_schema import to_schema
 
 if TYPE_CHECKING:
     from sverify._parts import (

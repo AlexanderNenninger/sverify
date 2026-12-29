@@ -112,10 +112,11 @@ from sverify._plan_read import (
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Scan, ScanSnapshot, to_schema
+from sverify._scan import Native, Scan, ScanSnapshot
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
 from sverify._threads import holding, locked
+from sverify._to_schema import to_schema
 from sverify._unsupported import (
     ROWS_ASIDE,
     CheckFired,
