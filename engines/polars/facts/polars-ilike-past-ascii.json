@@ -1,0 +1,49 @@
+{
+  "id": "polars-ilike-past-ascii",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "`ILIKE`, written as a case-insensitive `str.contains`, on text past ASCII",
+  "verdict": "computes past ASCII with Unicode's simple case folding; on ASCII text the reference's values",
+  "area": "strings",
+  "options": [
+    "non_ascii_text"
+  ],
+  "rows": [
+    {
+      "group": "str.ascii",
+      "option": "non_ascii_text",
+      "types": [
+        "string"
+      ]
+    }
+  ],
+  "constructs": [
+    "ilike"
+  ],
+  "settings": {},
+  "description": [
+    "The writer's `ILIKE` is a regular expression with `(?i)`, which folds with Unicode's simple case folding and never raises: `'é' ILIKE 'É'`, `'ſ' ILIKE 's'`, `'K' ILIKE 'k'` (the Kelvin sign) and `'ΣΑΣ' ILIKE 'σας'` are true; `'İ' ILIKE 'i'` and `'ß' ILIKE 'ss'` are false."
+  ],
+  "reference": [
+    "Text with a character past ASCII raises `Issue.nonAscii` under `non_ascii_text: ERROR` (D43), where the engines can differ. The written query raises on the same predicate, or the plan is proved to have ASCII text."
+  ],
+  "status": "shimmed",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "claude/6362-ascii-round (#6362)",
+      "evidence": [
+        {
+          "sql": "pl.Series(['ſ', 'ΣΑΣ', 'İ']) against `like_regex` of 's', 'σας', 'i' with `fold=True`",
+          "observed": "True, True, False"
+        }
+      ],
+      "notes": "28 ASCII strings (NULL, the empty string, letters of both cases, digits, `_`, `%`, tab, newline, vertical tab and 0x7F among them) and 20 strings past ASCII, on homelab. On ASCII text the written `ILIKE` (504 pairs of text and pattern) and the writer's `reverse` (28 inputs) give the values of a plain model of the reference."
+    }
+  ],
+  "issues": [
+    6362
+  ]
+}

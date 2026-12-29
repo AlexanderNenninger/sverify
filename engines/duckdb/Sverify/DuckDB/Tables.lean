@@ -63,16 +63,23 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- writer gives `TIE_TO_EVEN` (duckdb-round-even).
     (some "fp.round", "rounding", .asked ["TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"] ["TIE_AWAY_FROM_ZERO"]),
     -- `float_to_int` (ruling 273): a cast's conversion is the engine's own;
-    -- elsewhere (`fp.round`, `fp.floor`) it stays uncharacterized.
+    -- elsewhere it stays uncharacterized.
     (none, "float_to_int", .loose ["TRUNCATE", "TIE_AWAY_FROM_ZERO", "TIE_TO_EVEN"]),
     -- `CAST` of a double rounds half to even, of a decimal half away from zero
     -- (duckdb-R9): `cast.num` holds both.
     (some "cast.num", "float_to_int", .oneOf ["TIE_TO_EVEN", "TIE_AWAY_FROM_ZERO"]),
+    -- `round`, `floor` and `ceil` return a double, already whole: no conversion takes place
+    -- (duckdb-float-round-floor-fp32).
+    (some "fp.round", "float_to_int", .oneOf ["TRUNCATE"]),
+    (some "fp.floor", "float_to_int", .oneOf ["TRUNCATE"]),
     -- Dates and timestamps go on past 0001-01-01 … 9999-12-31, and raise past the limits of
     -- DuckDB's own types (duckdb-date-range).
     (none, "date_range", .oneOf ["ERROR", "COMPUTE"]),
     -- `substring` raises outside `[-2³², 2³²)`, as the reference does (duckdb-substring-range).
     (none, "substring_range", .oneOf ["ERROR"]),
+    -- Text past ASCII gives the engine's own value (duckdb-text-past-ascii), where the
+    -- written query's guard raises.
+    (none, "non_ascii_text", .oneOf ["ERROR", "COMPUTE"]),
     -- `variance` and `stddev` are the sample's, `var_pop` the population's
     -- (duckdb-var-distribution).
     (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
@@ -303,6 +310,11 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "negative_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
   (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
     "Lowering.duckdb_exact"),
+  -- The engine's own value past ASCII is never returned: a plan is proved to have ASCII text
+  -- there, or the written query checks it.
+  (none, "non_ascii_text", (ObsRow.native ["duckdb-ascii", "duckdb-text-past-ascii", "duckdb-R15-regexp"]).tracking 1985),
+  (some "fp.round", "float_to_int", (ObsRow.native ["duckdb-float-round-floor-fp32"]).tracking 1985),
+  (some "fp.floor", "float_to_int", (ObsRow.native ["duckdb-float-round-floor-fp32"]).tracking 1985),
   (none, "distribution", (ObsRow.native ["duckdb-var-distribution"]).tracking 1985),
   -- Too few values are NULL, as in the reference. `VAR_POP` and `STDDEV_POP` of one NaN or infinity
   -- are 0 on DuckDB itself (DD-3), where the written guard gives the reference's NaN. The user's own
