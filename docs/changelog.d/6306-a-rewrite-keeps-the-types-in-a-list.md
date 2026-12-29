@@ -1,7 +1,10 @@
 ### A rewrite that changes a type within a list or a struct isn't confirmed
 
 `sverify.proposers.confirm` and `propose_rewrite` could answer `confirmed` for a proposed plan
-that declares a `NULL` of `list<i64>` as one of `list<i32>`. The same held for a list or a struct
-of doubles, for a nested list or struct, for a constant list such as `[1, 2]`, and for one of two
-`NULL`s, in a `CASE` or in two equal subqueries. The checker now refuses these plans
+whose result has a `list<i32>` where the report's query has a `list<i64>`: for a `NULL`, a constant
+list, or a list built from constants. The same held for a list or a struct of doubles, for a nested
+list and for a struct's field. The checker now refuses these plans.
+
+A confirmed plan now keeps the types that it was proposed with. A `NULL` of `list<i64>` could
+come back as one of `i64`
 ([#6306](https://github.com/AlexanderNenninger/sverify/issues/6306)).
