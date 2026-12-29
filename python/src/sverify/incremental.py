@@ -2766,15 +2766,15 @@ class IncrementalView:
             and self.semi is None
         )
         changed = "changed" if moved.keys() & self.record_changes.keys() else "may have changed"
-        why = None
+        cause = None
         if not diffed:
             if not self.deterministic:
-                why = "the plan leaves a value open"
+                cause = "the plan leaves a value open"
             elif "engine" in moved and not self._same_rows_on(*moved["engine"]):
-                why = "the two may round a double differently"
-        if why is None:
+                cause = "the two may round a double differently"
+        if cause is None:
             return None, f"the engine changed: {text}" if changed == "changed" else None
-        return f"the engine {changed} ({text}) and {why}", None
+        return f"the engine {changed} ({text}) and {cause}", None
 
     def _same_rows_on(self, *engines: str) -> bool:
         """Whether the view's rows are the same on each of `engines`, bit for bit (rulings
