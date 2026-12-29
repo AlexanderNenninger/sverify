@@ -267,3 +267,15 @@ def test_a_text_condition_is_checked_on_each_engine(sql, fact, bad, good, engine
         put_table(con, "t", pa.table({"s": [good, bad, None]}))
         with pytest.raises(PreconditionError):
             report.run(con, engine)
+
+
+def test_a_column_named_like_an_expression_is_read_only_in_quotes():
+    from sverify.contracts import _declared_text
+
+    schema = ibis.schema({"s": "string", "upper(s)": "string", "a b": "string", 'q"t': "string"})
+    for i, name in enumerate(schema.keys()):
+        assert _declared_text(schema, [str(text_condition(name, "ascii"))]) == {str(i): ["ascii"]}
+    for expr in ("upper(s)", "ab"):
+        assert (
+            _declared_text(schema, [f"{expr} IS NULL OR (strlen({expr}) = length({expr}))"]) == {}
+        )

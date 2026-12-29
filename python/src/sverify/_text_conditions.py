@@ -99,9 +99,12 @@ def declared_text(cond: Condition, table: ir.Table) -> Inferred | None:
         stated = squeeze(cond)
         if "strlen" not in stated and "regexp_matches" not in stated:
             return None
-        for col, (fact, nulls) in itertools.product(table.columns, ways):
+        named = [c for c in table.columns if names(c)[1][1:-1] in cond]
+        for col, (fact, nulls) in itertools.product(named, ways):
             c = text_condition(col, fact, nulls)
-            if stated in (squeeze(c), squeeze(c.replace(names(col)[1], col))):
+            # Unquoted, only an identifier names a column: `upper(s)` is a call.
+            bare = c.replace(names(col)[1], col) if col.isidentifier() else c
+            if stated in (squeeze(c), squeeze(bare)):
                 return c
         return None
     try:
