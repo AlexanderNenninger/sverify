@@ -129,7 +129,7 @@ elif not failing and "/git/matching-refs/" in line:
 elif not failing and "/compare/" in line:
     print(state["compare"])
 elif not failing and "releases?per_page" in line:
-    print("\\n".join(r["name"] for r in state["releases"].values()))
+    print("\\n".join("title: " + r["name"] for r in state["releases"].values()))
 elif not failing and ("PATCH" in line or "ref=refs/tags/nightly" in line):
     state["tags"]["nightly"] = os.environ["GITHUB_SHA"]
 json.dump(state, open(path, "w"))
@@ -207,6 +207,22 @@ def test_a_failed_upload_leaves_no_part_of_a_nightly(tmp_path: Path, fails: str)
 
 @needs_repo
 @needs_bash
+def test_a_failed_upload_keeps_the_build_that_the_tag_holds(tmp_path: Path) -> None:
+    """A second run over the same commit: its wheels are the ones that the nightly offers."""
+    wheels = sorted(OLD + NEW)
+    code, after = _publish(
+        tmp_path,
+        "upload nightly dist/sverify_dbt",
+        tags={"nightly": "new"},
+        releases={"nightly": {"name": "Nightly wheels", "wheels": wheels}},
+        compare="identical",
+    )
+    assert code == 1 and after["tags"] == {"nightly": "new"}
+    assert after["releases"]["nightly"]["wheels"] == wheels
+
+
+@needs_repo
+@needs_bash
 @pytest.mark.parametrize("fails", ["/git/matching-refs/", "/compare/", "releases?per_page"])
 def test_a_failed_lookup_changes_no_nightly(tmp_path: Path, fails: str) -> None:
     """#6097: it read as "no tag", which skipped the check that this build is newer."""
@@ -218,7 +234,13 @@ def test_a_failed_lookup_changes_no_nightly(tmp_path: Path, fails: str) -> None:
 @needs_repo
 @needs_bash
 @pytest.mark.parametrize(
-    "state", [{"compare": "behind"}, {"releases": {"nightly": {"name": "Mine", "wheels": OLD}}}]
+    "state",
+    [
+        {"compare": "behind"},
+        {"releases": {"nightly": {"name": "Mine", "wheels": OLD}}},
+        {"releases": {"nightly": {"name": "", "wheels": OLD}}},
+    ],
+    ids=["older", "another release", "one without a title"],
 )
 def test_an_older_build_or_another_release_is_refused(tmp_path: Path, state: dict) -> None:
     code, after = _publish(tmp_path, **state)
