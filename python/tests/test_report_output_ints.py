@@ -155,6 +155,9 @@ READ = {
     "key": "SELECT {} AS o FROM (SELECT COALESCE(a, a) AS c FROM t) GROUP BY c",
     "aggregate": "SELECT {} AS o FROM (SELECT max(CASE WHEN k > 0 THEN a END) AS c FROM t)",
     "negated": "SELECT {} AS o FROM (SELECT -a AS c FROM t)",
+    "unnest": "SELECT {} AS o FROM (SELECT unnest([a, a]) AS c FROM t)",
+    "lateral unnest": "SELECT {} AS o FROM t, UNNEST([a, 1::SMALLINT]) AS u(c)",
+    "list": "SELECT {} AS o FROM (SELECT l[1] AS c FROM (SELECT [a, a] AS l FROM t))",
 }
 #: The same computed where the cast is.
 DIRECT = [
@@ -164,6 +167,16 @@ DIRECT = [
     "-a",
     "abs(a)",
     "a % 3::SMALLINT",
+    "a // 2::SMALLINT",
+    "any_value(a)",
+    "first(a ORDER BY k)",
+    "last(a ORDER BY k)",
+    "[a][1]",
+    "[1::SMALLINT, NULL, a][2]",
+    "array_agg(a ORDER BY k)[1]",
+    "first_value(a) OVER (ORDER BY k)",
+    "last_value(a) OVER (ORDER BY k)",
+    "nth_value(a, 2) OVER (ORDER BY k)",
 ]
 
 
@@ -240,12 +253,7 @@ def test_a_cast_of_an_integer_that_is_always_null_runs(null, engine):
 
 #: Integers for which the checker finds no range, over the SMALLINT column `a`.
 NO_RANGE = {
-    "first(a ORDER BY k)": [7],
-    "last(a ORDER BY k)": [2],
-    "[a][1]": [7, 2],
-    "first_value(a) OVER (ORDER BY k)": [7, 7],
-    "last_value(a) OVER (ORDER BY k)": [7, 2],
-    "nth_value(a, 2) OVER (ORDER BY k)": [None, 2],
+    "(SELECT max(a) FROM t)": [7, 7],
     "max(TRY_CAST(v AS SMALLINT))": [2],
 }
 
