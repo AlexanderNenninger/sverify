@@ -4,9 +4,10 @@
   "decided_by": "fable",
   "scope": "api",
   "status": "in-force",
-  "summary": "#6511: in sverify-dbt every test of a model that reads a source over a table a seed, model or snapshot of the project writes, directly or through others, runs, with its verdict and a note, as F640 has it, until an enforced contract on a `table`. The two coincide where their relation names agree without their case, in each part both state. The source's tests and stated types stay what the verdict is computed from. A table another job writes during `dbt build` is outside what a skip rests on.",
+  "summary": "#6511: in sverify-dbt every test of a model that reads a source over a table a seed, model or snapshot of the project writes, directly or through others, runs, with its verdict and a note, as F640 has it, until an enforced contract on a `table`. The two coincide where their relation names agree without their case, in each part both state. The source's tests and stated types stay what the verdict is computed from. A table another job writes during `dbt build` is outside what a skip rests on. Amendment A (#6525): so do the readers of a source that reads a file or that a plugin loads, in a project with an enabled model that writes files, a package's included. The locations are not compared; the adapter's engine says which sources read files and which nodes write them, and where it can't say, the answer is yes.",
   "issues": [
-    6511
+    6511,
+    6525
   ],
   "prs": [
     6504
