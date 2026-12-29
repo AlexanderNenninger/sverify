@@ -591,6 +591,20 @@ list may be `NULL` or another value, or too short. -/
 def AVal.elementAbs (off : Int) (a : AVal) : AVal :=
   if a.nonList || !a.card.hasElem off then a.elemsOf.nullable else a.elemsOf
 
+/-- What the elements of a list in `a` may be; nothing where `a` has no list. -/
+def AVal.items (a : AVal) : AVal := if a.list then a.elemsOf else AVal.bot
+
+/-- `list_prepend(x, l)`: `x` or an element of `l`, and at least one; `NULL` where `l` is
+neither a list nor `NULL`, which counts as an empty one (#812). -/
+def AVal.prependAbs (x l : AVal) : AVal :=
+  { null := { l with null := false }.nonList, list := true, elems := some (x.join l.items),
+    card := .ge 1 }
+
+/-- `list_concat(l, m)`: elements of either, by `prependAbs`'s rule for `NULL`. -/
+def AVal.concatAbs (l m : AVal) : AVal :=
+  { null := { l with null := false }.nonList || { m with null := false }.nonList, list := true,
+    elems := some (l.items.join m.items) }
+
 /-- A list's length or a position in it, capped as the core caps it (`Text.listCapped`), where the
 uncapped number is in `b`. -/
 def Bound.capLen (b : Bound) : Bound :=
@@ -997,8 +1011,9 @@ def BinFn.abs : BinFn → AVal → AVal → AVal
   -- A list, which the abstraction does not look into, or `NULL`.
   | .pair, _, _ => AVal.top
   | .listFn .position, a, _ => a.positionAbs
-  -- The other list functions: the abstraction does not look into them (#812).
-  | .listFn _, _, _ => AVal.top
+  | .listFn .prepend, x, l => x.prependAbs l
+  | .listFn .concat, l, m => l.concatAbs m
+  | .listFn .contains, _, _ => { null := true, tt := true, ff := true }
   | .lt, a, b =>
       -- Two strings, lists or structs may compare either way; FALSE < TRUE.
       let s := (a.str && b.str) || (a.nested && b.nested)
@@ -1008,6 +1023,18 @@ def BinFn.abs : BinFn → AVal → AVal → AVal
       | some x, some y =>
         { null := a.nonInt || b.nonInt || !sameNk a b, tt := canLt x y || t, ff := canGe x y || f }
       | _, _ => { null := true, tt := t, ff := f }
+
+-- `[x][1]` is `x`, and `(l || [x])[1]` of an `l` with elements in [1, 9] and an `x` in [20, 30] is
+-- in [1, 30] or `NULL`: how `first(x)` is read (#6545).
+#guard letI := Boxes.Ambient.none
+  let x (lo hi : Int) := AVal.num false ⟨some lo, some hi⟩ .int
+  let one := BinFn.abs (.listFn .prepend) (x 20 30) (AVal.ofValue (.list []))
+  let l : AVal := { list := true, elems := some (x 1 9) }
+  UnFn.abs (.listElement 0) one == x 20 30 &&
+    UnFn.abs (.listElement 0) (BinFn.abs (.listFn .concat) l one) == (x 1 30).nullable &&
+    -- The constant `[]` adds no element, and `[5, NULL]` those it has.
+    (l.join (AVal.ofValue (.list []))).elemsOf == x 1 9 &&
+    (l.join (AVal.ofValue (.list [.int 5, .null]))).elemsOf == (x 1 9).nullable
 
 -- A position in a list of at most 9 elements is in [1, 9], and in a list of any length in [1, 2⁶²].
 #guard letI := Boxes.Ambient.none

@@ -670,9 +670,9 @@ def aggCap : Nat := 2 ^ 63 - 1
 /-- `ROW_NUMBER` and the ranks are positive integers, at most the rows of the
 window's input where `rows` bounds them (`capRows`); `LAG`/`LEAD` read a
 value of the same column of another input row, or give the default;
-`PERCENT_RANK` and `CUME_DIST` are doubles. An aggregate over a frame is
-described like one over a group (`Measure.abs`); `FIRST_VALUE` and friends
-may be anything. -/
+`FIRST_VALUE` and its like read one of a row of the frame, or give `NULL`
+(#6545); `PERCENT_RANK` and `CUME_DIST` are doubles. An aggregate over a frame is
+described like one over a group (`Measure.abs`). -/
 def WinFn.abs (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ =>
     { int := some ⟨some 1, rows.map Int.ofNat⟩, nk := some .int }
@@ -681,7 +681,7 @@ def WinFn.abs (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
   -- integers is not negative, `MIN` and `MAX` are among the inputs (#229), and a
   -- `COUNT` is at most the input's rows (#5642).
   | .agg m _ _ => m.abs env [] false rows
-  | .firstValue _ _ _ | .lastValue _ _ _ | .nthValue _ _ _ _ => AVal.top
+  | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ => (env.getD c AVal.top).nullable
   | .lag c _ d | .lead c _ d => (env.getD c AVal.top).join (AVal.ofValue d)
 
 /-- A measure under an engine's approximate choices (`approx`, #2539 C1): at the
