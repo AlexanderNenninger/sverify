@@ -1,7 +1,7 @@
 """A sort on a key that holds a list (#3004) or is a struct (#3098). Polars
 and Spark order a NULL element or field lowest (polars-list-order-2,
 spark-list-order), the reference greatest (#209), so the route refuses the
-key where the checker's `Epsilon.mayListKind` does (#5626). DuckDB orders as the
+key where the checker's `Kind.mayList` does (#5626). DuckDB orders as the
 reference."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
+from sverify import routes
 from sverify._lean_eval import inline_tables, lean_rows
 from sverify.contracts import _own_verdict
 from sverify.engine import written_plan
@@ -187,6 +188,19 @@ def test_a_double_key_names_how_it_sorts(query: Any) -> None:
 
 
 C = ibis.table({"a": "array<int64>", "b": "array<int64>", "i": "int64", "j": "int64"}, name="t")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("plan", [*QUERIES.values(), C.select(v=C.a < C.b)],
+                         ids=[*QUERIES, "lt"])  # fmt: skip
+def test_no_basis_covers_how_a_list_is_ordered(plan: Any, engine: str) -> None:
+    """No call of these plans takes a list (`Rel.listSite`), yet they order one, so the option's
+    row stays among those the route rests on (#6467)."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    v = routes.verdict(sv.verify(plan, counterexamples=0), engine)
+    assert v is not None
+    assert "list_null_order" not in {o["option"] for o in v["unreached"]}, v
 
 
 @pytest.mark.parametrize(

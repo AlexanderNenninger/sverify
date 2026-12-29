@@ -1078,7 +1078,13 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let K := ContractCheck.Request.memoKnowledge P.R.knowsTable P.R.know
   let ab := plan.root.absorbers P.R.cat K.cols K.facts (K.windows P.R.cat)
     P.R.tableKinds .anyByZero (ds.map (·.option))
-  let based : List (Dep × String) := ds.filterMap fun d => (ab.basis d.option).map (d, ·)
+  -- `Rel.listSite` asks at the calls. How a sort or `<` orders a list is no call's option
+  -- (`kindOptions`), so there "no list" holds only where the whole plan has none (ruling
+  -- 642, amendment A).
+  let listsOrdered (d : Dep) : Bool := listOptions.contains d.option &&
+    kindOptions.any (·.1 == d.group) && plan.root.mayList P.R.cat P.R.tableKinds
+  let based : List (Dep × String) := (ds.filter (!listsOrdered ·)).filterMap fun d =>
+    (ab.basis d.option).map (d, ·)
   -- Whether a tie-down above each output column closes the plan's picks: a `LIMIT` beside one
   -- keeps it open (`Rel.fixedCols`), wherever the tie-down stands.
   let tiedPicks : Thunk Bool := Thunk.mk fun _ =>
