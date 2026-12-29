@@ -1,0 +1,13 @@
+{
+  "id": "F649",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "Where a source of a running job is another table than the one the job last read (`table_changed` on the two ids), the job starts that source's watermark anew from the new table's rows, none of which is late, as a restart does. The record still decides the write: a sink that keeps final buckets of the old table stops the refresh with `SinkKept`, whatever the new table makes final. A table with the same id, and a source without an id, keep their watermark.",
+  "issues": [
+    5917
+  ],
+  "source": "fable-ruling-649.md",
+  "note": "Applies F464, F573 and F634, beside F566 and F621. No option and no comparison of old and new rows."
+}

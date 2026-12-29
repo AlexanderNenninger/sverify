@@ -788,12 +788,21 @@ class Sink:
                 "can't write the final buckets there again. Nothing was written; call refresh() "
                 "again: the next refresh starts over from the sink"
             )
-        if since is None and view.retired_through is not None:
-            if other and done is not None:
-                # The final buckets are of the table that the source was (#5917).
-                # A restarted job asks the same.
-                record = Stored.of(self.location, self.location, done, pa.table({}))
-                _refuse_over_final(view, self, record, cause or "")
+        if (
+            other
+            and done is not None
+            and self.keeps_retired
+            and (self._reads_back() or self._base is not None)
+        ):
+            # The sink's final buckets are of the table that the source was, whatever the
+            # view holds of the new one (#5917). A restarted job asks the same, but over a
+            # sink that can't be read back, which `refuse_unread_final` decides (F573).
+            record = Stored.of(self.location, self.location, done, pa.table({}))
+            _refuse_over_final(view, self, record, cause or "")
+        # Rows of another table are replaced whole: they may be in a bucket that closed for
+        # this view without a row, and `_onto_retired` leaves such buckets alone.
+        whole = other and not view.retired_rows
+        if since is None and view.retired_through is not None and not whole:
             since, erased = self._onto_retired(view, foreign)
             cause = erased or cause
         if since is None and done is not None and self.keeps_retired and not self._reads_back():

@@ -15,7 +15,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import ConcurrentWriteError, PreconditionError, SverifyWarning
+from sverify.errors import ConcurrentWriteError, SverifyWarning
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 from sverify.nodes import SinkKept, _Stage
 
@@ -324,11 +324,8 @@ def test_final_buckets_of_a_source_that_is_another_table_stay_alone(
     else:
         shutil.rmtree(lake.samples)
         shutil.copytree(f"{lake.samples}.old", lake.samples)
-    stops: Any = pytest.raises(SinkKept, match="holds final buckets of hour")
-    if change == "restored" and not restart:  # its rows are back, below the watermark
-        stops = pytest.raises(PreconditionError, match="before the watermark")
     for _again in range(2):
-        with stops:
+        with pytest.raises(SinkKept, match="holds final buckets of hour"):
             (lake.job() if restart else job)()
         assert lake.rows() == before
 

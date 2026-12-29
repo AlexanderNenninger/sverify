@@ -1,0 +1,461 @@
+"""A source table with an `arrives_within` is dropped and created again under a
+running job (#5917, ruling 649): the new table's watermark starts from its own
+rows, and the job ends as a restarted one does. A sink that has final buckets of
+the old table keeps them, and the refresh stops."""
+
+from __future__ import annotations
+
+import shutil
+from collections import Counter
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from _engines import DUCKDB_POLARS
+from sverify.errors import PreconditionError, SverifyError
+from sverify.io import Batch, DeltaSink, DeltaSource, IcebergSink, IcebergSource, Sink, Source
+from sverify.nodes import SinkKept
+
+pytest.importorskip("deltalake")
+sql = pytest.importorskip("pyiceberg.catalog.sql")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
+
+T0 = datetime(2026, 11, 3)
+SCHEMA = pa.schema([("ts", pa.timestamp("us")), ("cpu", pa.int64())])
+FEED = {"delta.enableChangeDataFeed": "true"}
+
+
+def at(hour: float) -> datetime:
+    return T0 + timedelta(hours=hour)
+
+
+def samples(*hours: float) -> pa.Table:
+    return pa.table({"ts": [at(h) for h in hours], "cpu": [1] * len(hours)}, schema=SCHEMA)
+
+
+class Lake:
+    """Tables of one format under `root`, and jobs from `samples` to `out`."""
+
+    def __init__(self, root: Any, source: str, sink: str, engine: str) -> None:
+        root.mkdir(exist_ok=True)
+        self.root, self.source, self.sink, self.engine = root, source, sink, engine
+        self.catalog = sql.SqlCatalog("c", uri=f"sqlite:///{root}/c.db", warehouse=f"file://{root}")
+        self.catalog.create_namespace("db")
+
+    def create(self, *hours: float, name: str = "samples") -> None:
+        """The table with rows at `hours`; one that is there is dropped first."""
+        rows = samples(*hours)
+        if self.source == "delta":
+            shutil.rmtree(self.root / name, ignore_errors=True)
+            write_deltalake(str(self.root / name), rows, configuration=FEED)
+            return
+        if self.catalog.table_exists(f"db.{name}"):
+            self.catalog.drop_table(f"db.{name}")
+        self.catalog.create_table(f"db.{name}", schema=rows.schema).append(rows)
+
+    def arrive(self, *hours: float, name: str = "samples") -> None:
+        if self.source == "delta":
+            write_deltalake(str(self.root / name), samples(*hours), mode="append")
+        else:
+            self.catalog.load_table(f"db.{name}").append(samples(*hours))
+
+    def read(self, name: str = "samples") -> Any:
+        if self.source == "delta":
+            return DeltaSource(str(self.root / name), name=name)
+        return IcebergSource(self.catalog, f"db.{name}", name=name)
+
+    def into(self, name: str) -> Any:
+        if self.sink == "delta":
+            return DeltaSink(str(self.root / name))
+        return IcebergSink(self.catalog, f"db.{name}")
+
+    def job(self, out: str = "out") -> Callable[..., Any]:
+        node = hourly(self.read()).write(self.into(out))
+        return lambda **kw: node.refresh(engine=self.engine, **kw)
+
+    def rows(self, out: str = "out") -> dict[int, int]:
+        table = (
+            DeltaTable(str(self.root / out)).to_pyarrow_table()
+            if self.sink == "delta"
+            else self.catalog.load_table(f"db.{out}").scan().to_arrow()
+        ).to_pylist()
+        assert len({r["hour"] for r in table}) == len(table)
+        return {int((r["hour"] - T0) / timedelta(hours=1)): r["n"] for r in table}
+
+    def record(self, out: str = "out") -> Any:
+        return self.into(out).source().contract()
+
+
+late = sv.arrives_within("ts", timedelta(hours=1))
+
+
+@sv.transform(requires={"samples": [late]})
+def hourly(samples: Any) -> Any:
+    return samples.group_by(hour=samples.ts.truncate("h")).aggregate(n=samples.count())
+
+
+both = pytest.mark.parametrize("engine", DUCKDB_POLARS)
+sources = pytest.mark.parametrize("source", ["delta", "iceberg"])
+sinks = pytest.mark.parametrize("sink", ["delta", "iceberg"])
+how = pytest.mark.parametrize("restart", [False, True], ids=["running", "restarted"])
+
+
+@both
+@sources
+@how
+@pytest.mark.parametrize(
+    "new",
+    [(14,), (2, 2.5), (1, 20), (), (1, 10, 10.5, 13)],
+    ids=["none final", "before the watermark", "one final", "no rows", "the same rows"],
+)
+def test_final_buckets_of_the_old_table_stay(tmp_path, source, engine, restart, new) -> None:
+    """The record decides, whatever the new table makes final."""
+    lake = Lake(tmp_path, source, "delta", engine)
+    lake.create(1, 10, 10.5)
+    job = lake.job()
+    job()
+    lake.arrive(13)
+    job()
+    rows, record = lake.rows(), lake.record()
+    assert rows == {1: 1, 10: 2, 13: 1}
+    assert record.retention["final_through"] == at(11).isoformat()
+    lake.create(*new)
+    job = lake.job() if restart else job
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="holds final buckets of hour"):
+            job()
+        assert (lake.rows(), lake.record()) == (rows, record)
+    # The way on that the message names.
+    lake.job("fresh")()
+    assert sum(lake.rows("fresh").values()) == len(new)
+
+
+def _open_only(lake: Lake) -> Callable[..., Any]:
+    """A job over a sink that lets go of the old table's rows."""
+    lake.create(10, 10.5)
+    job = lake.job()
+    job()
+    if lake.sink == "iceberg":  # it holds every bucket in its state
+        lake.arrive(13)
+        job()
+    return job
+
+
+@both
+@sources
+@sinks
+@how
+@pytest.mark.parametrize(
+    "new, audit",
+    [((2, 2.5), False), ((2, 2.5, 8), True), ((2, 14), False)],
+    ids=["none final", "one final, audit", "after it too"],
+)
+def test_rows_before_the_old_watermark_are_not_late(
+    tmp_path, source, sink, engine, restart, new, audit
+) -> None:
+    lake = Lake(tmp_path, source, sink, engine)
+    job = _open_only(lake)
+    lake.create(*new)
+    job = lake.job() if restart else job
+    out = job(audit=audit)
+    if not restart:
+        text = str(out)
+        assert "created again" in text
+        assert "its watermark starts from the new table" in text
+    first = lake.job("first")  # a job that never saw the old table
+    first()
+    assert lake.rows() == lake.rows("first")
+    assert lake.record().retention == lake.record("first").retention
+
+    # From here on the new table's watermark holds, for both jobs alike.
+    lake.arrive(max(new) + 0.5)
+    job(audit=audit)
+    first()
+    assert lake.rows() == lake.rows("first")
+    assert lake.record().retention == lake.record("first").retention
+    before = lake.rows()
+    lake.arrive(min(new) - 1.75)
+    for refresh in (job, first):
+        with pytest.raises(PreconditionError, match="before the watermark"):
+            refresh()
+    assert lake.rows() == before
+
+
+@both
+@sources
+@pytest.mark.parametrize("change", ["overwritten", "restored"])
+def test_the_same_table_keeps_its_watermark(tmp_path, source, engine, change) -> None:
+    lake = Lake(tmp_path, source, "iceberg", engine)
+    lake.create(2)
+    lake.arrive(10, 10.5)
+    at_delta = str(lake.root / "samples")
+    first = f"ts < '{at(3).isoformat()}'"
+
+    def table() -> Any:
+        return DeltaTable(at_delta) if source == "delta" else lake.catalog.load_table("db.samples")
+
+    whole = 1 if source == "delta" else table().current_snapshot().snapshot_id
+    table().delete(first.replace("T", " ") if source == "delta" else first)
+    job = lake.job()
+    job()
+    rows = lake.rows()
+    assert rows == {10: 2}
+    if change == "overwritten" and source == "delta":
+        write_deltalake(at_delta, samples(2), mode="overwrite")
+    elif change == "overwritten":
+        table().overwrite(samples(2))
+    elif source == "delta":
+        table().restore(whole)
+    else:
+        table().manage_snapshots().set_current_snapshot(whole).commit()
+    with pytest.raises(PreconditionError, match="before the watermark"):
+        job()
+    assert lake.rows() == rows
+
+
+@both
+@sources
+def test_each_node_and_each_table_has_its_own(tmp_path, source, engine) -> None:
+    """Two nodes of one job read the table created again, and one of them also
+    a table that stays, whose watermark stays too."""
+    lake = Lake(tmp_path, source, "iceberg", engine)
+    lake.create(10, 10.5)
+    lake.create(10, 10.75, name="other")
+    bound = sv.arrives_within("ts", timedelta(hours=1))
+
+    @sv.transform(requires={"samples": [bound], "other": [bound]})
+    def union(samples: Any, other: Any) -> Any:
+        t = samples.union(other)
+        return t.group_by(hour=t.ts.truncate("h")).aggregate(n=t.count())
+
+    one = hourly(lake.read()).write(lake.into("one"))
+    two = union(lake.read(), lake.read("other")).write(lake.into("two"))
+    nodes = sv.group(one, two)
+    nodes.refresh(engine=engine)
+    lake.create(2)
+    nodes.refresh(engine=engine)
+    assert lake.rows("one") == {2: 1}
+    assert lake.rows("two") == {2: 1, 10: 2}
+    lake.arrive(1.5)
+    nodes.refresh(engine=engine)
+    assert lake.rows("two") == {1: 1, 2: 1, 10: 2}
+    lake.arrive(2, name="other")
+    with pytest.raises(PreconditionError, match="before the watermark"):
+        nodes.refresh(engine=engine)
+    assert lake.rows("two") == {1: 1, 2: 1, 10: 2}
+
+
+class Purged(Source):
+    """Rows of `samples` with a growing time, of which old ones are purged."""
+
+    def __init__(self, hours: list[float]) -> None:
+        super().__init__("events", assumes="ts only grows")
+        self.hours = hours
+
+    def read(self, since: Any) -> Batch | None:
+        new = [h for h in self.hours if since is None or h > since]
+        return Batch(table=samples(*new), cursor=max(new, default=since))
+
+    def restore(self, cursor: Any) -> Any:
+        return samples(*(h for h in self.hours if h <= cursor))
+
+
+@both
+@sources
+@sinks
+@pytest.mark.parametrize("purged", ["before", "after"])
+@pytest.mark.parametrize("new", [(2,), (10, 11)], ids=["before the watermark", "after it"])
+def test_beside_a_source_that_forgets(tmp_path, source, sink, engine, purged, new) -> None:
+    """`purged` before the running job starts, or after it read the rows."""
+
+    def end(root: Any, restart: bool) -> tuple[str, dict[int, int]]:
+        lake = Lake(root, source, sink, engine)
+        lake.create(10, 10.5)
+        hours: list[float] = [3, 4, 9]
+
+        @sv.transform(requires={"samples": [late]})
+        def union(samples: Any, events: Any) -> Any:
+            t = samples.union(events)
+            return t.group_by(hour=t.ts.truncate("h")).aggregate(n=t.count())
+
+        def start() -> Any:
+            node = union(lake.read(), Purged(hours)).write(lake.into("out"))
+            return lambda: node.refresh(engine=engine)
+
+        start()()
+        if purged == "before":
+            hours[:] = [9]
+        job = start()
+        job()
+        hours[:] = [9]
+        lake.create(*new)
+        try:
+            (start() if restart else job)()
+        except SverifyError as e:
+            return type(e).__name__, dict(sorted(lake.rows().items()))
+        return "ran", dict(sorted(lake.rows().items()))
+
+    running, restarted = end(tmp_path / "a", False), end(tmp_path / "b", True)
+    held = {3: 1, 4: 1, 9: 1, 10: 2}
+    assert restarted == ("SinkKept", held)
+    if source == "iceberg" and purged == "after":
+        # The running job still has the purged rows, so its result lacks none.
+        assert running == ("ran", {3: 1, 4: 1, 9: 1} | dict.fromkeys(new, 1))
+    else:
+        assert running == ("SinkKept", held)
+
+
+@both
+@sources
+@how
+def test_a_join_with_the_table_created_again_keeps_the_watermark(
+    tmp_path, source, engine, restart
+) -> None:
+    """The times are of the other table. A join drops no bucket, so its sink is replaced."""
+    lake = Lake(tmp_path, source, "delta", engine)
+    lake.create(1, 10, 10.5, 13)
+    lake.create(1, 10, 10.5, 13, name="known")
+
+    @sv.transform(requires={"samples": [late]})
+    def seen(samples: Any, known: Any) -> Any:
+        t = samples.semi_join(known, "ts")
+        return t.group_by(hour=t.ts.truncate("h")).aggregate(n=t.count())
+
+    def start() -> Any:
+        return seen(lake.read(), lake.read("known")).write(lake.into("out"))
+
+    node = start()
+    node.refresh(engine=engine)
+    lake.create(1, 13, name="known")
+    lake.arrive(13.5)
+    node = start() if restart else node
+    node.refresh(engine=engine)
+    assert lake.rows() == {1: 1, 13: 1}
+    lake.arrive(2)
+    with pytest.raises(PreconditionError, match="before the watermark"):
+        node.refresh(engine=engine)
+
+
+@both
+@sources
+@sinks
+def test_a_commit_that_raises_puts_the_old_watermark_back(
+    tmp_path, monkeypatch, source, sink, engine
+) -> None:
+    lake = Lake(tmp_path, source, sink, engine)
+    job = _open_only(lake)
+    lake.create(2, 2.5)
+    from sverify.incremental import Pipeline
+
+    commit, pipes = Pipeline._pin_digest, []
+
+    def raises(self: Any, *args: Any) -> None:
+        pipes.append((self, dict(self.latest), dict(self.table_ids)))
+        raise OSError("no more memory")
+
+    monkeypatch.setattr(Pipeline, "_pin_digest", raises)
+    with pytest.raises(OSError, match="no more memory"):
+        job()
+    monkeypatch.setattr(Pipeline, "_pin_digest", commit)
+    pipe, inside, _ids = pipes[0]
+    assert list(inside.values()) == [at(2.5)]
+    assert list(pipe.latest.values()) == [at(13 if sink == "iceberg" else 10.5)]
+    job()
+    assert lake.rows() == {2: 2}
+    assert list(pipe.latest.values()) == [at(2.5)]
+
+
+@both
+@sources
+@sinks
+def test_a_write_that_lands_and_raises(tmp_path, monkeypatch, source, sink, engine) -> None:
+    lake = Lake(tmp_path, source, sink, engine)
+    job = _open_only(lake)
+    lake.create(2, 2.5)
+    kind = DeltaSink if sink == "delta" else IcebergSink
+    write = kind.write
+
+    def lands(self: Any, change: Any) -> Any:
+        write(self, change)
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(kind, "write", lands)
+    with pytest.raises(OSError, match="connection reset"):
+        job()
+    monkeypatch.setattr(kind, "write", write)
+    lake.arrive(3)
+    job()
+    assert lake.rows() == {2: 2, 3: 1}
+    lake.job()()
+    assert lake.rows() == {2: 2, 3: 1}
+
+
+@both
+@sources
+@pytest.mark.parametrize("sink", ["delta", "delta with final buckets", "iceberg"])
+@pytest.mark.parametrize("new", [(2, 2.5), (2, 2.5, 8)], ids=["none final", "one final"])
+def test_two_jobs_in_turn(tmp_path, source, sink, engine, new) -> None:
+    lake = Lake(tmp_path, source, sink.split()[0], engine)
+    lake.create(10, 10.5)
+    one, two = lake.job(), lake.job()
+    one()
+    two()
+    if stops := "final" in sink:
+        lake.arrive(13)
+        one()
+        two()
+    want = before = lake.rows()
+    lake.create(*new)
+    for late_row in (max(new) + 0.4, None):
+        for job in (one, two, one):
+            if stops:
+                with pytest.raises(SinkKept, match="holds final buckets"):
+                    job()
+            else:
+                job()
+                want = dict(Counter(int(h) for h in new))
+            assert lake.rows() == want
+        if late_row is not None:
+            new = (*new, late_row)
+            lake.arrive(late_row)
+    assert not stops or lake.rows() == before
+
+
+@both
+@sources
+@sinks
+def test_a_job_that_read_the_old_table_writes_after_the_other_one(
+    tmp_path, monkeypatch, source, sink, engine
+) -> None:
+    """The table is created again, and the other job reads and writes it, between
+    this job's read and its write."""
+    lake = Lake(tmp_path, source, sink, engine)
+    lake.create(10, 10.5)
+    one, two = lake.job(), lake.job()
+    one()
+    two()
+    lake.arrive(10.75)
+    commit, raced = Sink._commit, []
+
+    def races(self: Any, *args: Any, **kw: Any) -> Any:
+        if not raced:
+            raced.append(True)
+            lake.create(2, 2.5)
+            one()
+            assert lake.rows() == {2: 2}
+        return commit(self, *args, **kw)
+
+    monkeypatch.setattr(Sink, "_commit", races)
+    two()
+    # The older rows replace the newer ones whole, until the next refresh. A Delta sink
+    # had rows of both tables here.
+    assert lake.rows() == {10: 3}
+    two()
+    one()
+    assert lake.rows() == {2: 2}

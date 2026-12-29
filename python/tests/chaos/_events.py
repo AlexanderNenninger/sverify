@@ -898,16 +898,6 @@ OPEN = {
         (Change("arrive", 9), Refresh(), Meddle("hourly"), Change("arrive", 1), Refresh()),
         lambda script, e: isinstance(e, Violation) and Meddle("hourly") in script,
     ),
-    # A table created again: its rows are before the old one's watermark.
-    5917: Known(
-        "delta",
-        (Change("arrive", 2), Refresh(), Change("create_again"), Refresh()),
-        lambda script, e: (
-            isinstance(e, PreconditionError)
-            and "arrives_within" in str(e)
-            and Change("create_again") in script
-        ),
-    ),
     # A job that goes on from the other one's record can't tell purged rows from late ones.
     # It stops and says that a restart does, which this model doesn't try.
     6494: Known(
@@ -938,6 +928,8 @@ OPEN = {
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    # The new table's rows are before the old one's watermark (ruling 649).
+    5917: Known("delta", (Change("arrive", 2), Refresh(), Change("create_again"), Refresh())),
     6275: Known("own", (Change("create_again"), Refresh())),
     6318: Known("own", (Restart(), Refresh(node="hourly", fault=Fault("state.put", nth=3)))),
     # No bucket was final as the source was created again, so the restart goes on.
