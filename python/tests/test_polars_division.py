@@ -3,7 +3,6 @@ reciprocal and divided a single row, so a small change could not take back a sto
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 from pathlib import Path
 from typing import Any
@@ -14,6 +13,7 @@ import pytest
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
+from _upgrade import load_nodes
 from sverify.nodes import SinkKept
 
 pytest.importorskip("deltalake")
@@ -68,11 +68,7 @@ def test_a_change_takes_back_its_rows(tmp_path: Path, change: str, size: int) ->
 
 @pytest.fixture
 def nodes() -> Any:
-    spec = importlib.util.spec_from_file_location("division_nodes", DATA / "nodes.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_nodes("polars_division")
 
 
 @pytest.fixture

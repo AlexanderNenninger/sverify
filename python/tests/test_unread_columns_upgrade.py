@@ -4,7 +4,6 @@ nodes are computed again once; where the source has dropped rows, the refresh st
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import shutil
 from pathlib import Path
@@ -16,13 +15,9 @@ pytest.importorskip("deltalake")
 pytest.importorskip("polars")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
-from sverify.errors import SinkKept  # noqa: E402
+from _upgrade import DATA, assert_kept, load_nodes  # noqa: E402
 
-DATA = Path(__file__).parent / "data" / "unread_columns"
-_spec = importlib.util.spec_from_file_location("unread_column_nodes", DATA / "nodes.py")
-assert _spec is not None and _spec.loader is not None
-nodes: Any = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(nodes)
+nodes = load_nodes("unread_columns")
 
 #: 0.13.0 refused these on Polars.
 REFUSED = {"struct32-sql", "struct32-filter", "struct32-group"}
@@ -37,7 +32,7 @@ RECOMPUTED = {
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    shutil.copytree(DATA / "tables-0.13.0", tmp_path / "t")
+    shutil.copytree(DATA / "unread_columns" / "tables-0.13.0", tmp_path / "t")
     return tmp_path / "t"
 
 
@@ -54,7 +49,9 @@ def test_which_nodes_are_computed_again(root: Path) -> None:
             continue
         kind = name.split("-")[0]
         shutil.rmtree(root / f"{kind}_in")
-        shutil.copytree(DATA / "tables-0.13.0" / f"{kind}_in", root / f"{kind}_in")
+        shutil.copytree(
+            DATA / "unread_columns" / "tables-0.13.0" / f"{kind}_in", root / f"{kind}_in"
+        )
         write_deltalake(root / f"{kind}_in", nodes.rows(kind, [3]), mode="append")
         report = str(nodes.node(name, root).refresh(engine="polars"))
         (resumed if "resumed from" in report else computed).add(name)
@@ -68,13 +65,7 @@ def test_which_nodes_are_computed_again(root: Path) -> None:
 @pytest.mark.parametrize("name", nodes.FEEDS)
 @pytest.mark.parametrize("added", [[], [11, 12]], ids=["no new row", "new rows"])
 def test_a_source_that_dropped_rows_stops_the_refresh(root: Path, name: str, added: Any) -> None:
-    """Rows 1 to 4 are in no source any more, only in what the sink holds."""
-    before = stored(root, name), DeltaTable(str(root / name)).version()
-    (root / "feed.json").write_text(json.dumps([*range(5, 11), *added]))
-    for _ in range(2):
-        with pytest.raises(SinkKept):
-            nodes.node(name, root).refresh(engine="polars")
-        assert (stored(root, name), DeltaTable(str(root / name)).version()) == before
+    assert_kept(nodes, name, root, added, "polars")
 
 
 @pytest.mark.parametrize("name", nodes.FEEDS)

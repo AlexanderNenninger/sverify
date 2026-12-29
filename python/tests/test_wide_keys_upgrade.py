@@ -4,8 +4,6 @@ column type; where the source has dropped rows, the refresh stops."""
 
 from __future__ import annotations
 
-import importlib.util
-import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -15,13 +13,9 @@ import pytest
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
-from sverify.errors import SinkKept  # noqa: E402
+from _upgrade import DATA, assert_kept, load_nodes  # noqa: E402
 
-DATA = Path(__file__).parent / "data" / "wide_keys"
-_spec = importlib.util.spec_from_file_location("wide_key_nodes", DATA / "nodes.py")
-assert _spec is not None and _spec.loader is not None
-nodes: Any = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(nodes)
+nodes = load_nodes("wide_keys")
 
 
 @pytest.fixture(params=nodes.ENGINES)
@@ -32,7 +26,7 @@ def engine(request: pytest.FixtureRequest) -> str:
 
 @pytest.fixture
 def root(engine: str, tmp_path: Path) -> Path:
-    shutil.copytree(DATA / "tables-0.13.0" / engine, tmp_path / "t")
+    shutil.copytree(DATA / "wide_keys" / "tables-0.13.0" / engine, tmp_path / "t")
     return tmp_path / "t"
 
 
@@ -67,10 +61,4 @@ def test_which_nodes_are_computed_again(name: str, engine: str, root: Path) -> N
 def test_a_source_that_dropped_rows_stops_the_refresh(
     name: str, added: list[int], engine: str, root: Path
 ) -> None:
-    """Rows 1 to 4 are in no source any more, only in what the sink holds."""
-    before = stored(root, name), DeltaTable(str(root / name)).version()
-    (root / "feed.json").write_text(json.dumps([*range(5, 11), *added]))
-    for _ in range(2):
-        with pytest.raises(SinkKept):
-            nodes.node(name, root).refresh(engine=engine)
-        assert (stored(root, name), DeltaTable(str(root / name)).version()) == before
+    assert_kept(nodes, name, root, added, engine)
