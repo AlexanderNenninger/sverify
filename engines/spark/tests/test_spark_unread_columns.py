@@ -230,7 +230,7 @@ def test_a_quarantine_over_a_struct_is_refused_by_name(query, nulls, spark):
     src = _Copied(pa.table({"k": pa.array([1, -2], pa.int64()), "c": values}), name="w")
     split = sv.transform(requires={"w": [_.k > -1]}, on_violation="quarantine")
     aside = split(lambda w: sv.sql(query, tables={"w": w}))(src)
-    with pytest.raises(UnsupportedError, match='column `c` .*"quarantine" keeps every column'):
+    with pytest.raises(UnsupportedError, match='column `c` .*keeps it; .*"quarantine" and "hold"'):
         aside.refresh(engine=spark)
     src.pipe(sv.sql(query, name="w")).refresh(engine=spark)
 
@@ -240,6 +240,9 @@ def test_a_source_with_only_nested_columns_is_refused_by_name(nulls, spark):
     """No plain column can carry the count of its rows (ruling 656 A4)."""
     arrow, value = UNTYPED["struct"]
     rows = pa.table({"c": pa.array([None if nulls else value], arrow)})
-    node = _Copied(rows, name="w").pipe(sv.sql("SELECT 1 AS one FROM w", name="w"))
-    with pytest.raises(UnsupportedError, match="column `c` .*only nested columns"):
+    t = StaticSource(pa.table({"k": [1]}), name="t")
+    pick = sv.transform()(lambda t, w: sv.sql("SELECT k FROM t", tables={"t": t}))
+    node = pick(t, _Copied(rows, name="w"))
+    with pytest.raises(UnsupportedError, match="column `c` .*keeps it") as e:
         node.refresh(engine=spark)
+    assert "quarantine" not in str(e.value)

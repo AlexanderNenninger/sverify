@@ -375,17 +375,15 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
 
     def kept(self, table: pa.Table) -> Any:
         """Refuses a source whose copy keeps a column Spark has no type for, before anything
-        runs: a view or a condition reads it, a quarantine tells rows apart by it, or no plain
-        column can carry the count of the rows, so no stand-in will do (#6587)."""
+        runs: no stand-in will do for a column that something reads (#6587)."""
         for f in table.schema:
             if not _has_type(f.type):
                 from sverify.engines import UnsupportedError
 
                 raise UnsupportedError(
                     f"column `{f.name}` ({f.type}): Spark has no type for it here, and the "
-                    "pipeline's copy of the source keeps it: the node or a condition reads it, "
-                    'on_violation="quarantine" keeps every column, or the source has only nested '
-                    "columns; drop the column before the source, or run on DuckDB or Polars"
+                    "pipeline's copy of the source keeps it; drop the column before the "
+                    "source, or run on DuckDB or Polars"
                 )
         return super().kept(table)
 

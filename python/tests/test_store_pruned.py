@@ -255,7 +255,9 @@ def test_what_an_unread_source_keeps_beside_a_rule(engine):
     rows = _nested_first([1, 2])
     assert kept(rows, requires={"w": [_.g >= 0]}) == {"g"}
     assert kept(rows, requires={"w": [_.g >= 0]}, on_violation="quarantine") is None
-    assert kept(rows.select(["c"])) is None
+    node = _unread("input", _Copied(rows.select(["c"]), name="w"))
+    node.refresh(engine=on)
+    assert "w" not in node._stage.pipe.kept
 
 
 def test_a_distinct_over_whole_rows_keeps_every_column():

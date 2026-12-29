@@ -5046,7 +5046,15 @@ class Pipeline:
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
-            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
+            try:
+                state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
+            except UnsupportedError as e:
+                if not self._quarantining(t):
+                    raise
+                raise UnsupportedError(
+                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}: with '
+                    '"error", a column that nothing reads is left out'
+                ) from e
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 
