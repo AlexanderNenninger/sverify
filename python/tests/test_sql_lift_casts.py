@@ -401,7 +401,7 @@ def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
     assert report.output["o"] == ibis.schema(pa.schema([("o", want)]))["o"]
     assert out.schema.field("o").type == want
     native = duckdb.connect().execute(f"SELECT {value} AS o FROM (SELECT 1 AS id)")
-    assert out.to_pylist() == native.to_arrow_table().to_pylist()
+    assert [(row["o"],) for row in out.to_pylist()] == native.fetchall()
 
 
 @pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])
