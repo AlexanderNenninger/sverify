@@ -84,10 +84,18 @@ def Expr.infFlag : Expr → Option Expr
     else none
   | _ => none
 
+/-- `1` where the optional condition is `TRUE`, `0` elsewhere. -/
+def Expr.oneIf : Option Expr → Expr
+  | some f => .ifThen f (.lit (.int 1)) (.lit (.int 0))
+  | none => .lit (.int 0)
+
 /-- **Where evaluating `e` runs into `p`**, as `Expr.issues` finds it: the
 operands' conditions, and the call's own where the call is `p`'s expression.
-A `CASE` evaluates its condition and the branch it takes; a lambda's body runs
-on every element of its list. Only overflows to `±∞` arise in an expression;
+A `CASE` evaluates its condition and the branch it takes. Its flag is a `CASE`
+of `1` and `0`, compared outside it: the parser reads a boolean `CASE` as
+evaluating every branch (`Parse.eagerly`), and the check would then divide on
+the rows that the `CASE` guards (#6678). A lambda's body runs on every element
+of its list. Only overflows to `±∞` arise in an expression;
 a `SUM` that leaves its type arises in an aggregate (`Rel.assumedSites`). -/
 def Expr.assumedFlag (p : Issue × Expr) : Expr → Option Expr
   | .lit _ | .field _ => none
@@ -98,7 +106,7 @@ def Expr.assumedFlag (p : Issue × Expr) : Expr → Option Expr
   | .ifThen c t e => orFlag (c.assumedFlag p) <|
       match t.assumedFlag p, e.assumedFlag p with
       | none, none => none
-      | ft, fe => some (.ifThen c (ft.getD (.lit (.bool false))) (fe.getD (.lit (.bool false))))
+      | ft, fe => some (.bin .lt (.lit (.int 0)) (.ifThen c (.oneIf ft) (.oneIf fe)))
   | .hof _ l b => orFlag (l.assumedFlag p) ((b.assumedFlag p).map (.hof .anyMatch l ·))
 
 /-- The scale of `m`'s argument (0 for an integer) and its unscaled integer. -/
@@ -523,14 +531,16 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
       by_cases hc : (c.eval row).isTrue = true
       · simp only [hc] at h
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp t h
-        refine orFlag_right (f := .ifThen c g ((e.assumedFlag p).getD (.lit (.bool false))))
+        refine orFlag_right (f := .bin .lt (.lit (.int 0))
+            (.ifThen c (.oneIf (some g)) (.oneIf (e.assumedFlag p))))
           (by rw [hg]; cases e.assumedFlag p <;> rfl) ?_
-        simp [Expr.eval, hc, hgt]
+        simp [Expr.oneIf, Expr.eval, hc, hgt, BinFn.apply, Value.isTrue]
       · simp only [hc] at h
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp e h
-        refine orFlag_right (f := .ifThen c ((t.assumedFlag p).getD (.lit (.bool false))) g)
+        refine orFlag_right (f := .bin .lt (.lit (.int 0))
+            (.ifThen c (.oneIf (t.assumedFlag p)) (.oneIf (some g))))
           (by rw [hg]; cases t.assumedFlag p <;> rfl) ?_
-        simp [Expr.eval, hc, hgt]
+        simp [Expr.oneIf, Expr.eval, hc, hgt, BinFn.apply, Value.isTrue]
   | .hof _ l b, row, h => by
     simp only [Expr.issues, List.mem_append, List.mem_flatMap] at h
     rcases h with h | ⟨x, hx, h⟩
@@ -573,6 +583,10 @@ private def flagOn (e : Expr) (row : Row) : Bool :=
   (.lit (.float 0))) [big]
 #guard letI := Boxes.Ambient.none; flagOn (.ifThen (.bin .lt (.lit (.float (FloatCode.ofFloat 1.0))) (.field 0)) prod
   (.lit (.float 0))) [big]
+-- No `CASE` of a flag has a boolean value: the parser would evaluate its branches (#6678).
+#guard letI := Boxes.Ambient.none;
+  (Expr.ifThen (.field 1) prod (.lit (.float 0))).assumedFlag (.infinite, prod) ==
+    some (.bin .lt (.lit (.int 0)) (.ifThen (.field 1) (.oneIf prod.infFlag) (.lit (.int 0))))
 -- A `SUM` of finite doubles whose total is NaN (partial sums overflowing both
 -- ways, ruling 200 A4(3)) is flagged; a small finite total is not, nor a NaN
 -- total of a NaN input. The flag reads `[ŝ, Σ|x|, n, an input not finite]`.
