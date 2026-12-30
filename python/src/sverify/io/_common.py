@@ -925,7 +925,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
             return None
         # None after a record that couldn't say whether some were dropped and expired.
         return {"column": late, "final_through": None, "expired": view.expired_rows}
-    cutoff = view._final_cutoff()
+    cutoff = view._final_cutoff(view._latest_read())
     last = None if cutoff is None else spec.start(cutoff).isoformat()
     out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
     if view.unchecked_since is not None:

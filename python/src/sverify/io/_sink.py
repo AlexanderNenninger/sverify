@@ -495,6 +495,9 @@ class Sink:
     """The view's serial (`IncrementalView.serial`) at the state written
     last; None: the sink's contents are replaced on the next write."""
     _last: Contract | None = None
+    _anew = False
+    """The view was computed again over the state that the sink stored, and the sink hasn't
+    taken its rows yet: they replace the stored ones, final buckets too."""
     _marks_commits = False
     """Whether a write stores `_drawn` with its commit, and `contract()` reads
     it back as `_read_id`."""
@@ -633,6 +636,9 @@ class Sink:
         self._moved = view.engine_moved
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
+        if stored is not None:  # the view is at its versions; a `base`'s rows are all replaced
+            view.committed_latest = view._latest_read()
+        self._anew = stored is not None and view.computed_for is not None
 
     def _foreign(self) -> bool:
         """Whether another writer changed rows after the commit `contract()`
@@ -752,6 +758,36 @@ class Sink:
         """The rows and the record of the last quarantine write, or None."""
         return None
 
+    def _landed(self, view: IncrementalView, done: Contract | None) -> None:
+        """Write on from the last write if it raised after its commit landed: the sink's
+        record, `done`, names that state, as a restarted job finds it."""
+        pending = self._pending
+        if (
+            pending is None
+            or done is None
+            or (done.plan, done.epoch, done.digests)
+            != (pending[1].plan, pending[1].epoch, pending[1].digests)
+            or not same_cursor(done.cursors, pending[1].cursors)
+        ):
+            return
+        if self._same_rows(view, done, *pending[1:]):
+            self._wrote(*pending, done.cursors)
+        else:
+            self._written, self._seen = None, done.cursors
+        self._pending = None
+
+    def _settle(self, view: IncrementalView) -> None:
+        """`_landed`, before a batch is read; without a write that stopped, nothing is read."""
+        if self._pending is not None:
+            done = self.contract()
+            self._landed(view, None if done is None else view._as_now(done, self.keeps_retired))
+
+    def _holds(self, view: IncrementalView) -> bool:
+        """Whether this job's last commit of the sink is of the state that the view has, at
+        the versions it has read."""
+        base = self._base
+        return self._written == view.serial and base is not None and base.sources == view.versions
+
     def _commit(self) -> SinkWrite:
         """Write the attached view's state, unless the sink has it."""
         view = self._view
@@ -762,20 +798,7 @@ class Sink:
         if done is not None:
             done = view._as_now(done, self.keeps_retired)
             check_same_sources(self.location, done, contract)
-        pending = self._pending
-        if (
-            pending is not None
-            and done is not None
-            and (done.plan, done.epoch, done.digests)
-            == (pending[1].plan, pending[1].epoch, pending[1].digests)
-            and same_cursor(done.cursors, pending[1].cursors)
-        ):
-            # The last write raised after its commit landed: the sink holds
-            # that state, as a restarted job finds it. Write on from there.
-            if self._same_rows(view, done, *pending[1:]):
-                self._wrote(*pending, done.cursors)
-            else:
-                self._written, self._seen = None, done.cursors
+        self._landed(view, done)
         self._pending = None
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
@@ -889,6 +912,10 @@ class Sink:
         # Rows of another table are replaced whole: they may be in a bucket that closed for
         # this view without a row, and `_onto_retired` leaves such buckets alone.
         whole = other and not view.retired_rows
+        if since is None and not whole and not self._anew and self.source() is not None:
+            # The state has buckets that the record names final, since the job resumed or a
+            # refresh stopped: the sink's rows of them stay (#6626).
+            view.pipeline._drop_final(view)
         if since is None and view.retired_through is not None and not whole:
             since, erased = self._onto_retired(view, foreign)
             cause = erased or cause
@@ -970,6 +997,7 @@ class Sink:
         `KeyboardInterrupt` can come between two (#6089)."""
         written = serial, contract, contract, drawn if self._marks_commits else None, seen, None
         self._written, self._last, self._base, self._base_id, self._seen, self._moved = written
+        self._anew = False
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
