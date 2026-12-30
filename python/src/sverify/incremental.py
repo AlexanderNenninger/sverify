@@ -738,9 +738,31 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
 
 def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> None:
     """Raise if `back`, `col` cast to field `f`, is not what `col` held:
-    Arrow's safe cast rounds a double to a float without a word (G38, #5698)."""
-    if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
-        raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+    Arrow's safe cast rounds a double to a float without a word (G38, #5698),
+    also inside a list, a struct or a map (#6581)."""
+    if col.type == f.type:
+        return
+    for was, now in zip(_leaves(col), _leaves(back), strict=True):
+        if was.type != now.type and pa.types.is_floating(now.type) and not _round_trips(was, now):
+            raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+
+
+def _leaves(col: pa.ChunkedArray) -> list[pa.ChunkedArray]:
+    """The columns of plain values that `col` holds: itself, or what is in its lists,
+    structs and maps, without what lies under a NULL."""
+    t = col.type
+    if pa.types.is_map(t):
+        entry = pa.struct([t.key_field, t.item_field.with_nullable(True)])
+        col, t = col.cast(pa.list_(entry)), pa.list_(entry)
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        return _leaves(pa.chunked_array([c.flatten() for c in col.chunks], t.value_type))
+    if pa.types.is_struct(t):
+        return [
+            leaf
+            for i, f in enumerate(t)
+            for leaf in _leaves(pa.chunked_array([c.flatten()[i] for c in col.chunks], f.type))
+        ]
+    return [col]
 
 
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
