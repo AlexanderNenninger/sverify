@@ -241,26 +241,65 @@ def _k_x(xs: list[float | None]) -> sv.engine.Connection:
     return con
 
 
-def test_a_partitions_sum_under_duckdbs_semantics_reads_through_its_finish():
-    """DuckDB's sum ends in a `CASE` on the partition's extremes (#341). Where that `CASE` gives a
-    constant, for an infinity, the check stops nothing and the rows are DuckDB's."""
-    q = "SELECT k, x FROM (SELECT k, x, {}(x) OVER (PARTITION BY k) AS w FROM t) WHERE {}"
-    tables = {"t": {"k": "BIGINT", "x": "DOUBLE"}}
-    inf, nan = float("inf"), float("nan")
-    for fn in ("sum", "avg"):
-        for cond in ("w > 0.5", "x > w"):
-            r = sv.verify(q.format(fn, cond), tables=tables, semantics="duckdb")
-            assert len(r._margin_checks) == 1, (fn, cond)
-            for xs in ([inf, 1.0], [-inf, 1.0], [inf, -inf], [nan, 1.0], [None, None], []):
-                con = duckdb.connect()
-                con.register("t", _k_x_table(xs))
-                want = con.sql(q.format(fn, cond)).fetchall()
-                got = [tuple(row.values()) for row in r.run(_k_x(xs), "duckdb").to_pylist()]
-                assert sorted(map(repr, got)) == sorted(map(repr, want)), (fn, cond, xs)
-        # The last report compares `x` with `w`: far from it and at it.
-        assert len(r.run(_k_x([1.0, 3.0]), "duckdb")) == (fn == "avg")
-        with pytest.raises(PreconditionError, match="within its bound of the threshold"):
-            r.run(_k_x([1.0, 1.0] if fn == "avg" else [1.0, 0.0]), "duckdb")
+INF, NAN = float("inf"), float("nan")
+K_X = {"t": {"k": "BIGINT", "x": "DOUBLE"}}
+GROUPED = "SELECT k, {fn}(x) AS w FROM t GROUP BY k HAVING {fn}(x) > 0.5"
+WINDOWED = "SELECT k, x FROM (SELECT k, x, {fn}(x) OVER (PARTITION BY k) AS w FROM t) WHERE {cond}"
+
+
+def _native_or_stop(q: str, xs: list[float | None]) -> str:
+    """What a run under DuckDB's semantics does on one partition of `xs`: it returns DuckDB's own
+    rows, or stops at the check."""
+    con = duckdb.connect()
+    con.register("t", _k_x_table(xs))
+    r = sv.verify(q, tables=K_X, semantics="duckdb")
+    assert len(r._margin_checks) == 1
+    try:
+        got = [tuple(row.values()) for row in r.run(_k_x(xs), "duckdb").to_pylist()]
+    except PreconditionError as e:
+        assert "or hold an infinity or a NaN in the" in str(e)
+        return "stops"
+    assert sorted(map(repr, got)) == sorted(map(repr, con.execute(q).fetchall()))
+    return "runs"
+
+
+@pytest.mark.parametrize("fn", ["sum", "avg"])
+@pytest.mark.parametrize(
+    ("xs", "const", "col"),
+    [
+        ([1.0, 3.0], "runs", {"sum": "runs", "avg": "runs"}),
+        ([0.5, 2.0**-54, 2.0**-54], {"sum": "stops", "avg": "runs"}, "runs"),
+        ([1.0, 1.0], "runs", {"sum": "runs", "avg": "stops"}),
+        ([INF, 1.0], "runs", "stops"),
+        ([-INF, 1.0], "stops", "stops"),
+        ([INF, -INF], "stops", "stops"),
+        ([NAN, 1.0], "runs", "stops"),
+        ([NAN, INF], "runs", "runs"),
+        ([None, None], "runs", "runs"),
+        ([], "runs", "runs"),
+    ],
+)
+def test_a_partitions_sum_under_duckdbs_semantics_reads_through_its_finish(fn, xs, const, col):
+    """DuckDB's sum ends in a `CASE` on the partition's extremes (#341), and the check reads the sum
+    inside it. A partition that holds an infinity or a NaN may stop, never by an error of DuckDB's
+    own and never with other rows, and a window's sum does as a group's (ruling 667 H)."""
+
+    def of(want):
+        return want[fn] if isinstance(want, dict) else want
+
+    assert _native_or_stop(GROUPED.format(fn=fn), xs) == of(const)
+    assert _native_or_stop(WINDOWED.format(fn=fn, cond="w > 0.5"), xs) == of(const)
+    assert _native_or_stop(WINDOWED.format(fn=fn, cond="x > w"), xs) == of(col)
+
+
+def test_warn_keeps_a_partition_with_an_infinity():
+    q = WINDOWED.format(fn="sum", cond="x > w")
+    r = sv.verify(q, tables=K_X, semantics="duckdb", on_inferred="warn")
+    with pytest.warns(InferredWarning, match="hold an infinity or a NaN"):
+        got = r.run(_k_x([INF, 1.0]), "duckdb").to_pylist()
+    con = duckdb.connect()
+    con.register("t", _k_x_table([INF, 1.0]))
+    assert [tuple(row.values()) for row in got] == con.execute(q).fetchall()
 
 
 def test_a_case_on_another_column_is_no_finish():

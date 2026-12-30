@@ -1172,6 +1172,44 @@ theorem margin_row {row : Row} {k s : Nat} {t : Expr} {v a tc : Int} {n : Nat} {
   rw [← hcx, ← canon_negI_neg]
   exact hp
 
+/-- **The same of the row `marginCount` projects** (ruling 667 H): the flag of an infinity or a NaN
+beside `marginFlag`, and `0.0` for `v − t` where it holds. -/
+theorem margin_row_cols {row : Row} {k s : Nat} {t : Expr} {v a tc : Int} {n : Nat} {avg : Bool}
+    (hk : row.length = k) (hs : s + 2 < k) (hv : row.getD s .null = .float v)
+    (hn : row.getD (s + 1) .null = .int n) (ha : row.getD (s + 2) .null = .float a)
+    (ht : t.eval row = .float tc) (hn1 : 1 ≤ n)
+    (h : ((Expr.bin .or (.field (k + 2)) (marginFlag k s)).eval
+      (row ++ (marginCols s t avg).map (·.eval row))).isTrue = false) :
+    marginPass avg n a v tc ∧ n ≤ 2 ^ 32 := by
+  have hlast : (row ++ (marginCols s t avg).map (·.eval row)).getD (k + 2) .null =
+      (marginInf s t).eval row := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega)]
+    simp [hk, marginCols]
+  have hor : ∀ x y : Value, (or3 x y).isTrue = false → x.isTrue = false ∧ y.isTrue = false := by
+    intro x y hxy
+    constructor
+    · by_contra hx
+      have : x = .bool true := by cases x <;> simp_all [Value.isTrue]
+      subst this; simp [or3, Value.isTrue] at hxy
+    · by_contra hy
+      have : y = .bool true := by cases y <;> simp_all [Value.isTrue]
+      subst this; unfold or3 at hxy; split at hxy <;> simp_all [Value.isTrue]
+  obtain ⟨h1, h2⟩ := hor _ _ (show (or3 _ ((marginFlag k s).eval _)).isTrue = false from h)
+  rw [show (Expr.field (k + 2)).eval (row ++ (marginCols s t avg).map (·.eval row)) = _ from hlast] at h1
+  refine margin_row (avg := avg) hk hs hv hn ha ht hn1 ?_
+  rw [← h2]
+  congr 1
+  refine Expr.eval_congr_cols _ fun i hi => ?_
+  have hi' : i < k + 2 := by
+    simp [marginFlag, Expr.cols] at hi; omega
+  simp only [marginCols, List.map_cons, List.map_nil, Expr.eval, h1, Bool.false_eq_true, if_false]
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
+  rcases Nat.lt_or_ge i k with hik | hik
+  · rw [List.getElem?_append_left (by omega), List.getElem?_append_left (by omega)]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
+    have : i = k ∨ i = k + 1 := by omega
+    rcases this with rfl | rfl <;> simp [hk]
+
 /-! ### The finish of a sum (#341, #6684)
 
 A threshold may read a double sum through a `CASE` (`Expr.passes`), over a grouped sum or a

@@ -2474,7 +2474,8 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
       (e.name, Json.mkObj [("facts", toJson facts), ("message", toJson (
         "{k} " ++ what ++ " have " ++ col ++ " within its bound of the threshold" ++ atT ++
         s!" (the bound per {per} from its {size} and Σ|x|), or " ++
-        (if site.nested then "a weight above 2³²: " else "more than 2³² values: ") ++ e.name ++
+        (if site.nested then "a weight above 2³²" else "more than 2³² values") ++
+        s!", or hold an infinity or a NaN in the {per} or the threshold: " ++ e.name ++
         "'s SUM adds in an order of its own (" ++ factsTxt ++ "), so " ++ e.name ++
         " may keep other groups than the portable semantics there. A group with no values has a NULL " ++
         "sum, which the filter drops on every engine. Widen the threshold's margin, sum in " ++

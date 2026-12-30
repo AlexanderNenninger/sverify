@@ -128,6 +128,11 @@ def marginTiny : Int := FloatCode.posCode (2 ^ 52)
   marginC0 true == FloatCode.ofFloat 32.0 && marginUlp == FloatCode.ofFloat (Float.scaleB 1.0 (-53)) &&
   marginTiny == FloatCode.ofFloat (Float.scaleB 1.0 (-1022)) && FloatCode.ofFloat 0.0 == 0
 
+/-- `TRUE` where `x` is a finite double: between `-∞` and `+∞` by canonical
+codes, as `isFiniteCode (canon x)` (NaN's code is above `+∞`). -/
+def Expr.finiteE (x : Expr) : Expr :=
+  .bin .and (.bin .lt (.lit (.float FloatCode.negInf)) x) (.bin .lt x (.lit (.float FloatCode.posInf)))
+
 /-- The check's `v − t`, of the sum or mean in column `s`. -/
 def marginDiff (s : Nat) (t : Expr) : Expr := .bin .fsub (.field s) t
 
@@ -149,15 +154,27 @@ def marginFlag (k s : Nat) : Expr :=
   let some := Expr.un .not (.bin .lt (.field (s + 1)) (.lit (.int 1)))
   .bin .or (.bin .and some (.un .not pass)) (.bin .lt (.lit (.int (2 ^ 32))) (.field (s + 1)))
 
+/-- Is a group's sum or threshold an infinity or a NaN, the group having a value? `v − t` may then
+be an error (`-∞ − -∞`), and no bound compares them. -/
+def marginInf (s : Nat) (t : Expr) : Expr :=
+  .bin .and (.un .not (.bin .lt (.field (s + 1)) (.lit (.int 1))))
+    (.un .not (.bin .and (Expr.field s).finiteE t.finiteE))
+
+/-- The columns the check projects at `k`, `k + 1` and `k + 2`: `v − t`, `0.0` in its place where
+`marginInf` holds, the margin, and `marginInf`. -/
+def marginCols (s : Nat) (t : Expr) (avg : Bool) : List Expr :=
+  [.ifThen (marginInf s t) (.lit (.float 0)) (marginDiff s t), marginExpr s avg, marginInf s t]
+
 /-- The check over `inner`, whose columns `s`, `s + 1`, `s + 2` hold the sum
 or mean, `COUNT(x)` and `SUM(ABS(x))`, and whose arity is `k`: the difference
 `v − t` and the margin are projected once, at `k` and `k + 1`, so that an
 engine's SQL computes each once (a window's aggregate is not repeated), then
 the groups (or rows) with a value whose sum or mean is within the margin of
-`t`, or that have more than `2³²` values, are counted. A group with no values
+`t`, that have more than `2³²` values, or whose sum or `t` isn't finite
+(`marginInf`, ruling 667 H), are counted. A group with no values
 (`n = 0`, its sum NULL) is not flagged: the filter drops it everywhere. -/
 def marginCount (inner : Rel) (k s : Nat) (t : Expr) (avg : Bool) : Rel :=
-  .aggregate (.filter (.project inner [marginDiff s t, marginExpr s avg]) (marginFlag k s)) []
+  .aggregate (.filter (.project inner (marginCols s t avg)) (.bin .or (.field (k + 2)) (marginFlag k s))) []
     [{ fn := .count, arg := .lit (.int 1) }]
 
 /-! ### Sums of sums (#5223)
@@ -269,8 +286,8 @@ def Rel.traceWin (cat : Catalog) (finish : Bool) : Rel → Nat → Option (Rel �
   | _, _ => none
 
 /-- The check of `x` against `y` in a filter over `i`: `x` a window's `SUM` or
-`AVG` of a column over the whole partition, finished by a `CASE` or not, `y` a constant or a column of the window's
-input. Per row, the partition's sum or mean against the row's `y`. -/
+`AVG` of a column over the whole partition, finished by a `CASE` or not, `y` a
+constant or a column of the window's input. Per row, the partition's sum or mean against the row's `y`. -/
 def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   let jx ← match x with | .field j => some j | _ => none
   let (w, a) ← i.traceWin cat true jx
@@ -335,14 +352,14 @@ def Rel.marginCheck (cat : Catalog) (r : Rel) : Option Rel := (r.marginSite cat)
 `StdModel.margin_check` it checks on each group. -/
 def marginConditions : List String :=
   [s!"|SUM(x) − t| > (8n + {marginConst false}) · 2⁻⁵³ · (SUM(|x|) + n · 2⁻¹⁰²²), computed in doubles",
-   "n ≤ 2³² values", "n ≥ 1, or the group's sum is NULL and the filter drops it everywhere"]
+   "n ≤ 2³² values", "SUM(x) and t are finite", "n ≥ 1, or the group's sum is NULL and the filter drops it everywhere"]
 
 /-- `marginConditions` of a sum of sums, whose margin has a weight for its count (#5223). -/
 def nestConditions : List String :=
   [s!"|SUM(s) − t| > (8w + {marginConst false}) · 2⁻⁵³ · (Σ|x| + w · 2⁻¹⁰²²), computed in doubles, " ++
      "with x the innermost values",
    "w, the weight: COUNT(x) of an innermost sum, and SUM(w + 3) at each level above it",
-   "w ≤ 2³²", "the group has a value, or its sum is NULL and the filter drops it everywhere"]
+   "w ≤ 2³²", "SUM(s) and t are finite", "the group has a value, or its sum is NULL and the filter drops it everywhere"]
 
 /-- A double as a report prints it: an integer without its `.0`. -/
 def fmtDouble (f : Float) : String :=
