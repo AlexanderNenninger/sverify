@@ -33,7 +33,7 @@ def test_the_bytes_of_a_string(engine: str) -> None:
     t = pa.table({"s": pa.array(TEXTS, pa.string())})
     query = (
         "SELECT s, strlen(s) AS n, octet_length(encode(s)) AS o,"
-        " strlen(s) * 10000000000 AS big FROM t"
+        " least(strlen(s), 1000) * 10000000000 AS big FROM t"
     )
     out = _run(sv.verify(query, tables={"t": {"s": "string"}}), t, engine)
     assert out.schema.field("n").type == out.schema.field("o").type == pa.int64()
