@@ -2399,6 +2399,12 @@ def mkCall (name : String) (args : List Expr) : J Expr :=
   | some e => e
   | none => throw s!"unsupported function {name}/{args.length}"
 
+/-- Does the kind leave a value, or the elements of a list, without a type? -/
+def _root_.Substrait.Kind.isOpen : Kind → Bool
+  | .other => true
+  | .list k => k.isOpen
+  | _ => false
+
 /-- The kind that the reference segments `seg` read out of a value of kind `k` (`segments`). -/
 partial def segmentKind (k : Kind) (seg : Json) : Kind :=
   let (k', child) := match field? seg "structField", field? seg "listElement", k with
@@ -2417,9 +2423,14 @@ DataFusion gives functions no output type: arithmetic, rounding and
 AS DOUBLE)`, `- COALESCE(0.0, 0.0)`; DataFusion casts mixed arguments). -/
 partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
   if let some l := field? j "literal" then
-    match field? l "null" with
-    | some t => typeKind t
-    | none =>
+    match field? l "null", (field? l "list").bind (field? · "values") with
+    | some t, _ => typeKind t
+    -- A list's elements may all be `NULL`s, which say their type (`[NULL::DATE]`).
+    | none, some vs =>
+      let ks := (vs.getArr?.toOption.getD #[]).toList.map fun v =>
+        declaredKind fns (Json.mkObj [("literal", v)])
+      .list ((ks.find? (!·.isOpen)).getD .other)
+    | none, none =>
       if (field? l "boolean").isSome then .bool
       else if (field? l "varChar").isSome then .str
       -- Read as microseconds whatever their precision (0 counts seconds).
@@ -4345,7 +4356,8 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
     else match e.kind cols with
       | .other => k
       | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then k else .other
-      | _ => .other
+      -- A list of `NULL`s alone (#6591).
+      | k' => if k'.isOpen && !k.isOpen then k else .other
 
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 

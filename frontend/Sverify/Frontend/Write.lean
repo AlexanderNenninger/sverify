@@ -776,9 +776,10 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
       (writeExpr cols (wkind cols a) a)
   -- A list of `NULL`s alone (`NULL::BIGINT[]`) has its elements' kind from the context (#6591).
   | .un (.listElement off) a =>
-    let ka := match wkind cols a with
-      | .other => if ctx == .other then .other else .list ctx
-      | k => k
+    let ka := match wkind cols a, ctx with
+      | k, .other => k
+      | .other, k | .list .other, k => .list k
+      | k, _ => k
     reference (obj [("listElement", obj [("offset", toJson off)])]) (writeExpr cols ka a)
   | .un f a => call (UnFn.anchor f) [writeExpr cols (wkind cols a) a]
   | .bin f a b =>

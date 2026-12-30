@@ -344,6 +344,36 @@ def test_a_typed_null_keeps_its_type(query):
     assert got.description == want.description
 
 
+#: Lists that hold no value, and what is read out of one.
+OPEN_LISTS = [
+    "(NULL::BIGINT[])[1]",
+    "(NULL::DATE[])[1]",
+    "list_extract(NULL::VARCHAR[], -1)",
+    "(NULL::DECIMAL(9, 2)[][])[1][1]",
+    "(CASE WHEN id > 9 THEN NULL::BIGINT[] END)[1]",
+    "[(NULL::BIGINT[])[1], id]",
+    "[id, (CASE WHEN id > 9 THEN NULL::BIGINT[] END)[1]]",
+    "[(NULL::DATE[])[1]]",
+    "[NULL::DATE]",
+    "[[NULL::DATE]]",
+    "[NULL::VARCHAR, NULL][1]",
+]
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("value", OPEN_LISTS)
+def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
+    """The column came back as VARCHAR or BIGINT, or the query failed (#6591)."""
+    query = f"SELECT {value} AS o FROM t"
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1::BIGINT AS id")
+    report = sv.verify(query, tables={"t": {"id": "BIGINT"}}, semantics=semantics)
+    assert report.verdict == sv.Verdict.PROVED
+    want, got = (con.execute(q) for q in (query, report.to_sql("duckdb")))
+    assert got.description == want.description
+    assert got.fetchall() == want.fetchall()
+
+
 @pytest.mark.parametrize(
     ("dtype", "want"),
     [
