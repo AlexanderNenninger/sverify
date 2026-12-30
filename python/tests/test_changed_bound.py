@@ -12,7 +12,7 @@ import pytest
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import PreconditionError
+from sverify.errors import AuditError, PreconditionError
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -66,9 +66,9 @@ class Job:
 
         return DeltaSource(self.src, name="t").pipe(hourly).write(DeltaSink(self.out + out))
 
-    def refresh(self, *args: Any, **made: Any) -> Any:
+    def refresh(self, *args: Any, audit: bool = False, **made: Any) -> Any:
         self.node = self.make(*args, **made)
-        return self.node.refresh(engine=self.engine).nodes[0]
+        return self.node.refresh(engine=self.engine, audit=audit).nodes[0]
 
     def add(self, *given: tuple[int, float]) -> None:
         write_deltalake(self.src, rows(*given), mode="append")
@@ -83,6 +83,59 @@ class Job:
 
     def retention(self) -> Any:
         return self.node.sink.contract().retention
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_audit_after_the_bound_is_removed(tmp_path, engine):
+    """The sink has the only copy of hour 0, so the audit leaves the final hours out (#6673)."""
+    job = Job(tmp_path, engine, "error")
+    job.delete(6)
+    job.refresh()
+    assert job.retention()["expired"] == 1
+    for _again in range(2):
+        started = str(job.refresh(None, audit=True).started)
+        assert "audit: matches recomputation; final buckets through 2026-01-01T0" in started
+        assert job.counts() == {0: 1, 1: 1, 4: 1}
+    # With an audit or without, new rows have the node computed again, which hour 0 stops.
+    job.add((9, 4.6))
+    for audit in (False, True):
+        with pytest.raises(SinkKept, match="final buckets of hour"):
+            job.refresh(None, audit=audit)
+    assert job.counts() == {0: 1, 1: 1, 4: 1}
+
+
+def test_an_audit_compares_the_final_buckets_where_no_row_expired(tmp_path):
+    job = Job(tmp_path, policy="error")
+    assert str(job.refresh(None, audit=True).started).endswith("audit: matches recomputation")
+
+
+@pytest.mark.parametrize("unnamed", [False, True])
+@pytest.mark.parametrize("late", ["PT1H", None])
+def test_an_audit_still_finds_a_wrong_open_bucket(tmp_path, monkeypatch, late, unnamed):
+    """Also over a record that can't say which buckets are final (`unnamed`), as one can after
+    a sink of 0.11: the audit doesn't leave out every row there."""
+    from sverify.incremental import IncrementalView
+
+    job = Job(tmp_path, policy="error")
+    job.delete(6)
+    job.refresh()
+    if unnamed:
+        take = IncrementalView._take_retention
+
+        def unsaid(self: Any, record: Any, location: str) -> None:
+            take(self, {**record, "expired": None, "final_through": None}, location)
+
+        monkeypatch.setattr(IncrementalView, "_take_retention", unsaid)
+    finished = IncrementalView._finished_on
+
+    def wrong(self: Any, new: Any) -> pa.Table:
+        rows = finished(self, new)
+        n = [7 if h.hour == 4 else n for h, n in zip(*rows.to_pydict().values(), strict=True)]
+        return rows.set_column(1, "n", pa.array(n, rows.schema.field("n").type))
+
+    monkeypatch.setattr(IncrementalView, "_finished_on", wrong)
+    with pytest.raises(AuditError):
+        job.refresh(late, audit=True)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
