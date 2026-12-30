@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 import sverify as sv
 from _sql_lift import SCHEMAS, TABLES
 from sverify.engine import run_checker
+from sverify.errors import UnsupportedError
 from sverify.plan_json import Unsupported as Refused
 from sverify_dev.lift import check
 from sverify_duckdb.sql import lift_duckdb as lift
@@ -342,6 +343,72 @@ def test_a_typed_null_keeps_its_type(query):
     assert report.verdict == sv.Verdict.PROVED
     want, got = (con.execute(q) for q in (query, report.to_sql("duckdb")))
     assert got.description == want.description
+
+
+#: Lists that hold no value, and what is read out of one.
+OPEN_LISTS = [
+    "(NULL::BIGINT[])[1]",
+    "(NULL::DATE[])[1]",
+    "list_extract(NULL::VARCHAR[], -1)",
+    "(NULL::DECIMAL(9, 2)[][])[1][1]",
+    "(CASE WHEN id > 9 THEN NULL::BIGINT[] END)[1]",
+    "[(NULL::BIGINT[])[1], id]",
+    "[id, (CASE WHEN id > 9 THEN NULL::BIGINT[] END)[1]]",
+    "[(NULL::DATE[])[1]]",
+    "[NULL::DATE]",
+    "[[NULL::DATE]]",
+    "[NULL::VARCHAR, NULL][1]",
+    "[[NULL::DATE]][1][1]",
+]
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("value", OPEN_LISTS)
+def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
+    """The column came back as VARCHAR or BIGINT, or the query failed (#6591)."""
+    query = f"SELECT {value} AS o FROM t"
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t AS SELECT 1::BIGINT AS id")
+    report = sv.verify(query, tables={"t": {"id": "BIGINT"}}, semantics=semantics)
+    assert report.verdict == sv.Verdict.PROVED
+    want, got = (con.sql(q) for q in (query, report.to_sql("duckdb")))
+    assert got.types == want.types
+    assert got.fetchall() == want.fetchall()
+
+
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [
+        ("(NULL::INTEGER[])[1]", pa.int32()),
+        ("(NULL::SMALLINT[][])[1][1]", pa.int16()),
+        ("(NULL::DATE[])[1]", pa.date32()),
+        # A list literal that begins with a `NULL` has no kind of its own either.
+        ("([NULL::INTEGER])[1]", pa.int32()),
+        ("([NULL::SMALLINT])[1]", pa.int16()),
+        ("([NULL, 70000])[2]", pa.int32()),
+        ("([[NULL::INTEGER], [7::INTEGER]])[2][1]", pa.int32()),
+        ("([[NULL::INTEGER], [7::INTEGER]])[1][1]", pa.int32()),
+        ("([NULL::BIGINT, 7])[1]", pa.int64()),
+        ("(CASE WHEN id > 0 THEN [NULL::INTEGER, 7::INTEGER] END)[2]", pa.int32()),
+    ],
+)
+def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
+    """The report said `int32`, and the run gave text (#6591)."""
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1]}))
+    report = sv.verify(f"SELECT {value} AS o FROM t", tables={"t": {"id": "BIGINT"}})
+    out = report.run(con, "duckdb")
+    assert report.output["o"] == ibis.schema(pa.schema([("o", want)]))["o"]
+    assert out.schema.field("o").type == want
+    native = duckdb.connect().execute(f"SELECT {value} AS o FROM (SELECT 1 AS id)")
+    assert [(row["o"],) for row in out.to_pylist()] == native.fetchall()
+
+
+@pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])
+def test_a_maximum_over_an_element_of_a_null_list_is_refused(arg):
+    """Not proved first and refused when it runs: a measure's argument states no type (#6591)."""
+    with pytest.raises(UnsupportedError, match="max of this type"):
+        sv.verify(f"SELECT max({arg}) AS o FROM t", tables={"t": {"id": "BIGINT"}})
 
 
 @pytest.mark.parametrize(
