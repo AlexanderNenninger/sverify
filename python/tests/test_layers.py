@@ -66,7 +66,10 @@ LAYERS: list[tuple[str, list[str]]] = [
         ["sql"],
     ),
     ("checker", ["_context", "engine", "_engine_settings", "_builtin"]),
-    ("conditions", ["observation", "counterexample", "conditions", "_quarantine"]),
+    (
+        "conditions",
+        ["observation", "counterexample", "conditions", "_quarantine", "_text_conditions"],
+    ),
     (
         "report",
         [
