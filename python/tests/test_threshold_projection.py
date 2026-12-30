@@ -130,11 +130,11 @@ def test_a_jump_in_a_lambda_is_refused_as_on_a_column(name):
 @pytest.mark.parametrize("engine", ["duckdb", "spark"])
 @pytest.mark.parametrize("name", JUMPS_IN_LAMBDAS)
 def test_the_rule_is_met_in_a_lambda_where_the_division_is_exact(name, engine):
-    """These engines take no lambda yet (#348), which is the one reason they give."""
+    """These engines take no lambda (#348) or struct yet, which is the one reason they give."""
     pytest.importorskip(f"sverify_{engine}")
     report = sv.verify(T.select(q=JUMPS_IN_LAMBDAS[name]), counterexamples=0)
     why = routes.choose(report, engine).why
-    assert "lambdas have no SQL form yet" in why and "rounds, casts or compares" not in why
+    assert "no SQL form yet" in why and "rounds, casts or compares" not in why
 
 
 @pytest.mark.parametrize(
@@ -142,11 +142,6 @@ def test_the_rule_is_met_in_a_lambda_where_the_division_is_exact(name, engine):
     [
         pytest.param(T.l.map(lambda e: e >= 1.0), [False, True], id="comparison"),
         pytest.param(T.l.map(lambda e: e * 0.1 >= 1.0), [False, True], id="product"),
-        pytest.param(
-            T.l.map(lambda e: ibis.least(ibis.greatest(e, 0.0), 30.0).exp() <= 3.0),  # pyrefly: ignore
-            [True, False],
-            id="exp",
-        ),
         pytest.param(T.l.map(lambda e: e.round(2)), [0.5, 49.0], id="round"),
         pytest.param(T.i.map(lambda e: e >= 2), [False, True], id="integers"),
         pytest.param(T.l.map(lambda e: e / 49.0), [0.5 / 49.0, 1.0], id="quotient itself"),
@@ -159,3 +154,13 @@ def test_a_lambda_runs_where_no_jump_reads_a_rounded_double(make, want):
     con.put("t", pa.Table.from_pylist([row], schema=pa.schema(list(LISTS.items()))))
     report = sv.verify(T.select(q=make), counterexamples=0)
     assert report.run(con, "polars").column("q").to_pylist() == [want]
+
+
+def test_a_function_that_is_exact_on_polars_is_accepted_in_a_lambda():
+    """`exp` is exact there and not on Spark, on a column too."""
+    pytest.importorskip("sverify_polars")
+    pytest.importorskip("sverify_spark")
+    small = T.l.map(lambda e: ibis.least(ibis.greatest(e, 0.0), 30.0).exp() <= 3.0)  # pyrefly: ignore
+    report = sv.verify(T.select(q=small), counterexamples=0)
+    assert not routes.choose(report, "polars").refused
+    assert "rounds, casts or compares" in routes.choose(report, "spark").why
