@@ -2632,14 +2632,22 @@ class IncrementalView:
         if not rows.num_rows:
             return
         through = past["final_through"]
+        way = "Go back to a node that drops its final buckets"
+        if past["expired"]:
+            why = f"so the sink has the only copy of the {past['expired']} row(s) that the sources "
+            why += "deleted of them since. "
+            if self.lateness_on is None:
+                why += "A node without an `arrives_within` can't go on in this sink. "
+                way = "Put the `arrives_within` back"
+        else:
+            why = "so the sources may have expired their rows and the sink may have the only copy. "
         raise _retention.SinkKept(
-            f"{self.name}: a change of its sources would {how} {rows.num_rows} row(s) "
+            f"{self.name}: the refresh would {how} {rows.num_rows} row(s) "
             f"of final buckets of {past['column']}"
             + ("" if through is None else f" (through {through})")
             + " in the sink. An earlier version of the node dropped those buckets from its state, "
-            "so the sources may have expired their rows and the sink may have the only copy. "
-            "Nothing was written. Go back to a node that drops its final buckets, or write this "
-            "one to a new sink and keep the old one as the record.",
+            f"{why}Nothing was written. {way}, or write this node to a new sink and keep the old "
+            "one as the record.",
             rows.slice(0, ROWS_SHOWN),
         )
 
@@ -3033,7 +3041,27 @@ class IncrementalView:
         """Whether `state` differs from the view's recomputation on `new_tables`,
         over the buckets the view maintains (`_kept`): a sink keeps the final
         buckets the state drops, whose rows the source may have expired."""
-        return bool(self._difference(self._finished_on(new_tables), state).num_rows)
+        return bool(self._audited(state, new_tables).num_rows)
+
+    def _audited(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
+        """`_difference` to the view's recomputation on `new_tables`, for an audit: without
+        the final buckets of the record where rows of them expired. A view that keeps every
+        bucket holds those too, and its sources can't say what they were (#6673)."""
+        rows = self._difference(self._finished_on(new_tables), state)
+        if not rows.num_rows or not self._may_lack_final():
+            return rows
+        assert self.past_retention is not None
+        final = _retention.held_final(rows, self.past_retention)
+        return self.store.consolidated(rows, negated(final))
+
+    def _may_lack_final(self) -> bool:
+        """Whether this view keeps the record's final buckets, and the sources may lack rows of
+        them: some expired, or a source forgets rows, which no record counts. A record that
+        doesn't name those buckets leaves nothing out."""
+        past = self.past_retention
+        if past is None or past["final_through"] is None or self._retires():
+            return False
+        return past["expired"] != 0 or bool(self._forgetful())
 
     def _difference(self, want: pa.Table, state: State) -> pa.Table:
         """The rows by which `state` differs from the view's rows `want`, over
@@ -3154,16 +3182,16 @@ class IncrementalView:
             at = ", ".join(f"{t}@v{self.pipeline.versions[t]}" for t in gone)
             return f"audit: the stored rows are not compared, the files of {at} are gone"
         self._check_margins({})
-        if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
+        if (rows := self._audited(self.state, {})).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
         self._uncompared = None
         return "audit: matches recomputation" + self._audit_leaves_out()
 
     def _audit_leaves_out(self) -> str:
         """What an audit of the stored rows says it didn't compare: the final
-        buckets, which only the sink holds (`_differs`)."""
+        buckets, which only the sink holds (`_kept`, `_audited`)."""
         past = self.past_retention
-        if past is None or not self._retires():
+        if past is None or not (self._retires() or self._may_lack_final()):
             return ""
         if past["final_through"] is not None:
             return f"; final buckets through {past['final_through']} not compared"
@@ -3977,47 +4005,71 @@ class IncrementalView:
         if spec is None or record is None or record.get("final_through") is None:
             return
         key = (spec.table, spec.ts)
-        floor = spec.floor(record["final_through"])
+        floor = spec.floor(record)
         now: Any = self.pipeline.latest.get(key)
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
 
-    def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
-        """Refuse to go on from the sink at `location` where the final buckets of its
-        `record` (`Contract.retention`) are of another column than the one this view
-        drops buckets by, also where only its name is new (#5866, #6666). The watermark of
-        the one says nothing of the other, so a late row would replace a final row of the
-        sink with what the sources still hold, and the next record would name only the new
-        column. A view that drops none needs the column to know the final rows
-        (`_refuse_final`)."""
+    def _refuse_other_buckets(self, stored: Stored | Contract, location: str) -> None:
+        """Refuse to go on from the sink at `location` where this view can't tell the final
+        buckets of its record `stored` (`Contract.retention`) among its own. A late row
+        would replace a final row of the sink with what the sources still hold, or an expiry
+        would delete one. So the view keeps the record's column, also where only its name is
+        new (#5866, #6666). After a changed query, none of its buckets lies across the end of
+        the final time (#6679, ruling 671). A record of 0.13 or earlier names only the start of
+        the last one: a bucket of the view has to start there too, and with a bound its end is
+        taken (`_take_retention`). Without one nothing trims the view, so it stops."""
+        record = stored.retention
         if record is None or (record["final_through"] is None and record["expired"] == 0):
             return  # no bucket was final
         column, through, spec = record["column"], record["final_through"], self.retention
-        if spec is not None:
-            if column == spec.column:
-                return
+        holds = f"{self.name}: the sink {location} holds final buckets of {column}" + (
+            "" if through is None else f", through {through}"
+        )
+        i = self.schema.get_field_index(column)
+        if spec is not None and column != spec.column:
             now = f"now drops its final buckets by {spec.column}"
-        else:
-            i = self.schema.get_field_index(column)
-            if i >= 0 and pa.types.is_temporal(self.schema.field(i).type):
-                return
+        elif i < 0 or not pa.types.is_temporal(self.schema.field(i).type):
             now = f"has no time column {column} now"
+        elif through is None or self._unseen(stored) is not None:
+            return  # it can't say which are final, or the query is the one it was
+        elif (buckets := _retention.buckets_of(self.query, column)) is None:
+            now = f"has no buckets of a fixed width in {column} now"
+        elif (end := _retention.final_end(record)) is None:
+            starts = not _retention.splits(buckets, datetime.fromisoformat(through))
+            if starts and spec is not None:
+                return
+            if starts:
+                raise _retention.SinkKept(
+                    f"{holds}, and the plan of the node changed: the query, or how sverify reads "
+                    f"it. The record, which sverify {stored.sverify or '0.13 or earlier'} wrote, "
+                    "doesn't say where the last of them ends, and the node has no arrives_within, "
+                    "so it could open a final bucket whose rows the source no longer has. "
+                    "Nothing was written. Write the node to a new sink and keep this one as the "
+                    "record, or go back to the earlier release. If you changed the query, refresh "
+                    "once with the unchanged query first, which stores the end."
+                )
+            now = f"has no bucket now that starts at {through}"
+        elif _retention.splits(buckets, end):
+            now = f"has a bucket now that is final before {end.isoformat()} and open after it"
+        else:
+            return
         raise _retention.SinkKept(
-            f"{self.name}: the sink {location} holds final buckets of {column}"
-            + ("" if through is None else f", through {through}")
-            + f", and the node {now}. The record can't tell a new name for the same buckets "
+            f"{holds}, and the node {now}. The record can't tell a new name for the same buckets "
             "from other buckets, as of an arrives_within on another time column, where a "
             "refresh could replace a final bucket whose rows the source no longer has. "
             f"Nothing was written. Keep the buckets in {column}, by the arrives_within they "
             "had, or write the node to a new sink and keep this one as the record."
         )
 
-    def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
-        """Go on from the final buckets and the count of expired rows that
-        `record`, of the sink at `location`, names."""
-        self._refuse_other_buckets(record, location)
-        if record is not None:
-            self.past_retention = dict(record)
+    def _take_retention(self, stored: Stored | Contract, location: str) -> None:
+        """Go on from the final buckets and the count of expired rows that the record
+        `stored`, of the sink at `location`, names. One of 0.13 or earlier doesn't say where
+        they end: the view's own bucket that starts there does (ruling 671, amendment A)."""
+        self._refuse_other_buckets(stored, location)
+        if (record := stored.retention) is not None:
+            buckets = _retention.buckets_of(self.query, record["column"])
+            self.past_retention = record = _retention.with_end(record, buckets)
             self.expired_rows = record.get("expired")
             self._floor_watermark(record)
 
@@ -4040,7 +4092,7 @@ class IncrementalView:
                 self._publish()
 
         with _Changing(pipe, back):
-            self._take_retention(stored.retention, stored.location)
+            self._take_retention(stored, stored.location)
             if not change.num_rows:
                 return
             self.state = self._merge(self.state, theirs, keep=self.store.keep)
@@ -4580,12 +4632,15 @@ class IncrementalView:
 
         Until some are retired, the state holds every bucket, and one is final only if it
         starts at or before the cutoff. A filter over the groups may have left a final
-        bucket out, so there the cutoff alone names it (#5172)."""
+        bucket out, so there the cutoff alone names it (#5172), and so it does where the
+        sink's record named one: no later record takes that back (#6679)."""
         spec = self.retention
         if spec is None or not self._retires():
             return None
         cutoff = spec.cutoff(latest)
-        if cutoff is None or spec.filtered or self.retired_rows:
+        past = self.past_retention
+        named = past is not None and past["final_through"] is not None
+        if cutoff is None or spec.filtered or self.retired_rows or named:
             return cutoff
         return cutoff if through(arrow_of(self.state), spec.column, cutoff).num_rows else None
 

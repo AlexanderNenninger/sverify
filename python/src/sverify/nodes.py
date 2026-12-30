@@ -1395,9 +1395,8 @@ def _first_line(e: Exception) -> str:
 def _carry_expired(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     """`view` resumed from `stored`, and carries on the record's final buckets and its count
     of expired rows."""
-    record = stored.retention
-    view._take_retention(record, stored.location)
-    if record is not None:
+    view._take_retention(stored, stored.location)
+    if stored.retention is not None:
         return
     # A record of 0.11 or earlier: its rows show some final buckets.
     view.expired_rows = None if _may_hold_final(sink, stored) else 0
@@ -1937,7 +1936,7 @@ class _Stage:
                 else:
                     _may_replace(node, leaves, engine, sink, stored, target, stage.view, again)
                     # A bucket that the record names is final, whatever the bound is now (#6666).
-                    stage.view._take_retention(stored.retention, stored.location)
+                    stage.view._take_retention(stored, stored.location)
                 sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -3461,7 +3460,7 @@ def _with_chain(
     for name, r in fused:
         if r.taken is not None and r.taken != own.taken:
             notes.append(f"{name} takes the route {r.taken}")
-        if r.lenses is not None:
+        if r.lenses is not None and r.lenses.floats != "exact":
             notes.append(
                 f"{name} is within its own plan's bound of the portable value; "
                 "the steps after it read that value"

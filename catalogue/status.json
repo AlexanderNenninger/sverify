@@ -2140,7 +2140,7 @@
     "route": {
      "outcome": "translated",
      "evidence": "tested",
-     "class": "observed"
+     "class": "shim"
     }
    },
    "duckdb": {
@@ -2162,9 +2162,11 @@
   },
   "routes": {
    "duckdb": {
-    "class": "observed",
+    "class": "shim",
     "evidence": "tested",
-    "shims": [],
+    "shims": [
+     "agg.stat's stat_degenerate: corr_degenerate_null"
+    ],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",
@@ -2172,9 +2174,11 @@
     }
    },
    "polars": {
-    "class": "observed",
+    "class": "shim",
     "evidence": "tested",
-    "shims": [],
+    "shims": [
+     "agg.stat's stat_degenerate: corr_degenerate_null"
+    ],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",

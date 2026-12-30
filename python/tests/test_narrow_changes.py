@@ -311,6 +311,9 @@ def test_a_node_that_0_12_2_refreshed_resumes(
         assert before == [{"v": 2.5}]
     started, write = refresh(nodes, root, name, engine)
     assert started.startswith("resumed"), (FIXED[name], started)
+    if name == "hourly":  # the record gets the end of the final time, once (ruling 671)
+        assert (write.mode, write.inserts, write.deletes) == ("merge", 0, 0)
+        _started, write = refresh(nodes, root, name, engine)
     assert write.mode == "skipped"
     assert stored(root, name) == before
 

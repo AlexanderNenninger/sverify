@@ -61,7 +61,9 @@ def samples(rows) -> pa.Table:
 
 
 def rollup(lateness=timedelta(hours=2), bucket=lambda ts: ts.truncate("h")):
-    @sv.transform(requires={"samples": [sv.arrives_within("ts", lateness), *BOUNDS]})
+    late = [] if lateness is None else [sv.arrives_within("ts", lateness)]
+
+    @sv.transform(requires={"samples": [*late, *BOUNDS]})
     def hourly(samples):
         return samples.group_by(["host", bucket(samples.ts).name("bucket")]).aggregate(
             n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
@@ -1034,6 +1036,7 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     assert record.retention == {
         "column": "bucket",
         "final_through": "2026-11-03T01:00:00",
+        "final_before": "2026-11-03T02:00:00",
         "expired": 6,
     }
     # A crash; the source moves on and serves only its new version.

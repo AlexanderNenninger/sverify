@@ -56,7 +56,7 @@ Polars gives the portable profile's value natively for 27 options. For the rest,
 | `round_half_away` | rounds half away from zero | argument | fp.round: `rounding` |
 | `max_nan_greatest` | makes NaN the greatest value of an ordered aggregate | expression | agg.order: `nan_order` |
 | `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | `substring_range`, str.sub: `string_positions` |
-| `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo` |
+| `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo`, agg.stat: `stat_degenerate` |
 | `avg_int_declared` | writes an integer mean as the portable semantics states it | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |
