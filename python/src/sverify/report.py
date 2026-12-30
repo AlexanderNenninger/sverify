@@ -54,6 +54,7 @@ from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
+from sverify._scan import leafwise
 from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.black_box import Law
@@ -885,6 +886,13 @@ class Verdict(StrEnum):
 
     def __bool__(self) -> bool:
         raise TypeError("a Verdict is not a bool: compare it with Verdict.PROVED, ...")
+
+
+def _declared_width(given: pa.DataType, declared: pa.DataType) -> pa.DataType:
+    """The type a run returns for the engine's plain type `given`: the report's, `declared`,
+    where both are integers or both floats, or where the engine gave none."""
+    alike = any(is_(given) and is_(declared) for is_ in (pa.types.is_integer, pa.types.is_floating))
+    return declared if alike or pa.types.is_null(given) else given
 
 
 @dataclass(kw_only=True)
@@ -2775,7 +2783,8 @@ class Report:
             con.drop(name)
 
     def _declared_widths(self, out: pa.Table) -> pa.Table:
-        """`out` with each integer or float column at the width `output` states:
+        """`out` with each integer or float column at the width `output` states, also
+        inside lists, structs and maps (ruling 675 A4, #6737):
         a passed-through narrow column Polars widened to int64 goes back to its
         declared width (a native cast, exact: the values came from that width,
         ruling 121). A float32 column is the same (#1908): the checker refuses
@@ -2793,11 +2802,9 @@ class Report:
             elif column.null_count == len(column) and (integer or pa.types.is_null(f.type)):
                 f = f.with_type(ty.to_pyarrow())
                 column = pa.nulls(len(column), f.type)
-            elif (ty.is_integer() and integer) or (
-                ty.is_floating() and pa.types.is_floating(f.type)
-            ):
-                f = f.with_type(ty.to_pyarrow())
-                column = column.cast(f.type)
+            elif (t := leafwise(_declared_width, f.type, ty.to_pyarrow())) != f.type:
+                f = f.with_type(t)
+                column = column.cast(t)
             fields.append(f)
             columns.append(column)
         schema = pa.schema(fields, metadata=out.schema.metadata)
