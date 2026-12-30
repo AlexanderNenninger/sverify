@@ -915,14 +915,17 @@ def sizeBound (a : AVal) (m : Measure) (rows : Option Nat) : Option Bound := do
   let most : Int := (meanSize * n * size + 1 : Nat)
   return ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
 
+/-- The most values a sum is taken to add up, where no row cap says so (ruling 536, R4). -/
+def ownRows : Nat := 2 ^ 64
+
 /-- The size of a sum or mean that is read where no check stops an overflow of the sum itself: no
-sum of up to `2⁶⁴` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
+sum of up to `ownRows` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
 `three_mul_two_pow_le`; ruling 536, R4). Every integer and decimal type fits. -/
 def ownSize : Nat := 2 ^ 128
 
 #guard ownSize > 10 ^ 38
--- `three_mul_two_pow_le` in the core's codes: `2⁶⁴` such values add up to a finite double.
-#guard ((meanSize * 2 ^ 64 * (ownSize * 2 ^ 1074) : Nat) : Int) <
+-- `three_mul_two_pow_le` in the core's codes: `ownRows` such values add up to a finite double.
+#guard ((meanSize * ownRows * (ownSize * 2 ^ 1074) : Nat) : Int) <
   FloatCode.scaled (FloatCode.posInf - 1)
 
 /-- Does the size stay within `ownSize`? -/
@@ -931,23 +934,19 @@ def smallSize (b : Bound) : Bool :=
     x.any fun c => (FloatCode.scaled c).natAbs ≤ ownSize * 2 ^ 1074
   small b.lo && small b.hi
 
-/-- `a` with an end that is missing or infinite at the largest finite double of its side. -/
-def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
-  { a with int := a.int.map fun b =>
-      ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
-        some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
-
 /-- What a description reads of an engine's own sums and means of doubles beside their sign:
-nothing, their size where it is known, or also that a sum over a table of any size is finite. -/
+nothing, their size where the plan caps the rows, or the size of a sum over any table
+(`rowsOfAny`). -/
 inductive SumRead where
-  | sign | size | finite
+  | sign | size | anyTable
   deriving DecidableEq
 
-/-- Is the engine's own double `SUM` of the values `a` describes finite, whatever the table's size?
-No sum of up to `2⁶⁴` values within `ownSize` overflows (ruling 536, R4), and a `SUM` without a row
-cap is taken to add up no more (ruling 665, G1). -/
-def finiteSum (a : AVal) (m : Measure) : Bool :=
-  m.fn == .fsum && a.intsOnly && a.int.any smallSize
+/-- The rows that a double `SUM` of the values `a` describes, over at most `cap` rows, is taken to
+add up: the cap, or `ownRows` without one (ruling 665, H1).
+Only where the values are within `ownSize`, so that no such sum overflows. -/
+def rowsOfAny (a : AVal) (m : Measure) (cap : Option Nat) : Option Nat :=
+  if m.fn == .fsum && a.intsOnly && a.int.any smallSize then some (min ownRows (cap.getD ownRows))
+  else none
 
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
@@ -1077,7 +1076,8 @@ def _root_.Substrait.Expr.onEngine (recip : Bool) (same : Option (Expr → Bool)
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
 `Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` says
-what is read of its sums (`finiteSum` of a group's or a whole table's alone), `same` `Expr.onEngine`'s. -/
+what is read of its sums (`rowsOfAny` of a group's or a whole table's alone), `same`
+`Expr.onEngine`'s. -/
 def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (sized : SumRead) (same : Option (Expr → Bool)) :
     Rel → Option (List AVal)
@@ -1131,8 +1131,9 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
         if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
         else
           let a := arg own fs env m.arg
-          let v := measure a m ne r.maxRows
-          if sized == .finite && sizes && finiteSum a m then v.finitePart else v
+          match (if sized == .anyTable && sizes then rowsOfAny a m r.maxRows else none) with
+          | some n => engineMeasure true trees a m ne (some n)
+          | none => measure a m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T sized same r
     let env := d.getD (ref r)
@@ -1575,6 +1576,12 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
 /-- Does the description say that a double lies between two finite ones? -/
 def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
   a.int.any fun b => b.lo.any (FloatCode.negInf < ·) && b.hi.any (· < FloatCode.posInf)
+
+/-- `a` with an end that is missing or infinite at the largest finite double of its side. -/
+def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
+  { a with int := a.int.map fun b =>
+      ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
+        some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
 
 /-- The part of an operand's size, one in this many, that `overflowRange` adds where the engine's
 value has no proved end. Not a bound: the additions of `n` values err by about `n · 2⁻⁵³` of

@@ -22,7 +22,7 @@ from ibis import _
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import routes
-from sverify.conditions import TableCondition
+from sverify.conditions import MaxRows
 from sverify.errors import PostconditionError, PreconditionError
 
 SQL = "SELECT g, AVG(x) AS a FROM t GROUP BY g"
@@ -548,15 +548,18 @@ def test_a_variance_of_small_means_is_proved(fn):
 
 STATISTICS = [*VARIANCES, "covar_pop", "covar_samp"]
 SUMS = "SELECT g, h, sum(x) AS a, sum(y) AS b FROM t GROUP BY g, h"
+NESTED = f"SELECT g, sum(a) AS a, sum(b) AS b FROM ({SUMS}) GROUP BY g"
+WINDOW = "SELECT g, sum(x) OVER (PARTITION BY g) AS a, sum(y) OVER (PARTITION BY g) AS b FROM t"
 
 
-def _of_sums(fn: str, most: float, *cap: TableCondition, sums: str = SUMS) -> sv.Report:
-    call = f"{fn}(a, b)" if fn.startswith("covar") else f"{fn}(a)"
-    limit = f"IS NOT NULL AND {{}} BETWEEN {-most!r} AND {most!r}"
+def _of_sums(fn: str, arg: str, most: float, *cap: MaxRows, sums: str = SUMS) -> sv.Report:
+    call = f"{fn}({arg}, b)" if fn.startswith("covar") else f"{fn}({arg})"
     return sv.verify(
         f"SELECT {call} AS s FROM ({sums})",
         tables={"t": {"g": "BIGINT", "h": "BIGINT", "x": "DOUBLE", "y": "DOUBLE"}},
-        requires={"t": [*(f"{c} {limit.format(c)}" for c in "xy"), *cap]},
+        requires={
+            "t": [*(f"{c} IS NOT NULL AND {c} BETWEEN {-most!r} AND {most!r}" for c in "xy"), *cap]
+        },
         semantics="duckdb",
         counterexamples=0,
     )
@@ -567,22 +570,16 @@ def _of_infinity(report: sv.Report) -> list[str]:
 
 
 @pytest.mark.parametrize("fn", STATISTICS)
-def test_a_statistic_of_sums_over_a_table_of_any_size(fn):
+@pytest.mark.parametrize(
+    ("arg", "sums"),
+    [("a", SUMS), ("a + a", SUMS), ("a * 1.2", SUMS), ("a - b", SUMS), ("a", NESTED)],
+    ids=["a sum", "twice a sum", "a scaled sum", "a difference", "a sum of sums"],
+)
+def test_a_statistic_of_sums_over_a_table_of_any_size(fn, arg, sums):
     """No sum of up to 2^64 small values overflows, so `stddev(sum(x))` needs no row cap
-    (ruling 665, G). One of large values, of such sums, or over a window may."""
-    assert not _of_infinity(_of_sums(fn, 10.0))
-    nested = f"SELECT g, sum(a) AS a, sum(b) AS b FROM ({SUMS}) GROUP BY g"
-    window = "SELECT g, sum(x) OVER (PARTITION BY g) AS a, sum(y) OVER (PARTITION BY g) AS b FROM t"
-    cap = sv.max_rows(1000)
-    for most, sums, cleared in ((1e150, SUMS, False), (10.0, nested, True), (10.0, window, True)):
-        [text] = _of_infinity(_of_sums(fn, most, sums=sums))
-        assert ("single NaN or infinity" in text) or ("sv.max_rows" in text and "1e38" in text)
-        assert bool(_of_infinity(_of_sums(fn, most, cap, sums=sums))) is not cleared
-
-
-@pytest.mark.parametrize("fn", STATISTICS)
-def test_a_statistic_of_uncapped_sums_runs_as_duckdb_computes_it(fn):
-    report = _of_sums(fn, 10.0)
+    (ruling 665, H), and the run gives DuckDB's own value."""
+    report = _of_sums(fn, arg, 10.0, sums=sums)
+    assert not _of_infinity(report)
     if fn.startswith("covar"):
         # `COVAR_*` at one pair or a constant side is refused for itself (#6362).
         assert all("stat_degenerate" in str(e) for e in report.errors), report.errors
@@ -600,9 +597,43 @@ def test_a_statistic_of_uncapped_sums_runs_as_duckdb_computes_it(fn):
     own, con = duckdb.connect(), sv.connect()
     own.register("t", data)
     con.put("t", data)
-    [(native,)] = own.sql(f"SELECT {fn}(a) FROM ({SUMS})").fetchall()
+    [(native,)] = own.sql(f"SELECT {fn}({arg}) FROM ({sums})").fetchall()
     [row] = report.run(con, "duckdb").to_pylist()
     assert math.isfinite(native) and math.isclose(row["s"], native, rel_tol=1e-9)
+
+
+@pytest.mark.parametrize("fn", STATISTICS)
+@pytest.mark.parametrize(
+    ("arg", "most", "sums", "capped"),
+    [
+        ("a * 1e300", 10.0, SUMS, True),
+        ("a", 1e150, SUMS, False),
+        ("a", 1e30, NESTED, True),
+        ("a", 10.0, WINDOW, True),
+    ],
+    ids=["a large factor", "large values", "a large inner sum", "a window's sum"],
+)
+def test_a_statistic_of_sums_that_may_overflow_is_refused(fn, arg, most, sums, capped):
+    """The text names what clears it: a size, and a row cap for a sum."""
+    texts = _of_infinity(_of_sums(fn, arg, most, sums=sums))
+    assert texts
+    assert all("single NaN or infinity" in t or ("sv.max_rows" in t and "1e38" in t) for t in texts)
+    assert (not _of_infinity(_of_sums(fn, arg, most, sv.max_rows(1000), sums=sums))) is capped
+
+
+def test_a_cast_of_an_uncapped_sum_still_needs_a_row_cap():
+    """Only a statistic reads the size that 2^64 rows give (ruling 665, H3)."""
+
+    def of_cast(*cap: MaxRows) -> sv.Report:
+        return sv.verify(
+            "SELECT g, CAST(sum(x) AS INTEGER) AS n FROM t GROUP BY g",
+            tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+            requires={"t": ["x IS NOT NULL AND x BETWEEN -10 AND 10", *cap]},
+            semantics="duckdb",
+            counterexamples=0,
+        )
+
+    assert of_cast().errors and not of_cast(sv.max_rows(1000)).errors
 
 
 @pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])

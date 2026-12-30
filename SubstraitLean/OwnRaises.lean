@@ -268,8 +268,8 @@ argument with the reason and its position, by the engine's own description of th
   the guard, once DD-3 is fixed on every DuckDB version that sverify supports (#6362).
 * `"statistic of an infinity"`: a variance or covariance whose argument is finite in the reference and
   may be a NaN or an infinity on the engine, such as a mean whose sum overflows there (ruling 665,
-  C1). The engine's statistic is then NaN. A sum over a table of any size counts as finite where its
-  values are within `ownSize` (`finiteSum`; ruling 665, G1). -/
+  C1). The engine's statistic is then NaN. A sum over a table of any size has the size that
+  `ownRows` rows give it, where its values are within `ownSize` (`rowsOfAny`; ruling 665, H1). -/
 def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (X : List String)
     (root : Rel) : List (String × Expr × String) :=
@@ -282,7 +282,7 @@ def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
     if asked.isEmpty then [] else
       let t := s.input.taint S cat
       let env := s.input.aeval cat A F T true
-      let senv := ownValues es E cat A F T X s.input env .finite
+      let senv := ownValues es E cat A F T X s.input env .anyTable
       asked.filterMap fun m =>
         let own (x : Expr) : AVal :=
           if (t.rows && !x.cols.isEmpty) || x.tainted S t then x.ownAbs (sameCall E X) senv []
@@ -507,18 +507,31 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
   on (upTo (FloatCode.ofInt 9)) ["sum_order"] == [] && on big ["sum_order"] == [.field 1] &&
     on big [] == [] && (variancesOn cov big ["sum_order"]).length == 1 && variancesOn cov big == [] &&
     variancesOn cov (upTo (FloatCode.ofInt 9)) ["sum_order"] == []
--- A sum over a table of any size is finite where its values are small (ruling 665, G), also of a
--- whole table. One of large values, of such sums, or over a window is not taken to be.
+-- A sum over a table of any size has the size of `ownRows` rows where its values are small (ruling
+-- 665, H), also of a whole table, in arithmetic and in a sum of such sums. Refused: large values, an
+-- inner sum past `ownSize`, a factor that overflows, and a window's sum.
 private def sumsOf (r : Rel) : Rel := .aggregate r [.field 0] [{ fn := .fsum, arg := .field 1 }]
-private def finiteOver (r : Rel) (most : Int := FloatCode.ofInt 10) : Bool :=
-  (variancesOn (varOver r true false (.field 1)) (upTo most (FloatCode.neg most)) ["sum_order"]) == []
-#guard finiteOver (sumsOf (.read "t"))
-#guard finiteOver
-  (.aggregate (.read "t") [] [{ fn := .count, arg := .lit .null }, { fn := .fsum, arg := .field 1 }])
-#guard !finiteOver (sumsOf (.read "t")) (FloatCode.ofFloat 1e150)
-#guard !finiteOver (sumsOf (sumsOf (.read "t")))
-#guard !finiteOver (.emit
-  (.window (.read "t") [0] [] [.agg { fn := .fsum, arg := .field 1 } [] .all]) [0, 2])
+private def finiteOver (r : Rel) (e : Expr := .field 1) (most : Float := 10) : Bool :=
+  let x := upTo (FloatCode.ofFloat most) (FloatCode.ofFloat (-most))
+  (variancesOn (varOver r true false e) x ["sum_order"]).isEmpty
+private def tableSum : Rel :=
+  .aggregate (.read "t") [] [{ fn := .count, arg := .lit .null }, { fn := .fsum, arg := .field 1 }]
+private def windowSum : Rel :=
+  .emit (.window (.read "t") [0] [] [.agg { fn := .fsum, arg := .field 1 } [] .all]) [0, 2]
+#guard [sumsOf (.read "t"), tableSum, sumsOf (sumsOf (.read "t"))].all fun r => finiteOver r
+#guard finiteOver (sumsOf (.read "t")) (.bin .fadd (.field 1) (.field 1))
+#guard !finiteOver (sumsOf (.read "t")) (.bin .fmul (.field 1) (dbl 1e300))
+#guard finiteOver (sumsOf (.read "t")) (most := 1e30)
+#guard !finiteOver (sumsOf (.read "t")) (most := 1e150)
+#guard !finiteOver (sumsOf (sumsOf (.read "t"))) (most := 1e30)
+#guard !finiteOver windowSum
+-- Only a statistic reads that size: without a row cap, a cast's check has none (H3).
+#guard [(SumRead.size, false), (.anyTable, true)].all fun (read, sized) =>
+  letI := Boxes.Ambient.none
+  let x := upTo (FloatCode.ofInt 10) (FloatCode.ofInt (-10))
+  ((engineEnv builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+    WindowKeys.none (sumsOf (.read "t")) read (some fun _ => true)).getLast?.bind (·.int)).any
+      fun b => b.hi.isSome == sized
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
 -- `FIRST` keeps a NULL on DuckDB, and is one of the values or NULL (#6545). A list's elements are too.
