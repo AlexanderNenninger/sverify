@@ -33,7 +33,7 @@
           "note": "two bound values, the second reading the first, over 20,000 doubles as a column, in 6,665 lists, in a filter's condition and in lists of lists; in memory and streaming, 1 and 4 threads, default and 64-row morsels"
         }
       ],
-      "notes": "Polars 2.2.0, macOS arm64."
+      "notes": "Polars 2.2.0, macOS arm64, and Linux x86-64 on a GitHub runner: the same result."
     }
   ],
   "issues": [
