@@ -856,7 +856,7 @@ def _undeclared(v: Any) -> bool:
     return v.dtype.is_floating() and (t.is_decimal() or v.dtype.is_float32() and t.is_float64())
 
 
-def _returned_as_interval(v: Any) -> bool:
+def returned_as_interval(v: Any) -> bool:
     """Whether the engines return the interval `v` as one: it's the time between two
     timestamps, or taken from such values alone. The plan computes every other interval as an
     integer, its microseconds."""
@@ -901,7 +901,7 @@ def _refuse_integer_intervals(op: Any) -> None:
     """Refuse an output column that Ibis types an interval and that a run would return as an
     integer (#6739), and one that holds intervals in a list, which are integers too."""
     for name, t in op.schema.items():
-        if t.is_interval() and _returned_as_interval(ops.Field(op, name)):
+        if t.is_interval() and returned_as_interval(ops.Field(op, name)):
             continue
         if _enums.holds(t, lambda x: x.is_interval()):
             raise ProducerUnsupported(
