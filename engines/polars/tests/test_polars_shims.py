@@ -8,9 +8,11 @@ value, and a plan that uses it runs on Polars as `Rel.eval` (`substrait-check`)
 evaluates it, oracle style.
 """
 
+import ast
 import json
 import math
 import random
+from pathlib import Path
 
 import ibis
 import polars as pl
@@ -886,6 +888,22 @@ def test_double_division_is_exact_by_one_value(mode):
         assert list(map(repr, got)) == list(map(repr, want)), name
     plain = held.select(q=x / pl.lit(49.0)).collect(engine=mode)["q"].to_list()
     assert plain != want
+
+
+def test_the_writer_divides_doubles_in_one_function():
+    """The checker takes a quotient on Polars as exact because `fdiv` writes each one (ruling 670,
+    R8). The other `/` is `decimal_avg`'s estimate of a size, which no result reads."""
+    divides = []
+    for file in sorted(Path(polars_expr.__file__).parent.rglob("*.py")):
+        for f in ast.walk(ast.parse(file.read_text())):
+            if isinstance(f, ast.FunctionDef):
+                divides += [
+                    f.name
+                    for n in ast.walk(f)
+                    if (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div))
+                    or (isinstance(n, ast.Attribute) and n.attr in ("truediv", "__truediv__"))
+                ]
+    assert divides == ["decimal_avg", "fdiv"]
 
 
 def test_a_quotient_past_the_largest_double_stops():
