@@ -371,6 +371,35 @@ def _same_values(actual: pa.DataType, expected: pa.DataType) -> bool:
     return any(family(actual) and family(expected) for family in (_is_text, _is_binary))
 
 
+def leafwise(leaf: Callable[..., pa.DataType], *types: pa.DataType) -> pa.DataType:
+    """The first of `types` with `leaf(*types)` in place of each plain type in it, at any depth
+    of lists, structs and maps. What the types nest otherwise goes to `leaf` whole."""
+    first = types[0]
+    if all(map(_is_list, types)):
+        value = leafwise(leaf, *(t.value_type for t in types))
+        return pa.list_(first.value_field.with_type(value))
+    if all(map(pa.types.is_map, types)):
+        key = leafwise(leaf, *(t.key_type for t in types))
+        return pa.map_(key, leafwise(leaf, *(t.item_type for t in types)))
+    names = [[f.name for f in t] if pa.types.is_struct(t) else None for t in types]
+    if names[0] is not None and all(n == names[0] for n in names):
+        fields = zip(*types, strict=True)
+        return pa.struct([fs[0].with_type(leafwise(leaf, *(f.type for f in fs))) for fs in fields])
+    return leaf(*types)
+
+
+def double_of(t: pa.DataType) -> pa.DataType:
+    """`t` with each FLOAT in it a DOUBLE, at any depth. A cast to a FLOAT rounds without a word:
+    where this is another type, a writer casts the column to `t` and on to this, and raises
+    unless that gives the column's own values as this (ruling 660, R3)."""
+    return leafwise(lambda x: pa.float64() if pa.types.is_float32(x) else x, t)
+
+
+def misfit(f: pa.Field) -> str:
+    """What a write says that raises on a value the type of `f` doesn't hold, on every engine."""
+    return f"a value of column {f.name} does not fit {f.type}"
+
+
 def _is_text(t: pa.DataType) -> bool:
     return pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_string_view(t)
 

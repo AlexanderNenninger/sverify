@@ -29,8 +29,10 @@ from sverify.engines.parts import (
     Part,
     PartsRows,
     PartsStore,
+    double_of,
     fresh,
     holding,
+    misfit,
     part_files,
     probed_footer_type,
     to_schema,
@@ -149,20 +151,18 @@ class PolarsBackend(Backend):
 
         given = frame.collect_schema()
         names = given.names()
-        # A cast to Float32 rounds: such a column is read once more, to raise instead.
-        floats = [
-            n
-            for n, f in zip(names, schema, strict=True)
-            if pa.types.is_float32(f.type) and given[n] == pl.Float64
-        ]
-        if floats:
-            back = [
-                _col(n).cast(pl.Float32).cast(pl.Float64).ne_missing(_col(n)).any() for n in floats
-            ]
+        # A cast to Float32 rounds: a column that holds one is read once more, to raise instead.
+        back, held = [], []
+        for n, f in zip(names, schema, strict=True):
+            if given[n] != _dtype(f) and (double := double_of(f.type)) != f.type:
+                wide = _dtype(f.with_type(double))
+                back.append(_col(n).cast(_dtype(f)).cast(wide).ne_missing(_col(n).cast(wide)).any())
+                held.append(f)
+        if back:
             lost = frame.select(back).collect(engine="streaming").row(0)
-            for n, rounds in zip(floats, lost, strict=True):
+            for f, rounds in zip(held, lost, strict=True):
                 if rounds:
-                    raise ValueError(f"a value of column {n} does not fit float")
+                    raise ValueError(misfit(f))
         frame = frame.select(
             [_col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
         )
