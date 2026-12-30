@@ -256,7 +256,7 @@ def Expr.winCol (cat : Catalog) (trace : Nat → Option (Rel × Nat)) (e : Expr)
 /-- Where column `j` of `r` comes from through emits, projections of
 fields, filters and sorts: a window node and its output column. With `finish`, also through the
 finishing `CASE` of a sum (`Expr.winCol`): the column may then be a constant in its place. -/
-def Rel.traceWin (cat : Catalog) (finish : Bool := false) : Rel → Nat → Option (Rel × Nat)
+def Rel.traceWin (cat : Catalog) (finish : Bool) : Rel → Nat → Option (Rel × Nat)
   | w@(.window ..), j => some (w, j)
   | .emit r m, j => m[j]?.bind (r.traceWin cat finish)
   | .project r es, j =>
@@ -277,7 +277,7 @@ def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   -- `y` over the window's own columns.
   let t ← match y with
     | .field j => do
-      let (w', b) ← i.traceWin cat j
+      let (w', b) ← i.traceWin cat false j
       guard (w == w')
       some (.field b)
     | _ => if y.cols.isEmpty then some y else none
