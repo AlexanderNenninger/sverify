@@ -238,10 +238,11 @@ report's `lenses:` line then gives the plan's bound, the reason per engine and
 a tolerance that would do
 ([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
 
-A stated `floats` judges the doubles in the result. Under `semantics="duckdb"`,
-the rows that a filter, a limit or a key keeps by a `SUM` of doubles are
-DuckDB's own. They may differ from the rows the exact sum would keep, and
-between runs. `reproducible=sv.equivalent()` refuses such a run.
+A stated `floats` judges the doubles in the result. It says nothing of which
+rows the result has. Under `semantics="duckdb"`, a filter on a window's `SUM`
+of doubles, or a `LIMIT` after a sort by a `SUM`, keeps the rows that DuckDB's
+own sum gives. The exact sum may keep others, and so may the next run.
+`reproducible=sv.equivalent()` refuses such a run.
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. `equal` still takes every NaN as equal to every other.
 A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member).

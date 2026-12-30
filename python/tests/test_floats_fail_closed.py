@@ -134,7 +134,9 @@ def test_a_sum_that_is_passed_on_keeps_its_error(semantics, form) -> None:
 
 
 @pytest.mark.parametrize("semantics", ["portable", *OWN])
-@pytest.mark.parametrize("key", [lambda t: t.x.max(), lambda t: t.g.sum()], ids=["max", "integers"])
+@pytest.mark.parametrize(
+    "key", [lambda t: t.x.max(), lambda t: t.x.min() * 2.0], ids=["max", "twice the min"]
+)
 def test_an_exact_key_stays_exact(semantics, key) -> None:
     report = _own(semantics, lambda t: _by(t, key).select(s="k"), "exact")
     assert report.verdict == sv.Verdict.PROVED, str(report)
