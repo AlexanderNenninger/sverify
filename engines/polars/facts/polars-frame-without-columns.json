@@ -1,0 +1,43 @@
+{
+  "id": "polars-frame-without-columns",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A frame without columns has no rows",
+  "verdict": "selecting no column gives a frame of height 0, also from a scan; a row number selected alone keeps the height",
+  "area": "relations",
+  "constructs": [
+    "select",
+    "DataFrame",
+    "LazyFrame"
+  ],
+  "settings": {},
+  "description": [
+    "A frame's height is that of its columns, so `lf.select([])` gives a frame without columns and with height 0, and a count after it gives 0. No error is raised.",
+    "`with_row_index(name).select(name)` keeps the number of rows. Over `scan_parquet` its plan reads no column of the files (`PROJECT 0/3`)."
+  ],
+  "reference": "A relation without columns has as many rows as its input. The translation keeps them in a column of its own (`sverify_polars.engine.rows_only`, #6605).",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "store lane, #6605 (polars 2.2.0, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "note": "pl.LazyFrame({'a': [1, 2, 3]}).select([]).select(pl.len()) gives 0"
+        },
+        {
+          "note": "pl.LazyFrame({'a': [1, 2, 3]}).with_row_index('r').select('r').select(pl.len()) gives 3"
+        },
+        {
+          "file": "engines/polars/tests/test_polars_bare_reads.py",
+          "note": "counts, joins, unions and refreshes over tables with only struct, map or binary columns, and the plan of a scan"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6605
+  ]
+}
