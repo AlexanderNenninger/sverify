@@ -1590,7 +1590,8 @@ where
     at' ok (.list (.list .float)) (.hof .transform (.field 0) (over quotient)) == ["polars"] &&
     at' ok .float plain == [] && at' ok (.list .float) (over plain) == [] &&
     at' none (.list .float) (over plain) == builtinEngines.map (·.name) &&
-    anyJump [.list .float] (over quotient) && !anyJump [.list .int] (over plain)
+    anyJump [.list .float] (over quotient) &&
+    !anyJump [.list .int] (over (.bin .lt (.field 0) (.lit (.int 1))))
 
 /-- Does the description say that a double lies between two finite ones? -/
 def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
