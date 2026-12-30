@@ -1882,6 +1882,11 @@ def choose(
         if (members := open_members(e, report)) is not None:
             return refuse(members)
         if kind != "translated":
+            # The report is proved where one engine meets the stated doubles; this run is on `e`.
+            if missed := report._floats_on and report._floats_on.get(
+                e, [f"the checker gave no verdict on {e}"]
+            ):
+                return refuse("; ".join(missed))
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every
             # outcome is one the proof covers. A function kept inside its domain by a
