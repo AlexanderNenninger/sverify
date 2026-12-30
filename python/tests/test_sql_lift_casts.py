@@ -357,6 +357,7 @@ OPEN_LISTS = [
     "[NULL::DATE]",
     "[[NULL::DATE]]",
     "[NULL::VARCHAR, NULL][1]",
+    "[[NULL::DATE]][1][1]",
 ]
 
 
@@ -369,8 +370,8 @@ def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
     con.execute("CREATE TABLE t AS SELECT 1::BIGINT AS id")
     report = sv.verify(query, tables={"t": {"id": "BIGINT"}}, semantics=semantics)
     assert report.verdict == sv.Verdict.PROVED
-    want, got = (con.execute(q) for q in (query, report.to_sql("duckdb")))
-    assert got.description == want.description
+    want, got = (con.sql(q) for q in (query, report.to_sql("duckdb")))
+    assert got.types == want.types
     assert got.fetchall() == want.fetchall()
 
 

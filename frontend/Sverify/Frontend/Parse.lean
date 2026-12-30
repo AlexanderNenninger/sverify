@@ -2405,6 +2405,13 @@ def _root_.Substrait.Kind.isOpen : Kind → Bool
   | .list k => k.isOpen
   | _ => false
 
+/-- Is the value read out of a list, also in a `CASE`? One without a kind is of a `NULL` list,
+whose type the plan alone has. -/
+def _root_.Substrait.Expr.isElement : Expr → Bool
+  | .un (.listElement _) _ => true
+  | .ifThen _ t e => t.isElement || e.isElement
+  | _ => false
+
 /-- The kind that the reference segments `seg` read out of a value of kind `k` (`segments`). -/
 partial def segmentKind (k : Kind) (seg : Json) : Kind :=
   let (k', child) := match field? seg "structField", field? seg "listElement", k with
@@ -3401,7 +3408,9 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
   -- A double constant is its code, which `Expr.kind` calls an integer (#205).
   let valueArgs := if ["string_agg", "quantile_cont", "quantile_disc", "arg_min", "arg_max"].contains name
     then args.take 1 else args
-  let k : Kind := if valueArgs.any (doubleJ fns) then .float else arg.kind cols
+  -- An element of a `NULL` list has no kind, and the writer of a measure can't state one (#6591).
+  let k : Kind := if valueArgs.any (doubleJ fns) && !(arg.isElement && arg.kind cols == .other)
+    then .float else arg.kind cols
   -- An instant takes `MIN`, `MAX` and `COUNT` (#1725).
   if k.isStrictTime && !instantMeasures.contains name then
     throw (strictRefusal k s!"{name} of {k.timeName}")
@@ -4166,11 +4175,31 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
+/-- The type that the reference segments `seg` read out of a value of type `ty`, as `segmentKind`. -/
+partial def segmentType? (ty seg : Json) : Option Json := do
+  let (ty', child) ← match field? seg "structField", field? seg "listElement" with
+    | some sf, _ => do
+      let ts ← ((← field? (← field? ty "struct") "types").getArr?).toOption
+      pure (← ts[(natD sf "field").toOption.getD 0]?, field? sf "child")
+    | none, some le => pure (← field? (← field? ty "list") "type", field? le "child")
+    | none, none => none
+  match child with
+  | some c => segmentType? ty' c
+  | none => some ty'
+
+/-- The types of the `NULL`s that `j` gives where it is `NULL` in every row, else none: a typed
+`NULL`, a `CASE` of them, and what is read out of one (`(NULL::INTEGER[])[1]`, #6591). -/
+partial def nullTypes? (j : Json) : Option (List Json) :=
+  if let some js := caseBranches? j then return (← js.mapM nullTypes?).flatten
+  else if let some s := field? j "selection" then do
+    let seg ← field? s "directReference"
+    (← nullTypes? (← field? s "expression")).mapM (segmentType? · seg)
+  else ((field? j "literal").bind (field? · "null")).map ([·])
+
 /-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
 (ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
-partial def nullBits? (j : Json) : Option Nat :=
-  if let some js := caseBranches? j then return (← js.mapM nullBits?).foldl max 0
-  else ((field? j "literal").bind (field? · "null")).bind intTagBits?
+def nullBits? (j : Json) : Option Nat := do
+  return (← (← nullTypes? j).mapM intTagBits?).foldl max 0
 
 /-- Is the integer `e`, parsed from `j` over columns of the widths `bits`, a cast to `BIGINT`
 that only `j` shows? It parses to its operand, which is narrower here. -/
