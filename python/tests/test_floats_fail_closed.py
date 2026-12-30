@@ -118,6 +118,17 @@ def test_scalar_operations_on_exact_doubles_stay_exact(semantics) -> None:
     assert all(not ps for ps in report._floats_on.values())
 
 
+def test_a_transferred_run_asks_the_engine_it_runs_on() -> None:
+    """DuckDB divides a double exactly as the plan does and Polars rounds twice, so a plan
+    proved for DuckDB's doubles doesn't run on Polars (`_floats_on` has both)."""
+    report = _own("substrait", lambda t: t.select(y=t.x / 3.0), "exact")
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    assert report._floats_on["duckdb"] == [] and report._floats_on["polars"]
+    assert not report.route("duckdb").refused, str(report.route("duckdb").why)
+    route = report.route("polars")
+    assert route.refused and "the postcondition asks exact doubles" in str(route.why)
+
+
 def test_an_own_verdict_is_judged_on_its_engine_alone() -> None:
     """Another engine that meets the tolerance says nothing of DuckDB's doubles."""
     report = _own("duckdb", _sum, "exact")
