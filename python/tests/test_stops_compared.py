@@ -212,6 +212,14 @@ class World:
             aside[n, id_, v] += r["copies"]
         return Counter((r["n"], r["id"], r["v"]) for r in stored), aside
 
+    def why(self, out: str) -> dict[Row, tuple[list[str], str]]:
+        """The conditions and the reason of each row set aside."""
+        rows = DeltaTable(str(self.root / f"{out}_quarantine")).to_pyarrow_table().to_pylist()
+        return {
+            tuple(_quarantine.decode_row(r["row"]).values()): (sorted(r["conditions"]), r["reason"])
+            for r in rows
+        }
+
 
 def stopped(monkeypatch: pytest.MonkeyPatch, job: Any, stop: str, engine: str) -> None:
     """Refresh `job`, which stops at one of its writes, where it makes that one."""
@@ -272,6 +280,11 @@ def test_a_job_that_stops_ends_like_one_that_never_did(
             if how[:2] == ("between", "a new job"):
                 lacks = {r[1] // 10 for r in rows - (got[0] + got[1])}
                 wrong -= unsaid - lacks
+            if not wrong:  # each row set aside says why, as for the job that never stopped
+                a, b = world.why("never"), world.why(out)
+                wrong = {r[1] // 10 for r in a.keys() & b.keys() if a[r] != b[r]} - unsaid
+                said = [(a[r], b[r]) for r in a.keys() & b.keys() if a[r] != b[r]][:3]
+                assert not wrong, f"{when}, {how}: {len(wrong)} reasons differ, such as {said}"
             shown = [(c, *map(tuple, every[c])) for c in sorted(wrong)[:3]]
             assert not wrong, f"{when}, {how}: {len(wrong)} of {len(every)} cases, such as {shown}"
 

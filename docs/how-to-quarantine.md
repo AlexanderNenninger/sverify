@@ -143,9 +143,19 @@ source version that set it aside, when, and the node. Each write records the
 node's epoch and source versions. Sverify writes the table before the node's
 sink, so the table never lags the data it explains. A row that passes again
 leaves the table after the sink's write; if a job stops in between, the row is
-in both, with no conditions here, until the next refresh. If only some of its
-copies leave, they have a row of their own until then. The table's format is
+in both, with no conditions here, until the next refresh. The table's format is
 stable within 1.x ([1.x stability](stability.md)).
+
+If the source may purge rows, a row can have up to three more rows in the table
+between those two writes, so sum `copies` if you count them:
+
+- Copies that this refresh set aside, beside ones that were there already,
+  with the later source version.
+- Copies that pass now.
+- Copies that the source deleted, with a reason that says so.
+
+A job that restarts there tells by them what the sink has, and what this refresh
+had read. Once the sink is written, the table has one row for each again.
 
 The table may have the only copy of a row, if its source no longer returns
 it: a query over a table that is purged, or a folder whose old files are
@@ -155,9 +165,12 @@ and goes to the node if it passes. To remove a row for good, delete it from
 the quarantine table while the job isn't running.
 
 One case needs that. A job stops between its two writes, and a source of your
-own deletes a row that this refresh had just read, before the restart. The
-source's next batch doesn't mention the row, so the job can't tell it from a
-purged one: it stays in quarantine, and so does a row that clashes with it.
+own deletes a row that this refresh had just read, before the restart. If the
+source's next batch doesn't mention the row, the job can't tell it from a
+purged one, and keeps it. It stays in quarantine, and so does a row that
+clashes with it. Delete the entries of both: if the source still returns the
+clashing row, it goes to the node at the next restart. If the sink had a copy
+of the deleted row as well, the row can also stay in the sink. Delete it there.
 
 After a restart, a new row can have the [key of a stored
 row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no

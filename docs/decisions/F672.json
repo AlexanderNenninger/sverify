@@ -1,0 +1,16 @@
+{
+  "id": "F672",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6681, #6688, #6699, #6702: between its two writes, the quarantine table of a source that forgets rows marks what the refresh changed since the sink's state. Copies set aside since then are a row of their own with the later `source_version`, and copies that the source deleted are one with a reason that says so. A job that stopped there resumes the rows set aside at the sink's state from the table, and applies the source's next batch to them.",
+  "issues": [
+    6681,
+    6688,
+    6699,
+    6702
+  ],
+  "source": "fable-ruling-672-6681-6688-6699-6702-the-quarantine-table-marks-the-copies-set-aside-since-the-sinks-state-and-a-restart-reads-that-state-from-it.md",
+  "note": "Applies F573 and F625, and replaces F625's count by the larger number with an exact one where the table has the marks. Declined: a stored column, which changes a format that 1.x keeps stable, and a second table, which each sink would have to create and clean up. A limit stays: a row that the lost batch added and the source deleted before the restart, and that the next batch doesn't name, can't be told from a purged one, so it is kept: set aside with what clashes with it, or in the sink once nothing does, and the refresh says how many it kept (amendment A). A table that 0.13 or earlier left after such a stop has no marks and gets no path of its own."
+}

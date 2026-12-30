@@ -2916,7 +2916,8 @@ def _seed(
             if r["conditions"] and r["source_version"] > now:
                 fresh = r["copies"]  # set aside by the batch that the sink lacks
             pipe.ahead[src] = now = state
-        deleted = r["copies"] if r["reason"] == _quarantine.DELETED else 0
+        gone = r["reason"] == _quarantine.DELETED and not r["conditions"]
+        deleted = r["copies"] if gone else 0
         if deleted and state <= now and src not in pipe.ahead:
             continue  # this job's state is past the delete
         # A job that stopped may have counted further than this one.
