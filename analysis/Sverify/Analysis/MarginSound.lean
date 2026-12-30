@@ -1187,13 +1187,18 @@ theorem margin_row_cols {row : Row} {k s : Nat} {t : Expr} {v a tc : Int} {n : N
     simp [hk, marginCols]
   have hor : ∀ x y : Value, (or3 x y).isTrue = false → x.isTrue = false ∧ y.isTrue = false := by
     intro x y hxy
-    constructor
-    · by_contra hx
-      have : x = .bool true := by cases x <;> simp_all [Value.isTrue]
-      subst this; simp [or3, Value.isTrue] at hxy
-    · by_contra hy
-      have : y = .bool true := by cases y <;> simp_all [Value.isTrue]
-      subst this; unfold or3 at hxy; split at hxy <;> simp_all [Value.isTrue]
+    have key : ∀ z : Value, z.isTrue = true → z = .bool true := by
+      intro z hz
+      cases z with
+      | bool b => cases b <;> simp_all [Value.isTrue]
+      | _ => simp [Value.isTrue] at hz
+    constructor <;> refine Bool.eq_false_iff.mpr fun hz => ?_
+    · rw [key x hz] at hxy
+      simp [or3, Value.isTrue] at hxy
+    · rw [key y hz] at hxy
+      cases x with
+      | bool b => cases b <;> simp [or3, Value.isTrue] at hxy
+      | _ => simp [or3, Value.isTrue] at hxy
   obtain ⟨h1, h2⟩ := hor _ _ (show (or3 _ ((marginFlag k s).eval _)).isTrue = false from h)
   rw [show (Expr.field (k + 2)).eval (row ++ (marginCols s t avg).map (·.eval row)) = _ from hlast] at h1
   refine margin_row (avg := avg) hk hs hv hn ha ht hn1 ?_
