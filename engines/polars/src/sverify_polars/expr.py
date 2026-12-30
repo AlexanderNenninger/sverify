@@ -1921,6 +1921,8 @@ class Exprs:
                 return case_only(Val(e.str.to_lowercase(), pl.String, a.issues), e, "lower")
             if name == "character_length":
                 return Val(e.str.len_chars().cast(pl.Int64), pl.Int64, a.issues)
+            if name in ("octet_length", "strlen"):  # UTF-8 bytes (`polars-length`)
+                return Val(e.str.len_bytes().cast(pl.Int64), pl.Int64, a.issues)
             if name == "reverse":
                 return ascii_only(Val(reverse_chars(e), pl.String, a.issues), e, "reverse")
             if name == "ascii":

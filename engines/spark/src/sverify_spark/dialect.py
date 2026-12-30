@@ -81,6 +81,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
 from sverify._plan_read import capture_groups
+from sverify.black_box import BlackBox
 from sverify.engines.plan import quantile_fraction
 from sverify.sql.core import (
     I64_MAX,
@@ -1004,6 +1005,11 @@ class SparkDialect(Dialect):
         if length is None:
             return f"substring({s}, {start})"
         return f"substring({s}, {start}, {self._int(length)})"
+
+    def black_box(self, row: BlackBox, args: list[str]) -> str:
+        if row.name in ("octet_length", "strlen"):  # UTF-8 bytes, an INT (spark-string-plain)
+            return self.cast(self.octet_length(*args), "int")
+        return super().black_box(row, args)
 
     def regex_search(self, s: str, pattern: str) -> str:
         # The portable pattern in Java's syntax, as for extract and replace:

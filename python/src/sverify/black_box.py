@@ -124,7 +124,7 @@ _CAST_RULE = "parses by DuckDB's rules (#806), which {engine} does not share"
 
 
 def refusal(name: str, engine: str) -> str:
-    """Why `engine` refuses the black box `name`: only DuckDB has them yet; the casts of a
+    """Why `engine` refuses the black box `name`: most run only on DuckDB yet; the casts of a
     string are refused by design (ruling 373) on every engine but DuckDB."""
     if _is_string_cast(name):
         return (
