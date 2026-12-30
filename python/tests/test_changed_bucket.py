@@ -215,6 +215,38 @@ def test_a_second_job_commits_in_between(tmp_path, late):
     assert job.end() >= end and job.retention()["expired"] == 1
 
 
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_job_whose_sink_another_job_stored_under_other_names(tmp_path, engine):
+    """The earlier job read the stored rows by its own column names, a raw `KeyError` (#6704)."""
+
+    def job(name: str) -> Any:
+        @sv.transform(requires={"t": [sv.unique("id"), sv.arrives_within("ts", "PT1H")]})
+        def counted(t: Any) -> Any:
+            return t.group_by(**{name: t.ts.truncate("h")}).aggregate(n=t.count())
+
+        return counted(DeltaSource(tmp_path / "in", name="t")).write(DeltaSink(tmp_path / "out"))
+
+    def add(i: int, hour: float) -> None:
+        at = pa.array([DAY + timedelta(hours=hour)], pa.timestamp("us"))
+        rows = pa.table({"id": pa.array([i], pa.int64()), "ts": at})
+        write_deltalake(tmp_path / "in", rows, mode="append")
+
+    add(1, 0)
+    first, second = job("hour"), job("h")
+    for node in (first, second):
+        node.refresh(engine=engine)
+    before = DeltaTable(tmp_path / "out")
+    for more in (None, (2, 1.25), (3, 3.5)):
+        if more is not None:
+            add(*more)
+        with pytest.raises(SinkKept, match=r"out has no column hour, as another job"):
+            first.refresh(engine=engine)
+    assert DeltaTable(tmp_path / "out").version() == before.version()
+    second.refresh(engine=engine)
+    job("h").refresh(engine=engine)
+    assert sum(r["n"] for r in DeltaTable(tmp_path / "out").to_pyarrow_table().to_pylist()) == 3
+
+
 def test_two_sinks_whose_records_end_apart(tmp_path):
     """The later end decides for a job that writes both."""
     job = Job(tmp_path, "day", 30)
