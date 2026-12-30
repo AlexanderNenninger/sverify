@@ -3376,9 +3376,23 @@ class _Parser:
                 raise WriterUnsupported(
                     "a lambda that reads more than its element is not supported"
                 )
-        # What a `transform`'s elements are isn't kept: nothing here asks for it.
         kind: LeanKind = "bool" if name in ("any_match", "all_match") else Lst("other")
+        if name == "filter" and lists:
+            kind = lean_expr_kind(lists[0], cols.lean)
+        elif name == "transform" and lists:
+            kind = Lst(self.body_kind(args[-1]))
         return self.no_sql("lambdas have no SQL form yet (#348)", tuple(lists), kind)
+
+    def body_kind(self, j: Any) -> LeanKind:
+        """The kind of what the lambda `j` gives for an element, which a cast or a sum of it
+        asks for (#6738): its body's, with its parameters as the columns."""
+        fn = _field(j, "lambda") or {}
+        params = [_type_kinds(t) for t in _arr(_field(fn, "parameters") or {}, "types")]
+        cols = _Cols([lean for lean, _sql in params], [sql for _lean, sql in params])
+        try:
+            return lean_expr_kind(self.expr(_req(fn, "body"), cols), cols.lean)
+        except Unsupported:  # such as a TRY_CAST to a decimal
+            return "other"
 
     def expr(self, j: Any, cols: _Cols) -> Expr:
         """`parseExpr`."""

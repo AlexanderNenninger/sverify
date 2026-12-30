@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "#6730: a plan's open choices are read through struct fields and closed lambdas. The walk asks of an expression only which columns it reads, so an `Opaque` that names them all answers as any other expression, on every engine; an engine with open rows doesn't refuse every plan that holds one. A lambda's body is read by an allow-list (its parameters, literals, scalar functions, casts and conditionals); anything else makes the plan unreadable, and an unreadable plan holds `UNNAMED_CHOICE`.",
   "issues": [
-    6730
+    6730,
+  6738
   ],
   "prs": [
     6734
