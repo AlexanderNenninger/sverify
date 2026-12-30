@@ -710,8 +710,10 @@ def test_a_rewrite_proposer_cannot_edit_the_report(monkeypatch: pytest.MonkeyPat
 def test_a_keyword_column_is_named_by_subscript():
     """`_.class` is no Python: a column named like a keyword is `_["class"]`
     (#4354, T27)."""
-    assert proposers._names("class") == ("_['class']", '"class"')
-    assert proposers._names("amount")[0] == "_.amount"
+    from sverify._text_conditions import names
+
+    assert names("class") == ("_['class']", '"class"')
+    assert names("amount")[0] == "_.amount"
 
 
 @pytest.mark.parametrize("dtype", ["int8", "int16", "int32", "int64"])
