@@ -17,7 +17,15 @@ from sverify.io import Changes, StaticSource
 NAMES = [
     *("n", "rows", "v", "m", "p", "d", "w", "c", "c0", "k", "N"),
     *("t", "a", "b", "r", "z", "s", "near", "held", "count", "count_all"),
-    *("__sverify_n", "__sverify_m", "__sverify_p", "__sverify_b0", "__sverify_b1", "__sverify_b2"),
+    *(
+        "__sverify_n",
+        "__SVERIFY_N",
+        "__sverify_m",
+        "__sverify_p",
+        "__sverify_b0",
+        "__sverify_b1",
+        "__sverify_b2",
+    ),
     *("__sverify_k0", "__sverify_one", "__sverify_row", "__sverify_r", "__sverify_qi", "__copy"),
 ]
 CONDITIONS = {
