@@ -45,7 +45,8 @@ print(node.refresh())
 Each read that changes something is a new version. The report repeats what
 the batches assume; `refresh(audit=True)` reads `fn(None)` up to the cursor
 and raises `sverify.errors.AuditError` where a row arrived late, below the
-cursor. Other helpers:
+cursor. The first audit after a restart finds such a row only if the rows
+that the sink stored would differ with it. Other helpers:
 
 * `from_frame(fn, name=...)`: `fn()` returns the whole table on every
   refresh; each read is diffed against the last, so the change is exact.
