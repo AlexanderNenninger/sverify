@@ -312,8 +312,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
             f"s.{_q(f.name)}" if f.name in have else f"CAST(NULL AS {t}) AS {_q(f.name)}"
             for f, t in zip(schema, types, strict=True)
         )
-        held = pa.schema([f if f.name in have else f.with_nullable(True) for f in schema])
-        return self._sql(f"SELECT {cols} FROM {rows.ref} s", held, kind="VIEW", reads=(rows,))
+        return self._sql(f"SELECT {cols} FROM {rows.ref} s", schema, kind="VIEW", reads=(rows,))
 
     def copy(self, z: Resident) -> Resident:
         """A new table with the rows of `z`."""

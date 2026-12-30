@@ -106,12 +106,18 @@ def _has_type(t: pa.DataType) -> bool:
     return True
 
 
+def _holds(t: pa.DataType) -> bool:
+    """Whether a state on Spark can hold a column of the Arrow type `t`: Spark has a type for
+    it and compares its values, as a delete does with every column (#5891)."""
+    return _has_type(t) and not _holds_map(t)
+
+
 def _stand_ins(rows: pa.Table, columns: Collection[str]) -> pa.Table:
-    """`rows`, whose `columns` are all NULL, with those Spark has no type for as BOOLEAN:
-    no plan reads them (`sverify_spark.engine._typed`), and a state holds its columns by
-    name (#6533)."""
+    """`rows`, whose `columns` are all NULL, with those Spark can't hold in a state as
+    BOOLEAN: no plan reads them (`sverify_spark.engine._typed`), and a state holds its
+    columns by name (#6533)."""
     for i, f in enumerate(rows.schema):
-        if f.name in columns and not _has_type(f.type):
+        if f.name in columns and not _holds(f.type):
             rows = rows.set_column(i, f.name, pa.nulls(len(rows), pa.bool_()))
     return rows
 
@@ -267,7 +273,7 @@ class SparkBackend(Backend):
     def arrow(self, frame: Any, schema: pa.Schema, *, merged: bool = False) -> pa.Table:
         rows = frame.toArrow().select(schema.names)
         for i, f in enumerate(schema):
-            if not _has_type(f.type) and rows.column(i).null_count == len(rows):  # `_stand_ins`
+            if not _holds(f.type) and rows.column(i).null_count == len(rows):  # `_stand_ins`
                 rows = rows.set_column(i, f, pa.nulls(len(rows), f.type))
         return to_schema(rows, schema)
 

@@ -3,6 +3,7 @@ say what is NOT NULL, nor tell large text from text."""
 
 import pyarrow as pa
 
+from sverify._weighted import masked_schema
 from sverify.engines.parts import WEIGHT
 from sverify_duckdb import DuckDBStore
 
@@ -32,6 +33,8 @@ def test_every_operation_keeps_the_schema() -> None:
 def test_a_column_the_store_does_not_keep_is_null_and_may_be() -> None:
     store, rows = DuckDBStore(), pa.Table.from_pylist(ROWS, SCHEMA)
     held = store.kept(store.prune(rows.append_column(WEIGHT, pa.array([1, 1])), frozenset({"id"})))
-    wide = store.widen(store.expanded(held), SCHEMA)
-    assert wide.schema == SCHEMA.set(3, SCHEMA.field("w").with_nullable(True))
+    loose = SCHEMA.set(3, SCHEMA.field("w").with_nullable(True))
+    assert masked_schema(SCHEMA, {"id"}) == loose  # as each store is given it (#5891)
+    wide = store.widen(store.expanded(held), loose)
+    assert wide.schema == loose
     assert wide.to_arrow().column("w").null_count == 2
