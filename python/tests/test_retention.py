@@ -787,7 +787,10 @@ def _arrivals_at(
     cond = sv.arrives_within("ts", timedelta(hours=1))
     spec = Retention("t", "ts", cond.lateness, "b", width, origin)
     retiring = [
-        SimpleNamespace(name=f"v{i}", retention=spec, _retires=lambda: True) for i in range(views)
+        SimpleNamespace(
+            name=f"v{i}", retention=spec, _retires=lambda: True, _final_latest=lambda: latest
+        )
+        for i in range(views)
     ]
     pipe = SimpleNamespace(
         requires={"t": [cond]},
@@ -907,7 +910,7 @@ def test_a_batch_counts_each_copy_of_a_row():
         return weighted(samples(rows), weight)
 
     _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest)
-    assert expired == 2
+    assert expired == [2]
     found, _, _ = check_batch(batch([("a", 0, 1)], 3), cond, latest)
     assert found is not None and found.late == 3
 

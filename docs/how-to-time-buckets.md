@@ -60,11 +60,15 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   Delta log may still show that rows were only added, and none before the
   watermark: the refresh trusts the log's file statistics and goes on.
   Otherwise a row before the watermark rejects the batch. Keep the source's old
-  files longer than the longest gap between refreshes.
+  files longer than the longest gap between refreshes. A refresh that stopped
+  before it wrote its sinks doesn't end a gap.
 - A bucket that ends at or before the watermark is final. A Lean theorem
   proves that no admissible batch changes a final bucket, for every measure.
   So the final buckets kept in the sink and the open ones in the state add
   up to a full recompute (see [the proved theorems](proved-theorems.md)).
+  For a delete, a bucket is final once every sink has committed a state that
+  says so. If a refresh stops before that, the buckets it would have closed stay
+  open, and a row that leaves the source leaves them too.
 - A delete before the watermark is an expiry when its row is in a final
   bucket of the node's view. Each node decides for its own view: in a
   refresh of several nodes (`sv.group`), a 15-minute node can keep a delete
