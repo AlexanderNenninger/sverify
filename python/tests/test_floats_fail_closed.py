@@ -118,6 +118,36 @@ def test_scalar_operations_on_exact_doubles_stay_exact(semantics) -> None:
     assert all(not ps for ps in report._floats_on.values())
 
 
+def _in_a_list(t):
+    s = _sum(t)
+    return s.select("g", s=ibis.array([s.s]))
+
+
+@pytest.mark.parametrize("semantics", ["portable", *OWN])
+@pytest.mark.parametrize("floats", ["exact", sv.within(abs=1e-6)], ids=str)
+def test_a_sum_inside_a_list_is_asked_too(semantics, floats) -> None:
+    """The checker bounds no list, so no tolerance is met there (#6668)."""
+    report = _own(semantics, _in_a_list, floats)
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert report.floats_unmet is not None and "s has no bound" in report.floats_unmet
+    assert _own(semantics, _in_a_list, "plan")._floats_on == {}
+
+
+@pytest.mark.parametrize("semantics", ["portable", *OWN])
+@pytest.mark.parametrize(
+    "column",
+    [
+        lambda t: t.select("g", s=ibis.array([t.x])),
+        lambda t: t.group_by("g").aggregate(s=t.x.collect()),
+        lambda t: t.group_by("g").aggregate(s=t.g.collect()),
+    ],
+    ids=["[x]", "a list of x", "a list of integers"],
+)
+def test_a_list_of_the_sources_doubles_is_exact(semantics, column) -> None:
+    report = _own(semantics, column, "exact")
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+
+
 def test_substraits_semantics_is_judged_like_the_portable_one() -> None:
     """It belongs to no engine, so one that meets the doubles is enough."""
     missed = _own("substrait", _sum, "exact")
