@@ -468,6 +468,11 @@ name (#3572). -/
 def reciprocal (es : List EngineProfile) (engine : String) (held : List Bool) (b : Expr) : Bool :=
   divRecip es engine && !Polars.Expr.held held b
 
+/-- Does the lambda's body decide the result element by element, so that a body and a list that are
+exact give an exact result (ruling 673, R5)? A new kind has to say so. -/
+def _root_.Substrait.HoFn.byElement : HoFn → Bool
+  | .anyMatch | .allMatch | .transform | .filter => true
+
 /-- How far an engine's value of `e` may be from the reference's, from the
 columns' errors `cols` (`none`: not bounded), and whether a rule of
 `Propagate.lean` proves it. `held` flags the columns an engine holds at the frame's
@@ -607,7 +612,7 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     -- The body decides each of these element by element, so an exact body over the elements of an
     -- exact list gives the reference's value, by no rule of `Propagate.lean` (ruling 673, R5). A
     -- body that rounds has no bound: a list has no distance here.
-    guard (f matches .anyMatch | .allMatch | .transform | .filter)
+    guard f.byElement
     let (el, _) ← exprEps es engine env cols l held
     let (eb, _) ← exprEps es engine (AVal.top :: env) (some (0, false) :: cols) b (false :: held)
     guard (el == 0 && eb == 0)
