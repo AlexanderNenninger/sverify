@@ -499,11 +499,12 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
 -- no sum can overflow, and maybe infinite where one can, for a sample and a covariance too (ruling
 -- 665, C1). The same with nothing moved is the reference's.
 #guard [false, true].all fun sample =>
-  let on (x : AVal) := variancesOn (varOver means sample false (.field 1)) x
+  let on (x : AVal) (X : List String) : List Expr :=
+    variancesOn (varOver means sample false (.field 1)) x X
   let big := AVal.join (upTo (FloatCode.ofFloat 1.7e308)) (upTo 0 (FloatCode.ofFloat (-1.7e308)))
   let cov : Rel := .aggregate means [] [{ fn := .cov sample, arg := .bin .pair (.field 1) (dbl 1) }]
   on (upTo (FloatCode.ofInt 9)) ["sum_order"] == [] && on big ["sum_order"] == [.field 1] &&
-    on big == [] && (variancesOn cov big ["sum_order"]).length == 1 && variancesOn cov big == [] &&
+    on big [] == [] && (variancesOn cov big ["sum_order"]).length == 1 && variancesOn cov big == [] &&
     variancesOn cov (upTo (FloatCode.ofInt 9)) ["sum_order"] == []
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
