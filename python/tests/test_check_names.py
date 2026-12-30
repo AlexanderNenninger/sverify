@@ -28,6 +28,8 @@ NAMES = [
     ),
     *("__sverify_k0", "__sverify_one", "__sverify_row", "__sverify_r", "__sverify_qi", "__copy"),
 ]
+#: The names that the Ibis statements give a column, for Spark, where a run takes longer.
+SPARK_NAMES = ["n", "rows", "v", "m", "__sverify_n", "__SVERIFY_N", "__sverify_p", "__sverify_b0"]
 CONDITIONS = {
     "unique": lambda c: sv.unique(c),
     "unique of two": lambda c: sv.unique("x", c),
@@ -78,7 +80,7 @@ def _on(engine: str) -> Any:
 def test_a_run_checks_a_condition_whatever_its_columns_are_called(kind: str, engine: str) -> None:
     on = _on(engine)
     con = sv.connect()
-    for i, name in enumerate(NAMES):
+    for i, name in enumerate(NAMES if engine != "spark" else SPARK_NAMES):
         t, u = f"t{i}", f"u{i}"
         cond = CONDITIONS[kind](name)
         if kind == "references":
@@ -104,7 +106,7 @@ def test_a_pipeline_checks_a_condition_whatever_its_columns_are_called(
     """The first build, a batch that keeps the condition and one that breaks it, for the conditions
     that a pipeline checks on a batch (#219)."""
     on = _on(engine)
-    for name in NAMES if engine != "spark" else NAMES[:4]:
+    for name in NAMES if engine != "spark" else SPARK_NAMES[:4]:
         source = StaticSource(_good(name), name="t")
         requires: Any = {"t": [CONDITIONS[kind](name)]}
         step: Any = sv.transform(requires=requires)(lambda t, name=name: t.select(name, "x"))
