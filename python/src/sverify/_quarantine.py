@@ -466,6 +466,15 @@ class Moves:
         """Whether the batch moved a row out of the quarantine or into it."""
         return any(z is not None and z.num_rows for z in (self.out, self.back, self.gone))
 
+    def narrowed(self, names: Sequence[str]) -> Moves:
+        """The same change in the columns `names`; the rows set aside keep every column."""
+        kept, out, back, gone = (
+            None if z is None else z.select([*names, WEIGHT])
+            for z in (self.kept, self.out, self.back, self.gone)
+        )
+        assert kept is not None
+        return replace(self, kept=kept, out=out, back=back, gone=gone)
+
     def own(self, store: Store) -> pa.Table:
         """The part of `kept` that the source changed: without the rows that the
         split moved between the base table and the quarantine."""
