@@ -65,6 +65,17 @@ def test_every_cast_of_an_interval_in_ibis_is_refused(value, to):
         sv.verify(column.select(r=_.z.try_cast(to)))
 
 
+@pytest.mark.parametrize("to", ["string", "int64", "float64"])
+@pytest.mark.parametrize("value", [ibis.interval(days=3), T.k.as_interval("D"), T.b - T.a])
+def test_a_cast_of_a_list_of_intervals_is_refused(value, to):
+    one = T.select("id", z=value).agg(r=_.z.collect())
+    by_id = T.select("id", z=value).group_by("id").agg(r=_.z.collect()).filter(_.id > 1)
+    for lists in (one, by_id):
+        for r in (_.r.cast(f"array<{to}>"), _.r.try_cast(f"array<{to}>")):
+            with pytest.raises(UnsupportedError, match=REFUSED):
+                sv.verify(lists.select(r=r))
+
+
 def test_another_unit_of_an_interval_is_refused():
     """Ibis writes `as_unit` as a cast to an integer: the hours were the microseconds."""
     with pytest.raises(UnsupportedError, match=REFUSED):
