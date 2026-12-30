@@ -753,6 +753,57 @@ def refuse_nested(op: Any, *elements: Any) -> None:
         )
 
 
+#: The type of a constant without its own in Ibis's SQL: DuckDB's default decimal (IB-25).
+BARE_DECIMAL = dt.Decimal(18, 3)
+
+
+def _at_sql_type(op: Any, kwargs: Any) -> Any:
+    """`op`, a node of an expression whose operands are `kwargs`, at its type in Ibis's SQL on
+    DuckDB where the plan reads a decimal at another one: the default type of a constant
+    without its own (IB-25), a `TINYINT` for a sign, a double for a mean (IB-20) and the places
+    of the finest bound for a clip."""
+    windowed = isinstance(op, ops.WindowFunction) and isinstance(op.func, ops.Mean)
+    # A window takes no cast for its function, and a mean is a double whatever it is of.
+    new = op.__recreate__(kwargs) if kwargs and not windowed else op
+    if not isinstance(op, ops.Value) or not op.dtype.is_decimal() or not exact(op).is_decimal():
+        return new
+    to: Any = None
+    match new:
+        case ops.Literal(value=v) if v is not None and op.dtype.precision is None:
+            to = BARE_DECIMAL
+        case ops.Sign():
+            to = dt.Decimal(1, 0)
+        case ops.Mean() | ops.WindowFunction(func=ops.Mean()):
+            to = dt.float64
+        case ops.Clip():
+            bounds = [b for b in (new.lower, new.upper) if b is not None]
+            return AsIbis(ops.Least((new.arg, *bounds)), op.dtype)
+    return new if to is None else AsIbis(ops.Cast(new, to), op.dtype)
+
+
+def refuse_text(op: Any) -> None:
+    """Refuse the text of a decimal, or of a list of them, that has other decimal places in
+    Ibis's SQL (`_at_sql_type`): `sign` gives `'1.00'` in the plan and `'1'` there (#6774)."""
+    if op.dtype.is_array():
+        for n in op.find(lambda n: isinstance(n, ops.Value) and n.dtype.is_array()):
+            for a in n.__args__:
+                for e in a if isinstance(a, tuple) else (a,):
+                    if isinstance(e, ops.Value) and e.dtype.is_decimal():
+                        refuse_text(e)
+        return
+    if not (t := exact(op)).is_decimal() or (there := op.replace(_at_sql_type)) == op:
+        return
+    if untyped(there) is None and (u := exact(there)).is_decimal() and u.scale == t.scale:
+        return
+    raise ProducerUnsupported(
+        "the text of a decimal that Ibis's SQL on DuckDB computes at another type is not supported",
+        "cast the number to a decimal type of your choice first, other than the one Ibis gives "
+        'it, such as .cast("decimal(18, 2)")',
+        construct="CAST",
+        issue=6774,
+    )
+
+
 def _unary(name: str) -> Callable[[Exprs, Any], Json]:
     return lambda x, op: call(name, [x(op.arg)])
 
