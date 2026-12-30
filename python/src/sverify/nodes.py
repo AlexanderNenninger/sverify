@@ -872,15 +872,20 @@ class Node:
                 self._stage = None
             return out
         stage = self._stage
+        stage.owed |= out.held is None
         if out.report is not None:
             out.quarantine += out.report.quarantine
         held = stage.pipe.quarantined
         out.quarantined = sum(q.total for q in held.values())
-        if target is not None and (held or stage.pipe.seed):
+        asides = target is not None and bool(held or stage.pipe.seed)
+        if target is not None and asides:
             # Without a rule that sets rows aside, those of an earlier one leave the table.
             out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
+        if not stage.owed:
+            return out  # held: only what an earlier refresh failed to write is written (#5926)
+        if target is not None and asides:
             _write_quarantine(self, stage, target, stage.pipe.aside_since_sink())
         if sink is not None:
             out.write = sink._commit()
@@ -893,6 +898,7 @@ class Node:
         stage.pipe.release()
         # After the write: a sink keeps the buckets the state drops.
         out.retention = self._stage.pipe.retire()
+        stage.owed = False
         return out
 
     def _start(
@@ -1889,6 +1895,8 @@ class _Stage:
         """The node's quarantine table and its record, as last read or written."""
         self.aside_held: dict[str, Quarantined] | None = None
         """The rows that this stage last wrote there, or found there."""
+        self.owed = False
+        """Whether a refresh brought the stage to a state that isn't all written yet."""
 
     @staticmethod
     def build(
@@ -1925,9 +1933,10 @@ class _Stage:
             try:
                 at_record = {**versions, **stored.sources}
                 stage = _Stage._load(node, leaves, at_record, engine, stored, target=target)
-            except (Held, ResumeRefused, AuditError):
+            except (ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
+                # A row of then may break a rule of now, and be corrected since (#5963).
                 gone = e
             else:
                 assert sink is not None
