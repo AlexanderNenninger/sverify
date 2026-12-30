@@ -1,0 +1,13 @@
+{
+  "id": "F669",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6663: on Spark, a source whose rows a quarantine or a hold tells apart is refused at the first run where a column holds a map at any depth, since Spark compares no maps. The `UnsupportedError` names the column and three ways on: `on_violation=\"error\"`, dropping the column before the source, and DuckDB or Polars.",
+  "issues": [
+    6663
+  ],
+  "source": "fable-ruling-669-6663-a-source-that-keeps-every-column-is-refused-on-spark-at-the-first-run-where-a-column-holds-a-map.md",
+  "note": "Applies F438 (C2). One predicate says what Spark can't compare, for this refusal and for the stand-in that leaves out an unread column. Declined: refusing at the first refresh with a delete, where a job stops after months with its sink on Spark, and keeping a map as a list of its entries, which needs a rule for their order. It stops jobs that only add rows and work today, so the upgrading notes name it. A view or a condition that reads the map is as before. No entry in `MEANING_CHANGES`."
+}
