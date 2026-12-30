@@ -606,12 +606,11 @@ def test_a_statistic_of_sums_over_a_table_of_any_size(fn, arg, sums):
 @pytest.mark.parametrize(
     ("arg", "most", "sums", "capped"),
     [
-        ("a * 1e300", 10.0, SUMS, True),
         ("a", 1e150, SUMS, False),
         ("a", 1e30, NESTED, True),
         ("a", 10.0, WINDOW, True),
     ],
-    ids=["a large factor", "large values", "a large inner sum", "a window's sum"],
+    ids=["large values", "a large inner sum", "a window's sum"],
 )
 def test_a_statistic_of_sums_that_may_overflow_is_refused(fn, arg, most, sums, capped):
     """The text names what clears it: a size, and a row cap for a sum."""
@@ -621,12 +620,19 @@ def test_a_statistic_of_sums_that_may_overflow_is_refused(fn, arg, most, sums, c
     assert (not _of_infinity(_of_sums(fn, arg, most, sv.max_rows(1000), sums=sums))) is capped
 
 
+@pytest.mark.parametrize("fn", STATISTICS)
+def test_a_large_factor_of_an_uncapped_sum_is_the_plans_own_overflow(fn):
+    """`a * 1e300` may overflow in the plan too, whatever DuckDB adds up (ruling 665, H5)."""
+    errors = _of_sums(fn, "a * 1e300", 10.0).errors
+    assert any("domain error" in str(e) for e in errors), errors
+
+
 def test_a_cast_of_an_uncapped_sum_still_needs_a_row_cap():
     """Only a statistic reads the size that 2^64 rows give (ruling 665, H3)."""
 
     def of_cast(*cap: MaxRows) -> sv.Report:
         return sv.verify(
-            "SELECT g, CAST(sum(x) AS INTEGER) AS n FROM t GROUP BY g",
+            "SELECT g, CAST(sum(x) AS BIGINT) AS n FROM t GROUP BY g",
             tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
             requires={"t": ["x IS NOT NULL AND x BETWEEN -10 AND 10", *cap]},
             semantics="duckdb",

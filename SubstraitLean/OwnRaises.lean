@@ -509,7 +509,7 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
     variancesOn cov (upTo (FloatCode.ofInt 9)) ["sum_order"] == []
 -- A sum over a table of any size has the size of `ownRows` rows where its values are small (ruling
 -- 665, H), also of a whole table, in arithmetic and in a sum of such sums. Refused: large values, an
--- inner sum past `ownSize`, a factor that overflows, and a window's sum.
+-- inner sum past `ownSize` and a window's sum. (A factor like `1e300` is the plan's own overflow.)
 private def sumsOf (r : Rel) : Rel := .aggregate r [.field 0] [{ fn := .fsum, arg := .field 1 }]
 private def finiteOver (r : Rel) (e : Expr := .field 1) (most : Float := 10) : Bool :=
   let x := upTo (FloatCode.ofFloat most) (FloatCode.ofFloat (-most))
@@ -520,7 +520,6 @@ private def windowSum : Rel :=
   .emit (.window (.read "t") [0] [] [.agg { fn := .fsum, arg := .field 1 } [] .all]) [0, 2]
 #guard [sumsOf (.read "t"), tableSum, sumsOf (sumsOf (.read "t"))].all fun r => finiteOver r
 #guard finiteOver (sumsOf (.read "t")) (.bin .fadd (.field 1) (.field 1))
-#guard !finiteOver (sumsOf (.read "t")) (.bin .fmul (.field 1) (dbl 1e300))
 #guard finiteOver (sumsOf (.read "t")) (most := 1e30)
 #guard !finiteOver (sumsOf (.read "t")) (most := 1e150)
 #guard !finiteOver (sumsOf (sumsOf (.read "t"))) (most := 1e30)
