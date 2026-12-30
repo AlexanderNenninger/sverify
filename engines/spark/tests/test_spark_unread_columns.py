@@ -274,6 +274,26 @@ def test_a_map_that_nothing_reads(tmp_path, kind, policy, spark):
     assert refreshed(spark) == [2]
 
 
+@pytest.mark.parametrize("kind", MAPS)
+@pytest.mark.parametrize("policy", ["quarantine", "hold"])
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_another_engine_compares_a_map(tmp_path, kind, policy, engine):
+    """The way on that Spark's refusal names: a delete goes on there."""
+    deltalake = pytest.importorskip("deltalake")
+    from sverify.io import DeltaSource
+
+    arrow, value = MAPS[kind]
+    rows = pa.table({"id": pa.array([1, 2], pa.int64()), "c": pa.array([value, value], arrow)})
+    path = str(tmp_path / "t")
+    deltalake.write_deltalake(path, rows)
+    step = sv.transform(requires={"t": [_.id > 0]}, on_violation=policy)(lambda t: t.select("id"))
+    job = DeltaSource(path, name="t").pipe(step)
+    job.refresh(engine=engine)
+    deltalake.DeltaTable(path).delete("id = 1")
+    job.refresh(engine=engine)
+    assert job.to_arrow()["id"].to_pylist() == [2]
+
+
 @pytest.mark.parametrize("nulls", [False, True])
 def test_a_source_with_only_nested_columns_is_refused_by_name(nulls, spark):
     """No plain column can carry the count of its rows (ruling 656 A4)."""
