@@ -52,13 +52,17 @@ class Job:
         ids: bool = False,
         name: str = "hour",
         out: str = "",
+        total: bool = False,
+        unit: Any = "h",
     ) -> Any:
         bound = [] if late is None else [sv.arrives_within("ts", late)]
 
         @sv.transform(requires={"t": [sv.unique("id"), *bound]}, on_violation=policy or self.policy)
         def hourly(t: Any) -> Any:
             n = t.id.count() if ids else t.count()
-            return t.group_by(**{name: t.ts.truncate("h")}).aggregate(n=n)
+            if total:
+                return t.aggregate(n=n)
+            return t.group_by(**{name: t.ts.truncate(unit)}).aggregate(n=n)
 
         return DeltaSource(self.src, name="t").pipe(hourly).write(DeltaSink(self.out + out))
 
@@ -202,6 +206,19 @@ def test_a_renamed_bucket(tmp_path, policy, late):
             job.refresh(late, name="h")
     assert job.counts() == {0: 1, 1: 1, 4: 1}
     job.refresh(late)
+    assert job.counts() == {0: 1, 1: 1, 4: 1}
+
+
+@pytest.mark.parametrize("policy", ["quarantine", "error"])
+@pytest.mark.parametrize("late", [None, "PT1H"])
+@pytest.mark.parametrize("change", [{"name": "h"}, {"total": True}, {"name": "day", "unit": "D"}])
+def test_a_query_without_the_bucket_column(tmp_path, policy, late, change):
+    """Also with the bound gone: without the column, no rule can tell the final rows."""
+    job = Job(tmp_path, policy=policy)
+    job.delete(6)
+    for _ in range(2):
+        with pytest.raises(SinkKept, match="Keep the buckets in hour"):
+            job.refresh(late, **change)
     assert job.counts() == {0: 1, 1: 1, 4: 1}
 
 

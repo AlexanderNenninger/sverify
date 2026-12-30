@@ -7,7 +7,8 @@ node that is computed again takes over from the sink's record which buckets are 
 
 - With a wider or narrower bound, those buckets stay, and rows that the source deletes from them count as expired.
 - Without `arrives_within`, a refresh that would change such a bucket stops with `SinkKept`.
-- If you only rename the bucket column, the refresh now stops with `SinkKept` once a bucket is final. The record
-  can't tell a new name from other buckets.
+- If you rename or drop the bucket column, the refresh now stops with `SinkKept` once a bucket is final, also without
+  `arrives_within`. The record can't tell a new name from other buckets, and without the column sverify can't tell
+  which rows are final.
 
 sverify doesn't look for buckets that left a sink under an earlier release.

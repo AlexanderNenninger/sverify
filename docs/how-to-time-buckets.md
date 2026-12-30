@@ -143,7 +143,7 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   names final stays final. A wider bound lets in late rows of the other
   buckets alone, and rows that the source deletes from a final one stay in the
   sink.
-- If you rename the bucket column, or move `arrives_within` to another time
+- If you rename or drop the bucket column, or move `arrives_within` to another time
   column, and the sink already holds final buckets, the next refresh raises a
   `ValueError` and writes nothing: the record can't tell the two apart. Keep
   the earlier name and column, or write the node to a new sink and keep the old
