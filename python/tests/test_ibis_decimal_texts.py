@@ -3,6 +3,7 @@ computes the number at another type than the plan (a sign, a mean, a constant wi
 a finer bound of a clip), its text has other places, and the producer refuses it."""
 
 from decimal import Decimal as D
+from typing import Any
 
 import ibis
 import pytest
@@ -15,7 +16,8 @@ from sverify.testing import duckdb_ibis
 
 T = ibis.table({"k": "int64", "d": "decimal(5, 2)", "e": "decimal(9, 4)"}, name="t")
 ROWS = [(1, D("1.25"), D("0.5000")), (2, D("-3.10"), D("1.0000")), (3, D("0.00"), None)]
-HALF = ibis.literal(D("0.5"))
+HALF_VALUE: Any = D("0.5")
+HALF = ibis.literal(HALF_VALUE)
 MESSAGE = 'computes at another type is not supported; cast the number to a decimal type .*"decimal'
 
 
@@ -43,6 +45,8 @@ def text(value):
         text(T.d * HALF),
         text(T.d % HALF),
         text(T.d.fill_null(D("0.5"))),
+        T.fill_null({"d": HALF_VALUE}).select(v=_.d.cast("string")),
+        T.select("d").fill_null(HALF_VALUE).select(v=_.d.cast("string")),
         text(ibis.least(T.d, HALF)),
         text(T.d.clip(D("0.5"), None)),
         text(T.d.clip(None, T.e)),
@@ -57,6 +61,12 @@ def test_a_clip_that_the_plan_computes_as_a_double_keeps_its_text():
     """Ibis types it a decimal, and the plan and Ibis's SQL compute a double."""
     t = ibis.table({"d": "decimal(5, 2)", "f": "float64"}, name="t")
     to_substrait(t.select(v=(t.d + t.f).clip(0, 5).round(1).cast("string")))
+
+
+def test_an_element_is_read_as_its_list_holds_it():
+    for v in (T.d.sign().cast("decimal(6, 2)"), T.d.clip(0, 5), T.e + HALF):
+        q = T.group_by("k").agg(z=v.collect(order_by=T.k))
+        to_substrait(q.select(v=_.z[0].cast("string")))
 
 
 @pytest.mark.backend("duckdb", "polars", "spark")
@@ -76,6 +86,9 @@ def test_the_other_texts_are_ibiss(engine, rows, target):
         f=ibis.ifelse(T.d > HALF, T.d, T.d * 2).cast("string"),
         g=T.d.clip(0, 5).cast("string"),
     )
+    zero: Any = {"d": 0}
+    filled = T.fill_null(zero).select("k", h=_.d.cast("string"))
+    q = q.join(filled, "k")
     con, duck = connect("duckdb" if engine == "spark" else engine), connect()
     for c in (con, duck):
         c.create("t", T.schema(), rows)

@@ -413,6 +413,15 @@ def _definition(rel: Any, name: str) -> Any:
     if isinstance(rel, ops.TableUnnest) and name == rel.column_name:
         # Its `values` hold the list under this name.
         return ops.Unnest(rel.column)
+    if isinstance(rel, ops.FillNull):
+        # Ibis's rewrite (`fill_null_to_select`): a scalar replaces in every nullable column.
+        value: Any = rel.replacements
+        if isinstance(value, Mapping):
+            value = value.get(name)
+        elif not rel.parent.schema[name].nullable:
+            value = None
+        column = ops.Field(rel.parent, name)
+        return column if value is None else ops.Coalesce((column, value))
     for attr in ("values", "groups", "metrics"):
         v = getattr(rel, attr, None)
         if v is not None and name in v:
@@ -765,6 +774,19 @@ def _at_sql_type(op: Any, kwargs: Any) -> Any:
     windowed = isinstance(op, ops.WindowFunction) and isinstance(op.func, ops.Mean)
     # A window takes no cast for its function, and a mean is a double whatever it is of.
     new = op.__recreate__(kwargs) if kwargs and not windowed else op
+    if isinstance(op, ops.FillNull):
+        # It holds its constants as plain values.
+        names: Any = op.schema
+        filled = {n: _definition(new, n) for n in names}
+        return ops.Project(
+            new.parent,
+            {
+                n: ops.Coalesce((v.arg[0], _at_sql_type(v.arg[1], None)))
+                if isinstance(v, ops.Coalesce)
+                else v
+                for n, v in filled.items()
+            },
+        )
     if not isinstance(op, ops.Value) or not op.dtype.is_decimal() or not exact(op).is_decimal():
         return new
     to: Any = None
@@ -784,6 +806,8 @@ def _at_sql_type(op: Any, kwargs: Any) -> Any:
 def refuse_text(op: Any) -> None:
     """Refuse the text of a decimal, or of a list of them, that has other decimal places in
     Ibis's SQL (`_at_sql_type`): `sign` gives `'1.00'` in the plan and `'1'` there (#6774)."""
+    if isinstance(op, ops.ArrayIndex):
+        op = op.arg
     if op.dtype.is_array():
         for n in op.find(lambda n: isinstance(n, ops.Value) and n.dtype.is_array()):
             for a in n.__args__:
