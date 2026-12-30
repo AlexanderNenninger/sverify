@@ -103,6 +103,7 @@ from sverify.conditions import (
     qualified_names,
     range_conditions,
     resolve,
+    rows_by,
 )
 from sverify.ibis_substrait.numbers import exact_decimals
 
@@ -4750,8 +4751,8 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
     try:
         if isinstance(cond, Unique):
             cols = list(cond.cols)
-            counts = table.group_by(cols).aggregate(__sverify_n=table.count())
-            dup = counts.filter(counts["__sverify_n"] > 1).select(cols)
+            keys, n = rows_by(table, cols)
+            dup = keys.filter(keys[n] > 1).select(cols)
             # NULLs are one key, so the rows match their keys NULL-safely (#4475).
             same = [table[c].identical_to(dup[c]) for c in cols]
             return table.semi_join(dup, same).limit(limit).to_pyarrow()

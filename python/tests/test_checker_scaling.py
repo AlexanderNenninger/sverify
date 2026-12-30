@@ -51,6 +51,31 @@ def test_a_list_of_5000_literals_verifies():
     subprocess.run([sys.executable, "-c", LONG], check=True, timeout=60)
 
 
+SIGN = textwrap.dedent(
+    """
+    import ibis
+    import sverify as sv
+
+    report = sv.verify(
+        "SELECT COALESCE(CAST(sign(x) AS INTEGER), i) AS o FROM t",
+        tables={"t": ibis.schema({"x": "float64", "i": "int32", "a": "int32", "b": "int32"})},
+        requires={"t": [f"{c} BETWEEN -10 AND 100 OR {c} IS NULL" for c in ("i", "a", "b")]},
+        counterexamples=0,
+    )
+    assert str(report.verdict) == "proved", report.verdict
+    """
+)
+
+
+def test_a_nested_case_with_preconditions_verifies():
+    """`COALESCE` over a cast of a double's sign is a chain of projections. For each check of it
+    that the plan leaves out, the checker described the rows below once per engine, though no
+    operation of the query can overflow a double: 9 s without a precondition, 53 s with two
+    and over a minute with three (#6558)."""
+    env = {**os.environ, "SVERIFY_CACHE": "off"}
+    subprocess.run([sys.executable, "-c", SIGN], check=True, timeout=60, env=env)
+
+
 WIDE = textwrap.dedent(
     """
     import json
