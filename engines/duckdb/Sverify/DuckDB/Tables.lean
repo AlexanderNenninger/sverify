@@ -318,7 +318,7 @@ def Profile.duckdb.obs : ObsTable := [
   (none, "distribution", (ObsRow.native ["duckdb-var-distribution"]).tracking 1985),
   -- Too few values are NULL, as in the reference. `VAR_POP` and `STDDEV_POP` of one NaN or infinity
   -- are 0 on DuckDB itself (DD-3), where the written guard gives the reference's NaN. The user's own
-  -- SQL has no guard: there `Epsilon.ownVariances` refuses one that may meet that input.
+  -- SQL has no guard: there `Epsilon.ownStatistics` refuses one that may meet that input.
   (some "agg.var", "stat_degenerate", ({ ObsRow.shimmed "nan_through" "nan through"
       ["duckdb-var-distribution", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"] with
     note := "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN." }).proved
