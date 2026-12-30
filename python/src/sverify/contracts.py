@@ -383,7 +383,7 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         because = [b for b in v.get("tested_because") or () if b != BY_RULE]
         engines[semantics] = {
             **v,
-            "tested_because": because + list(meaning["raises_tested"]),
+            "tested_because": because + [BY_RULE] * bool(meaning["raises_tested"]),
         }
     return {
         **out,

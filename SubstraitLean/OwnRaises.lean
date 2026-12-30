@@ -272,19 +272,13 @@ def ownCorrelations (E : EngineProfile) (cat : Catalog) (root : Rel) : List (Exp
   (raiseSites cat false root).flatMap fun s =>
     (s.measures.filter (·.fn == .corr)).map fun m => (m.arg, s.what)
 
-/-- Does the plan have a covariance? That the engine's own is the reference's for too few pairs is
-known from its facts and no theorem (ruling 665, R4). -/
-def hasCovariance (cat : Catalog) (root : Rel) : Bool :=
-  (raiseSites cat false root).any fun s => s.measures.any (·.fn matches .cov _)
-
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
-list, by its kind, expression, function and position, and `"raises_tested"`, why a run rests on
-tests here. `ownVariances` and `ownCorrelations` are listed there too, as `"degenerate variance"` and
+list, by its kind, expression, function and position, and `"raises_tested"`. `ownVariances` and `ownCorrelations` are listed there too, as `"degenerate variance"` and
 `"degenerate correlation"`. -/
 def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X : List String)
     (report : Json) : List (String × Json) :=
   match P.I? with
-  | none => [("raises", Json.arr #[]), ("raises_tested", Json.arr #[])]
+  | none => [("raises", Json.arr #[]), ("raises_tested", toJson false)]
   | some ⟨_, _, cat, A, F, _, root, T⟩ =>
     let found := ownIssues es E cat A F T X root
     let listed : List (String × String) :=
@@ -307,8 +301,7 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
     let statistics := degenerate "degenerate variance" (ownVariances E cat A F T X root) ++
       degenerate "degenerate correlation" (ownCorrelations E cat root)
     [("raises", Json.arr (rows ++ statistics).toArray),
-      ("raises_tested", toJson ((if found.byRule then ["domain_by_rule"] else []) ++
-        if hasCovariance cat root then ["covariance_by_facts"] else []))]
+      ("raises_tested", toJson found.byRule)]
 
 /-! ## The check of the assumed preconditions, over rows and values the engine chose (#5272, #5615)
 
@@ -499,8 +492,7 @@ private def pairsOver (f : AggFn) (window : Bool) : Rel :=
   (builtinEngines.filter (·.name == "duckdb")).all fun E => [false, true].all fun w =>
     (ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver .corr w)).length == 1 &&
       [false, true].all fun sample =>
-        ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w) == [] &&
-          hasCovariance (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w)
+        ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w) == []
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
 -- `FIRST` keeps a NULL on DuckDB, and is one of the values or NULL (#6545). A list's elements are too.

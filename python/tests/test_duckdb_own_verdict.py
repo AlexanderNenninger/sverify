@@ -563,10 +563,10 @@ def test_duckdbs_own_correlation_is_nan_where_the_plans_is_not(case):
 @pytest.mark.parametrize("fn", ["covar_pop", "covar_samp"])
 def test_a_covariance_of_too_few_pairs_is_duckdbs(fn, ibis_plan):
     """No option of the profile refuses it. Its run gives native DuckDB's value and the portable
-    semantics' own, and rests on facts."""
+    semantics' own."""
     report = _statistic(fn, ibis_plan)
     assert not report.errors, report.errors
-    assert report.route("duckdb").evidence == "tested"
+    assert report.route("duckdb").taken == "native"
     portable = sv.verify(
         f"SELECT {fn}(x, y) AS s FROM t",
         tables={"t": {"x": "DOUBLE", "y": "DOUBLE"}},

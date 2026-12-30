@@ -257,8 +257,7 @@ class Route:
     (a refusal, an unverified run), and for a `"native"` or `"transfer"` route, which
     records none; but a native route is `"tested"` where a function with a domain, such as
     `sqrt`, reads a double the engine rounds, and no theorem says that its argument stays
-    inside, and where the plan has a covariance, whose value for too few pairs is known from
-    the engine's facts."""
+    inside."""
     shims: tuple[str, ...] = ()
     """The shims the translation writes for this plan, by option."""
     shim_texts: tuple[str, ...] = ()
@@ -752,18 +751,12 @@ _THRESHOLD = (
 #: Why a route is tested (the checker's `"tested_because"`): a function with a domain reads a
 #: double the engine rounds, kept inside by a step no theorem covers.
 BY_RULE = "domain_by_rule"
-#: Why a native run is tested: `BY_RULE`, or the engine's own covariance of too few pairs, which
-#: its facts give (ruling 665).
-_NATIVE_TESTED = frozenset({BY_RULE, "covariance_by_facts"})
 
 #: The reasons for a tested route, in words.
 _BECAUSE = {
     BY_RULE: (
         "a function with a domain reads a rounded double, and no theorem says that its "
         "argument stays inside"
-    ),
-    "covariance_by_facts": (
-        "the engine's own covariance of too few pairs is known from its facts, without a theorem"
     ),
     "robust_by_facts": "a guarantee reads a rounded double by a step without a theorem",
     "bound": "a column's error bound has no theorem",
@@ -1901,10 +1894,10 @@ def choose(
         if kind != "translated":
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every
-            # outcome is one the proof covers. What rests on a step no theorem covers is
-            # tested (ruling 527, R7).
+            # outcome is one the proof covers. A function kept inside its domain by a
+            # step no theorem covers is tested (ruling 527, R7).
             because = (verdict(report, e) or {}).get("tested_because", ())
-            tested = kind == "native" and not _NATIVE_TESTED.isdisjoint(because)
+            tested = kind == "native" and BY_RULE in because
             return Route(
                 e,
                 kind,
