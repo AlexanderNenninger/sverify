@@ -79,6 +79,23 @@ def test_an_audited_restart_finds_a_row_below_the_cursor(tmp_path):
     assert held(out) == before
 
 
+def test_an_audited_restart_passes_a_late_row_that_changes_no_stored_row(tmp_path):
+    """The stored rows are right, and nothing says what the earlier process read (#5925). The
+    process that read the source finds the same row."""
+    f, out = feed(), tmp_path / "big"
+    running = job(f, out)
+    running.refresh()
+    f.add({**LATE, "amount": 5})  # `big` filters it out
+    with pytest.raises(AuditError, match=ASSUMES):
+        running.refresh(audit=True)
+    node = job(f, out)
+    started = node.refresh(audit=True)["big"].started
+    assert started is not None and started.endswith("audit: matches recomputation")
+    f.add(NEXT)
+    node.refresh(audit=True)
+    assert held(out)[1] == [1, 4]
+
+
 def test_an_audited_restart_with_no_late_row_resumes_and_says_it_compared(tmp_path):
     f, out = feed(), tmp_path / "big"
     job(f, out).refresh()
