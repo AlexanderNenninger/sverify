@@ -398,13 +398,21 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     | some v => some (2 * v)
     | none => if ep.sameLibm.isEmpty then none else some 0
 
-/-- Does `engine`'s table allow `RECIPROCAL` at `fp.div` `rounding`: may it divide by
-multiplying with the divisor's reciprocal (polars-scalar-divisor)? -/
+/-- May `engine` divide a plan's doubles by multiplying with the divisor's reciprocal? Where its
+table allows `RECIPROCAL` at `fp.div` `rounding`, and its row there names no shim: Polars's `/` does
+so by one value (polars-scalar-divisor), and sverify writes each division with a divisor of the
+dividend's length, which Polars divides as IEEE does (polars-exact-division). -/
 def divRecip (es : List EngineProfile) (engine : String) : Bool :=
   (engineNamed? es engine).any fun ep =>
-    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL"
+    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL" &&
+      !(ep.obs.row? "fp.div" "rounding").any (·.shim.isSome)
 
-#guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
+/-- Sverify's engines, and one whose `/` is Polars's and which no shim writes otherwise. -/
+private def withOutside : List EngineProfile :=
+  builtinEngines ++ (builtinEngines.filter (·.name == "polars")).map fun ep =>
+    { ep with table := { ep.table with name := "outside" }, obs := [] }
+
+#guard (withOutside.filter fun ep => divRecip withOutside ep.name).map (·.name) == ["outside"]
 
 /-- `rule_elem`: the bound on an engine's own error at one call: `extra` times `u` per unit of the
 result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
@@ -595,37 +603,26 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
   | .hof _ _ _, _ => none
 
-/-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as Polars and DuckDB divide them. -/
+/-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as `engine` divides them. -/
 private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : Expr) : Option Rat :=
   letI := Boxes.Ambient.none
-  (exprEps builtinEngines engine env [some (0, true)]
+  (exprEps withOutside engine env [some (0, true)]
     (.bin f (.lit (.float (FloatCode.ofInt 98))) divisor)).map (·.1)
 
--- Polars divides by a literal through the reciprocal, by IEEE division too (#3691), and by a
--- projected constant, which reaches the division as a column (#3690), `0.1` included, whose
--- range the analysis does not know: never exactly; DuckDB divides once.
+-- Sverify's engines divide once (#6687). An engine from outside whose table allows `RECIPROCAL`
+-- takes the reciprocal's bound (#3572), by IEEE division too (#3691) and by a projected constant,
+-- which reaches the division as a column (#3690), `0.1` included, whose range the analysis does not
+-- know.
 #guard letI := Boxes.Ambient.none
   [BinFn.fdiv, .fdivIeee].all fun f =>
   let lit : Expr := .lit (.float (FloatCode.ofInt 49))
   let tenth : Expr := .lit (.float (FloatCode.ofFloat 0.1))
   let env := [lit.absD [] []]
-  divBy49 "duckdb" f [] lit == some 0 && divBy49 "duckdb" f env (.field 0) == some 0 &&
-    (divBy49 "polars" f [] lit).any (0 < ·) &&
-    divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
-    divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
-
--- An engine from outside whose table allows `RECIPROCAL` takes the reciprocal's bound too:
--- Polars's table under another name divides `98 / 49` as Polars does (#3572).
-#guard letI := Boxes.Ambient.none
-  let outside := builtinEngines.filterMap fun ep =>
-    if ep.name == "polars" then some { ep with table := { ep.table with name := "outside" } }
-    else none
-  let lit : Expr := .lit (.float (FloatCode.ofInt 49))
-  let q (es : List EngineProfile) (engine : String) :=
-    (exprEps es engine [] [some (0, true)]
-      (.bin .fdiv (.lit (.float (FloatCode.ofInt 98))) lit)).map (·.1)
-  q (builtinEngines ++ outside) "outside" == q builtinEngines "polars" &&
-    (q builtinEngines "polars").any (0 < ·)
+  (builtinEngines.all fun ep =>
+    divBy49 ep.name f [] lit == some 0 && divBy49 ep.name f env (.field 0) == some 0) &&
+    (divBy49 "outside" f [] lit).any (0 < ·) &&
+    divBy49 "outside" f env (.field 0) == divBy49 "outside" f [] lit &&
+    divBy49 "outside" f [tenth.absD [] []] (.field 0) != some 0
 
 -- An engine's extra error keeps its absolute term where the result's bound is 0 (#3958):
 -- `elemErr` at magnitude 0 is the entry's ulps at subnormal spacing, not 0. No call reaches
@@ -646,18 +643,18 @@ private def markedQuotient (engine : String) : Option (Rat × Bool) :=
   letI := Boxes.Ambient.none
   let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
     (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
-  exprEps builtinEngines engine env [some (0, true), some (0, true)]
+  exprEps withOutside engine env [some (0, true), some (0, true)]
     (.un (.approx 17) (.bin .fdiv (.field 0) (.field 1)))
 
--- `rule_mark` (ruling 432): DuckDB divides exactly, so its bound is the band alone,
--- `k u m + 2⁻¹⁰⁷⁴`; Polars's reciprocal adds its own, and both stay proved.
+-- `rule_mark` (ruling 432): sverify's engines divide exactly, so their bound is the band alone,
+-- `k u m + 2⁻¹⁰⁷⁴`; a reciprocal adds its own, and both stay proved.
 #guard letI := Boxes.Ambient.none
   let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
     (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
   let band := (doubleMag env (.bin .fdiv (.field 0) (.field 1))).map fun m =>
     17 * unitRound * m + pow2 (-1074)
-  markedQuotient "duckdb" == band.map (·, true) &&
-    match markedQuotient "polars", band with
+  (builtinEngines.all fun ep => markedQuotient ep.name == band.map (·, true)) &&
+    match markedQuotient "outside", band with
     | some (e, true), some b => b < e
     | _, _ => false
 
@@ -1294,14 +1291,14 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
       ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
   [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
     ("spark", [true, true, true, true])]
--- A quotient is exact by proof where the engine divides as IEEE 754 does, not where it may take
--- the reciprocal, and nowhere over a black box, whose error of `0` is not proved (#5233).
+-- A quotient is exact by proof, and nowhere over a black box, whose error of `0` is not proved
+-- (#5233).
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
   let owns (e : Expr) := builtinEngines.map fun ep =>
     ((ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
       (.project (.read "t") [.bin .fdiv e (.lit (.float (FloatCode.ofFloat 3)))])).getLastD false)
-  owns (.field 0) == [true, false, true] &&
+  owns (.field 0) == [true, true, true] &&
     owns (.un (.bbox "entropy") (.field 0)) == [false, false, false]
 -- Nor is the sum of a black box, or of a decimal cast to a double, a measure's own by proof.
 #guard letI := Boxes.Ambient.none
@@ -1316,7 +1313,7 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 -- column stays a measure's own, and so does the sum of such sums, but not the sum of a product
 -- (#5255), also where the condition compares the column with a constant. A condition that takes a
 -- column's range from another's (`x = z`) keeps it only where the engine's `z` is its own: a stored
--- column, and a quotient but not on Polars. One that narrows it otherwise (`abs(x) < 1`) doesn't.
+-- column, and a quotient. One that narrows it otherwise (`abs(x) < 1`) doesn't.
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
   let owns (r : Rel) := builtinEngines.map fun ep =>
@@ -1337,7 +1334,7 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
     owns (sumOf (.filter (.window (.read "t") [0] [] [.rowNumber]) (.bin .and (.bin .eq (.field 2)
       (.lit (.int 1))) (.bin .lt (Expr.absOf (.field 1)) (flt 0.5)))) (.field 1)) == [false, false, false] &&
     owns (sumOf (equal (.field 1)) (.field 0)) == [true, true, true] &&
-    owns (sumOf (equal (.bin .fdiv (.field 1) (flt 3))) (.field 0)) == [true, false, true]
+    owns (sumOf (equal (.bin .fdiv (.field 1) (flt 3))) (.field 0)) == [true, true, true]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
@@ -2109,10 +2106,10 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
     { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
   let schemas : Write.Schemas := { lookup := fun _ _ => .null }
   let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
-    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name schemas
+    withOutside.map fun ep => (ep.name, engineStops withOutside ep.name schemas
       (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
       (fun _ => false) r)
-  let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
+  let every (ss : List Stop) := withOutside.map fun ep => (ep.name, ss)
   let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
   let variance : Rel := .aggregate (.read "t") [] [{ fn := .var false true, arg := .field 0 }]
   let median : Rel := .aggregate (.read "t") [] [{ fn := .quantile true 3 1, arg := .field 0 }]
@@ -2120,12 +2117,12 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
   let tiny := ("subnormal divisor", "divide")
   stops [v 0 1e300, v 0 1] none mean == every [("overflow to infinity", "avg")] &&
     stops [v 0 1e300, v 0 1] (some 1000) mean == every [] &&
-    stops [v 0 1e150, v 0 1] none variance == builtinEngines.map (fun ep =>
+    stops [v 0 1e150, v 0 1] none variance == withOutside.map (fun ep =>
       (ep.name, ("overflow to infinity", "variance") ::
-        if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
+        if ep.name == "polars" || ep.name == "outside" then [("variance computed as NaN", "variance")] else [])) &&
     ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
     stops [v 0 1, v 1 2] none quotient == every [] &&
-    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"] &&
+    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["outside"] &&
     -- In a lambda over a list of doubles, each alone and beside a product that can't overflow.
     [[], [.bin .fmul (.field 1) (.field 1)]].all fun (beside : List Expr) =>
       let mapped (body : Expr) := stops [AVal.top, v 0 1] none
@@ -2133,8 +2130,8 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
       let infinite (op : String) := ("overflow to infinity", op)
       mapped (.bin .fmul (.field 0) (flt 2)) == every [infinite "multiply"] &&
         mapped (.un (.fmath .exp) (.field 0)) == every [infinite "exp"] &&
-        mapped (.bin .fdiv (flt 1) (.field 0)) == builtinEngines.map (fun ep =>
-          (ep.name, infinite "divide" :: if ep.name == "polars" then [tiny] else [])) &&
+        mapped (.bin .fdiv (flt 1) (.field 0)) == withOutside.map (fun ep =>
+          (ep.name, infinite "divide" :: if ep.name == "outside" then [tiny] else [])) &&
         mapped (.un .isNull (.field 0)) == every []
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on

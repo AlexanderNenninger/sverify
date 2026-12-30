@@ -163,9 +163,6 @@ from sverify_polars.expr import (
 from sverify_polars.expr import (
     Overflow as Overflow,
 )
-from sverify_polars.expr import (
-    SubnormalDivisor as SubnormalDivisor,
-)
 
 # --- Relations ---------------------------------------------------------------
 
