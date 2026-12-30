@@ -302,21 +302,24 @@ def test_a_route_names_its_class_and_observation(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("shown", "cause"),
+    ("e", "cause"),
     [
-        ("x + y", "+inf minus +inf"),
-        ("10 / n * d", "0 times ±inf"),
-        ("LN(d) / d", "±inf divided by ±inf"),
-        ("a * b - c", "+inf minus +inf"),
-        ('SQRT(d - 1) * "a / b"', "0 times ±inf"),
+        ("d + e", "+inf minus +inf"),
+        ("d - coalesce(e, 0)", "+inf minus +inf"),
+        ("(10 // n) * d", "0 times ±inf"),
+        ('"a - b" * d', "0 times ±inf"),
+        ('"a - b" / d', "±inf divided by ±inf"),
+        ("ln(d) / d", "±inf divided by ±inf"),
         ("d % 2.0", "the remainder of ±inf"),
-        ("LN(d / e)", None),
-        ("CASE WHEN a > 0 THEN b * c ELSE d END", None),
+        ("ln(d)", None),
     ],
 )
-def test_a_domain_error_of_arithmetic_names_the_infinity(shown, cause) -> None:
-    text = str(sv.report._cause(sv.report.Issue("domain error", "$0", True, shown=shown)))
-    assert text == (f" (NaN from {cause}: bound the columns in requires)" if cause else "")
+def test_a_domain_error_of_arithmetic_names_the_infinity(e, cause) -> None:
+    t = {"t": ibis.schema({"d": "float64", "e": "float64", "a - b": "float64", "n": "int64"})}
+    issues = sv.verify(f"SELECT {e} AS q FROM t WHERE n > 0", tables=t).issues
+    # `ln(d)` below the quotient has an error of its own, without a cause.
+    causes = {sv.report._cause(i) for i in issues if i.kind == "domain error"} - {""}
+    assert causes == ({f" (NaN from {cause}: bound the columns in requires)"} if cause else set())
 
 
 def test_a_guarded_logarithm_over_its_column_names_the_infinity() -> None:

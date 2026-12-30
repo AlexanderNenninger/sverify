@@ -566,7 +566,7 @@ def _cause(issue: Issue) -> str:
             f" (NaN where {m[1]} holds both +inf and -inf: bound it in requires, "
             f"e.g. `_.{m[1]}.between(-1e300, 1e300)`)"
         )
-    nan = _NAN_FROM.get(_operator(issue.shown) or "")
+    nan = _NAN_FROM.get(_operator(issue.expr) or "")
     return f" (NaN from {nan}: bound the columns in requires)" if nan else ""
 
 
@@ -580,20 +580,18 @@ _NAN_FROM = {
 }
 
 
-def _operator(shown: str) -> str | None:
-    """The operator that `shown` applies last (`*` in `10 / n * d`): the last one outside
-    parentheses and quotes, `+` and `-` before the others. None where `shown` is no
-    arithmetic."""
-    bare = re.sub(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`", "q", shown)
-    while (inner := re.sub(r"\w*[(\[][^()\[\]]*[)\]]", "f", bare)) != bare:
+def _operator(expr: str) -> str | None:
+    """The operator on doubles that `Issue.expr` applies last, None where that is something
+    else. `expr` has columns by position, each operation in parentheses of its own and a dot
+    after an operator on doubles: `(LN($1) /. $1)`."""
+    bare = re.sub(r'"(?:[^"\\]|\\.)*"', "q", expr)
+    if not bare.startswith("("):
+        return None
+    bare = bare[1:-1]
+    while (inner := re.sub(r"[(\[][^()\[\]]*[)\]]", "f", bare)) != bare:
         bare = inner
-    words = bare.split(" ")
-    operands, operators = words[::2], words[1::2]
-    if not all(re.fullmatch(r"-?[\w.]+(?:[eE][-+]?\d+)?", w) for w in operands):
-        return None
-    if not all(o in ("+", "-", "*", "/", "//", "%") for o in operators):
-        return None
-    return next((o for o in reversed(operators) if o in "+-"), operators[-1] if operators else None)
+    m = re.search(r" ([-+*/%])\. ", bare)
+    return m and m[1]
 
 
 def _sum_assumed(issue: Issue) -> str:
