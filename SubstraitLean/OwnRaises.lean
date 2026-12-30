@@ -259,6 +259,11 @@ def _root_.Substrait.AggFn.mayMeetOneNonFinite : AggFn → AVal → Bool
       (AggFn.var sample sqrt).degenerate [.float c] && varOf sample sqrt [.float c] != Value.null
   | _, _ => false
 
+/-- Does the engine's translation guard the group `g` at `stat_degenerate`? The user's own SQL has no
+such guard, so the engine's value may differ there. -/
+def guardsDegenerate (E : EngineProfile) (g : String) : Bool :=
+  E.obs.any fun (g', o, r) => g' == some g && o == "stat_degenerate" && r.shim.isSome
+
 /-- **The statistics whose value on the engine `E` may be none the reference allows**, each
 argument with the reason and its position, by the engine's own description of the argument
 (`ownValues`):
@@ -273,8 +278,7 @@ argument with the reason and its position, by the engine's own description of th
 def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (X : List String)
     (root : Rel) : List (String × Expr × String) :=
-  let guarded := E.obs.any fun (g, o, r) =>
-    g == some "agg.var" && o == "stat_degenerate" && r.shim.isSome
+  let guarded := guardsDegenerate E "agg.var"
   let X := movingOptions cat X root
   let S := TaintSources.ofReset E.table X
   (raiseSites cat false root).flatMap fun s =>
@@ -293,9 +297,18 @@ def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
           some ("statistic of an infinity", m.arg, s.what)
         else none
 
+/-- **The correlations of the plan, where the engine `E`'s own value may differ from the reference's**
+(ruling 665, R3): DuckDB gives NaN for one pair, for a side whose values are all equal, where the
+reference is NULL, and for a side whose squared deviations underflow to 0, where it is a number
+(duckdb-corr, duckdb-covar-zero-sign). No declared fact excludes such pairs, so each is listed. -/
+def ownCorrelations (E : EngineProfile) (cat : Catalog) (root : Rel) : List (Expr × String) :=
+  if !guardsDegenerate E "agg.stat" then [] else
+  (raiseSites cat false root).flatMap fun s =>
+    (s.measures.filter (·.fn == .corr)).map fun m => (m.arg, s.what)
+
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
 list, by its kind, expression, function and position, and `"raises_tested"`. `ownStatistics` are
-listed there too, by their reason. -/
+listed there too, by their reason, and `ownCorrelations` as `"degenerate correlation"`. -/
 def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X : List String)
     (report : Json) : List (String × Json) :=
   match P.I? with
@@ -315,7 +328,9 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
           | some r => toJson r.name
           | none => Json.null),
         ("at", toJson what)]
-    let statistics := (ownStatistics es E cat A F T X root).eraseDups.map fun (kind, e, what) =>
+    let statistics := ownStatistics es E cat A F T X root ++
+      (ownCorrelations E cat root).map fun (e, what) => ("degenerate correlation", e, what)
+    let statistics := statistics.eraseDups.map fun (kind, e, what) =>
       Json.mkObj [("kind", toJson kind), ("expr", toJson e.render), ("function", Json.null),
         ("at", toJson what)]
     [("raises", Json.arr (rows ++ statistics).toArray), ("raises_tested", toJson found.byRule)]
@@ -507,6 +522,16 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
   on (upTo (FloatCode.ofInt 9)) ["sum_order"] == [] && on big ["sum_order"] == [.field 1] &&
     on big [] == [] && (variancesOn cov big ["sum_order"]).length == 1 && variancesOn cov big == [] &&
     variancesOn cov (upTo (FloatCode.ofInt 9)) ["sum_order"] == []
+-- A correlation is always listed on DuckDB, over a window too, and a covariance never (ruling 665).
+private def pairsOver (f : AggFn) (window : Bool) : Rel :=
+  let pair : Expr := .bin .pair (.field 1) (.field 1)
+  if window then .window (.read "t") [0] [] [.agg { fn := f, arg := pair } [] .all]
+  else .aggregate (.read "t") [.field 0] [{ fn := f, arg := pair }]
+#guard letI := Boxes.Ambient.none
+  (builtinEngines.filter (·.name == "duckdb")).all fun E => [false, true].all fun w =>
+    (ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver .corr w)).length == 1 &&
+      [false, true].all fun sample =>
+        ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w) == []
 -- A sum over a table of any size has the size of `ownRows` rows where its values are small (ruling
 -- 665, H), also of a whole table, in arithmetic and in a sum of such sums. Refused: large values, an
 -- inner sum past `ownSize` and a window's sum. (A factor like `1e300` is the plan's own overflow.)

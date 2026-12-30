@@ -3458,7 +3458,7 @@ def _with_chain(
     for name, r in fused:
         if r.taken is not None and r.taken != own.taken:
             notes.append(f"{name} takes the route {r.taken}")
-        if r.lenses is not None:
+        if r.lenses is not None and r.lenses.floats != "exact":
             notes.append(
                 f"{name} is within its own plan's bound of the portable value; "
                 "the steps after it read that value"

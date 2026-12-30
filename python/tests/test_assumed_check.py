@@ -18,6 +18,7 @@ runs where it does not.
 import json
 import math
 import warnings
+from typing import Any
 
 import ibis
 import pyarrow as pa
@@ -28,6 +29,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
+from sverify import routes
 from sverify._lean_eval import lean_assumed, with_tables
 from sverify.engine import connect, put_table, written_plan
 from sverify.errors import PreconditionError
@@ -164,6 +166,75 @@ def test_an_assumed_issue_in_a_branch_no_row_takes_runs(engine):
     report = sv.verify(expr, ensures=EXACT)
     assert report.assumed
     assert report.run(_con(BAD), engine, optimize=False).num_rows == 3
+
+
+D = ibis.table({"id": "int64", "d": "float64", "l": "array<float64>"}, name="t")
+
+
+def _quotient(top: float, *, guard=lambda d: d > 0) -> Any:
+    return ibis.ifelse(guard(D.d), top / D.d, 0.0)
+
+
+GUARDED = {
+    "greater": lambda top: _quotient(top),
+    "differs": lambda top: _quotient(top, guard=lambda d: d != 0),
+    "else": lambda top: ibis.ifelse(D.d == 0, 0.0, top / D.d),
+    "nested": lambda top: ibis.ifelse(D.id >= 0, _quotient(top), 1.0),
+    "operand": lambda top: 0.5 * _quotient(top),
+    "sum": lambda top: _quotient(top).sum(),
+    "and": lambda top: (D.d > 0) & (top / D.d < 5.0),
+    "lambda": lambda top: D.l.map(lambda e: ibis.ifelse(e > 0, top / e, 0.0)),
+}
+
+
+def _divisors(*ds: float | None):
+    con = connect()
+    rows = [{"id": i, "d": d, "l": [d]} for i, d in enumerate(ds)]
+    schema = pa.schema([("id", pa.int64()), ("d", pa.float64()), ("l", pa.list_(pa.float64()))])
+    put_table(con, "t", pa.Table.from_pylist(rows, schema=schema))
+    return con
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", GUARDED)
+def test_the_check_divides_only_where_the_guard_lets_the_plan_divide(engine, name):
+    """The check of `top / d` keeps the guard that keeps `d = 0` out (#6678): the parser reads a
+    boolean `CASE` as evaluating every branch, and Polars then stopped on the zero."""
+
+    def verified(top):
+        value: Any = GUARDED[name](top)
+        of = D.aggregate(x=value) if name == "sum" else D.select("id", x=value)
+        return sv.verify(of, counterexamples=0)
+
+    report = verified(1.0)
+    assert report.verdict is sv.Verdict.PROVED_WITH_CHECKS
+    if routes.choose(report, engine).refused:
+        # A lambda has no SQL form (#348); a comparison of Polars's quotient isn't exact.
+        assert (name, engine) in {("lambda", "duckdb"), ("lambda", "spark"), ("and", "polars")}
+        return
+    zero, two, null = {
+        "else": (0.0, 0.5, None),
+        "operand": (0.0, 0.25, 0.0),
+        "and": (False, True, None),
+        "lambda": ([0.0], [0.5], [0.0]),
+    }.get(name, (0.0, 0.5, 0.0))
+    got = report.run(_divisors(0.0, 2.0, None), engine)
+    if name == "sum":
+        assert got.column("x").to_pylist() == [0.5]
+    else:
+        rows = sorted(got.to_pylist(), key=lambda r: r["id"])
+        assert [r["x"] for r in rows] == [zero, two, null]
+    # A quotient past the largest double is still caught, before the run.
+    with pytest.raises(PreconditionError, match="assumed"):
+        verified(1e300).run(_divisors(0.0, 1e-300), engine)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_zero_that_the_guard_lets_through_still_refuses_the_run(engine):
+    report = sv.verify(D.select(x=_quotient(1.0, guard=lambda d: d >= 0)), counterexamples=0)
+    assert report.verdict is sv.Verdict.UNPROVED
+    with pytest.raises(sv.errors.UnverifiedRunError):
+        report.run(_divisors(0.0, 2.0), engine)
 
 
 # The values around the edges: sums past 64 bits, products past the largest
