@@ -22,5 +22,5 @@ reads it as before. Delta tables, `from_frame`, `from_files` and `from_query` ga
 
 Let the last refresh on an earlier release finish before you upgrade. If it stopped between its writes, over a source
 of your own that sends deletes, compare the copies in quarantine with the source afterwards. A sink that an earlier
-release left with a wrong row isn't repaired: delete the row from it, or write the node to a new sink if the source still
-has all its rows.
+release left with a wrong row isn't repaired: delete the row from it while the job isn't running, or write the node to a
+new sink if the source still has all its rows.

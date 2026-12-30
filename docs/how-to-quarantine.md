@@ -168,10 +168,15 @@ the source still returns and that passes now: a restarted job doesn't look for i
 One case needs that. A job stops between its two writes, and a source of your
 own deletes a row that this refresh had just read, before the restart. If the
 source's next batch doesn't mention the row, the job can't tell it from a
-purged one. It keeps the row, and the refresh says how many it kept. If the
-source did delete the row, remove it:
+purged one. It keeps the row, and the refresh says how many it kept. If that
+refresh stops too, the next one doesn't say it again.
 
-- If the row is in the sink, delete it there.
+If the source did delete the row, stop the job first, because a running job
+writes the row back. Then remove it, and start the job again:
+
+- If the row is in the sink, delete it there. If the node aggregates, delete
+  the row of its group, and the restarted job computes the group again. Or write
+  the node to a new sink, if the source still has all its rows.
 - If it's in quarantine, delete its entry, and no other. A row that clashed with
   it stays in quarantine. To move that one to the node, have the source delete
   it in one refresh and add it again in the next.
