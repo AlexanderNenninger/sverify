@@ -232,10 +232,17 @@ default lenses apply ([the table](core-semantics.md#the-default-observation)):
 `sv.equivalent(...)` states each component, and a component you leave out
 is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a
 tolerance, and `floats="exact"` asks for the same bits. `verify` checks
-either against the plan's bound on each engine. Where no engine meets it,
-the plan is not proved. The report's `lenses:` line then gives the plan's
-bound, the reason per engine and a tolerance that would do
+either against the plan's bound on each engine, or on DuckDB alone under
+`semantics="duckdb"`. Where no engine meets it, the plan is not proved. The
+report's `lenses:` line then gives the plan's bound, the reason per engine and
+a tolerance that would do
 ([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
+
+A stated `floats` judges the doubles in the result. It says nothing of which
+rows the result has. Under `semantics="duckdb"`, a filter on a window's `SUM`
+of doubles, or a `LIMIT` after a sort by a `SUM`, keeps the rows that DuckDB's
+own sum gives. The exact sum may keep others, and so may the next run.
+`reproducible=sv.equivalent()` refuses such a run.
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. `equal` still takes every NaN as equal to every other.
 A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member).
