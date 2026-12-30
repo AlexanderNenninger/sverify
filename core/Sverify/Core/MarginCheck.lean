@@ -295,9 +295,11 @@ def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   -- The frame is the whole partition, so any order gives its values; one by the
   -- partition's keys where the window has none (an engine may need one).
   let sort' := if sort.isEmpty then part.map fun p => ({ col := p } : SortKey) else sort
-  let w2 := Rel.window r part sort' [.agg m s frame, .agg { fn := .count, arg := .field xi } s frame,
-    .agg { fn := .fsum, arg := (Expr.field xi).fabs } s frame]
-  some ⟨marginCount w2 (n + 3) n t (m.fn == .avg), jx, y, true, false⟩
+  -- `|x|` is a column below the window: the writers take a column as a window's argument.
+  let w2 := Rel.window (.project r [(Expr.field xi).fabs]) part sort'
+    [.agg m s frame, .agg { fn := .count, arg := .field xi } s frame,
+      .agg { fn := .fsum, arg := .field n } s frame]
+  some ⟨marginCount w2 (n + 4) (n + 1) t (m.fn == .avg), jx, y, true, false⟩
 
 /-- **The margin check of a threshold filter**: the count of the groups (or
 rows, for a window's aggregate) that fail it, a plan of one row and one
