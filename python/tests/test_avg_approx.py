@@ -96,9 +96,9 @@ def test_the_plain_mean_is_proved_with_its_band_in_the_report():
     assert band["proved"] and 0 < band["value"] < 1e-1
 
 
-def test_the_mean_adds_polars_division_error_to_its_band(monkeypatch):
-    """`rule_mark` (ruling 432): DuckDB divides exactly, so its entry is the band alone,
-    as before; Polars may divide by the reciprocal (#3690), whose bound adds to it."""
+def test_the_mean_has_one_band_on_each_engine(monkeypatch):
+    """`rule_mark` (ruling 432): each engine divides exactly (Polars since #6687), so
+    its entry is the band alone."""
     import json
 
     from sverify import contracts
@@ -114,8 +114,7 @@ def test_the_mean_adds_polars_division_error_to_its_band(monkeypatch):
     monkeypatch.setattr(contracts, "run_checker", spy)
     verified("SELECT k, AVG(x) AS m FROM t GROUP BY k")
     eps = {e: v["m"] for e, v in json.loads(seen["out"])["epsilon_by_engine"].items()}
-    assert eps["duckdb"]["abs"] == pytest.approx(0.018873791418627696, rel=1e-12)
-    assert eps["polars"]["abs"] > eps["duckdb"]["abs"]
+    assert {v["abs"] for v in eps.values()} == {pytest.approx(0.018873791418627696, rel=1e-12)}
     assert all(v["proved"] == {"abs": True} for v in eps.values())
 
 

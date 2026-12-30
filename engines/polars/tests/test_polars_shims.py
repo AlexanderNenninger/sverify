@@ -890,20 +890,31 @@ def test_double_division_is_exact_by_one_value(mode):
     assert plain != want
 
 
+DIVIDES = (ast.Div, ast.FloorDiv, ast.Mod)
+METHODS = ("truediv", "floordiv", "mod")
+
+
 def test_the_writer_divides_doubles_in_one_function():
-    """The checker takes a quotient on Polars as exact because `fdiv` writes each one (ruling 670,
-    R8). The other `/` is `decimal_avg`'s estimate of a size, which no result reads."""
-    divides = []
+    """The checker takes a quotient on Polars as exact because `fdiv` writes each one (ruling 673,
+    C3). The other `/` is `decimal_avg`'s estimate of a size, which no result reads. `//` and `%`
+    divide integers alone (polars-exact-division)."""
+    divides, others, methods = [], [], []
     for file in sorted(Path(polars_expr.__file__).parent.rglob("*.py")):
-        for f in ast.walk(ast.parse(file.read_text())):
+        tree = ast.parse(file.read_text())
+        for f in ast.walk(tree):
             if isinstance(f, ast.FunctionDef):
                 divides += [
                     f.name
                     for n in ast.walk(f)
-                    if (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div))
-                    or (isinstance(n, ast.Attribute) and n.attr in ("truediv", "__truediv__"))
+                    if isinstance(n, (ast.BinOp, ast.AugAssign)) and isinstance(n.op, ast.Div)
                 ]
+        for n in ast.walk(tree):
+            if isinstance(n, ast.AugAssign) and isinstance(n.op, DIVIDES):
+                others.append(ast.unparse(n))
+            if isinstance(n, ast.Attribute) and n.attr.strip("_").removeprefix("r") in METHODS:
+                methods.append(ast.unparse(n))
     assert divides == ["decimal_avg", "fdiv"]
+    assert (others, methods) == ([], [])
 
 
 def test_a_quotient_past_the_largest_double_stops():
@@ -917,15 +928,18 @@ def test_a_quotient_past_the_largest_double_stops():
         run_plan(con, plan, "polars")
 
 
-def test_a_subnormal_divisor_is_refused():
+def test_a_subnormal_divisor_divides_as_ieee_does():
+    """polars-exact-division: by the reciprocal, `1 / 1e-310`, the quotient would be infinite. One
+    that is past the largest double still stops (ruling 673, C1)."""
     con = connect()
-    con.create("r", FLOATS, [(0, 1.0), (1, 2.0)])
+    con.create("r", FLOATS, [(0, 1e-300), (1, 0.0), (2, 5e-324)])
     plan = written_plan(substrait_json(con, "SELECT x / 1e-310 AS q FROM r", "portable"))
-    with pytest.raises(polars_engine.SubnormalDivisor):
+    got = sorted(run_plan(con, plan, "polars").column("q").to_pylist())
+    assert got == [0.0, 5e-324 / 1e-310, 1e-300 / 1e-310] and math.isinf(1.0 / 1e-310)
+    con.create("big", FLOATS, [(0, 1.0), (1, 2.0)])
+    plan = written_plan(substrait_json(con, "SELECT x / 1e-310 AS q FROM big", "portable"))
+    with pytest.raises(polars_engine.InfiniteResult):
         run_plan(con, plan, "polars")
-    # Without the check the quotient is IEEE's, infinite here: 1 / 1e-310 is past the range.
-    out = polars_engine.run(plan, {"r": con._arrow["r"]}, guards=set())
-    assert math.isinf(out["q"].to_pylist()[0])
 
 
 def test_a_difference_of_zeros_is_a_zero():

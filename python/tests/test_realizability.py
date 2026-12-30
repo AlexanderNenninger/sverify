@@ -158,10 +158,11 @@ def test_shim_counts(table):
     non-finite value (ruling 332). Spark's `writer_sort`, the sort in its ordered `first`,
     `last` and `array_agg` (#2824). Polars's `corr_degenerate_null`, the NULL and NaN cases
     of `COVAR_*` and `CORR` (ruling 374), and DuckDB's, of `CORR`
-    (ruling 665). Spark's integer `power` and `log(b, x)` domain guards (#3740)."""
+    (ruling 665). Spark's integer `power` and `log(b, x)` domain guards (#3740).
+    Polars's `exact_division`, the divisor written at the dividend's length (ruling 673)."""
     assert {k: len(e["shims"]) for k, e in table.items()} == {
         "duckdb": 13,
-        "polars": 16,
+        "polars": 17,
         "spark": 12,
     }
 

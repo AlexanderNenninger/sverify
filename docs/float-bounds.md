@@ -316,7 +316,7 @@ the bound the checker proves on that column (`ε`, below).
   cap (`sv.max_rows`) rule it out, a sum of squared deviations past it under a
   `VARIANCE` or `STDDEV`, a partial sum of the products of the deviations under a
   `COVAR`, a `CORR` whose spreads leave the range above,
-  a subnormal divisor on Polars, a `QUANTILE_CONT` of more than 10^14 values on
+  a `QUANTILE_CONT` of more than 10^14 values on
   DuckDB, a decimal `SUM` whose partial sums leave 128 bits, and on Polars a
   product of decimals past 2^126 - 1 in units of its last place, also in the
   quotient of an `AVG` of a `DECIMAL` with 34 digits

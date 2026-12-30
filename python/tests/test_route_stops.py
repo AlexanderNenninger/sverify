@@ -51,7 +51,7 @@ def decimal_mean(schema: pa.Schema = SCHEMA) -> ibis.Table:
 #: The checks that one engine alone writes, by kind.
 ONLY = {
     NAN: ["polars"],
-    "subnormal divisor": ["polars"],
+    "subnormal divisor": [],  # an engine from outside that divides by the reciprocal (#6687)
     "quantile count beyond 10^14": ["duckdb"],
     WIDE_PRODUCT: ["polars"],
     POSITION: ["duckdb"],
@@ -387,14 +387,14 @@ def test_a_route_lists_a_check_inside_a_lambda(beside):
     pytest.importorskip("sverify_polars")
     t = ibis.table({"l": "array<float64>", "d": "float64"}, name="t")
     exp = t.l.map(lambda e: ibis.least(e, 709.782712893384).exp() * 1.0)  # pyrefly: ignore
-    quotient = t.l.map(lambda e: ibis.ifelse(e > 0, ibis.literal(1e-300) / e, 0.0))
+    inverse = t.l.map(lambda e: ibis.ifelse(e > 0, 1.0 / e, 0.0))  # pyrefly: ignore
     more = {"p": t.d * 2.0} if beside else {}
-    for x, stop in ((exp, (INFINITE, "multiply")), (quotient, ("subnormal divisor", "divide"))):
+    for x, stop in ((exp, (INFINITE, "multiply")), (inverse, (INFINITE, "divide"))):
         report = sv.verify(t.select(x=x, **more), counterexamples=0)
         route = routes.choose(report, "polars")
         assert not route.refused, route.why
         assert route_line(*stop) in route.kept_checks
     con = sv.connect("duckdb")
     con.put("t", pa.table({"l": pa.array([[1e-310, 1.0]], pa.list_(pa.float64())), "d": [1.0]}))
-    with pytest.raises(Exception, match=STOPS["subnormal divisor", "divide"]):
+    with pytest.raises(Exception, match="infinite"):
         report.run(con, "polars")

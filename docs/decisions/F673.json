@@ -1,0 +1,14 @@
+{
+  "id": "F673",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6687, #6686: a plan's division of doubles is exact on Polars, since sverify writes each one with a divisor of the dividend's length (F574), so a quotient takes no reciprocal's bound there, a decision on one is allowed, also in a lambda, and a subnormal divisor stops no run. Under `semantics=\"polars\"` the bound stays, and `%` and `//` of doubles by a divisor Polars may hold as one value stay refused, until a probe compares Polars's own with the written form or F441's amendment A lands. A lambda has bound 0 where its list and its body are exact, for the kinds the body decides element by element (`any_match`, `all_match`, `transform`, `filter`), not proved; another kind has no bound. A comparison of lists or structs of doubles is a jump like one of doubles. A sink that Polars filled with the reciprocal's quotients and that moved to another engine keeps them.",
+  "issues": [
+    6687,
+    6686
+  ],
+  "source": "fable-ruling-673-6687-6686-polars-divides-a-plans-doubles-exactly-by-the-written-form-and-the-modulus-waits-for-a-probe-of-polars-own.md",
+  "note": "Applies F574 (R1's form, amendment C's rule on the sink), F670, F441, F275 and F573. No MEANING_CHANGES entry: a run that stopped at a subnormal divisor now returns, and no plan computes other rows."
+}

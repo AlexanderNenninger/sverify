@@ -73,7 +73,6 @@ def _moves(queries: dict[str, Any], on_spark: str) -> Any:
 
 OTHERWISE = {
     "log10": lambda t: t.select("id", y=t.x.log10()),
-    "x / 3": lambda t: t.select("id", y=t.x / 3),
     "an exact sum beside another double": lambda t: (
         t.group_by("g").aggregate(s=t.x.sum(), n=t.count()).mutate(y=_.s / 3)
     ),
@@ -81,6 +80,8 @@ OTHERWISE = {
 }
 ALIKE = {
     "x": lambda t: t.select("id", "x"),
+    # Polars's quotient is DuckDB's since #6687, so ruling 654's rule no longer applies.
+    "x / 3": lambda t: t.select("id", y=t.x / 3),
     "x * 2 + 1": lambda t: t.select("id", y=t.x * 2 + 1),
     "sqrt": lambda t: t.select("id", y=t.x.sqrt()),
     "max": lambda t: t.group_by("g").aggregate(y=t.x.max()),
@@ -264,8 +265,10 @@ def test_another_version_of_the_engine_resumes(tmp_path, monkeypatch):
     assert started.startswith("resumed from") and "9.9.9" in started
 
 
-def test_a_source_that_forgot_rows_stops_the_node(tmp_path):
-    """Computed again, the node would lose the final buckets that only its sink holds."""
+@pytest.mark.parametrize("rounded", [True, False], ids=["log10", "a quotient"])
+def test_a_source_that_forgot_rows_stops_the_node(tmp_path, rounded):
+    """Computed again, the node would lose the final buckets that only its sink holds. A quotient
+    is the same on both engines (#6687), so ruling 654 lets its node go on."""
     path, out = str(tmp_path / "s"), str(tmp_path / "out")
     start = d.datetime(2026, 1, 1)
 
@@ -275,7 +278,8 @@ def test_a_source_that_forgot_rows_stops_the_node(tmp_path):
 
     @sv.transform(requires={"t": [sv.arrives_within("ts", "PT1H"), _.x.between(0.1, 40)]})
     def hourly(t):
-        return t.group_by(t.ts.truncate("h").name("h")).aggregate(n=t.count()).mutate(y=_.n / 3)
+        counted = t.group_by(t.ts.truncate("h").name("h")).aggregate(n=t.count())
+        return counted.mutate(y=(_.n + 1).log10() if rounded else _.n / 3)
 
     def job():
         return hourly(DeltaSource(path, name="t")).write(DeltaSink(out))
@@ -287,8 +291,12 @@ def test_a_source_that_forgot_rows_stops_the_node(tmp_path):
     DeltaTable(path).delete("ts < '2026-01-01T02:00:00'")
     job().refresh(engine="duckdb")
     held = _rows(out)
-    with pytest.raises(SinkKept):
-        job().refresh(engine="polars")
+    if rounded:
+        with pytest.raises(SinkKept):
+            job().refresh(engine="polars")
+    else:
+        (done,) = job().refresh(engine="polars").nodes
+        assert str(done.started).startswith("resumed")
     assert _rows(out) == held
 
 

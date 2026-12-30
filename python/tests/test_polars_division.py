@@ -129,33 +129,30 @@ def test_a_sink_on_duckdb_resumes(nodes: Any, root: Path, name: str) -> None:
         assert stored(sink) == EXACT[name]
 
 
-@pytest.mark.parametrize("changed", [False, True])
-def test_a_sink_moved_off_polars_is_computed_again_once(
-    nodes: Any, root: Path, changed: bool
-) -> None:
-    """Polars and DuckDB may round a quotient differently, so the node doesn't go on from the
-    reciprocal's (ruling 654). It did, and a change to one of those rows stopped every refresh."""
-    want = dict(EXACT["quotient"])
-    assert stored(root / "quotient") != want
-    if changed:
-        DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate="i = 3")
-        want[3] = 2.0
-    for started in ("computed: the engine changed", "resumed"):
-        (done,) = nodes.node("quotient", root).refresh(engine="duckdb").nodes
-        assert str(done.started).startswith(started)
-        assert stored(root / "quotient") == want
-
-
 @pytest.mark.parametrize("lost", [0, 2])
-def test_a_sink_moved_off_polars_stops_over_a_source_that_may_forget(
-    nodes: Any, root: Path, lost: int
+@pytest.mark.parametrize("name", ["quotient", "forgets"])
+def test_a_sink_moved_off_polars_keeps_its_quotients(
+    nodes: Any, root: Path, name: str, lost: int
 ) -> None:
-    """Computed again, the node could lose rows that only the sink has: it goes to a new sink."""
-    before = stored(root / "forgets")
+    """A quotient is the same on both engines now, so the node goes on (ruling 654), also from
+    those that 0.12.1 rounded by the reciprocal (ruling 673, Q2)."""
+    before = stored(root / name)
+    assert before != EXACT[name]
     for _ in range(2):
-        with pytest.raises(SinkKept, match="the engine changed.*may round a double differently"):
-            nodes.node("forgets", root, held=nodes.IDS[lost:]).refresh(engine="duckdb")
-        assert stored(root / "forgets") == before
+        (done,) = nodes.node(name, root, held=nodes.IDS[lost:]).refresh(engine="duckdb").nodes
+        assert str(done.started).startswith("resumed")
+        assert stored(root / name) == before
+
+
+def test_a_change_to_such_a_quotient_stops_the_refresh(nodes: Any, root: Path) -> None:
+    """As on 0.12.1: the change looks for the exact quotient, and nothing is stored."""
+    before = stored(root / "quotient")
+    wrong = min(i for i, q in before.items() if q != EXACT["quotient"][i])
+    DeltaTable(str(root / "in")).update(updates={"x": "98.0"}, predicate=f"i = {wrong}")
+    for _ in range(2):
+        with pytest.raises(ValueError, match="changes delete rows that are not in the inputs"):
+            nodes.node("quotient", root).refresh(engine="duckdb")
+        assert stored(root / "quotient") == before
 
 
 @pytest.mark.parametrize("below", ["", "WHERE g = 1"])

@@ -225,9 +225,11 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   reciprocal (`fl(x · fl(1/y))`, polars-scalar-divisor): `(εa / lb)(1 + u)² +
   (3u + u²)(ma / lb) + (u (1 + u)(ma + εa) + 2u) t` (`rule_div_recip`), stated only where
   `lb ≥ t`, so `1 / y` is finite. It is at least `rule_div`'s term by term
-  (`rule_div_le_recip`). A divisor Polars holds at the frame's height divides exactly
-  (`Rel.polarsHeld`, ruling 441); every other Polars division takes it, IEEE division
-  too (#3691);
+  (`rule_div_le_recip`). An engine takes it whose table allows `RECIPROCAL` and whose row names no
+  shim (`divRecip`), IEEE division too (#3691). sverify writes Polars's divisions to be exact, so it
+  takes `rule_div` (ruling 673), except where the request names Polars's own semantics
+  (`Parsed.ownDivision`): there only a divisor held at the frame's height is exact
+  (`Rel.polarsHeld`, ruling 441);
 * `abs`, negation: `εa` (`rule_abs`); `FLOOR`, `CEIL`, `ROUND`: `εa + 1`
   (`rule_floor`, `rule_ceil`, `rule_round`); a cast to an integer: `εa + 2`
   (`rule_trunc`); `sqrt` of `a ≥ εa`: `Δ (1 + u) + 2u (√ha + t)`,
@@ -631,6 +633,16 @@ private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : E
     (divBy49 "outside" f [] lit).any (0 < ·) &&
     divBy49 "outside" f env (.field 0) == divBy49 "outside" f [] lit &&
     divBy49 "outside" f [tenth.absD [] []] (.field 0) != some 0
+
+-- Each kind of lambda over an exact list: a body that divides is exact where the division is, and one
+-- that rounds has no bound (ruling 673, R5).
+#guard letI := Boxes.Ambient.none
+  [HoFn.anyMatch, .allMatch, .transform, .filter].all fun f =>
+  let quotient : Expr := .bin .fdiv (.field 0) (.lit (.float (FloatCode.ofInt 49)))
+  let eps (engine : String) (body : Expr) :=
+    exprEps withOutside engine [AVal.top] [some (0, true)] (.hof f (.field 0) body)
+  eps "polars" quotient == some (0, false) && eps "outside" quotient == none &&
+    eps "polars" (.un (.fmath .log10) (.field 0)) == none
 
 -- An engine's extra error keeps its absolute term where the result's bound is 0 (#3958):
 -- `elemErr` at magnitude 0 is the entry's ulps at subnormal spacing, not 0. No call reaches
