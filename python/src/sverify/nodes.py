@@ -1393,23 +1393,22 @@ def _first_line(e: Exception) -> str:
 
 
 def _carry_expired(view: IncrementalView, sink: Sink, stored: Stored) -> None:
-    """`view` resumed from `stored`, and carries on the record's count of
-    expired rows."""
+    """`view` resumed from `stored`, and carries on the record's final buckets and its count
+    of expired rows."""
     record = stored.retention
-    view._refuse_other_buckets(record, stored.location)
-    unknown = None if _may_hold_final(sink, stored) else 0
-    view.expired_rows = unknown if record is None else record.get("expired")
-    view.past_retention = record
+    view._take_retention(record, stored.location)
+    if record is not None:
+        return
+    # A record of 0.11 or earlier: its rows show some final buckets.
+    view.expired_rows = None if _may_hold_final(sink, stored) else 0
     spec = view.retention
-    if record is None and spec is not None and sink.keeps_retired:
-        # A record of 0.11 or earlier: its rows show some final buckets.
+    if spec is not None and sink.keeps_retired:
         from sverify.io._sink import _certainly_final
 
         certain = _certainly_final(view, stored)
         if certain is not None:
             final = spec.start(certain).isoformat()
-            record = {"column": spec.column, "final_through": final}
-    view._floor_watermark(record)
+            view._floor_watermark({"column": spec.column, "final_through": final})
 
 
 def _refuse_expired(view: IncrementalView, sink: Sink, stored: Stored, why: str) -> None:
