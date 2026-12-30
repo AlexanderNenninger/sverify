@@ -36,7 +36,7 @@ CONDITIONS = {
     "ranges in": lambda c: sv.non_overlapping("lo", "hi", by=c),
     "ranges from": lambda c: sv.non_overlapping(c, "hi"),
     "ranges to": lambda c: sv.non_overlapping("lo", c),
-    "references": lambda c: sv.references(c, "u", c),
+    "references": lambda c: sv.references(c, to=("u", c)),
     "not null": lambda c: f'"{c}" IS NOT NULL',
 }
 #: The rows added to `_good` that break each condition once.
@@ -82,7 +82,7 @@ def test_a_run_checks_a_condition_whatever_its_columns_are_called(kind: str, eng
         t, u = f"t{i}", f"u{i}"
         cond = CONDITIONS[kind](name)
         if kind == "references":
-            cond = sv.references(name, u, name)
+            cond = sv.references(name, to=(u, name))
         good = _good(name)
         con.put(t, good)
         con.put(u, good)
@@ -97,11 +97,12 @@ def test_a_run_checks_a_condition_whatever_its_columns_are_called(kind: str, eng
 
 
 @pytest.mark.parametrize("engine", PROFILED)
-@pytest.mark.parametrize("kind", [k for k in CONDITIONS if k != "references"])
+@pytest.mark.parametrize("kind", ["unique", "unique of two", "not null"])
 def test_a_pipeline_checks_a_condition_whatever_its_columns_are_called(
     kind: str, engine: str
 ) -> None:
-    """The first build, a batch that keeps the condition and one that breaks it."""
+    """The first build, a batch that keeps the condition and one that breaks it, for the conditions
+    that a pipeline checks on a batch (#219)."""
     on = _on(engine)
     for name in NAMES if engine != "spark" else NAMES[:4]:
         source = StaticSource(_good(name), name="t")
@@ -109,10 +110,7 @@ def test_a_pipeline_checks_a_condition_whatever_its_columns_are_called(
         step: Any = sv.transform(requires=requires)(lambda t, name=name: t.select(name, "x"))
         node = step(source)
         node.refresh(engine=on)
-        more = {"c": 5, "x": 5, "lo": 100, "hi": 200}
-        if kind == "ranges to":
-            more["lo"] = 4
-        source.apply(Changes(inserts=_table(name, more)))
+        source.apply(Changes(inserts=_table(name, {"c": 5, "x": 5, "lo": 100, "hi": 200})))
         node.refresh(engine=on)
         assert node.to_arrow().num_rows == 3, name
         with pytest.raises(PreconditionError):
