@@ -5536,16 +5536,21 @@ class Pipeline:
                 out[t] = now.with_more(old)
         return out
 
-    def _brought_again(self, t: str, ch: pa.Table) -> tuple[pa.Table, Quarantined | None]:
+    def _brought_again(
+        self, t: str, ch: pa.Table, given: pa.Table
+    ) -> tuple[pa.Table, Quarantined | None]:
         """The change `ch`, the first after a stop between the quarantine's
         write and the sink's, and the rows set aside before it. It may bring rows
-        again that the quarantine table had: each counts once, by the larger number."""
+        again that the quarantine table had: each counts once, by the larger number.
+        `given` is `ch` before its deletes took out copies that it adds: such a copy
+        may be one of the lost batch's (#6681)."""
         q, more = self.quarantined.get(t), self.beyond.get(t)
         if t not in self.ahead or not more:
             return ch, q
         keys, seed = list(more), self.seed[t]
         rows = rows_of(seed.weighted(keys))
-        brought = self.store.weights_in(positive(ch), to_schema(rows, rows_of(ch).schema))
+        added = self.store.consolidated(positive(given))
+        brought = self.store.weights_in(added, to_schema(rows, rows_of(ch).schema))
         kept = self.store.consolidated(weighted(_as_arrow(self.con.get(t)), 1))
         base = self.store.weights_in(kept, to_schema(rows, rows_of(kept).schema))
         beside = seed.repeated({label(c): c.cols for c in self._rules(t)[1]})
@@ -6254,9 +6259,11 @@ class Pipeline:
                     recompute.add(t)
                 if t in others and self._lateness(t):
                     detail += "; its watermark starts from the new table"
+                given = ch
             else:
                 held = self.con.schema(t)
-                ch = self.store.consolidated(change_table(batch.changes, held, batch.schema))
+                given = change_table(batch.changes, held, batch.schema)
+                ch = self.store.consolidated(given)
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
@@ -6291,7 +6298,7 @@ class Pipeline:
                 # source's own table at `end`, never its table read later; no copy here.
                 whole[t] = read(src.snapshot, batch.end).table
             counts = inserted_count(ch), deleted_count(ch)
-            ch, aside = self._brought_again(t, ch)
+            ch, aside = self._brought_again(t, ch, given)
             if self._quarantining(t):
                 moves = self._split_batch(t, ch, batch.end, aside)
                 ch, moved[t] = moves.kept, moves

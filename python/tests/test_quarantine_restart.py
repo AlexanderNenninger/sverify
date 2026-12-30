@@ -421,6 +421,35 @@ def test_a_row_sent_again_in_a_lost_batch_counts_once(
             assert lake.aside_rows() == {r: c for r, c in aside.items() if c}
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("other", [False, True])
+@pytest.mark.parametrize("gone", [1, 2, 3])
+@pytest.mark.parametrize("lost", [1, 2])
+@pytest.mark.parametrize("copies", [1, 2, 3])
+def test_a_copy_of_a_lost_batch_that_is_deleted_counts_once(
+    tmp_path, monkeypatch, copies, lost, gone, other, engine
+) -> None:
+    """The source adds copies of a row in the lost batch, and deletes some before the
+    restart, or adds another row of its key too (#6681)."""
+    row, new = (1, 1, 2), (1, 1, 3)
+    lake, log = Lake(tmp_path), [(True, row)] * copies
+    lake.source = lambda: Log(log, set())  # type: ignore[method-assign]
+    lake.job().refresh(engine=engine)
+    log += [(True, row)] * lost
+    stop_between(monkeypatch, lake.job())
+    gone = min(gone, copies + lost)
+    log += [(False, row)] * gone + [(True, new)] * other
+    left = copies + lost - gone
+    for _again in range(2):
+        lake.job().refresh(engine=engine)
+        aside = {row: left, new: 1} if other and left else {row: left - 1}
+        assert lake.aside_rows() == {r: c for r, c in aside.items() if c > 0}
+        assert lake.out() == [1] * (not other or not left) * (left + other > 0)
+    log += [(False, row)] * left
+    lake.job().refresh(engine=engine)
+    assert (lake.out(), lake.aside_rows()) == ([1] * other, {})
+
+
 def test_a_stop_may_change_why_a_row_is_set_aside(tmp_path, monkeypatch) -> None:
     """Row 2 has the second key of row 1, which is stored and forgotten. The lost batch
     set it aside for its first key, with row 3."""
