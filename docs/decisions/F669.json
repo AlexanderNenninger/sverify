@@ -9,5 +9,5 @@
     6663
   ],
   "source": "fable-ruling-669-6663-a-source-that-keeps-every-column-is-refused-on-spark-at-the-first-run-where-a-column-holds-a-map.md",
-  "note": "Applies F438 (C2). One predicate says what Spark can't compare, for this refusal and for the stand-in that leaves out an unread column. Declined: refusing at the first refresh with a delete, where a job stops after months with its sink on Spark, and keeping a map as a list of its entries, which needs a rule for their order. It stops jobs that only add rows and work today, so the upgrading notes name it. A view or a condition that reads the map is as before. No entry in `MEANING_CHANGES`."
+  "note": "Applies F438 (C2). One predicate says what Spark can't compare, for this refusal and for the stand-in that leaves out an unread column. Declined: refusing at the first refresh with a delete, where a job stops after months with its sink on Spark, and keeping a map as a list of its entries, which needs a rule for their order. It stops jobs that only add rows and work today, so the upgrading notes name it. A view or a condition that reads the map is as before. Amended 2026-12-30 (amendment A): a move into the quarantine at a start works on Spark today; a later batch that moves or deletes a row does not, and the job does not recover, so the refusal stands. No entry in `MEANING_CHANGES`."
 }

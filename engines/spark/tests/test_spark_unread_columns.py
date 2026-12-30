@@ -248,12 +248,16 @@ def test_a_map_that_nothing_reads(tmp_path, kind, policy, spark):
     """Spark compares no maps, and a quarantine tells rows apart by every column: refused at
     the first run, not at the first delete (#6663). Otherwise a delete goes on."""
     deltalake = pytest.importorskip("deltalake")
+    from sverify._quarantine import decode_row
     from sverify.io import DeltaSink, DeltaSource
 
     arrow, value = MAPS[kind]
-    rows = pa.table({"id": pa.array([1, 2], pa.int64()), "c": pa.array([value, value], arrow)})
+    given = [1, 2] if policy == "error" else [-1, 1, 2]
+    rows = pa.table({"id": pa.array(given, pa.int64()), "c": pa.array([value] * len(given), arrow)})
     path, out = str(tmp_path / "t"), str(tmp_path / "out")
     deltalake.write_deltalake(path, rows)
+    if policy == "hold":
+        deltalake.DeltaTable(path).delete("id < 0")
     step = sv.transform(requires={"t": [_.id > 0]}, on_violation=policy)(lambda t: t.select("id"))
 
     def refreshed(engine):
@@ -268,6 +272,9 @@ def test_a_map_that_nothing_reads(tmp_path, kind, policy, spark):
             with pytest.raises(UnsupportedError, match='column `c` .*map.*"error"'):
                 refreshed(spark)
         assert deltalake.DeltaTable(out).version() == filled
+        if policy == "quarantine":  # its table can still be read, the map included
+            (aside,) = deltalake.DeltaTable(out + "_quarantine").to_pyarrow_table().to_pylist()
+            assert decode_row(aside["row"]) == rows.slice(0, 1).to_pylist()[0]
         return
     assert refreshed(spark) == [1, 2]
     deltalake.DeltaTable(path).delete("id = 1")
