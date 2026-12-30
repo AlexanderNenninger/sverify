@@ -69,7 +69,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from sverify import _plan_read, _reply
 from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
-from sverify._lean_tables import checker_engines
+from sverify._lean_tables import checker_engines, semantics_engine
 from sverify._meta import release as _release
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.observation import Lenses, Within, rounded_up
@@ -245,8 +245,10 @@ class Route:
     `docs/core-semantics.md`): `"exact"`, `"observed"` (equal
     to a result the portable semantics allows up to `observation`), `"shim"`, or
     `"refused"` for a refusal; the worst over the options the proof depends
-    on; `"exact"` where the tables give no class for those options. None only for a run with
-    `unverified=True`, which no proof reaches."""
+    on; `"exact"` where the tables give no class for those options. On a `"native"` or
+    `"transfer"` route `"exact"` says that the proof covers every outcome of the engine;
+    doubles an aggregate adds up are still only within the engine's bound. None only for a
+    run with `unverified=True`, which no proof reaches."""
     evidence: Evidence | None = None
     """How well the engine's result is known to agree with the one the plan was
     verified on: `"proved"` where the agreement follows from what the engine's profile
@@ -1056,6 +1058,11 @@ def open_members(engine: str, report: Report) -> str | None:
     )
 
 
+def _value_of(report: Report) -> str:
+    """The value a stated tolerance is measured from: the one the report's semantics gives."""
+    return "the portable profile's value" if report.semantics == "portable" else "the plan's value"
+
+
 def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     """A problem of the checker's realization (`Realize.lean`) in words."""
     from sverify.observation import Within, from_json
@@ -1108,10 +1115,16 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     if code == "unbounded":
         why = f" ({p['why']})" if p.get("why") else ""
         asks = stated.floats if isinstance(stated.floats, Within) else "exact doubles"
+        kind = report.output.get(col)
+        cap = (
+            ""
+            if getattr(kind, "is_nested", bool)()
+            else "bound the column with sv.max_rows(n) in requires, "
+        )
         text = (
-            f"{col} has no bound on its distance to the portable profile's value{why}, and the "
-            f'postcondition asks {asks}: state sv.equivalent(floats="plan"), bound the '
-            "column with sv.max_rows(n) in requires, or run with unverified=True"
+            f"{col} has no bound on its distance to {_value_of(report)}{why}, and the "
+            f'postcondition asks {asks}: state sv.equivalent(floats="plan"), {cap}'
+            "or run with unverified=True"
         )
         return f"{where}: {text}{cited}"
     if code == "held_unbounded":
@@ -1137,7 +1150,7 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     shown = _shown_bounds(bounds)
     want = str(stated.floats) if isinstance(stated.floats, Within) else "exact doubles"
     text = (
-        f"{col} is within {shown} of the portable profile's value, and the postcondition "
+        f"{col} is within {shown} of {_value_of(report)}, and the postcondition "
         f"asks {want}: "
         f"state sv.equivalent(floats={_smallest(bounds)}) or looser in ensures, "
         'or sv.equivalent(floats="plan") for the plan\'s own bound'
@@ -1186,36 +1199,72 @@ def plan_bound(epsilon: Mapping[str, Mapping[str, Any]] | None) -> Within | None
     )
 
 
+def _judged(report: Report) -> tuple[str, ...]:
+    """The engines whose doubles decide whether a stated `floats` is met: under an engine's own
+    semantics that engine alone, else each one the checker's own tables profile, of which one
+    is enough."""
+    own = semantics_engine(report.semantics)
+    return checker_engines() if own is None else (own,)
+
+
+def floats_unmet_by(report: Report) -> str:
+    """Who doesn't meet the stated `floats` of a report with `floats_unmet`, with its verb."""
+    from sverify import _engines
+
+    own = semantics_engine(report.semantics)
+    return "no engine meets" if own is None else f"{_engines.title(own)} doesn't meet"
+
+
 def floats_on(report: Report) -> dict[str, list[str]]:
     """For an observation that states its doubles (`floats="exact"` or a
-    tolerance), per engine the checker's own tables profile
-    (`checker_engines`), the problems that observation meets on the
-    engine's doubles and the plan's bound (`epsilon`) does not: empty where
-    the engine meets it (the checker's `"floats_added"`). Empty under any
-    profile but the portable profile's (a native route is exact), and for a plan
-    without doubles.
+    tolerance), per engine it is judged on (`_judged`), the problems that
+    observation meets on the engine's doubles and the plan's bound
+    (`epsilon`) does not: empty where the engine meets it (the checker's
+    `"floats_added"`). Empty for a plan without doubles.
+
+    An engine's own semantics is judged like the portable one, on that
+    engine (#6654, ruling 667): its scalar operations are exact, and doubles
+    an aggregate adds up are within the engine's bound, where it has one.
 
     The engines are the checker's, never the installed ones: a portable
     verdict is a function of the plan, its observation and the checker's
     answer, and installing an engine package changes where a plan runs, not
     whether it is verified (#3652, ruling 409). An out-of-tree engine's
-    doubles are judged on its own route.
+    doubles are judged on its own route, or under its own semantics.
 
     Fails closed (#3099): an engine the request named that the checker's
     answer has no verdict for (a pass that failed leaves the section empty)
     has that as its problem, and with no engine judged at all the
     observation is unmet."""
-    if report.lenses.floats == "plan" or report.semantics != "portable":
+    if not _states_floats(report):
         return {}
-    if not any(getattr(t, "is_floating", bool)() for t in report.output.values()):
-        return {}
-    out: dict[str, list[str]] = {}
-    for e in checker_engines():
-        if (v := verdict(report, e)) is None:
-            out[e] = [f"the checker gave no verdict on {e}"]
-        elif v.get("profile") is not False:
-            out[e] = [_problem(e, p, report) for p in v.get("floats_added", ())]
-    return out or {"any engine": ["no engine has a table of choices for the plan's doubles"]}
+    judged = [e for e in _judged(report) if (verdict(report, e) or {}).get("profile") is not False]
+    return {e: _floats_missed(report, e) for e in judged} or {
+        "any engine": ["no engine has a table of choices for the plan's doubles"]
+    }
+
+
+def _states_floats(report: Report) -> bool:
+    """Whether the report's observation states its doubles, and its output has one, also inside
+    a list. The checker bounds no list as a whole, so one that isn't exact on the engine is a
+    miss (`Epsilon.openNested`, #6668)."""
+    from sverify._enums import holds
+
+    return report.lenses.floats != "plan" and any(
+        hasattr(t, "is_floating") and holds(t, lambda x: x.is_floating())
+        for t in report.output.values()
+    )
+
+
+def _floats_missed(report: Report, engine: str) -> list[str]:
+    """What the stated `floats` meets on `engine`'s doubles and the plan's bound does not, as the
+    checker says; that it says nothing is a problem too."""
+    v = verdict(report, engine)
+    if v is None:
+        return [f"the checker gave no verdict on {engine}"]
+    if (added := v.get("floats_added")) is None:
+        return [f"the checker gave no verdict on {engine}'s doubles"]
+    return [_problem(engine, p, report) for p in added]
 
 
 def evidence_on(report: Report) -> dict[str, Realized]:
@@ -1660,7 +1709,7 @@ def not_verified(report: Report) -> str:
     if report.floats_unmet:
         first = next(ps[0] for ps in report._floats_on.values() if ps)
         want = "exact doubles" if report.lenses.floats == "exact" else "tolerance on doubles"
-        parts.append(f"no engine meets the lenses' {want}: {first}")
+        parts.append(f"{floats_unmet_by(report)} the lenses' {want}: {first}")
         see.append("report.details()")
     if report.needs:
         see.append("report.needs")
@@ -1904,6 +1953,9 @@ def choose(
         if (members := open_members(e, report)) is not None:
             return refuse(members)
         if kind != "translated":
+            # The report is proved where one engine meets the stated doubles; this run is on `e`.
+            if _states_floats(report) and (missed := _floats_missed(report, e)):
+                return refuse("; ".join(missed))
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every
             # outcome is one the proof covers. A function kept inside its domain by a
