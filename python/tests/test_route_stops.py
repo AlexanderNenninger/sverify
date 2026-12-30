@@ -379,3 +379,22 @@ def test_a_stored_node_lists_the_check_of_its_query(tmp_path):
 
 def means_of(t):
     return t.aggregate(x=t.d.mean())
+
+
+@pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside a product"])
+def test_a_route_lists_a_check_inside_a_lambda(beside):
+    """#6655: a check inside a lambda was listed only where another column kept one too."""
+    pytest.importorskip("sverify_polars")
+    t = ibis.table({"l": "array<float64>", "d": "float64"}, name="t")
+    exp = t.l.map(lambda e: ibis.least(e, 709.782712893384).exp() * 1.0)  # pyrefly: ignore
+    quotient = t.l.map(lambda e: ibis.ifelse(e > 0, ibis.literal(1e-300) / e, 0.0))
+    more = {"p": t.d * 2.0} if beside else {}
+    for x, stop in ((exp, (INFINITE, "multiply")), (quotient, ("subnormal divisor", "divide"))):
+        report = sv.verify(t.select(x=x, **more), counterexamples=0)
+        route = routes.choose(report, "polars")
+        assert not route.refused, route.why
+        assert route_line(*stop) in route.kept_checks
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"l": pa.array([[1e-310, 1.0]], pa.list_(pa.float64())), "d": [1.0]}))
+    with pytest.raises(Exception, match=STOPS["subnormal divisor", "divide"]):
+        report.run(con, "polars")
