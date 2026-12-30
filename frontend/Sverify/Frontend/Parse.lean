@@ -786,6 +786,13 @@ def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
 literals. -/
 def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
 
+/-- Is the value one of the expression's own literals, or an element of one, whatever the row's
+columns are? A `CASE`'s conditions choose among them. -/
+def _root_.Substrait.Expr.fromLiterals : Expr → Bool
+  | .ifThen _ t e => t.fromLiterals && e.fromLiterals
+  | .un (.listElement _) a => a.fromLiterals
+  | e => !e.readsField
+
 /-- The width of a computed column that may be a `FLOAT` though its width isn't tracked (a
 list's element, a black box's result): no width a type has, and wide wherever integers ask. -/
 def untracked : Nat := 65
@@ -1012,9 +1019,9 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
         if (holdsDouble ks.get e || !e.readsField) && !e.isDouble ks bs then 32 else eb ks bs e
       else match intTagBits? ty with
         | some n =>
-          -- One that reads no column and has no kind has the plan's: an element of a `NULL` list, or
-          -- of one that begins with a `NULL`.
-          let isOpen := !e.readsField && e.kind ks.get == .other
+          -- A value of the plan's literals without a kind has the plan's type: an element of a
+          -- `NULL` list, or of one that begins with a `NULL`.
+          let isOpen := e.fromLiterals && e.kind ks.get == .other
           if holdsDouble ks.get e && !isOpen || result && e matches .ifThen .. then eb ks bs e
           else n
         | none => eb ks bs e

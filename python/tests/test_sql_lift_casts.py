@@ -389,6 +389,7 @@ def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
         ("([[NULL::INTEGER], [7::INTEGER]])[2][1]", pa.int32()),
         ("([[NULL::INTEGER], [7::INTEGER]])[1][1]", pa.int32()),
         ("([NULL::BIGINT, 7])[1]", pa.int64()),
+        ("(CASE WHEN id > 0 THEN [NULL::INTEGER, 7::INTEGER] END)[2]", pa.int32()),
     ],
 )
 def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
@@ -399,7 +400,8 @@ def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
     out = report.run(con, "duckdb")
     assert report.output["o"] == ibis.schema(pa.schema([("o", want)]))["o"]
     assert out.schema.field("o").type == want
-    assert out.to_pylist() == duckdb.sql(f"SELECT {value} AS o").to_arrow_table().to_pylist()
+    native = duckdb.sql(f"SELECT {value} AS o FROM (SELECT 1 AS id)")
+    assert out.to_pylist() == native.to_arrow_table().to_pylist()
 
 
 @pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])
