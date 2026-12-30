@@ -512,10 +512,12 @@ within `(γₙ + 4u) · Σ(|xᵢ| + tiny) / n` of the portable profile's
 `|fl(v − t)| > fl(cₙ · fl(fl(A + n · tiny) / n))`, `cₙ = (8n + 32) · 2⁻⁵³`
 (`StdModel.check_sound_avg`, `StdModel.margin_check_avg`).
 
-A row's value against its partition's window `SUM` or `AVG` over the whole
-partition (`x > AVG(x) OVER (PARTITION BY k)`) has the same check per row.
-The bound comes from the partition's count and `Σ|x|`, and the threshold is
-the row's own value. The check plan computes `v − t` and the margin once
+A partition's window `SUM` or `AVG` over the whole partition has the same check
+per row, against the row's own value (`x > AVG(x) OVER (PARTITION BY k)`) or a
+constant (`SUM(x) OVER (PARTITION BY k) > 0.5`). The bound comes from the
+partition's count and `Σ|x|`. DuckDB's own semantics gives an infinite or NaN sum by a
+`CASE` on the partition's `MAX` and `MIN`. The check reads the sum inside it, as it does for a
+group's sum (`margin_finish`). The check plan computes `v − t` and the margin once
 each in a projection, so that an engine's SQL does not repeat a window's
 aggregate.
 

@@ -239,9 +239,12 @@ a tolerance that would do
 ([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
 
 A stated `floats` judges the doubles in the result. It says nothing of which
-rows the result has. Under `semantics="duckdb"`, a filter on a window's `SUM`
-of doubles, or a `LIMIT` after a sort by a `SUM`, keeps the rows that DuckDB's
-own sum gives. The exact sum may keep others, and so may the next run.
+rows the result has. A filter on a window's `SUM` or `AVG` of doubles over the
+whole partition is [checked on the data](float-bounds.md), also under
+`semantics="duckdb"`: a run stops with a `PreconditionError` where the sum is
+within its bound of the threshold. Under `semantics="duckdb"`, a filter on a
+running `SUM`, or a `LIMIT` after a sort by a `SUM`, isn't checked and keeps the
+rows that DuckDB's own sum gives. The exact sum may keep others, and so may the next run.
 `reproducible=sv.equivalent()` refuses such a run.
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. `equal` still takes every NaN as equal to every other.

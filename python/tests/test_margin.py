@@ -215,7 +215,7 @@ def test_a_partitions_sum_against_a_constant(over, fn, semantics):
     r = sv.verify(
         f"SELECT k, x FROM (SELECT k, x, {fn}(x) OVER ({over}) AS w FROM t) WHERE w > 0.5",
         tables={"t": {"k": "BIGINT", "x": "DOUBLE"}},
-        requires={"t": ["x BETWEEN -100 AND 100"]},
+        requires={"t": ["x IS NULL OR x BETWEEN -100 AND 100"]},
         semantics=semantics,
     )
     assert r.verdict != sv.Verdict.UNPROVED and len(r._margin_checks) == 1
@@ -231,6 +231,51 @@ def test_a_partitions_sum_against_a_constant(over, fn, semantics):
     n = 1 if fn == "sum" else 3
     with pytest.raises(PreconditionError, match="within its bound of the threshold 0.5"):
         run([0.5 * n, 2.0**-54, 2.0**-54])
+
+
+def _k_x(xs: list[float | None]) -> sv.engine.Connection:
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"k": pa.array([1] * len(xs), pa.int64()), "x": pa.array(xs, "f8")}))
+    return con
+
+
+def test_a_partitions_sum_under_duckdbs_semantics_reads_through_its_finish():
+    """DuckDB's sum ends in a `CASE` on the partition's extremes (#341). Where that `CASE` gives a
+    constant, for an infinity, the check stops nothing and the rows are DuckDB's."""
+    q = "SELECT k, x FROM (SELECT k, x, {}(x) OVER (PARTITION BY k) AS w FROM t) WHERE {}"
+    tables = {"t": {"k": "BIGINT", "x": "DOUBLE"}}
+    inf, nan = float("inf"), float("nan")
+    for fn in ("sum", "avg"):
+        for cond in ("w > 0.5", "x > w"):
+            r = sv.verify(q.format(fn, cond), tables=tables, semantics="duckdb")
+            assert len(r._margin_checks) == 1, (fn, cond)
+            for xs in ([inf, 1.0], [-inf, 1.0], [inf, -inf], [nan, 1.0], [None, None], []):
+                con = duckdb.connect()
+                con.register("t", pa.table({"k": [1] * len(xs), "x": pa.array(xs, "f8")}))
+                want = con.sql(q.format(fn, cond)).fetchall()
+                got = [tuple(row.values()) for row in r.run(_k_x(xs), "duckdb").to_pylist()]
+                assert sorted(map(repr, got)) == sorted(map(repr, want)), (fn, cond, xs)
+
+
+def test_a_case_on_another_column_is_no_finish():
+    """The reader takes a `CASE` whose conditions read that window's extremes alone: on the row's
+    own `x` it gives another value per row."""
+    q = (
+        "SELECT k, x FROM (SELECT k, x, CASE WHEN {} = 7.0 THEN 0.0 ELSE s END AS w FROM "
+        "(SELECT k, x, sum(x) OVER (PARTITION BY k) AS s, max(x) OVER (PARTITION BY k) AS m, "
+        "max(x) OVER () AS a FROM t)) WHERE w > 0.5"
+    )
+
+    def checks(cond: str) -> int:
+        r = sv.verify(
+            q.format(cond),
+            tables={"t": {"k": "BIGINT", "x": "DOUBLE"}},
+            requires={"t": ["x BETWEEN -100 AND 100"]},
+        )
+        return len(r._margin_checks)
+
+    assert checks("m") == 1
+    assert checks("x") == checks("a") == 0
 
 
 def test_a_running_sum_against_a_constant_has_no_check():
