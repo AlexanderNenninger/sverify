@@ -49,16 +49,19 @@ def main():
         i += k
     lists += [None, [None], []]
     nested = [None if v is None else [v, None, []] for v in lists]
-    half, l = pl.lit(0.5), pl.col("l")
+    half, column = pl.lit(0.5), pl.col("l")
     for engine in ("streaming", "in-memory"):
         flat = pl.LazyFrame({"x": values})
         held = pl.DataFrame({"l": lists}, schema={"l": pl.List(pl.Float64)}).lazy()
         deep = pl.DataFrame({"l": nested}, schema={"l": pl.List(pl.List(pl.Float64))}, strict=False)
         shapes = {
             "column": (flat, lambda f: f(pl.col("x"), half)),
-            "list": (held, lambda f: l.list.eval(f(e, half))),
-            "filter": (held, lambda f: l.list.eval(e.filter((f(e, half) > 1).fill_null(False)))),
-            "list of lists": (deep.lazy(), lambda f: l.list.eval(e.list.eval(f(e, half)))),
+            "list": (held, lambda f: column.list.eval(f(e, half))),
+            "filter": (
+                held,
+                lambda f: column.list.eval(e.filter((f(e, half) > 1).fill_null(False))),
+            ),
+            "list of lists": (deep.lazy(), lambda f: column.list.eval(e.list.eval(f(e, half)))),
         }
         for name, (lf, q) in shapes.items():
             got, want = (
