@@ -1896,39 +1896,82 @@ def kinds(r: Rel) -> list[Kind | None]:
 
 
 def lean_kinds(r: Rel) -> list[LeanKind]:
+    """`Rel.kinds`."""
+    return _kinds_and_nulls(r)[0]
+
+
+def _kinds_and_nulls(r: Rel) -> tuple[list[LeanKind], list[bool]]:
+    """Of each column, the kind, and whether it holds only NULLs by the form of `r`
+    (`Rel.nullCols`). One walk gives both: a union needs its arms' NULLs for its own kinds."""
+    ks: list[LeanKind]
     match r:
-        case Read():
-            return list(r.lean_kinds)
-        case Values():
-            # `Rel.kinds` reads them from the `baseSchema`, as for tables.
-            return list(r.lean_kinds)
+        case Read() | Values():
+            # `Rel.kinds` reads a `Values`' from the `baseSchema`, as for tables.
+            ks = list(r.lean_kinds)
         case Filter(input=i) | Fetch(input=i) | OrderBy(input=i) | Distinct(input=i):
-            return lean_kinds(i)
+            return _kinds_and_nulls(i)
         case Semi(left=a):
-            return lean_kinds(a)
+            ks = lean_kinds(a)
         case Aggregate(input=i, groups=gs, measures=ms):
             ks = lean_kinds(i)
-            return [lean_expr_kind(g, ks) for g in gs] + [
+            ks = [lean_expr_kind(g, ks) for g in gs] + [
                 _measure_kind(m, ks, lean_expr_kind) for m in ms
             ]
         case Project(input=i, exprs=es):
-            ks = lean_kinds(i)
-            return ks + [lean_expr_kind(e, ks) for e in es]
+            ks, nulls = _kinds_and_nulls(i)
+            own = [_is_null(e) for e in es]
+            stated = [
+                _stated_kind(e) if null else lean_expr_kind(e, ks)
+                for e, null in zip(es, own, strict=True)
+            ]
+            return ks + stated, nulls + own
         case Emit(input=i, mapping=m):
-            ks = lean_kinds(i)
-            return [ks[j] if j < len(ks) else "other" for j in m]
+            ks, nulls = _kinds_and_nulls(i)
+            return (
+                [ks[j] if j < len(ks) else "other" for j in m],
+                [j < len(nulls) and nulls[j] for j in m],
+            )
         case Cross(left=a, right=b) | Join(left=a, right=b):
-            return lean_kinds(a) + lean_kinds(b)
+            ks = lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            arms = zip(*map(lean_kinds, xs), strict=True)
-            return [functools.reduce(lambda k, o: _wider(k, lambda: o), c) for c in arms]
+            arms = [zip(*_kinds_and_nulls(x), strict=True) for x in xs]
+            columns = list(zip(*arms, strict=True))
+            # A column of NULLs in one arm says nothing of the others' kind (`Rel.kinds`).
+            says = [[k for k, null in c if not null] or [k for k, _ in c] for c in columns]
+            return (
+                [functools.reduce(lambda k, o: _wider(k, lambda: o), c) for c in says],
+                [all(null for _, null in c) for c in columns],
+            )
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]
-            return [*ks[:c], k.elem if isinstance(k, Lst) else "other", *ks[c + 1 :]]
+            ks = [*ks[:c], k.elem if isinstance(k, Lst) else "other", *ks[c + 1 :]]
         case Window(input=i, fns=fns):
             ks = lean_kinds(i)
-            return ks + [_win_kind(f, ks, "other") for f in fns]
+            ks = ks + [_win_kind(f, ks, "other") for f in fns]
+    return ks, [False] * len(ks)
+
+
+def _is_null(e: Expr) -> bool:
+    """`Expr.nullForm`, or an element of a NULL list: `e` is NULL whatever the row."""
+    match e:
+        case Lit(value=None):
+            return True
+        case If(then=t, orelse=o):
+            return _is_null(t) and _is_null(o)
+        case Un(op="list_elem", arg=a):
+            return _is_null(a)
+    return False
+
+
+def _stated_kind(e: Expr) -> LeanKind:
+    """The kind of a projected NULL, as the plan states it (`Parse.recordDeclaredKinds`,
+    #6709). `_const_literal` leaves out an integer's."""
+    if isinstance(e, If):
+        k = _stated_kind(e.then)
+        return _stated_kind(e.orelse) if k == "int" else k
+    k = expr_kind(e, [])
+    return "int" if k in (None, "interval") else k
 
 
 def _win_kind[K](f: WinFn, cols: list[K], unknown: K) -> Any:

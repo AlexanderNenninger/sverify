@@ -14,7 +14,6 @@ from hypothesis import strategies as st
 import sverify as sv
 from _sql_lift import SCHEMAS, TABLES
 from sverify.engine import run_checker
-from sverify.errors import UnsupportedError
 from sverify.plan_json import Unsupported as Refused
 from sverify_dev.lift import check
 from sverify_duckdb.sql import lift_duckdb as lift
@@ -404,11 +403,103 @@ def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
     assert [(row["o"],) for row in out.to_pylist()] == native.fetchall()
 
 
-@pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])
-def test_a_maximum_over_an_element_of_a_null_list_is_refused(arg):
-    """Not proved first and refused when it runs: a measure's argument states no type (#6591)."""
-    with pytest.raises(UnsupportedError, match="max of this type"):
-        sv.verify(f"SELECT max({arg}) AS o FROM t", tables={"t": {"id": "BIGINT"}})
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(
+    ("query", "want"),
+    [
+        ("SELECT {} AS o, count(*) AS c FROM t GROUP BY 1", "key"),
+        ("SELECT g, {} AS o, max(id) AS c FROM t GROUP BY 1, 2", "key"),
+        ("SELECT {} AS o FROM t GROUP BY 1", "key"),
+        ("SELECT max({}) AS o FROM t", "value"),
+        ("SELECT g, min({}) FILTER (WHERE id > 1) AS o FROM t GROUP BY g", "value"),
+        ("SELECT id, max({}) OVER (PARTITION BY g) AS o, count({0}) OVER () AS n FROM t", "value"),
+        ("SELECT max(v) AS o FROM (SELECT {} AS v FROM t)", "value"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("value", "kind"),
+    [
+        ("NULL::DATE", pa.date32()),
+        ("NULL::DOUBLE", pa.float64()),
+        ("NULL::BIGINT", pa.int64()),
+        ("NULL::VARCHAR", pa.string()),
+        ("(NULL::BIGINT[])[1]", pa.int64()),
+        ("(NULL::DATE[])[1]", pa.date32()),
+    ],
+)
+def test_a_null_keeps_its_type_as_a_key_and_an_argument(value, kind, query, want, engine):
+    """A key came back as another type, and an aggregate was proved and then refused (#6709)."""
+    pytest.importorskip(engine)
+    query = query.replace("{0}", "{}").replace("{}", value)
+    con = sv.connect("duckdb")
+    table = pa.table({"id": [1, 2], "g": [1, 1]})
+    con.put("t", table)
+    report = sv.verify(query, tables={"t": {"id": "BIGINT", "g": "BIGINT"}})
+    out = report.run(con, engine)
+    assert out.schema.field("o").type in (kind, pa.large_string() if kind == pa.string() else kind)
+    db = duckdb.connect()
+    db.register("t", table)
+    rows = sorted((tuple(r.values()) for r in out.to_pylist()), key=str)
+    assert rows == sorted(db.execute(query).fetchall(), key=str)
+
+
+@pytest.mark.parametrize("name", ["sum", "avg"])
+@pytest.mark.parametrize("rest", ["", " OVER (PARTITION BY g)"])
+@pytest.mark.parametrize("value", ["NULL::DOUBLE", "NULL::BIGINT", "NULL::DECIMAL(9, 2)"])
+def test_a_sum_over_a_typed_null_is_null(value, rest, name):
+    """`sum of this type is not supported`, after a proof (#6709)."""
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1, 2], "g": [1, 1]}))
+    query = f"SELECT {name}({value}){rest} AS o FROM t"
+    out = sv.verify(query, tables={"t": {"id": "BIGINT", "g": "BIGINT"}}).run(con, "duckdb")
+    assert set(out["o"].to_pylist()) == {None}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT avg(v) AS o FROM (SELECT NULL::BIGINT AS v FROM t)",
+        "SELECT max(NULL::DATE) AS o FROM (SELECT NULL::BIGINT AS v FROM t)",
+        "SELECT NULL::DATE AS o FROM (SELECT NULL::BIGINT AS v FROM t) GROUP BY 1",
+        "SELECT max(NULL::INTEGER) AS o FROM (SELECT NULL::BIGINT AS v FROM t)",
+    ],
+)
+def test_nulls_of_two_types_keep_them(query):
+    """Projections of a `NULL` share the parser's record of their types (#6709)."""
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1, 2]}))
+    out = sv.verify(query, tables={"t": {"id": "BIGINT"}}).run(con, "duckdb")
+    db = duckdb.connect()
+    db.execute("CREATE TABLE t AS SELECT unnest([1, 2])::BIGINT AS id")
+    want = db.execute(query).to_arrow_table()
+    assert out is not None and want is not None
+    assert out.to_pylist() == want.to_pylist()
+    assert out.schema.field("o").type == want.schema.field("o").type
+
+
+#: A `CASE` whose branches have no kind of their own.
+_OPEN_CASE = "CASE WHEN id > 1 THEN ([NULL, 70000::INTEGER])[2] ELSE (NULL::INTEGER[])[1] END"
+
+
+def _type_of(value: str) -> pa.DataType:
+    """The type of the column `value`, which the report and the run agree on."""
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1, 2]}))
+    report = sv.verify(f"SELECT {value} AS o FROM t", tables={"t": {"id": "BIGINT"}})
+    got = report.run(con, "duckdb").schema.field("o").type
+    assert report.output["o"].copy(nullable=True) == ibis.schema(pa.schema([("o", got)]))["o"]
+    return got
+
+
+def test_a_case_of_list_elements_is_a_bigint():
+    """As every bare integer `CASE` (ruling 644); it was an `INTEGER` alone (#6733)."""
+    assert _type_of(_OPEN_CASE) == pa.int64()
+    assert _type_of("CASE WHEN id > 1 THEN 7::INTEGER ELSE 8::INTEGER END") == pa.int64()
+
+
+def test_an_untyped_null_of_a_list_has_the_type_of_a_plain_one():
+    """It was an `INTEGER`, and the plain `NULL` was not (#6733)."""
+    assert _type_of("([NULL, NULL])[1]") == _type_of("NULL")
 
 
 @pytest.mark.parametrize(
