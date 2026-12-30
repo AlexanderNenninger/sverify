@@ -10,6 +10,7 @@ from typing import Any
 import ibis
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
@@ -49,6 +50,7 @@ class Job:
 
     def make(self, unit: str, late: str | None = "PT1H", out: str = "", more: bool = False) -> Any:
         bound = [] if late is None else [sv.arrives_within("ts", late)]
+        bound += [_.ts >= datetime(2000, 1, 1), _.ts < datetime(2100, 1, 1)]
 
         @sv.transform(requires={"t": [sv.unique("id"), *bound]}, on_violation=self.policy)
         def counted(t: Any) -> Any:
