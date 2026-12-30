@@ -382,16 +382,24 @@ def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
         ("(NULL::INTEGER[])[1]", pa.int32()),
         ("(NULL::SMALLINT[][])[1][1]", pa.int16()),
         ("(NULL::DATE[])[1]", pa.date32()),
+        # A list literal that begins with a `NULL` has no kind of its own either.
+        ("([NULL::INTEGER])[1]", pa.int32()),
+        ("([NULL::SMALLINT])[1]", pa.int16()),
+        ("([NULL, 70000])[2]", pa.int32()),
+        ("([[NULL::INTEGER], [7::INTEGER]])[2][1]", pa.int32()),
+        ("([[NULL::INTEGER], [7::INTEGER]])[1][1]", pa.int32()),
+        ("([NULL::BIGINT, 7])[1]", pa.int64()),
     ],
 )
-def test_a_run_gives_an_element_of_a_null_list_its_type(value, want):
+def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
     """The report said `int32`, and the run gave text (#6591)."""
     con = sv.connect("duckdb")
     con.put("t", pa.table({"id": [1]}))
     report = sv.verify(f"SELECT {value} AS o FROM t", tables={"t": {"id": "BIGINT"}})
     out = report.run(con, "duckdb")
+    assert report.output["o"] == ibis.schema(pa.schema([("o", want)]))["o"]
     assert out.schema.field("o").type == want
-    assert out.to_pylist() == [{"o": None}]
+    assert out.to_pylist() == duckdb.sql(f"SELECT {value} AS o").to_arrow_table().to_pylist()
 
 
 @pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])

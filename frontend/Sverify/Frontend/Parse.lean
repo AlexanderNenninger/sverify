@@ -1012,9 +1012,10 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
         if (holdsDouble ks.get e || !e.readsField) && !e.isDouble ks bs then 32 else eb ks bs e
       else match intTagBits? ty with
         | some n =>
-          -- One that reads no column and has no kind is `NULL`, as an element of a `NULL` list.
-          let isNull := !e.readsField && e.kind ks.get == .other
-          if holdsDouble ks.get e && !isNull || result && e matches .ifThen .. then eb ks bs e
+          -- One that reads no column and has no kind has the plan's: an element of a `NULL` list, or
+          -- of one that begins with a `NULL`.
+          let isOpen := !e.readsField && e.kind ks.get == .other
+          if holdsDouble ks.get e && !isOpen || result && e matches .ifThen .. then eb ks bs e
           else n
         | none => eb ks bs e
     | none => eb ks bs e
@@ -4178,31 +4179,50 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
-/-- The type that the reference segments `seg` read out of a value of type `ty`, as `segmentKind`. -/
-partial def segmentType? (ty seg : Json) : Option Json := do
-  let (ty', child) ← match field? seg "structField", field? seg "listElement" with
+/-- Does the literal's value have no type, as `litKind` has it: a `NULL`, or a list whose first
+element is one? -/
+partial def isOpenLit (l : Json) : Bool :=
+  (field? l "null").isSome ||
+    match (field? l "list").bind (field? · "values") with
+    | some vs => (vs.getArr?.toOption.getD #[])[0]?.any isOpenLit
+    | none => false
+
+/-- The types that the reference segments `seg` read out of a value of type `ty`, as `segmentKind`.
+A literal stands for its type, by its tag, and a list literal for those of its elements. -/
+partial def segmentTypes? (seg ty : Json) : Option (List Json) := do
+  let (tys, child) ← match field? seg "structField", field? seg "listElement" with
     | some sf, _ => do
       let ts ← ((← field? (← field? ty "struct") "types").getArr?).toOption
-      pure (← ts[(natD sf "field").toOption.getD 0]?, field? sf "child")
-    | none, some le => pure (← field? (← field? ty "list") "type", field? le "child")
+      pure ([← ts[(natD sf "field").toOption.getD 0]?], field? sf "child")
+    | none, some le => do
+      let l ← field? ty "list"
+      let tys ← match field? l "type", field? l "values" with
+        | some t, _ => some [t]
+        | none, some vs => some <| (vs.getArr?.toOption.getD #[]).toList.map fun v =>
+            (field? v "null").getD v
+        | none, none => none
+      pure (tys, field? le "child")
     | none, none => none
   match child with
-  | some c => segmentType? ty' c
-  | none => some ty'
+  | some c => return (← tys.mapM (segmentTypes? c)).flatten
+  | none => some tys
 
-/-- The types of the `NULL`s that `j` gives where it is `NULL` in every row, else none: a typed
-`NULL`, a `CASE` of them, and what is read out of one (`(NULL::INTEGER[])[1]`, #6591). -/
-partial def nullTypes? (j : Json) : Option (List Json) :=
-  if let some js := caseBranches? j then return (← js.mapM nullTypes?).flatten
+/-- The types that the plan states for `j` where its value has none (`isOpenLit`), else none: those
+of a `NULL`, of a `CASE` of them, and of what is read out of one or out of a list that begins with
+one (`(NULL::INTEGER[])[1]`, `[NULL, 7][2]`, #6591). -/
+partial def openTypes? (j : Json) : Option (List Json) :=
+  if let some js := caseBranches? j then return (← js.mapM openTypes?).flatten
   else if let some s := field? j "selection" then do
     let seg ← field? s "directReference"
-    (← nullTypes? (← field? s "expression")).mapM (segmentType? · seg)
-  else ((field? j "literal").bind (field? · "null")).map ([·])
+    return (← (← openTypes? (← field? s "expression")).mapM (segmentTypes? seg)).flatten
+  else do
+    let l ← field? j "literal"
+    if isOpenLit l then some [(field? l "null").getD l] else none
 
-/-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
+/-- The integer width of a column whose value has no type: a `NULL`'s type states it
 (ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
 def nullBits? (j : Json) : Option Nat := do
-  return (← (← nullTypes? j).mapM intTagBits?).foldl max 0
+  return (← (← openTypes? j).mapM intTagBits?).foldl max 0
 
 /-- Is the integer `e`, parsed from `j` over columns of the widths `bits`, a cast to `BIGINT`
 that only `j` shows? It parses to its operand, which is narrower here. -/
