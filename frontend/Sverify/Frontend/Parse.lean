@@ -2399,8 +2399,19 @@ def mkCall (name : String) (args : List Expr) : J Expr :=
   | some e => e
   | none => throw s!"unsupported function {name}/{args.length}"
 
+/-- The kind that the reference segments `seg` read out of a value of kind `k` (`segments`). -/
+partial def segmentKind (k : Kind) (seg : Json) : Kind :=
+  let (k', child) := match field? seg "structField", field? seg "listElement", k with
+    | some sf, _, .struct ks => (ks.getD ((natD sf "field").toOption.getD 0) .other, field? sf "child")
+    | none, some le, .list k => (k, field? le "child")
+    | _, _, _ => (.other, none)
+  match child with
+  | some c => segmentKind k' c
+  | none => k'
+
 /-- The kind the source plan declares for an expression: a literal's type,
-a cast's target, a function's output type, a `CASE`'s branches' (a double if one is).
+a cast's target, a function's output type, a `CASE`'s branches' (a double if one is),
+the element's or field's of a value it declares (`(NULL::BIGINT[])[1]`, #6591).
 DataFusion gives functions no output type: arithmetic, rounding and
 `COALESCE`-like functions with a double argument give a double (`- CAST(NULL
 AS DOUBLE)`, `- COALESCE(0.0, 0.0)`; DataFusion casts mixed arguments). -/
@@ -2431,6 +2442,10 @@ partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
     let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
     let ks := (ifs.filterMap (field? · "then") ++ (field? i "else").toList).map (declaredKind fns)
     if ks.contains .float then .float else (ks.find? (· != .other)).getD .other
+  else if let some s := field? j "selection" then
+    match field? s "expression", field? s "directReference" with
+    | some e, some seg => segmentKind (declaredKind fns e) seg
+    | _, _ => .other
   else .other
 
 /-- Does the argument stand for a double though its expression may not say
