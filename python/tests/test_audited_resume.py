@@ -169,6 +169,16 @@ def test_a_restart_over_expired_final_buckets_passes_the_audit(tmp_path):
     assert _sink_state(out) == before
 
 
+def test_a_purged_source_passes_the_audit_after_the_bound_is_removed(tmp_path):
+    """The record counts no row as expired, since a query says nothing of a purge (#6673)."""
+    f, out = expired(tmp_path)
+    before = _sink_state(out)
+    source = from_query(f.since, cursor_on="ts", name="samples")
+    entry = rollup(lateness=None)(source).write(DeltaSink(out)).refresh(audit=True)["rollup"]
+    assert entry.started is not None and "2026-11-03T01:00:00 not compared" in entry.started
+    assert _sink_state(out)[0] == before[0]
+
+
 def test_a_restart_over_a_changed_open_bucket_raises(tmp_path):
     f, out = expired(tmp_path)
     before = _sink_state(out)

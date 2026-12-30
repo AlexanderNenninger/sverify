@@ -12,7 +12,7 @@ import pytest
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import PreconditionError
+from sverify.errors import AuditError, PreconditionError
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -66,9 +66,9 @@ class Job:
 
         return DeltaSource(self.src, name="t").pipe(hourly).write(DeltaSink(self.out + out))
 
-    def refresh(self, *args: Any, **made: Any) -> Any:
+    def refresh(self, *args: Any, audit: bool = False, **made: Any) -> Any:
         self.node = self.make(*args, **made)
-        return self.node.refresh(engine=self.engine).nodes[0]
+        return self.node.refresh(engine=self.engine, audit=audit).nodes[0]
 
     def add(self, *given: tuple[int, float]) -> None:
         write_deltalake(self.src, rows(*given), mode="append")
@@ -248,3 +248,42 @@ def test_two_sinks_at_different_records(tmp_path):
     assert job.counts() == {0: 1, 1: 1, 4: 1, 8: 1}
     job.make(WIDE, out="-behind").refresh(engine=job.engine)
     assert job.counts("-behind") == {0: 1, 1: 1, 8: 1}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("policy", ["quarantine", "error"])
+def test_an_audit_after_the_bound_is_removed(tmp_path, engine, policy):
+    """The sink has the only copy of hour 0, so the audit leaves the final hours out (#6673)."""
+    job = Job(tmp_path, engine, policy)
+    job.delete(6)
+    job.refresh()
+    assert job.retention()["expired"] == 1
+    said = "audit: matches recomputation; final buckets through 2026-01-01T01"
+    for later in (4.6, 5, 6):  # a new job, whose batch is audited too
+        job.add((int(later * 10), later))
+        assert said in str(job.refresh(None, audit=True).started)
+    job.add((9, 6.5))
+    job.node.refresh(engine=engine, audit=True)
+    assert job.counts() == {0: 1, 1: 1, 4: 2, 5: 1, 6: 2}
+
+
+def test_an_audit_compares_the_final_buckets_where_no_row_expired(tmp_path):
+    job = Job(tmp_path)
+    assert str(job.refresh(None, audit=True).started).endswith("audit: matches recomputation")
+
+
+def test_an_audit_still_finds_a_wrong_open_bucket(tmp_path, monkeypatch):
+    from sverify.incremental import IncrementalView
+
+    job = Job(tmp_path)
+    job.delete(6)
+    job.refresh()
+    finished = IncrementalView._finished_on
+
+    def wrong(self: Any, new: Any) -> pa.Table:
+        rows = finished(self, new)
+        return rows.set_column(1, "n", pa.array([7] * rows.num_rows, rows.schema.field("n").type))
+
+    monkeypatch.setattr(IncrementalView, "_finished_on", wrong)
+    with pytest.raises(AuditError):
+        job.refresh(None, audit=True)

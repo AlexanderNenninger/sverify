@@ -3010,7 +3010,24 @@ class IncrementalView:
         """Whether `state` differs from the view's recomputation on `new_tables`,
         over the buckets the view maintains (`_kept`): a sink keeps the final
         buckets the state drops, whose rows the source may have expired."""
-        return bool(self._difference(self._finished_on(new_tables), state).num_rows)
+        return bool(self._audited(state, new_tables).num_rows)
+
+    def _audited(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
+        """`_difference` to the view's recomputation on `new_tables`, for an audit: without
+        the final buckets of the record where rows of them expired. A view that keeps every
+        bucket holds those too, and its sources can't say what they were (#6673)."""
+        rows = self._difference(self._finished_on(new_tables), state)
+        if not rows.num_rows or not self._may_lack_final():
+            return rows
+        assert self.past_retention is not None
+        final = _retention.held_final(rows, self.past_retention)
+        return self.store.consolidated(rows, negated(final))
+
+    def _may_lack_final(self) -> bool:
+        """Whether the sources may lack rows of the record's final buckets: some expired, or
+        a source forgets rows, which no record counts."""
+        past = self.past_retention
+        return past is not None and (past["expired"] != 0 or bool(self._forgetful()))
 
     def _difference(self, want: pa.Table, state: State) -> pa.Table:
         """The rows by which `state` differs from the view's rows `want`, over
@@ -3131,16 +3148,16 @@ class IncrementalView:
             at = ", ".join(f"{t}@v{self.pipeline.versions[t]}" for t in gone)
             return f"audit: the stored rows are not compared, the files of {at} are gone"
         self._check_margins({})
-        if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
+        if (rows := self._audited(self.state, {})).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
         self._uncompared = None
         return "audit: matches recomputation" + self._audit_leaves_out()
 
     def _audit_leaves_out(self) -> str:
         """What an audit of the stored rows says it didn't compare: the final
-        buckets, which only the sink holds (`_differs`)."""
+        buckets, which only the sink holds (`_kept`, `_audited`)."""
         past = self.past_retention
-        if past is None or not self._retires():
+        if past is None or not (self._retires() or self._may_lack_final()):
             return ""
         if past["final_through"] is not None:
             return f"; final buckets through {past['final_through']} not compared"
