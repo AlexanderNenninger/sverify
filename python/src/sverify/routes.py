@@ -245,8 +245,10 @@ class Route:
     `docs/core-semantics.md`): `"exact"`, `"observed"` (equal
     to a result the portable semantics allows up to `observation`), `"shim"`, or
     `"refused"` for a refusal; the worst over the options the proof depends
-    on; `"exact"` where the tables give no class for those options. None only for a run with
-    `unverified=True`, which no proof reaches."""
+    on; `"exact"` where the tables give no class for those options. On a `"native"` or
+    `"transfer"` route `"exact"` says that the proof covers every outcome of the engine;
+    doubles an aggregate adds up are still only within the engine's bound. None only for a
+    run with `unverified=True`, which no proof reaches."""
     evidence: Evidence | None = None
     """How well the engine's result is known to agree with the one the plan was
     verified on: `"proved"` where the agreement follows from what the engine's profile
