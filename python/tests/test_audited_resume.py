@@ -79,7 +79,7 @@ def test_an_audited_restart_finds_a_row_below_the_cursor(tmp_path):
     assert held(out) == before
 
 
-def test_an_audited_restart_passes_a_late_row_that_changes_no_stored_row(tmp_path):
+def test_an_audited_restart_passes_a_late_row_that_the_node_filters_out(tmp_path):
     """The stored rows are right, and nothing says what the earlier process read (#5925). The
     process that read the source finds the same row."""
     f, out = feed(), tmp_path / "big"
