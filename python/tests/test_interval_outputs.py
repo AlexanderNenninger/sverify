@@ -21,6 +21,7 @@ SCHEMA = T.schema().to_pyarrow()
 THREE = ibis.interval(days=3)
 GAP = T.b - T.a
 STEP = T.select("id", z=GAP)
+WITH = T.mutate(z=THREE)
 REFUSED = "an output column that holds an interval, z, is not supported"
 
 INTEGERS = {
@@ -29,12 +30,12 @@ INTEGERS = {
     "dates": T.select(z=T.b.date() - T.a.date()),
     "a CASE": T.select(z=ibis.ifelse(T.id > 1, THREE, ibis.interval(days=1))),
     "a CASE with a gap": T.select(z=ibis.ifelse(T.id > 1, GAP, ibis.interval(seconds=1))),
-    "a window": T.mutate(z=THREE).select(z=_.z.max().over(ibis.window(group_by="k"))),
-    "a list": T.mutate(z=THREE).agg(z=_.z.collect()),
-    "a list by key": T.mutate(z=THREE).group_by("k").agg(z=_.z.collect()),
-    "a list of gaps": STEP.agg(z=_.z.collect()),
+    "a window": WITH.select(z=_.z.max().over(ibis.window(group_by="k"))),
+    "a list": WITH.agg(z=WITH.z.collect()),
+    "a list by key": WITH.group_by("k").agg(z=WITH.z.collect()),
+    "a list of gaps": STEP.agg(z=STEP.z.collect()),
     "a mapped list": T.select(z=ibis.array([1, 2]).map(lambda _i: THREE)),
-    "a step": T.mutate(z=THREE).filter(_.id > 1).select("id", "z"),
+    "a step": WITH.filter(_.id > 1).select("id", "z"),
     "a union": STEP.union(T.select("id", z=ibis.interval(seconds=3))),
     "a join": T.join(T.select("id", z=THREE), "id").select("id", "z"),
 }
@@ -89,10 +90,17 @@ def test_the_time_between_timestamps_comes_back_as_an_interval(query, want, engi
     assert {r["id"]: _gap(r["z"]) for r in out.to_pylist()} == (want if rows else {})
 
 
+def test_a_long_pipeline_keeps_the_time_between_timestamps():
+    q = STEP
+    for _i in range(400):
+        q = q.mutate(id=q.id)
+    assert sv.verify(q).verdict == "proved"
+
+
 def test_an_interval_that_is_no_output_is_still_read():
     con = sv.connect("duckdb")
     con.put("t", pa.Table.from_pylist(ROWS, schema=SCHEMA))
-    q = T.mutate(z=THREE).select("id", later=_.a + _.z)
+    q = WITH.select("id", later=_.a + _.z)
     got = {r["id"]: r["later"] for r in sv.verify(q).run(con, unverified=True).to_pylist()}
     assert got == {1: NOON + DAYS, 2: None, 3: NOON + DAYS}
 

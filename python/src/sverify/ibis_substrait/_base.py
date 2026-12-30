@@ -857,38 +857,45 @@ def _undeclared(v: Any) -> bool:
     return v.dtype.is_floating() and (t.is_decimal() or v.dtype.is_float32() and t.is_float64())
 
 
-@_remembered
 def _returned_as_interval(v: Any) -> bool:
     """Whether the engines return the interval `v` as one: it's the time between two
-    timestamps, or taken from such values. The plan computes every other interval as an
+    timestamps, or taken from such values alone. The plan computes every other interval as an
     integer, its microseconds."""
-    match v:
-        case ops.TimestampDiff():
-            return True
-        case ops.Field(rel=rel, name=name):
-            sides: list[Any] = [rel]
-            while isinstance(sides[-1], ops.Set):  # no recursion over a long chain (#2769)
-                last = sides.pop()
-                sides += [last.right, last.left]
-            return all(_column_returned_as_interval(side, name) for side in sides)
-        case ops.ScalarSubquery():
-            of_rel: Any = v.rel
-            return _returned_as_interval(ops.Field(of_rel, of_rel.schema.names[0]))
-        case ops.WindowFunction(func=func):
-            return _returned_as_interval(func)
-        case ops.NullIf(arg=arg):
-            return _returned_as_interval(arg)
-    of = [a for a in v.__children__ if isinstance(a, ops.Value) and a.dtype.is_interval()]
-    return bool(of) and all(map(_returned_as_interval, of))
-
-
-def _column_returned_as_interval(rel: Any, name: str) -> bool:
-    if (value := _definition(rel, name)) is not None:
-        return _returned_as_interval(value)
-    parent = getattr(rel, "parent", None)
-    if isinstance(parent, ops.Relation) and name in parent.schema:
-        return _returned_as_interval(ops.Field(parent, name))
-    return False
+    todo, seen = [v], set()  # a list, not recursion: a pipeline may have hundreds of steps
+    while todo:
+        if (v := todo.pop()) in seen:
+            continue
+        seen.add(v)
+        match v:
+            case ops.TimestampDiff():
+                of = None
+            case ops.Field(rel=rel, name=name):
+                parent = getattr(rel, "parent", None)
+                if (value := _definition(rel, name)) is not None:
+                    of = [value]
+                elif isinstance(rel, ops.Set):
+                    of = [ops.Field(rel.left, name), ops.Field(rel.right, name)]
+                elif isinstance(parent, ops.Relation) and name in parent.schema:
+                    of = [ops.Field(parent, name)]
+                else:
+                    of = []
+            case ops.ScalarSubquery():
+                schema: Any = v.rel.schema
+                of = [ops.Field(v.rel, schema.names[0])]
+            case ops.WindowFunction(func=func):
+                of = [func]
+            case ops.NullIf(arg=arg):
+                of = [arg]
+            case _:
+                of = [
+                    a for a in v.__children__ if isinstance(a, ops.Value) and a.dtype.is_interval()
+                ]
+        if of is None:
+            continue
+        if not of:
+            return False
+        todo += of
+    return True
 
 
 def _refuse_integer_intervals(op: Any) -> None:
