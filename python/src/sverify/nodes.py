@@ -2008,13 +2008,15 @@ class _Stage:
 
         con = connect(_store.holds_tables(engine))
         pipe = Pipeline(con)
-        mapping = {}
+        mapping, looser = {}, False
         for leaf in leaves:
             src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
             if implied and leaf.name in implied and isinstance(src, _TableSource):
                 src = src._restricted(implied[leaf.name])
             table = pipe.source(leaf.name, src, version=versions[leaf.name])
             mapping[leaf._expr.op()] = table.op()
+            was, now = leaf._expr.schema(), table.schema()
+            looser |= any(now[c].nullable and not t.nullable for c, t in was.items() if c in now)
         query = node._query()._expr
         root = query.op()
         bound: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
@@ -2028,7 +2030,7 @@ class _Stage:
         # The view runs on the node's engine from its first state, so its state
         # is kept in that engine's store (#1881): Spark is no local engine, so
         # `con` is DuckDB's.
-        view = pipe.view(view_name, bound, resume=resume, engine=engine)
+        view = pipe.view(view_name, bound, resume=resume, engine=engine, looser=looser)
         report = node.report
         view.tie_free = report is not None and report._proved and report._tie_free
         prunable = {

@@ -8,10 +8,11 @@ from typing import Any
 
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
-from sverify.errors import PreconditionError
+from sverify.errors import PostconditionError, PreconditionError, VerificationError
 from sverify.incremental import Changes, Snapshot, SourceBatch
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 
@@ -75,6 +76,11 @@ def contracted(t: Any) -> Any:
     return t.select("id", "x")
 
 
+@sv.transform(ensures=[_.x.notnull()])
+def promised(t: Any) -> Any:
+    return t.select("id", "x")
+
+
 ONE = {"id": 1, "x": 1}
 BROKEN = {"id": 2, "x": None}
 
@@ -89,12 +95,51 @@ def test_a_null_that_the_new_schema_rules_out(engine, step, feed) -> None:
     job.refresh(engine=engine)
     before = job.to_arrow()
     source.at = 1
-    for _ in range(2):  # refused again, with nothing taken over
+    for _again in range(2):  # refused again, with nothing taken over
         with pytest.raises(PreconditionError, match=r"column 'x' holds 1 NULL\(s\)"):
             job.refresh(engine=engine)
         assert job.to_arrow().equals(before)
     with pytest.raises(PreconditionError, match=r"column 'x' holds 1 NULL\(s\)"):
         step(Given(*given, feed=feed, at=1)).refresh(engine=engine)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("refused", [False, True])
+@pytest.mark.parametrize("step", [plain, contracted, promised])
+def test_a_column_that_allows_null_before_the_first_refresh(
+    tmp_path, engine, refused, step
+) -> None:
+    """The node was made while `x` was NOT NULL (#6695). `refused`: its first refresh found a
+    NULL there, which the source then allowed."""
+    ok = {"id": 2, "x": 2}
+    source = Given(
+        table([ONE, BROKEN if refused else ok], "id", "x"),
+        table([ONE, ok], "id", "x", null=("x",)),
+        table([ONE, ok, {"id": 3, "x": None}], "id", "x", null=("x",)),
+        feed=False,
+    )
+    job = step(source).write(DeltaSink(tmp_path / "o"))
+    if refused:
+        with pytest.raises(PreconditionError, match=r"column 'x' holds 1 NULL\(s\)"):
+            job.refresh(engine=engine)
+    source.at = 1
+    job.refresh(engine=engine)
+    allows = pa.schema(DeltaTable(tmp_path / "o").schema().to_arrow()).field("x").nullable
+    assert allows == (step is not promised)
+    source.at = 2
+    if step is promised:  # proved while `x` was NOT NULL, and a NULL breaks it
+        for again in (lambda: job, lambda: step(source).write(DeltaSink(tmp_path / "o"))):
+            with pytest.raises((PreconditionError, PostconditionError, VerificationError)):
+                again().refresh(engine=engine)
+        assert DeltaTable(tmp_path / "o").to_pyarrow_table()["x"].null_count == 0
+        return
+    job.refresh(engine=engine)
+    step(source).write(DeltaSink(tmp_path / "o")).refresh(engine=engine)
+    assert sorted(DeltaTable(tmp_path / "o").to_pyarrow_table()["x"].to_pylist(), key=str) == [
+        1,
+        2,
+        None,
+    ]
 
 
 @sv.transform()
