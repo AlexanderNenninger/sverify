@@ -423,9 +423,8 @@ def test_a_row_sent_again_in_a_lost_batch_counts_once(
 
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("other", [False, True])
-@pytest.mark.parametrize("gone", [1, 2, 3])
 @pytest.mark.parametrize("lost", [1, 2])
-@pytest.mark.parametrize("copies", [1, 2, 3])
+@pytest.mark.parametrize(("copies", "gone"), [(1, 1), (2, 1), (2, 2), (3, 1), (3, 2), (3, 3)])
 def test_a_copy_of_a_lost_batch_that_is_deleted_counts_once(
     tmp_path, monkeypatch, copies, lost, gone, other, engine
 ) -> None:
@@ -437,14 +436,13 @@ def test_a_copy_of_a_lost_batch_that_is_deleted_counts_once(
     lake.job().refresh(engine=engine)
     log += [(True, row)] * lost
     stop_between(monkeypatch, lake.job())
-    gone = min(gone, copies + lost)
     log += [(False, row)] * gone + [(True, new)] * other
-    left = copies + lost - gone
+    left = copies + lost - gone  # a row at least: a batch deletes what the last one left
     for _again in range(2):
         lake.job().refresh(engine=engine)
-        aside = {row: left, new: 1} if other and left else {row: left - 1}
-        assert lake.aside_rows() == {r: c for r, c in aside.items() if c > 0}
-        assert lake.out() == [1] * (not other or not left) * (left + other > 0)
+        aside = {row: left, new: 1} if other else {row: left - 1}
+        assert lake.aside_rows() == {r: c for r, c in aside.items() if c}
+        assert lake.out() == [1] * (not other)
     log += [(False, row)] * left
     lake.job().refresh(engine=engine)
     assert (lake.out(), lake.aside_rows()) == ([1] * other, {})

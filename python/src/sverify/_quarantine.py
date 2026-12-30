@@ -124,6 +124,9 @@ class Entry:
     let_go: int = 0
     """Of the copies, those that no rule sets aside any more. The quarantine table keeps
     them, without a condition, until the sink is written: a job may stop between the two."""
+    deleted: int = 0
+    """Of the copies let go, those that a batch of the source deleted. A job that restarts
+    once the sink is written doesn't take them for rows that the source forgot."""
 
 
 def _key(row: Mapping[str, Any]) -> str:
@@ -155,6 +158,8 @@ class Quarantined:
 
     schema: pa.Schema
     entries: dict[str, Entry] = field(default_factory=dict)
+    deleted: dict[str, int] = field(default_factory=dict, compare=False)
+    """The copies set aside that the last batch deleted at the source."""
 
     def copy(self) -> Quarantined:
         return Quarantined(self.schema, dict(self.entries))
@@ -192,18 +197,21 @@ class Quarantined:
 
     def with_more(self, old: Quarantined) -> Quarantined:
         """These rows, with those of which `old` has more copies as `old` has them:
-        the copies that it has beyond these are let go."""
+        the copies that it has beyond these are let go, and some of them deleted."""
         out = self.copy()
         for k, e in old.entries.items():
             now = out.entries[k].copies if k in out.entries else 0
             if e.copies > now:
-                out.entries[k] = replace(e, let_go=e.copies - now)
+                gone = max(e.deleted, self.deleted.get(k, 0))  # a second try has both
+                let_go = e.copies - now
+                out.entries[k] = replace(e, let_go=let_go, deleted=min(gone, let_go))
         return out
 
     def settled(self) -> Quarantined:
         """These rows without the copies that are let go."""
         kept = {
-            k: replace(e, copies=e.copies - e.let_go, let_go=0) for k, e in self.entries.items()
+            k: replace(e, copies=e.copies - e.let_go, let_go=0, deleted=0)
+            for k, e in self.entries.items()
         }
         return Quarantined(self.schema, {k: e for k, e in kept.items() if e.copies})
 
@@ -637,6 +645,7 @@ def split_batch(
             added.append(Entry(e.row, after - before, e.conditions, e.reason, e.version, e.at))
         else:
             released += before - after
+    q.deleted = removed
     return Moves(delta, q, added, released, deleted, out, back, gone)
 
 
@@ -850,9 +859,13 @@ def decode_row(text: str) -> dict[str, Any]:
     return {k: _dec(v) for k, v in json.loads(text).items()}
 
 
+DELETED = "deleted by the source, and leaves this table once the node has that"
+"""The reason of the copies let go that the source deleted, in the quarantine table."""
+
+
 def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
     """The quarantine table's rows for the rows set aside of each source: the copies
-    of a row that are let go are a row of their own, which breaks no condition."""
+    of a row that are let go are rows of their own, which break no condition."""
     rows = [
         {
             "source": src,
@@ -868,7 +881,8 @@ def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
         for e in q.entries.values()
         for copies, conditions, reason in (
             (e.copies - e.let_go, e.conditions, e.reason),
-            (e.let_go, [], "passes now, and leaves this table once the node has it"),
+            (e.let_go - e.deleted, [], "passes now, and leaves this table once the node has it"),
+            (e.deleted, [], DELETED),
         )
         if copies
     ]

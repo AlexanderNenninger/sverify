@@ -5427,12 +5427,12 @@ class Pipeline:
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
-                q.entries[k] = replace(e, let_go=0)
+                q.entries[k] = replace(e, let_go=0, deleted=0)
                 beyond[k] = e.copies - have
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
-                q.entries[k] = replace(e, let_go=0)
+                q.entries[k] = replace(e, let_go=0, deleted=0)
                 beyond[k] = beyond.get(k, 0) + e.copies - have
 
     def _claim_keys(self, view: IncrementalView, query: ir.Table | str, stored: pa.Table) -> None:

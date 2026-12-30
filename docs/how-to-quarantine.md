@@ -152,6 +152,11 @@ does. If you change the rules, it's judged by the new ones like any other row,
 and goes to the node if it passes. To remove a row for good, delete it from
 the quarantine table while the job isn't running.
 
+One case needs that. A job stops between its two writes, and a source of your
+own deletes a row that this refresh had just read, before the restart. The
+source's next batch doesn't mention the row, so the job can't tell it from a
+purged one: it stays in quarantine, and so does a row that clashes with it.
+
 After a restart, a new row can have the [key of a stored
 row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
 longer returns. The new row is then set aside alone, and the stored one stays.
