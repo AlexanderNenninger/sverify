@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -122,8 +123,10 @@ def test_an_audit_still_finds_a_wrong_open_bucket(tmp_path, monkeypatch, late, u
     if unnamed:
         take = IncrementalView._take_retention
 
-        def unsaid(self: Any, record: Any, location: str) -> None:
-            take(self, {**record, "expired": None, "final_through": None}, location)
+        def unsaid(self: Any, stored: Any, location: str) -> None:
+            gone = dict.fromkeys(("expired", "final_through", "final_before"))
+            record = {**stored.retention, **gone}
+            take(self, replace(stored.contract, retention=record), location)
 
         monkeypatch.setattr(IncrementalView, "_take_retention", unsaid)
     finished = IncrementalView._finished_on
