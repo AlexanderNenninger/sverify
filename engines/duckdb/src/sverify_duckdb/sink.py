@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import WEIGHT, fresh
+from sverify.engines.parts import WEIGHT, double_of, fresh
 from sverify_duckdb import database
 from sverify_duckdb.database import Resident
 from sverify_duckdb.scan import (
@@ -118,13 +118,17 @@ def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] 
             db.unregister(name)
 
 
-def _fits_float(column: str) -> str:
-    """A condition that raises where `column` isn't a FLOAT's value, since a cast rounds it.
-    It is for a WHERE: around the column itself, it would hide from DuckDB's statistics that
-    the column holds no NULL."""
-    c = _q(column)
-    same = f"CAST(CAST({c} AS FLOAT) AS DOUBLE) IS NOT DISTINCT FROM CAST({c} AS DOUBLE)"
-    error = f"error({lit(f'a value of column {column} does not fit float')})"
+def _fits_float(f: pa.Field) -> str | None:
+    """A condition that raises where the column of `f` holds a value that its FLOATs don't, at
+    any depth, since a cast rounds it; None for a type without a FLOAT. It is for a WHERE:
+    around the column itself, it would hide from DuckDB's statistics that the column holds no
+    NULL."""
+    if (double := double_of(f.type)) == f.type:
+        return None
+    c = _q(f.name)
+    given, wide = (duckdb_types(pa.schema([f.with_type(t)]))[0] for t in (f.type, double))
+    same = f"CAST(CAST({c} AS {given}) AS {wide}) IS NOT DISTINCT FROM CAST({c} AS {wide})"
+    error = f"error({lit(f'a value of column {f.name} does not fit {f.type}')})"
     return f"CASE WHEN {same} THEN TRUE ELSE {error} END"
 
 
@@ -141,7 +145,7 @@ def copy(sql: str, path: str, schema: pa.Schema, field_ids: dict[str, int] | Non
     cast = ", ".join(
         f"CAST({_q(c)} AS {t}) AS {_q(c)}" for c, t in zip(schema.names, types, strict=True)
     )
-    fits = [_fits_float(c) for c, t in zip(schema.names, types, strict=True) if t == "FLOAT"]
+    fits = [c for f in schema if (c := _fits_float(f))]
     query, options = f"SELECT {cast} FROM ({sql})", "FORMAT parquet"
     if field_ids is not None:
         ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())

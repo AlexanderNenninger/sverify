@@ -86,7 +86,7 @@ TOOLKIT_USE = {
     # which `sverify.profiles` held. `holding` since #6479: every engine package takes
     # locks, and a `with` can leave one held after a Ctrl-C. `to_schema` since #6614: each
     # store casts its engine's rows to a source's schema.
-    "sverify.engines.parts": 14,
+    "sverify.engines.parts": 15,
 }
 
 #: The core's other names the engine packages read today, by module: each is

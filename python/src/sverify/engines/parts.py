@@ -9,7 +9,8 @@ as a merge plan's input; `part_files` lists a part's files. `WEIGHT` is
 the column of a weighted table that holds each row's copies, `fresh` names a
 helper column apart from the user's, and a merge plan reads the two tables it
 adds up as `MERGE_A` and `MERGE_B`. `probed_footer_type` says whether a Parquet
-footer's bounds may skip row groups for a type. `holding` runs a function with a
+footer's bounds may skip row groups for a type, and `double_of` gives a type
+with each FLOAT in it a DOUBLE, to tell where a cast rounds. `holding` runs a function with a
 lock held that a Ctrl-C can't leave behind. `sverify._parts` has the design.
 """
 
@@ -20,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from sverify._meta import WEIGHT, fresh
 from sverify._plugins import MERGE_A, MERGE_B, probed_footer_type
+from sverify._scan import double_of
 from sverify._threads import holding
 from sverify._to_schema import to_schema
 
@@ -59,6 +61,7 @@ __all__ = [
     "PartsRows",
     "PartsState",
     "PartsStore",
+    "double_of",
     "fresh",
     "holding",
     "part_files",

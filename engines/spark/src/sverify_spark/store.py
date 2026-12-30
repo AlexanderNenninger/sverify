@@ -34,6 +34,7 @@ from sverify.engines.parts import (
     Part,
     PartsRows,
     PartsStore,
+    double_of,
     fresh,
     part_files,
     probed_footer_type,
@@ -211,9 +212,10 @@ class SparkBackend(Backend):
         for n, f in zip(frame.columns, schema, strict=True):
             # The sink's own types: Spark's columns are 64-bit (`spark_type`).
             c = col(n).cast(from_arrow_type(f.type))
-            if pa.types.is_float32(f.type):  # a cast to FLOAT rounds
-                error = F.raise_error(F.lit(f"a value of column {f.name} does not fit float"))
-                c = F.when(c.cast("double").eqNullSafe(col(n)), c).otherwise(error)
+            if (double := double_of(f.type)) != f.type:  # a cast to FLOAT rounds
+                wide = from_arrow_type(double)
+                error = F.raise_error(F.lit(f"a value of column {f.name} does not fit {f.type}"))
+                c = F.when(c.cast(wide).eqNullSafe(col(n).cast(wide)), c).otherwise(error)
             fid = (f.metadata or {}).get(b"PARQUET:field_id")
             meta = {} if fid is None else {"parquet.field.id": int(fid)}
             cols.append(c.alias(f.name, metadata=meta))
