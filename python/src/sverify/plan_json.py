@@ -28,7 +28,7 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
-from sverify._enums import ZonedTime, holds_enum, plain
+from sverify._enums import ZonedTime, holds, holds_enum, plain
 from sverify._lean_tables import own_verdicts
 from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD, RANGE_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
@@ -589,6 +589,22 @@ def cast_json(e: Json, to: Any, or_null: bool = False) -> Json:
             "failureBehavior": f"FAILURE_BEHAVIOR_{behavior}",
         }
     }
+
+
+def refuse_interval_cast(source: Any, to: Any) -> None:
+    """Refuse a cast of an interval, or of a list or struct that holds one, to another type
+    (#6055). The plan holds the interval as its
+    microseconds, so the cast would be an integer's: DuckDB gives text such as `3 days`, and has
+    no cast to a number or a timestamp. The checker can't tell such a column from an integer."""
+    if source.is_interval() and to.is_interval() or same_type(source, to):
+        return
+    if holds(source, lambda t: t.is_interval()):
+        raise ProducerUnsupported(
+            f"a cast of an interval to {to} is not supported",
+            hint="use date_diff in SQL for the time between two timestamps as a number, or "
+            'b.delta(a, unit="second") in Ibis',
+            construct="CAST",
+        )
 
 
 def _i64(k: int) -> Json:

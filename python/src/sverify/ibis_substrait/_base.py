@@ -22,7 +22,7 @@ import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
-from sverify import _decimals, _functions
+from sverify import _decimals, _enums, _functions
 from sverify._unsupported import DECIMAL_MOD_38
 from sverify.ibis_substrait._constructs import class_construct, op_construct, op_label
 from sverify.plan_json import (
@@ -857,6 +857,63 @@ def _undeclared(v: Any) -> bool:
     return v.dtype.is_floating() and (t.is_decimal() or v.dtype.is_float32() and t.is_float64())
 
 
+def _returned_as_interval(v: Any) -> bool:
+    """Whether the engines return the interval `v` as one: it's the time between two
+    timestamps, or taken from such values alone. The plan computes every other interval as an
+    integer, its microseconds."""
+    todo, seen = [v], set()  # a list, not recursion: a pipeline may have hundreds of steps
+    while todo:
+        if (v := todo.pop()) in seen:
+            continue
+        seen.add(v)
+        match v:
+            case ops.TimestampDiff():
+                of = None
+            case ops.Field(rel=rel, name=name):
+                parent = getattr(rel, "parent", None)
+                if (value := _definition(rel, name)) is not None:
+                    of = [value]
+                elif isinstance(rel, ops.Set):
+                    of = [ops.Field(rel.left, name), ops.Field(rel.right, name)]
+                elif isinstance(parent, ops.Relation) and name in parent.schema:
+                    of = [ops.Field(parent, name)]
+                else:
+                    of = []
+            case ops.ScalarSubquery():
+                schema: Any = v.rel.schema
+                of = [ops.Field(v.rel, schema.names[0])]
+            case ops.WindowFunction(func=func):
+                of = [func]
+            case ops.NullIf(arg=arg):
+                of = [arg]
+            case _:
+                of = [
+                    a for a in v.__children__ if isinstance(a, ops.Value) and a.dtype.is_interval()
+                ]
+        if of is None:
+            continue
+        if not of:
+            return False
+        todo += of
+    return True
+
+
+def _refuse_integer_intervals(op: Any) -> None:
+    """Refuse an output column that Ibis types an interval and that a run would return as an
+    integer (#6739), and one that holds intervals in a list, which are integers too."""
+    for name, t in op.schema.items():
+        if t.is_interval() and _returned_as_interval(ops.Field(op, name)):
+            continue
+        if _enums.holds(t, lambda x: x.is_interval()):
+            raise ProducerUnsupported(
+                f"an output column that holds an interval, {name}, is not supported unless it is "
+                "the time between two timestamps",
+                hint="select a number of one unit in its place, such as n for n.as_interval('D'), "
+                'or b.delta(a, unit="day") for the days between two dates',
+                construct="INTERVAL",
+            )
+
+
 def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
@@ -872,6 +929,7 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     try:
         with compiling(semantics) as compiler:
             op: Any = expr.op()
+            _refuse_integer_intervals(op)
             return plan(compiler, _at_schema(op), list(op.schema.names))
     finally:
         _TYPES.reset(memo)
