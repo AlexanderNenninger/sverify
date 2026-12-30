@@ -221,8 +221,7 @@ from sverify.report import (
     violating_rows,
     violations,
 )
-from sverify.sql import parse_plan
-from sverify.sql.core import Unsupported, open_choices
+from sverify.sql.core import Unsupported, plan_choices
 
 if TYPE_CHECKING:
     from sverify.contracts import Provenance, Semantics
@@ -2490,7 +2489,7 @@ class IncrementalView:
         if not isinstance(query, str):
             refuse_unread(query.schema())
         self._plan_strategy(query, standalone=standalone)
-        self.ties_open: bool = not self.deterministic and _open_choices(self.plan)
+        self.ties_open: bool = not self.deterministic and bool(plan_choices(self.plan))
         """The plan has open choices (a `LIMIT`, a window over ties or a measure
         that picks a row) and the report doesn't make them one result: its rows
         follow the order of its inputs' rows, which every change of them may
@@ -4700,15 +4699,6 @@ _TIES_OPEN = (
     "sv.unique keeps them"
 )
 """Why a view that could be kept by touched groups isn't (`ties_open`)."""
-
-
-def _open_choices(plan: str) -> bool:
-    """Whether `plan` has nodes whose rows `Rel.Allowed` leaves open
-    (`open_choices`); a plan the SQL model does not read counts as one."""
-    try:
-        return bool(open_choices(parse_plan(json.loads(plan)).root))
-    except Unsupported:
-        return True
 
 
 SqlRows = Literal["sequence", "multiset"]

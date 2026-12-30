@@ -696,6 +696,9 @@ class SparkDialect(Dialect):
             "model's C pow gives 1 (pow_one_inf, spark-math-domain)"
         )
 
+    def float_abs(self, a: str) -> str:
+        return f"ABS({a})"  # spark-zero-sign
+
     def float_to_int(self, x: str) -> str:
         # The cast saturates at 2⁶³ (spark-cast-double-to-int): the generated, proved
         # template raises there before the cast (`Spark.ftoiEntry`, ruling 290).

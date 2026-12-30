@@ -1,0 +1,116 @@
+"""The written SQL of nested functions grows by a constant for each level (#6723)."""
+
+import json
+import math
+
+import duckdb
+import ibis
+import pytest
+
+from sverify.ibis_substrait import to_substrait_json
+from sverify.sql import to_sql
+from sverify_duckdb.dialect import DUCKDB
+from sverify_spark.dialect import SPARK
+
+T = ibis.table({"x": "float64", "k": "int64"}, name="t")
+FUNCTIONS = {
+    "abs": lambda e: e.abs(),
+    "log10": lambda e: ibis.greatest(e.abs(), 1.0).log10(),  # pyrefly: ignore[missing-attribute]
+    "exp": lambda e: ibis.least(e, 1.0).exp(),  # pyrefly: ignore[missing-attribute]
+    "sqrt": lambda e: e.abs().sqrt(),
+    "sin": lambda e: e.sin(),
+    "negate": lambda e: -e,
+    "add": lambda e: e + T.x,
+    "multiply": lambda e: e * T.x,
+    "divide": lambda e: T.x / e,
+    "greatest": lambda e: ibis.greatest(e, T.x),
+    "integer and back": lambda e: e.cast("int64").cast("float64"),
+}
+PLACES = {
+    "projection": lambda e: T.select(q=e),
+    "filter": lambda e: T.filter(e > 0.5),
+    "aggregate": lambda e: T.group_by("k").agg(q=e.max()),
+}
+
+
+def sql_of(t: ibis.Table, dialect=DUCKDB) -> str:
+    return to_sql(json.loads(to_substrait_json(t)), dialect)
+
+
+def nested(f, depth: int):
+    e = T.x
+    for _ in range(depth):
+        e = f(e)
+    return e
+
+
+@pytest.mark.parametrize("dialect", [DUCKDB, SPARK], ids=lambda d: d.name)
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("name", FUNCTIONS)
+def test_each_level_adds_as_much_as_the_one_before(name, place, dialect):
+    # A second copy of the operand for each level would double the size five times.
+    small, large = (len(sql_of(PLACES[place](nested(FUNCTIONS[name], n)), dialect)) for n in (3, 8))
+    assert large < 5 * small
+
+
+@pytest.mark.parametrize("dialect", [DUCKDB, SPARK], ids=lambda d: d.name)
+def test_one_function_of_a_column_needs_no_layer(dialect):
+    assert "ABS(" in sql_of(T.select(q=T.x.abs()), dialect)
+    plain = sql_of(T.select(q=-T.x), dialect).count("SELECT")
+    for f in (FUNCTIONS["abs"], FUNCTIONS["log10"]):
+        assert sql_of(T.select(q=f(T.x)), dialect).count("SELECT") == plain
+
+
+def run(t: ibis.Table, rows: list[tuple]) -> list[tuple]:
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (x DOUBLE, k BIGINT)")
+    con.executemany("INSERT INTO t VALUES (?, ?)", rows)
+    return con.execute(sql_of(t)).fetchall()
+
+
+def test_abs_clears_the_sign_of_a_zero_and_keeps_nan_and_null():
+    xs = [-0.0, 0.0, -2.5, 2.5, -math.inf, math.nan, None]
+    out = [
+        q for (q,) in run(T.order_by(T.k).select(q=T.x.abs()), [(x, i) for i, x in enumerate(xs)])
+    ]
+    assert repr(out) == repr([0.0, 0.0, 2.5, 2.5, math.inf, math.nan, None])
+
+
+@pytest.mark.parametrize("name", ["log10", "exp"])
+def test_the_layers_compute_the_function(name):
+    step = {
+        "log10": lambda x: math.log10(max(abs(x), 1.0)),
+        "exp": lambda x: math.exp(min(x, 1.0)),
+    }[name]
+    xs = [-1e300, -3.0, 0.0, 0.5, 7.0, 1e10]
+    want = []
+    for x in xs:
+        for _ in range(5):
+            x = step(x)
+        want.append(x)
+    rows = [(x, i) for i, x in enumerate(xs)]
+    e = nested(FUNCTIONS[name], 5)
+    assert [q for (q,) in run(T.select(q=e), rows)] == pytest.approx(want, rel=1e-14)
+    grouped = dict(run(T.group_by("k").agg(q=e.max()), rows))
+    assert [grouped[i] for i in range(len(xs))] == pytest.approx(want, rel=1e-14)
+    kept = {k for _, k in run(T.filter(e > 0.5), rows)}
+    assert kept == {i for i, q in enumerate(want) if q > 0.5}
+
+
+DEEP = (T.x.log10() + 1.0).log10()
+"""It raises where `x` is not above 0, and its text is long enough to bind."""
+
+
+@pytest.mark.parametrize(
+    "t",
+    [
+        T.select(q=ibis.cases((T.k > 0, (DEEP + 1.0).log10()), else_=0.0)),
+        T.select(q=ibis.coalesce(T.k.cast("float64"), (DEEP + 1.0).log10())),
+        T.group_by("k").agg(q=(DEEP + 1.0).log10().max(where=T.k > 0)),
+    ],
+    ids=["case", "coalesce", "filtered measure"],
+)
+def test_an_operand_that_no_row_reads_raises_nothing(t):
+    assert run(t, [(-1.0, 0), (1e10, 0)])
+    with pytest.raises(duckdb.Error, match="domain"):
+        run(T.select(q=(DEEP + 1.0).log10()), [(-1.0, 0)])
