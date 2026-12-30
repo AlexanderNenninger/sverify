@@ -601,7 +601,13 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let ef ← exprEps es engine env cols f held
     -- A condition that may differ between engines may pick the other branch.
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
-  | .hof _ _ _, _ => none
+  | .hof _ l b, held => do
+    -- An exact body over the elements of an exact list gives the reference's value, by no rule
+    -- of `Propagate.lean`. A body that rounds has no bound: a list has no distance here.
+    let (el, _) ← exprEps es engine env cols l held
+    let (eb, _) ← exprEps es engine (AVal.top :: env) (some (0, false) :: cols) b (false :: held)
+    guard (el == 0 && eb == 0)
+    return (0, false)
 
 /-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as `engine` divides them. -/
 private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : Expr) : Option Rat :=
@@ -1517,14 +1523,19 @@ def BinFn.onDouble : BinFn → DoubleUse
 /-- Does `e` jump in its double argument: a function `UnFn.onDouble` or `BinFn.onDouble` says
 jumps, and every function from a double to another kind (a comparison, a cast to an
 integer, a decimal or text) but `IS NULL`, which has the same outcome on every
-double of an ε-neighbourhood? -/
+double of an ε-neighbourhood? A comparison of lists or structs that may hold a double jumps too
+(#6686). -/
 def jumps (cols : List Kind) : Expr → Bool
   | .un .isNull _ => false
   | e@(.un f a) =>
     a.kind cols == .float && (UnFn.onDouble f == .jumps || e.kind cols != .float)
-  | e@(.bin f a b) => (a.kind cols == .float || b.kind cols == .float) &&
-    (BinFn.onDouble f == .jumps || e.kind cols != .float)
+  | e@(.bin f a b) =>
+    ((a.kind cols == .float || b.kind cols == .float) &&
+      (BinFn.onDouble f == .jumps || e.kind cols != .float)) ||
+      (f.compared != .no && (nested (a.kind cols) || nested (b.kind cols)))
   | _ => false
+where
+  nested (k : Kind) : Bool := k != .float && k.mayDouble
 
 /-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
 def elemKind : Kind → Kind
@@ -1572,23 +1583,30 @@ where
     (exprEps es engine env cs y held).any (·.1 == 0)
 
 -- A comparison of a quotient on a column, in a lambda over an exact list and in one within another:
--- only Polars, which may divide by the reciprocal, computes the quotient within a bound. The answer
--- is the same wherever the comparison sits (#6669). One of the element itself is exact on each.
+-- only an engine that divides by the reciprocal computes the quotient within a bound (#6687). The
+-- answer is the same wherever the comparison sits (#6669), and for two lists too, one mapped to
+-- quotients (#6686). One of the element itself, and one with a list mapped exactly, is exact on each.
 #guard letI := Boxes.Ambient.none
   let at' (cs : Option (Rat × Bool)) (k : Kind) (e : Expr) : List String :=
-    (builtinEngines.filter fun ep =>
-      !jumpsExact builtinEngines ep.name [k] [AVal.top] [cs] e).map (·.name)
+    (withOutside.filter fun ep =>
+      !jumpsExact withOutside ep.name [k] [AVal.top] [cs] e).map (·.name)
   let ok : Option (Rat × Bool) := some (0, true)
   let one : Expr := .lit (.float FloatCode.one)
-  let quotient : Expr := .bin .lt (.bin .fdiv (.field 0) (.lit (.float (FloatCode.ofInt 49)))) one
+  let by49 : Expr := .bin .fdiv (.field 0) (.lit (.float (FloatCode.ofInt 49)))
+  let quotient : Expr := .bin .lt by49 one
   let plain : Expr := .bin .lt (.field 0) one
   let over (e : Expr) : Expr := .hof .filter (.field 0) e
-  at' ok .float quotient == ["polars"] && at' ok (.list .float) (over quotient) == ["polars"] &&
-    at' ok (.list (.list .float)) (.hof .transform (.field 0) (over quotient)) == ["polars"] &&
+  let mapped (f : BinFn) (e : Expr) : Expr := .bin f (.hof .transform (.field 0) e) (.field 0)
+  at' ok .float quotient == ["outside"] && at' ok (.list .float) (over quotient) == ["outside"] &&
+    at' ok (.list (.list .float)) (.hof .transform (.field 0) (over quotient)) == ["outside"] &&
+    ([.eq, .lt, .greatest].all fun f => at' ok (.list .float) (mapped f by49) == ["outside"] &&
+      at' ok (.list .float) (mapped f (.bin .fmul (.field 0) one)) == [] &&
+      at' none (.list .float) (mapped f (.field 0)) == withOutside.map (·.name)) &&
     at' ok .float plain == [] && at' ok (.list .float) (over plain) == [] &&
-    at' none (.list .float) (over plain) == builtinEngines.map (·.name) &&
+    at' none (.list .float) (over plain) == withOutside.map (·.name) &&
     anyJump [.list .float] (over quotient) &&
-    !anyJump [.list .int] (over (.bin .lt (.field 0) (.lit (.int 1))))
+    !anyJump [.list .int] (over (.bin .lt (.field 0) (.lit (.int 1)))) &&
+    !anyJump [.list .int] (mapped .eq (.field 0))
 
 /-- Does the description say that a double lies between two finite ones? -/
 def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
