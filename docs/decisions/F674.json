@@ -1,0 +1,16 @@
+{
+  "id": "F674",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6730: a plan's open choices are read through struct fields and closed lambdas. The walk asks of an expression only which columns it reads, so an `Opaque` that names them all answers as any other expression, on every engine; an engine with open rows doesn't refuse every plan that holds one. A lambda's body is read by an allow-list (its parameters, literals, scalar functions, casts and conditionals); anything else makes the plan unreadable, and an unreadable plan holds `UNNAMED_CHOICE`.",
+  "issues": [
+    6730
+  ],
+  "prs": [
+    6734
+  ],
+  "source": "fable-ruling-674-6730-a-plans-open-choices-are-read-through-struct-fields-and-closed-lambdas-and-a-lambdas-body-is-read-by-an-allow-list.md",
+  "note": "Applies F463, F480 and F482, and ruling 521; amends none. `read_plan`'s result is never compared or shared between plans, as equal `Opaque`s may differ in value."
+}
