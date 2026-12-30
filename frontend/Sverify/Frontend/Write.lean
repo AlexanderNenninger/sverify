@@ -774,8 +774,11 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
   -- A reference into the value of `a` (#94).
   | .un (.structField i) a => reference (obj [("structField", obj [("field", toJson i)])])
       (writeExpr cols (wkind cols a) a)
-  | .un (.listElement off) a => reference (obj [("listElement", obj [("offset", toJson off)])])
-      (writeExpr cols (wkind cols a) a)
+  -- A list of `NULL`s alone (`NULL::BIGINT[]`) has its elements' kind from the context (#6591).
+  | .un (.listElement off) a =>
+    let ka := wkind cols a
+    let ka := if ka.toKind.isOpen && ctx != .other then .list ctx else ka
+    reference (obj [("listElement", obj [("offset", toJson off)])]) (writeExpr cols ka a)
   | .un f a => call (UnFn.anchor f) [writeExpr cols (wkind cols a) a]
   | .bin f a b =>
     let ka := if isConst a then wkind cols b else wkind cols a
@@ -817,7 +820,8 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
         | .list .other, .list k => .list k
         | k, _ => k
       let ke := match f, kl with
-        | .listFn .prepend, .list k => if isConst a then k else wkind cols a
+        | .listFn .prepend, .list k =>
+          if isConst a then k else match wkind cols a with | .other => k | ka => ka
         | .listFn .prepend, _ => wkind cols a
         | _, _ => kl
       call (BinFn.anchor f) [writeExpr cols ke a, writeExpr cols kl b]
