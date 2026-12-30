@@ -139,15 +139,16 @@ class Retention:
         epoch = datetime(1970, 1, 1, tzinfo=None if t.tzinfo is None else UTC) + self.origin
         return epoch + (t - epoch) // self.width * self.width
 
-    def floor(self, final_through: str) -> datetime:
-        """The least largest `ts` under which the bucket starting at
-        `final_through` (a record's, ISO) is final. A restart resumes no
+    def floor(self, record: Mapping[str, Any]) -> datetime:
+        """The least largest `ts` under which all the time that `record`
+        (`Contract.retention`) names final is. A restart resumes no
         lower, so a bucket the sink holds as final stays final where the
-        source's latest rows were deleted (ruling 468, amendment A)."""
-        start = datetime.fromisoformat(final_through)
+        source's latest rows were deleted (ruling 468, amendment A), or the
+        buckets are narrower now (ruling 671)."""
+        end = final_end(record) or datetime.fromisoformat(record["final_through"]) + self.width
         if self.bucket_naive:
-            start = start.replace(tzinfo=UTC)
-        return start + self.width + self.lateness
+            end = end.replace(tzinfo=UTC)
+        return end + self.lateness
 
     def final_before(self, latest: Any) -> Any:
         """Every time before this one is in a final bucket: the end of the
@@ -383,20 +384,45 @@ class SinkKept(SverifyError, ValueError):
         return out
 
 
+def final_end(record: Mapping[str, Any]) -> datetime | None:
+    """Where the final time of `record` (`Contract.retention`) ends: each row before it
+    is final. None where the record names no final bucket, or 0.13 or earlier wrote it."""
+    end = record.get("final_before")
+    return None if end is None else datetime.fromisoformat(end)
+
+
+def with_end(record: Mapping[str, Any], of: tuple[timedelta, timedelta] | None) -> dict[str, Any]:
+    """`record`, with the end of its final time where it lacks one: that of the bucket
+    `of` a width and an origin (`buckets_of`) that starts where its last final one does."""
+    out = dict(record)
+    if of is not None and final_end(record) is None and record["final_through"] is not None:
+        start = datetime.fromisoformat(record["final_through"])
+        out["final_before"] = (start + of[0]).isoformat()
+    return out
+
+
+def splits(of: tuple[timedelta, timedelta], end: datetime) -> bool:
+    """Whether one of the buckets `of` a width and an origin has time on both sides of `end`."""
+    width, origin = of
+    epoch = datetime(1970, 1, 1, tzinfo=end.tzinfo) + origin
+    return bool((end - epoch) % width)
+
+
 def held_final(rows: pa.Table, record: Mapping[str, Any]) -> pa.Table:
     """The rows of `rows` in a bucket that `record` (`Contract.retention`)
-    says the sink may hold the only copy of: one starting at `final_through`
-    or before. Every row where the record can't say which are final."""
+    says the sink may hold the only copy of: one that starts before the end of its
+    final time, or at `final_through` or before where it names no end. Every row
+    where the record can't say which are final."""
     if record["final_through"] is None:
         return rows if record["expired"] != 0 else rows.slice(0, 0)
     column = rows.column(record["column"])
-    at = datetime.fromisoformat(record["final_through"])
+    end = final_end(record)
+    at = end or datetime.fromisoformat(record["final_through"])
     at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
     if pa.types.is_date(column.type):
-        last: Any = at.date()
-    else:
-        last = at if getattr(column.type, "tz", None) else at.replace(tzinfo=None)
-    return rows.filter(_call("less_equal", column, pa.scalar(last)))
+        column = column.cast(pa.timestamp("us"))
+    last = at if getattr(column.type, "tz", None) else at.replace(tzinfo=None)
+    return rows.filter(_call("less_equal" if end is None else "less", column, pa.scalar(last)))
 
 
 UNCOMPARED = "its rows can't be read back, so they weren't compared"
@@ -534,6 +560,21 @@ def plan(
         return Retention(table, col, cond.lateness, names[name], width, origin, naive, filtered)
     conds = ", ".join(label(c) for c in lateness.values())
     return "; ".join(reasons) or f"no GROUP BY key is a fixed-width time bucket of {conds}"
+
+
+def buckets_of(query: ir.Table | str, column: str) -> tuple[timedelta, timedelta] | None:
+    """The width and the origin of the time buckets in the output `column` of a view of
+    `query`, whether or not it drops any; None where the column has no such buckets."""
+    if isinstance(query, str):
+        return None
+    found = _under(query.op(), lambda o: isinstance(o, ops.Aggregate))
+    if found is None:
+        return None
+    agg: Any = found[0]
+    for name, v in agg.groups.items():
+        if found[1].get(name) == column and not isinstance(b := _bucket(v), str):
+            return b[1], b[2]
+    return None
 
 
 def by_time_bucket(plan: str) -> bool:

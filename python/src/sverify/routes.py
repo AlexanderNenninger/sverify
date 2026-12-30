@@ -838,11 +838,21 @@ _ROUNDED = (
 )
 
 
-#: DD-3: `Epsilon.ownVariances` lists such a variance under the engine's own semantics.
+#: DD-3: `Epsilon.ownStatistics` lists such a variance under the engine's own semantics.
 _ONE_NONFINITE = (
     "`var_pop` and `stddev_pop` of a single NaN or infinity are 0 on {engine}, where the "
     "portable semantics gives NaN: state in `requires` that the values are finite, or, for a "
     "variance of rounded values such as averages, verify under the portable semantics"
+)
+
+#: `Epsilon.ownStatistics` lists a statistic that may read an infinity only the engine's own
+#: arithmetic makes (ruling 665).
+_OF_INFINITY = (
+    "a variance or covariance reads a value made from a sum, mean or statistic of doubles, which "
+    "may overflow to infinity on {engine}, although the exact value stays finite; its result is "
+    "then NaN: state bounds in `requires` that keep each such sum or mean below about 1e38, with "
+    "a row cap (`sv.max_rows`) where a sum reads a table of any size, or verify under the "
+    "portable semantics"
 )
 
 
@@ -851,6 +861,8 @@ def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     translated route: `row` is one of the checker's `meaning["raises"]` (ruling 527)."""
     if row["kind"] == "degenerate variance":
         return _ONE_NONFINITE.format(engine=engine)
+    if row["kind"] == "statistic of an infinity":
+        return _OF_INFINITY.format(engine=engine)
     if row["kind"] == "division by zero":
         return _DIVISOR.format(engine=engine)
     if row["kind"] == "overflow to infinity":

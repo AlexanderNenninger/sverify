@@ -29,6 +29,7 @@ from sverify._cursor import UNRECORDED, cursor_json, cursor_value  # noqa: F401 
 from sverify._lineage import table_ids
 from sverify._pipe import Pipeable
 from sverify._plugins import SQL_DIALECT
+from sverify._retention import with_end
 from sverify._store import sql_store
 from sverify._unsupported import MemoryLimitError, SverifyError
 from sverify.conditions import TableCondition, Unique, qualified_names, resolve
@@ -605,7 +606,9 @@ class Contract:
     """For a node that drops its final time buckets (`arrives_within`), its
     bucket `column`; `final_through`, the start of the last bucket final at
     this commit (ISO 8601; None while the sink holds none, and for a node that
-    filters its groups while the watermark has passed none); and `expired`, how many rows
+    filters its groups while the watermark has passed none); `final_before`, the end of that
+    bucket, which tells the final time also after its width changed (left out where there is
+    none, and by 0.13 and earlier); and `expired`, how many rows
     of final buckets the sources expired over the sink's history (None where
     that is not known). The sink may be the only copy of those buckets, so a
     restart that cannot resume from this record refuses to compute the node
@@ -928,6 +931,7 @@ def _retention(view: IncrementalView) -> dict[str, Any] | None:
     cutoff = view._final_cutoff(view._latest_read())
     last = None if cutoff is None else spec.start(cutoff).isoformat()
     out = {"column": spec.column, "final_through": last, "expired": view.expired_rows}
+    out = with_end(out, (spec.width, spec.origin))
     if view.unchecked_since is not None:
         out["unchecked_since"] = view.unchecked_since
     return out
