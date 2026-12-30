@@ -35,6 +35,16 @@ def checker_engines() -> tuple[str, ...]:
     return tuple(sorted({p["engine"] for p in profiles.values() if p.get("engine")}))
 
 
+def semantics_engine(semantics: str) -> str | None:
+    """The engine whose own semantics `semantics` is: None for the portable semantics and
+    Substrait's, which belong to none. A name the tables don't have is an engine's from outside
+    the tree."""
+    if semantics == "portable":
+        return None
+    own = export("options")["profiles"].get(semantics)
+    return semantics if own is None else own.get("engine")
+
+
 def exact_runs(engine: str) -> tuple[str, str | None] | None:
     """The theorems that cover `engine`'s run on its exact route end to end, as its
     entry names them: the postconditions' and the reported keys', which may be missing

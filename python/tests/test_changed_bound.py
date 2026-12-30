@@ -301,3 +301,34 @@ def test_two_sinks_at_different_records(tmp_path):
     assert job.counts() == {0: 1, 1: 1, 4: 1, 8: 1}
     job.make(WIDE, out="-behind").refresh(engine=job.engine)
     assert job.counts("-behind") == {0: 1, 1: 1, 8: 1}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_node_without_a_bound_says_why_it_cant_go_on(tmp_path, engine):
+    """Any new row has the node computed again after a restart, and hour 0 is gone from the
+    source (#6693). The bound's return lets it go on."""
+    job = Job(tmp_path, engine, "error")
+    job.delete(6)
+    job.refresh()
+    job.add((9, 4.6))
+    with pytest.raises(SinkKept, match=r"would delete or replace 1 row") as e:
+        job.refresh(None)
+    said = str(e.value)
+    assert "only copy of the 1 row(s) that the sources deleted" in said
+    assert "Put the `arrives_within` back" in said and "a change of its sources" not in said
+    assert job.counts() == {0: 1, 1: 1, 4: 1}
+    job.refresh()
+    assert job.counts() == {0: 1, 1: 1, 4: 2}
+
+
+def test_a_node_without_a_bound_goes_on_until_a_final_row_expires(tmp_path):
+    """Nothing expired before, so the delete is what stops it."""
+    job = Job(tmp_path, policy="error")
+    job.add((9, 4.6))
+    job.refresh(None)
+    assert job.counts() == {0: 1, 1: 1, 4: 2}
+    job.delete(6)
+    with pytest.raises(SinkKept, match="the sink may have the only copy") as e:
+        job.refresh(None)
+    assert "Go back to a node that drops its final buckets" in str(e.value)
+    assert job.counts() == {0: 1, 1: 1, 4: 2}
