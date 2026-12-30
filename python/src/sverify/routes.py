@@ -1209,22 +1209,30 @@ def floats_on(report: Report) -> dict[str, list[str]]:
     answer has no verdict for (a pass that failed leaves the section empty)
     has that as its problem, and with no engine judged at all the
     observation is unmet."""
-    if report.lenses.floats == "plan":
+    if not _states_floats(report):
         return {}
-    if not any(getattr(t, "is_floating", bool)() for t in report.output.values()):
-        return {}
-    out: dict[str, list[str]] = {}
-    for e in _judged(report):
-        if (v := verdict(report, e)) is None:
-            out[e] = [f"the checker gave no verdict on {e}"]
-        elif v.get("profile") is not False:
-            added = v.get("floats_added")
-            out[e] = (
-                [f"the checker gave no verdict on {e}'s doubles"]
-                if added is None
-                else [_problem(e, p, report) for p in added]
-            )
-    return out or {"any engine": ["no engine has a table of choices for the plan's doubles"]}
+    judged = [e for e in _judged(report) if (verdict(report, e) or {}).get("profile") is not False]
+    return {e: _floats_missed(report, e) for e in judged} or {
+        "any engine": ["no engine has a table of choices for the plan's doubles"]
+    }
+
+
+def _states_floats(report: Report) -> bool:
+    """Whether the report's observation states its doubles, and its output has one."""
+    return report.lenses.floats != "plan" and any(
+        getattr(t, "is_floating", bool)() for t in report.output.values()
+    )
+
+
+def _floats_missed(report: Report, engine: str) -> list[str]:
+    """What the stated `floats` meets on `engine`'s doubles and the plan's bound does not, as the
+    checker says; that it says nothing is a problem too."""
+    v = verdict(report, engine)
+    if v is None:
+        return [f"the checker gave no verdict on {engine}"]
+    if (added := v.get("floats_added")) is None:
+        return [f"the checker gave no verdict on {engine}'s doubles"]
+    return [_problem(engine, p, report) for p in added]
 
 
 def evidence_on(report: Report) -> dict[str, Realized]:
@@ -1914,9 +1922,7 @@ def choose(
             return refuse(members)
         if kind != "translated":
             # The report is proved where one engine meets the stated doubles; this run is on `e`.
-            if missed := report._floats_on and report._floats_on.get(
-                e, [f"the checker gave no verdict on {e}"]
-            ):
+            if _states_floats(report) and (missed := _floats_missed(report, e)):
                 return refuse("; ".join(missed))
             # Verified under the engine's own profile, or transferred to it by
             # monotonicity, and the verdict cited is that profile's: every
