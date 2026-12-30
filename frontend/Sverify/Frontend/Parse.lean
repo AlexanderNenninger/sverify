@@ -786,6 +786,13 @@ def _root_.Substrait.Expr.readsFieldFrom (k : Nat) : Expr → Bool
 literals. -/
 def _root_.Substrait.Expr.readsField (e : Expr) : Bool := e.readsFieldFrom 0
 
+/-- Is the value one of the expression's own literals, or an element of one, whatever the row's
+columns are? A `CASE`'s conditions choose among them. -/
+def _root_.Substrait.Expr.fromLiterals : Expr → Bool
+  | .ifThen _ t e => t.fromLiterals && e.fromLiterals
+  | .un (.listElement _) a => a.fromLiterals
+  | e => !e.readsField
+
 /-- The width of a computed column that may be a `FLOAT` though its width isn't tracked (a
 list's element, a black box's result): no width a type has, and wide wherever integers ask. -/
 def untracked : Nat := 65
@@ -1012,7 +1019,11 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
         if (holdsDouble ks.get e || !e.readsField) && !e.isDouble ks bs then 32 else eb ks bs e
       else match intTagBits? ty with
         | some n =>
-          if holdsDouble ks.get e || result && e matches .ifThen .. then eb ks bs e else n
+          -- A value of the plan's literals without a kind has the plan's type: an element of a
+          -- `NULL` list, or of one that begins with a `NULL`.
+          let isOpen := e.fromLiterals && e.kind ks.get == .other
+          if holdsDouble ks.get e && !isOpen || result && e matches .ifThen .. then eb ks bs e
+          else n
         | none => eb ks bs e
     | none => eb ks bs e
 
@@ -2399,16 +2410,45 @@ def mkCall (name : String) (args : List Expr) : J Expr :=
   | some e => e
   | none => throw s!"unsupported function {name}/{args.length}"
 
+/-- Does the kind leave a value, or the elements of a list, without a type? -/
+def _root_.Substrait.Kind.isOpen : Kind → Bool
+  | .other => true
+  | .list k => k.isOpen
+  | _ => false
+
+/-- Is the value read out of a list, also in a `CASE`? One without a kind is of a `NULL` list,
+whose type the plan alone has. -/
+def _root_.Substrait.Expr.isElement : Expr → Bool
+  | .un (.listElement _) _ => true
+  | .ifThen _ t e => t.isElement || e.isElement
+  | _ => false
+
+/-- The kind that the reference segments `seg` read out of a value of kind `k` (`segments`). -/
+partial def segmentKind (k : Kind) (seg : Json) : Kind :=
+  let (k', child) := match field? seg "structField", field? seg "listElement", k with
+    | some sf, _, .struct ks => (ks.getD ((natD sf "field").toOption.getD 0) .other, field? sf "child")
+    | none, some le, .list k => (k, field? le "child")
+    | _, _, _ => (.other, none)
+  match child with
+  | some c => segmentKind k' c
+  | none => k'
+
 /-- The kind the source plan declares for an expression: a literal's type,
-a cast's target, a function's output type, a `CASE`'s branches' (a double if one is).
+a cast's target, a function's output type, a `CASE`'s branches' (a double if one is),
+the element's or field's of a value it declares (`(NULL::BIGINT[])[1]`, #6591).
 DataFusion gives functions no output type: arithmetic, rounding and
 `COALESCE`-like functions with a double argument give a double (`- CAST(NULL
 AS DOUBLE)`, `- COALESCE(0.0, 0.0)`; DataFusion casts mixed arguments). -/
 partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
   if let some l := field? j "literal" then
-    match field? l "null" with
-    | some t => typeKind t
-    | none =>
+    match field? l "null", (field? l "list").bind (field? · "values") with
+    | some t, _ => typeKind t
+    -- A list's elements may all be `NULL`s, which say their type (`[NULL::DATE]`).
+    | none, some vs =>
+      let ks := (vs.getArr?.toOption.getD #[]).toList.map fun v =>
+        declaredKind fns (Json.mkObj [("literal", v)])
+      .list ((ks.find? (!·.isOpen)).getD .other)
+    | none, none =>
       if (field? l "boolean").isSome then .bool
       else if (field? l "varChar").isSome then .str
       -- Read as microseconds whatever their precision (0 counts seconds).
@@ -2431,6 +2471,10 @@ partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
     let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
     let ks := (ifs.filterMap (field? · "then") ++ (field? i "else").toList).map (declaredKind fns)
     if ks.contains .float then .float else (ks.find? (· != .other)).getD .other
+  else if let some s := field? j "selection" then
+    match field? s "expression", field? s "directReference" with
+    | some e, some seg => segmentKind (declaredKind fns e) seg
+    | _, _ => .other
   else .other
 
 /-- Does the argument stand for a double though its expression may not say
@@ -3375,7 +3419,9 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
   -- A double constant is its code, which `Expr.kind` calls an integer (#205).
   let valueArgs := if ["string_agg", "quantile_cont", "quantile_disc", "arg_min", "arg_max"].contains name
     then args.take 1 else args
-  let k : Kind := if valueArgs.any (doubleJ fns) then .float else arg.kind cols
+  -- An element of a `NULL` list has no kind, and the writer of a measure can't state one (#6591).
+  let k : Kind := if valueArgs.any (doubleJ fns) && !(arg.isElement && arg.kind cols == .other)
+    then .float else arg.kind cols
   -- An instant takes `MIN`, `MAX` and `COUNT` (#1725).
   if k.isStrictTime && !instantMeasures.contains name then
     throw (strictRefusal k s!"{name} of {k.timeName}")
@@ -4140,11 +4186,50 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
-/-- The integer width of a column that is `NULL` in every row: a `NULL`'s type states it
+/-- Does the literal's value have no type, as `litKind` has it: a `NULL`, or a list whose first
+element is one? -/
+partial def isOpenLit (l : Json) : Bool :=
+  (field? l "null").isSome ||
+    match (field? l "list").bind (field? · "values") with
+    | some vs => (vs.getArr?.toOption.getD #[])[0]?.any isOpenLit
+    | none => false
+
+/-- The types that the reference segments `seg` read out of a value of type `ty`, as `segmentKind`.
+A literal stands for its type, by its tag, and a list literal for those of its elements. -/
+partial def segmentTypes? (seg ty : Json) : Option (List Json) := do
+  let (tys, child) ← match field? seg "structField", field? seg "listElement" with
+    | some sf, _ => do
+      let ts ← ((← field? (← field? ty "struct") "types").getArr?).toOption
+      pure ([← ts[(natD sf "field").toOption.getD 0]?], field? sf "child")
+    | none, some le => do
+      let l ← field? ty "list"
+      let tys ← match field? l "type", field? l "values" with
+        | some t, _ => some [t]
+        | none, some vs => some <| (vs.getArr?.toOption.getD #[]).toList.map fun v =>
+            (field? v "null").getD v
+        | none, none => none
+      pure (tys, field? le "child")
+    | none, none => none
+  match child with
+  | some c => return (← tys.mapM (segmentTypes? c)).flatten
+  | none => some tys
+
+/-- The types that the plan states for `j` where its value has none (`isOpenLit`), else none: those
+of a `NULL`, of a `CASE` of them, and of what is read out of one or out of a list that begins with
+one (`(NULL::INTEGER[])[1]`, `[NULL, 7][2]`, #6591). -/
+partial def openTypes? (j : Json) : Option (List Json) :=
+  if let some js := caseBranches? j then return (← js.mapM openTypes?).flatten
+  else if let some s := field? j "selection" then do
+    let seg ← field? s "directReference"
+    return (← (← openTypes? (← field? s "expression")).mapM (segmentTypes? seg)).flatten
+  else do
+    let l ← field? j "literal"
+    if isOpenLit l then some [(field? l "null").getD l] else none
+
+/-- The integer width of a column whose value has no type: a `NULL`'s type states it
 (ruling 556), and a `CASE` of `NULL`s has the widest of theirs (#6128). -/
-partial def nullBits? (j : Json) : Option Nat :=
-  if let some js := caseBranches? j then return (← js.mapM nullBits?).foldl max 0
-  else ((field? j "literal").bind (field? · "null")).bind intTagBits?
+def nullBits? (j : Json) : Option Nat := do
+  return (← (← openTypes? j).mapM intTagBits?).foldl max 0
 
 /-- Is the integer `e`, parsed from `j` over columns of the widths `bits`, a cast to `BIGINT`
 that only `j` shows? It parses to its operand, which is narrower here. -/
@@ -4330,7 +4415,8 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
     else match e.kind cols with
       | .other => k
       | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then k else .other
-      | _ => .other
+      -- A list of `NULL`s alone (#6591).
+      | k' => if k'.isOpen && !k.isOpen then k else .other
 
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 

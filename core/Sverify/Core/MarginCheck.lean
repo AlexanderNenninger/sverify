@@ -128,6 +128,11 @@ def marginTiny : Int := FloatCode.posCode (2 ^ 52)
   marginC0 true == FloatCode.ofFloat 32.0 && marginUlp == FloatCode.ofFloat (Float.scaleB 1.0 (-53)) &&
   marginTiny == FloatCode.ofFloat (Float.scaleB 1.0 (-1022)) && FloatCode.ofFloat 0.0 == 0
 
+/-- `TRUE` where `x` is a finite double: between `-∞` and `+∞` by canonical
+codes, as `isFiniteCode (canon x)` (NaN's code is above `+∞`). -/
+def Expr.finiteE (x : Expr) : Expr :=
+  .bin .and (.bin .lt (.lit (.float FloatCode.negInf)) x) (.bin .lt x (.lit (.float FloatCode.posInf)))
+
 /-- The check's `v − t`, of the sum or mean in column `s`. -/
 def marginDiff (s : Nat) (t : Expr) : Expr := .bin .fsub (.field s) t
 
@@ -149,15 +154,27 @@ def marginFlag (k s : Nat) : Expr :=
   let some := Expr.un .not (.bin .lt (.field (s + 1)) (.lit (.int 1)))
   .bin .or (.bin .and some (.un .not pass)) (.bin .lt (.lit (.int (2 ^ 32))) (.field (s + 1)))
 
+/-- Is a group's sum or threshold an infinity or a NaN, the group having a value? `v − t` may then
+be an error (`-∞ − -∞`), and no bound compares them. -/
+def marginInf (s : Nat) (t : Expr) : Expr :=
+  .bin .and (.un .not (.bin .lt (.field (s + 1)) (.lit (.int 1))))
+    (.un .not (.bin .and (Expr.field s).finiteE t.finiteE))
+
+/-- The columns the check projects at `k`, `k + 1` and `k + 2`: `v − t`, `0.0` in its place where
+`marginInf` holds, the margin, and `marginInf`. -/
+def marginCols (s : Nat) (t : Expr) (avg : Bool) : List Expr :=
+  [.ifThen (marginInf s t) (.lit (.float 0)) (marginDiff s t), marginExpr s avg, marginInf s t]
+
 /-- The check over `inner`, whose columns `s`, `s + 1`, `s + 2` hold the sum
 or mean, `COUNT(x)` and `SUM(ABS(x))`, and whose arity is `k`: the difference
 `v − t` and the margin are projected once, at `k` and `k + 1`, so that an
 engine's SQL computes each once (a window's aggregate is not repeated), then
 the groups (or rows) with a value whose sum or mean is within the margin of
-`t`, or that have more than `2³²` values, are counted. A group with no values
+`t`, that have more than `2³²` values, or whose sum or `t` isn't finite
+(`marginInf`, ruling 667 H), are counted. A group with no values
 (`n = 0`, its sum NULL) is not flagged: the filter drops it everywhere. -/
 def marginCount (inner : Rel) (k s : Nat) (t : Expr) (avg : Bool) : Rel :=
-  .aggregate (.filter (.project inner [marginDiff s t, marginExpr s avg]) (marginFlag k s)) []
+  .aggregate (.filter (.project inner (marginCols s t avg)) (.bin .or (.field (k + 2)) (marginFlag k s))) []
     [{ fn := .count, arg := .lit (.int 1) }]
 
 /-! ### Sums of sums (#5223)
@@ -235,33 +252,57 @@ def Expr.cmpSides : Expr → Option (Expr × Expr)
   | .un .not c => c.cmpSides
   | _ => none
 
+/-- Is the output column a window's `MAX` or `MIN` over the whole partition, over every value? -/
+def Rel.wholeExtreme (cat : Catalog) : Rel × Nat → Bool
+  | (.window r _ _ fns, a) => r.arity cat ≤ a && match fns[a - r.arity cat]? with
+    | some (.agg m _ frame) => (m.fn == .max || m.fn == .min) && !m.distinct && m.filter.isNone &&
+        frame.lo == .unboundedPreceding && frame.hi == .unboundedFollowing
+    | _ => false
+  | _ => false
+
+/-- The window column that `e` passes (`Expr.sumCol`), where `trace` says which one each column it
+reads is: a bare column's, or the sum's of a finishing `CASE` whose conditions read only the
+extremes of the same window's whole partition. -/
+def Expr.winCol (cat : Catalog) (trace : Nat → Option (Rel × Nat)) (e : Expr) :
+    Option (Rel × Nat) := do
+  let j ← e.sumCol fun k => (trace k).any (Rel.wholeExtreme cat)
+  let (w, a) ← trace j
+  guard (e.cols.all fun k => (trace k).any (·.1 == w))
+  some (w, a)
+
 /-- Where column `j` of `r` comes from through emits, projections of
-fields, filters and sorts: a window node and its output column. -/
-def Rel.traceWin (cat : Catalog) : Rel → Nat → Option (Rel × Nat)
+fields, filters and sorts: a window node and its output column. With `finish`, also through the
+finishing `CASE` of a sum (`Expr.winCol`): the column may then be a constant in its place. -/
+def Rel.traceWin (cat : Catalog) (finish : Bool) : Rel → Nat → Option (Rel × Nat)
   | w@(.window ..), j => some (w, j)
-  | .emit r m, j => m[j]?.bind (r.traceWin cat)
+  | .emit r m, j => m[j]?.bind (r.traceWin cat finish)
   | .project r es, j =>
-    if j < r.arity cat then r.traceWin cat j
+    if j < r.arity cat then r.traceWin cat finish j
     else match es[j - r.arity cat]? with
-      | some (.field k) => r.traceWin cat k
-      | _ => none
-  | .filter r _, j | .orderBy r _, j => r.traceWin cat j
+      | some (.field k) => r.traceWin cat finish k
+      | some e => if finish then e.winCol cat (r.traceWin cat finish) else none
+      | none => none
+  | .filter r _, j | .orderBy r _, j => r.traceWin cat finish j
   | _, _ => none
 
 /-- The check of `x` against `y` in a filter over `i`: `x` a window's `SUM` or
-`AVG` of a column over the whole partition, `y` a column of the window's
-input. Per row, the partition's sum or mean against the row's `y`. -/
+`AVG` of a column over the whole partition, finished by a `CASE` or not, `y` a
+constant or a column of the window's input. Per row, the partition's sum or mean against the row's `y`. -/
 def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   let jx ← match x with | .field j => some j | _ => none
-  let jy ← match y with | .field j => some j | _ => none
-  let (w, a) ← i.traceWin cat jx
-  let (w', b) ← i.traceWin cat jy
-  guard (w == w')
+  let (w, a) ← i.traceWin cat true jx
+  -- `y` over the window's own columns.
+  let t ← match y with
+    | .field j => do
+      let (w', b) ← i.traceWin cat false j
+      guard (w == w')
+      some (.field b)
+    | _ => if y.cols.isEmpty then some y else none
   let (r, part, sort, fns) ← match w with
     | .window r part sort fns => some (r, part, sort, fns)
     | _ => none
   let n := r.arity cat
-  guard (n ≤ a && b < n)
+  guard (n ≤ a && t.cols.all (· < n))
   let (m, s, frame) ← match fns[a - n]? with
     | some (.agg m s frame) => some (m, s, frame)
     | _ => none
@@ -271,16 +312,18 @@ def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   -- The frame is the whole partition, so any order gives its values; one by the
   -- partition's keys where the window has none (an engine may need one).
   let sort' := if sort.isEmpty then part.map fun p => ({ col := p } : SortKey) else sort
-  let w2 := Rel.window r part sort' [.agg m s frame, .agg { fn := .count, arg := .field xi } s frame,
-    .agg { fn := .fsum, arg := (Expr.field xi).fabs } s frame]
-  some ⟨marginCount w2 (n + 3) n (.field b) (m.fn == .avg), jx, y, true, false⟩
+  -- `|x|` is a column below the window: the writers take a column as a window's argument.
+  let w2 := Rel.window (.project r [(Expr.field xi).fabs]) part sort'
+    [.agg m s frame, .agg { fn := .count, arg := .field xi } s frame,
+      .agg { fn := .fsum, arg := .field n } s frame]
+  some ⟨marginCount w2 (n + 4) (n + 1) t (m.fn == .avg), jx, y, true, false⟩
 
 /-- **The margin check of a threshold filter**: the count of the groups (or
 rows, for a window's aggregate) that fail it, a plan of one row and one
 column. A filter over an aggregate whose condition compares a double `SUM`
 or `AVG` of a column (not `DISTINCT`, no `FILTER`) with a constant, or a
 filter comparing a window's `SUM` or `AVG` over the whole partition with a
-column of the window's input. `none` otherwise. -/
+constant or a column of the window's input. `none` otherwise. -/
 def Rel.marginSite (cat : Catalog) : Rel → Option MarginSite
   | .filter (.aggregate r gs ms) c => do
     -- Keys, counts, integer sums and extremes are exact on every engine. A variance,
@@ -309,14 +352,14 @@ def Rel.marginCheck (cat : Catalog) (r : Rel) : Option Rel := (r.marginSite cat)
 `StdModel.margin_check` it checks on each group. -/
 def marginConditions : List String :=
   [s!"|SUM(x) − t| > (8n + {marginConst false}) · 2⁻⁵³ · (SUM(|x|) + n · 2⁻¹⁰²²), computed in doubles",
-   "n ≤ 2³² values", "n ≥ 1, or the group's sum is NULL and the filter drops it everywhere"]
+   "n ≤ 2³² values", "SUM(x) and t are finite", "n ≥ 1, or the group's sum is NULL and the filter drops it everywhere"]
 
 /-- `marginConditions` of a sum of sums, whose margin has a weight for its count (#5223). -/
 def nestConditions : List String :=
   [s!"|SUM(s) − t| > (8w + {marginConst false}) · 2⁻⁵³ · (Σ|x| + w · 2⁻¹⁰²²), computed in doubles, " ++
      "with x the innermost values",
    "w, the weight: COUNT(x) of an innermost sum, and SUM(w + 3) at each level above it",
-   "w ≤ 2³²", "the group has a value, or its sum is NULL and the filter drops it everywhere"]
+   "w ≤ 2³²", "SUM(s) and t are finite", "the group has a value, or its sum is NULL and the filter drops it everywhere"]
 
 /-- A double as a report prints it: an integer without its `.0`. -/
 def fmtDouble (f : Float) : String :=
@@ -370,10 +413,39 @@ private def finish (cond : Expr) (f : AggFn) : Rel :=
 #guard (Rel.filter (.emit (.window (.read "r") [0] []
   [.agg { fn := .avg, arg := .field 1 } [] ⟨false, .unboundedPreceding, .unboundedFollowing⟩]) [0, 1, 2])
   (.bin .lt (.field 2) (.field 1))).marginCheck exCat |>.isSome
--- A running mean (a frame that ends at the row) has none.
+-- A partition's sum against a constant has one too (#6684), and one against the sum itself none.
+private def winSum (hi : FrameBound) (distinct : Bool := false) (c : Expr) : Rel :=
+  .filter (.window (.read "r") [0] []
+    [.agg { fn := .fsum, arg := .field 1, distinct } [] ⟨false, .unboundedPreceding, hi⟩]) c
+#guard [.bin .lt (Expr.dlit 0.5) (.field 2), .un .not (.bin .lt (.field 2) (Expr.dlit 0.5)),
+    .bin .eq (.field 2) (.un .itof (.lit (.int 1)))].all fun c =>
+  ((winSum .unboundedFollowing false c).marginSite exCat).any fun s => s.win && s.thr.cols.isEmpty
+#guard ((winSum .unboundedFollowing false (.bin .lt (.field 2) (.field 2))).marginCheck exCat).isNone
+#guard ((winSum .unboundedFollowing true (.bin .lt (.field 2) (Expr.dlit 0.5))).marginCheck exCat).isNone
+-- The finish of a window's sum (`finishSum`'s shape, #341) is read as a grouped sum's is, against a
+-- constant and a column. Its condition may read that window's extremes over the whole partition
+-- alone, and a column a `CASE` passes is no threshold: the check would read another value there.
+private def winFinish (cond : Expr) (c : Expr) (f : AggFn := .max)
+    (hi : FrameBound := .unboundedFollowing) : Option MarginSite :=
+  let all : Frame := ⟨false, .unboundedPreceding, .unboundedFollowing⟩
+  (Rel.filter (.project (.window (.read "r") [0] []
+      [.agg { fn := .fsum, arg := .field 1 } [] all,
+       .agg { fn := f, arg := .field 1 } [] ⟨false, .unboundedPreceding, hi⟩])
+    [.ifThen cond (.lit (.float FloatCode.posInf)) (.field 2),
+     .ifThen cond (Expr.dlit 0.0) (.field 1)]) c).marginSite exCat
+private def isInf (j : Nat) : Expr := .bin .eq (.field j) (.lit (.float FloatCode.posInf))
+#guard [.bin .lt (Expr.dlit 0.5) (.field 4), .bin .lt (.field 4) (.field 1)].all fun c =>
+  (winFinish (isInf 3) c).any fun s => s.win && s.col == 4
+#guard (winFinish (isInf 1) (.bin .lt (Expr.dlit 0.5) (.field 4))).isNone
+#guard (winFinish (isInf 2) (.bin .lt (Expr.dlit 0.5) (.field 4))).isNone
+#guard (winFinish (isInf 3) (.bin .lt (Expr.dlit 0.5) (.field 4)) .avg).isNone
+#guard (winFinish (isInf 3) (.bin .lt (Expr.dlit 0.5) (.field 4)) .max (.preceding 0)).isNone
+#guard (winFinish (isInf 3) (.bin .lt (.field 5) (.field 4))).isNone
+-- A running mean or sum (a frame that ends at the row) has none.
 #guard (Rel.filter (.window (.read "r") [0] []
   [.agg { fn := .avg, arg := .field 1 } [] ⟨false, .unboundedPreceding, .preceding 0⟩])
   (.bin .lt (.field 2) (.field 1))).marginCheck exCat |>.isNone
+#guard ((winSum (.preceding 0) false (.bin .lt (.field 2) (Expr.dlit 0.5))).marginCheck exCat).isNone
 -- The finish a lowering writes for a `SUM` of doubles (#341): a guarded sum, the maximum and the minimum, and a
 -- `CASE` on the extremes; the threshold on it has the check, and a `CASE` whose condition reads the
 -- sum has none.

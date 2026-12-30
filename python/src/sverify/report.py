@@ -518,11 +518,7 @@ _STORED_ROWS_EXITS = (
     "declare an order key unique or order by a key that makes the order total, or run on "
     "another engine"
 )
-#: The choice a check's plan holds where the checker finds one the walk
-#: (`open_choices`) does not name, such as an open measure or a double group key
-#: below a site (ruling 482, amendments R Y3 and S V5).
-_UNNAMED_CHOICE = "a choice the checker finds in the check's plan"
-#: The ways out of `_UNNAMED_CHOICE`: only those that hold for any choice.
+#: The ways out of `UNNAMED_CHOICE`: only those that hold for any choice.
 _UNNAMED_EXITS = 'run on an engine that numbers its rows, or run with `on_inferred="warn"`'
 #: The ways out where the plan holds an as-of join, whose match a unique
 #: `(by, on)` on its right side determines (ruling 488, #4675).
@@ -1754,7 +1750,9 @@ class Report:
                 f"evaluates {' and '.join(choices)} in a statement of its own, which "
                 "reads the run's choices only so"
             )
-            if choices == [_UNNAMED_CHOICE]:
+            from sverify.sql.core import UNNAMED_CHOICE
+
+            if choices == [UNNAMED_CHOICE]:
                 return None, why
             return None, (
                 f"{why}; declare an order key unique, or order by a key that includes "
@@ -1807,16 +1805,14 @@ class Report:
         second needs every row decision exact on the engine (`_rows_exact`).
         Where they are, the engine's rows are the portable ones and the flag
         speaks for them; where not, the rerun check refuses."""
-        from sverify.sql import parse_plan
-        from sverify.sql.core import open_choices
+        from sverify.sql.core import plan_choices
 
         if self.deterministic:
             return []
         out = []
         for chk, _on in self._margins_on(target):
-            root = parse_plan(chk["plan"]).root
-            if choices := open_choices(root):
-                out.append((chk, choices))
+            if choices := plan_choices(json.dumps(chk["plan"])):
+                out.append((chk, list(choices)))
         return out
 
     def _share_margins(
@@ -1910,7 +1906,8 @@ class Report:
         `engine` (`_unchecked_on`, #5230; none where `engine` is empty); None where the checker
         gave none (ruling 223, M2), and where they are of another shape than the plan
         the writer reads, so every check stays (ruling 226, N1-N3)."""
-        from sverify.sql.core._base import WriterUnsupported, parse_plan, unchecked_slots
+        from sverify.sql.core import Unsupported, read_plan
+        from sverify.sql.core._base import unchecked_slots
 
         marks = None
         which = None
@@ -1924,8 +1921,8 @@ class Report:
             "marks", marks
         )
         try:
-            unchecked_slots(parse_plan(json.loads(plan)).root, marks)
-        except WriterUnsupported:
+            unchecked_slots(read_plan(json.loads(plan)), marks)
+        except Unsupported:
             return None
         return marks
 
@@ -2242,6 +2239,7 @@ class Report:
         # values on tied rows differ; the run's own guard backs every value the
         # run reads, so the gap is an unread value that overflows under one tie
         # order alone: a stated limit, which warns (ruling 463, amendment A).
+        from sverify.sql.core import UNNAMED_CHOICE
         from sverify.sql.core import WINDOW_CHOICE as _WINDOW
 
         if _rows_open(engine) and (choices := self._assumed_choices()):
@@ -2249,7 +2247,7 @@ class Report:
             # An as-of join's match is such a window, which a unique `(by, on)`
             # on its right side determines (ruling 488): the exits name only
             # what works for the plan.
-            unnamed = choices == [_UNNAMED_CHOICE]
+            unnamed = choices == [UNNAMED_CHOICE]
             self._refuse_open_rows(
                 engine,
                 check,
@@ -2983,15 +2981,13 @@ class Report:
         rows, which refuses (ruling 463, amendment A). The checker judges the
         plan by its structure, so a plan whose open column no site reads, such as
         an open measure or a double group key below a site, still holds a choice.
-        Where the walk names none, the choice is `_UNNAMED_CHOICE` (amendments R
+        Where the walk names none, the choice is `UNNAMED_CHOICE` (amendments R
         Y3 and S)."""
-        from sverify.sql import parse_plan
-        from sverify.sql.core import open_choices
+        from sverify.sql.core import UNNAMED_CHOICE, plan_choices
 
         if self._assumed_check is None or self._standalone or self.deterministic:
             return []
-        root = parse_plan(self._assumed_check[0]).root
-        return sorted(set(open_choices(root))) or [_UNNAMED_CHOICE]
+        return sorted(set(plan_choices(json.dumps(self._assumed_check[0])))) or [UNNAMED_CHOICE]
 
     def _assumed(self) -> list[Issue]:
         """The assumptions a report shows: not those about an operation
