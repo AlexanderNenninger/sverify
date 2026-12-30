@@ -61,7 +61,9 @@ def samples(rows) -> pa.Table:
 
 
 def rollup(lateness=timedelta(hours=2), bucket=lambda ts: ts.truncate("h")):
-    @sv.transform(requires={"samples": [sv.arrives_within("ts", lateness), *BOUNDS]})
+    late = [] if lateness is None else [sv.arrives_within("ts", lateness)]
+
+    @sv.transform(requires={"samples": [*late, *BOUNDS]})
     def hourly(samples):
         return samples.group_by(["host", bucket(samples.ts).name("bucket")]).aggregate(
             n=samples.count(), cpu=samples.cpu.sum(), peak=samples.cpu.max()
