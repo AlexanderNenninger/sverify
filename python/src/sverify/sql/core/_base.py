@@ -561,6 +561,13 @@ class Dialect:
         """IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31)."""
         return f"(- {a})"
 
+    def float_abs(self, a: str) -> str:
+        """IEEE's absolute value (D57): a zero of either sign is `0.0`, NaN stays NaN. An
+        engine whose own `ABS` gives it, by a fact, writes that."""
+        zero = self.float_lit(0.0)
+        other = self.case_when(self.float_eq(a, zero), zero, a)
+        return self.case_when(self.float_lt(a, zero), self.float_neg(a), other)
+
     def int_to_float(self, a: str) -> str:
         return self.cast(a, "float")
 
@@ -1473,7 +1480,8 @@ class Field:
 
 # The operations of `Un` and `Bin`, by area: a new one goes into its area's.
 CoreUnOp = Literal[
-    "not", "is_null", "neg", "itof", "fneg", "ffloor", "fceil", "fround", "froundEven", "froundTo",
+    "not", "is_null", "neg", "itof", "fneg", "fabs", "ffloor", "fceil", "fround",
+    "froundEven", "froundTo",
     "ftoi", "narrow", "itos", "dtext", "fmath", "dtrunc", "dtof", "fit", "ftoi_or_null",
     "narrow_or_null", "black_box", "raise", "fwiden",
 ]  # fmt: skip
@@ -2022,7 +2030,8 @@ def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
 #: `Bin.op` (`Expr.kind`): the core ones here, each area module's registered by
 #: it (`register`).
 UN_KINDS: dict[str, FixedKind] = {
-    "itof": "float", "fneg": "float", "ffloor": "float", "fceil": "float", "fround": "float",
+    "itof": "float", "fneg": "float", "fabs": "float", "ffloor": "float", "fceil": "float",
+    "fround": "float",
     "froundEven": "float", "froundTo": "float", "ftoi": "int", "ftoi_or_null": "int",
     "narrow_or_null": "int", "narrow": "int", "fit": "int", "itos": "str", "dtext": "str",
     "fwiden": "float",
@@ -2311,29 +2320,33 @@ _DATE_OPS = frozenset(
 )  # fmt: skip
 
 
-def _always_evaluated(e: Expr) -> bool:
-    """Is every part of `e` evaluated on every row? Double arithmetic over
-    columns and literals is: a branch or a short-circuit would leave arms
-    unevaluated, and the errors of an arm no row takes must stay unraised."""
+_READS_BOTH = frozenset(
+    {
+        "fadd", "fsub", "fmul", "fdiv", "fdivIeee", "fmod", "fpow", "fatan2", "flogb",
+        "add", "sub", "mul", "date_add", "date_diff", "greatest", "least", "eq", "lt",
+    }
+)  # fmt: skip
+_READS_ARG = frozenset(
+    {
+        "neg", "fneg", "fabs", "itof", "fwiden", "fmath", "ffloor", "fceil", "fround", "froundEven",
+        "froundTo", "ftoi", "ftoi_or_null", "narrow", "not", "is_null",
+    }
+)  # fmt: skip
+
+
+def _reads_all(e: Expr) -> bool:
+    """Does `e` compute every operand on each row it is computed on? Double, integer
+    and date arithmetic does, a function's guard included, which raises or reads its
+    operand. `AND`, `OR` and `COALESCE` may leave an operand uncomputed, and its error
+    must stay unraised; of a `CASE` the writer binds only what the
+    first condition reads."""
     match e:
-        case Field() | Lit():
+        case Field() | Lit() | If():
             return True
-        case Bin(
-            op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow", left=a, right=b
-        ):
-            return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="fneg" | "itof" | "neg" | "fwiden", arg=a):
-            return _always_evaluated(a)
-        case Un(op=op, arg=a) if op in _DATE_OPS:
-            return _always_evaluated(a)
-        case Bin(op="date_add" | "date_diff", left=a, right=b):
-            return _always_evaluated(a) and _always_evaluated(b)
-        # Integer arithmetic reads both operands, and a narrowing reads its
-        # operand in its range test, on every row (#3298).
-        case Bin(op="add" | "sub" | "mul", left=a, right=b):
-            return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="narrow", arg=a):
-            return _always_evaluated(a)
+        case Bin(op=op):
+            return op in _READS_BOTH
+        case Un(op=op):
+            return op in _READS_ARG or op in _DATE_OPS
     return False
 
 
@@ -4985,8 +4998,7 @@ def _float_call(name: str, args: list[Expr]) -> Expr:
         case (("subtract" | "negate"), [a]):
             return Un("fneg", a)
         case "abs", [a]:  # `Expr.absOf` (D57): a zero of either sign is `0.0`.
-            z = Lit(0.0, "float")
-            return If(Bin("lt", a, z), Un("fneg", a), If(Bin("eq", a, z), z, a))
+            return Un("fabs", a)
         case "power", [a, b]:
             return Bin("fpow", a, b)
         case "floor", [a]:
@@ -5581,16 +5593,17 @@ class _Writer:
     enums: Mapping[str, Collection[str]] = field(default_factory=dict)
     """The columns of each table to read as text (`to_sql`)."""
     binds: list[tuple[str, str]] | None = None
-    """While a projection's expressions are written: the subexpressions bound once
-    as columns of a layer below it, as (name, SQL); None elsewhere."""
+    """While the expressions of a projection, a filter or an aggregate are written
+    (`layer`): the subexpressions bound once as columns of a layer below it, as (name,
+    SQL); None elsewhere."""
     bind_alias: str = ""
     bind_on: bool = False
-    """Binding is sound for the expression being written: it holds no branch
-    (`If`, `coalesce`, `AND`) whose arms may stay unevaluated, so a bound
-    subexpression is evaluated on every row in the original too."""
+    """Binding is sound for the operand being written: no branch above it (`If`,
+    `coalesce`, `AND`) may leave it unevaluated, so it is evaluated on every row in the
+    original too (`_reads_all`)."""
 
     def bind(self, sql: str) -> str:
-        """`sql` as a column of the layer below the projection being written,
+        """`sql` as a column of the layer below the expressions being written,
         where a guard repeats it (#1608); `sql` itself where there is no such
         layer or binding it could change its meaning (an earlier binding
         in it, a lambda)."""
@@ -5601,6 +5614,38 @@ class _Writer:
             name = f"b{len(self.binds)}"
             self.binds.append((name, sql))
         return self.ref(self.bind_alias, self.d.quote(name))
+
+    @contextmanager
+    def layer(self, alias: str, on: bool = True) -> Iterator[list[tuple[str, str]]]:
+        """Write the expressions over the relation `alias` and collect what they bind
+        (`bind`) where `on`; `over` writes it below them."""
+        old = self.binds, self.bind_alias, self.bind_on
+        binds: list[tuple[str, str]] = []
+        self.binds, self.bind_alias, self.bind_on = binds, alias, on
+        try:
+            yield binds
+        finally:
+            self.binds, self.bind_alias, self.bind_on = old
+
+    def over(
+        self, binds: list[tuple[str, str]], i: Rel, sql: str, alias: str, ordered: bool
+    ) -> str:
+        """The input `i`, written as `sql`, with a column for each of `binds`; one that
+        reads another goes a layer higher."""
+        d = self.d
+        src = d.subquery(sql, alias)
+        level: dict[str, int] = {}
+        for name, text in binds:
+            level[name] = 1 + max((level[n] for n in level if d.quote(n) in text), default=0)
+        for k in range(1, max(level.values(), default=0) + 1):
+            inner = self.passthrough(alias, arity(i), ordered, keep=self.keep(i))
+            for name, text in binds:
+                if level[name] < k:
+                    inner.append(f"{self.ref(alias, d.quote(name))} AS {d.quote(name)}")
+                elif level[name] == k:
+                    inner.append(f"{text} AS {d.quote(name)}")
+            src = d.subquery(self.select(inner, src), alias)
+        return src
 
     @property
     def stable(self) -> bool:
@@ -5861,11 +5906,12 @@ class _Writer:
                 nl = arity(i.left) if isinstance(i, Cross) else 0
                 cols = _sources(i, self.sources)
                 stay = _stay_in_filter(cond, nl, cols, self.equated, self.keyed_by_risk)
-                with self.slot(r, 0):
+                # A product's condition stays on the product: an engine joins by it.
+                with self.layer(a, on=not isinstance(i, Cross)) as binds, self.slot(r, 0):
                     where = self.terms(cond, lambda j: self.ref(a, self.c(j)), ks, stay)
                 return self.select(
                     self.passthrough(a, n, ordered, keep=self.keep(r)),
-                    d.subquery(self.rel(i, ordered), a),
+                    self.over(binds, i, self.rel(i, ordered), a, ordered),
                     f"WHERE {where}",
                 )
             case Project(input=i, exprs=es):
@@ -5878,38 +5924,17 @@ class _Writer:
                     for j in range(m)
                     if keep is None or j in keep
                 ]
-                self.binds, self.bind_alias = [], a
-                try:
+                with self.layer(a) as binds:
                     for j, e in enumerate(es):
                         self.check_refs(e, m)
-                        self.bind_on = _always_evaluated(e)
                         with self.slot(r, j):
                             sql = self.expr(
                                 e, lambda x: self.ref(a, self.c(x)), ks, expr_kind(e, ks)
                             )
                         items.append(f"{sql} AS {self.c(m + j)}")
-                    binds = self.binds
-                finally:
-                    self.binds = None
                 if ordered:
                     items.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
-                src = d.subquery(self.rel(i, ordered), a)
-                # Each repeated subexpression is computed once, in a layer below the
-                # projection; one that reads another binding goes a layer higher.
-                level: dict[str, int] = {}
-                for name, text in binds:
-                    level[name] = 1 + max(
-                        (level[n] for n in level if d.quote(n) in text), default=0
-                    )
-                for k in range(1, max(level.values(), default=0) + 1):
-                    inner = self.passthrough(a, m, ordered, keep=self.keep(i))
-                    for name, text in binds:
-                        if level[name] < k:
-                            inner.append(f"{self.ref(a, d.quote(name))} AS {d.quote(name)}")
-                        elif level[name] == k:
-                            inner.append(f"{text} AS {d.quote(name)}")
-                    src = d.subquery(self.select(inner, src), a)
-                return self.select(items, src)
+                return self.select(items, self.over(binds, i, self.rel(i, ordered), a, ordered))
             case Emit(input=i, mapping=mapping):
                 a = self.alias()
                 m = arity(i)
@@ -6127,39 +6152,41 @@ class _Writer:
         # The measures whose `FILTER` skips their argument's NULLs.
         skipping: set[int] = set()
         try:
-            g_sql = [self.expr(g, ref, ks, k) for g, k in zip(groups, g_kinds, strict=True)]
-            items = [f"{x} AS {c}" for x, c in zip(g_sql, g_cols, strict=True)]
-            # Measures of one argument (`SUM(x)` and `AVG(x)`) read one column:
-            # the engine then shares their aggregation.
-            column_of: dict[str, str] = {}
-            for j, (ms, c) in enumerate(zip(measures, m_cols, strict=True)):
-                k = expr_kind(ms.arg, ks)
-                x = self.expr(ms.arg, ref, ks, k)
-                kept, skips = ms.filter, False
-                if d.keeps_nulls(ms.fn):
-                    kept, skips = _without_null_skip(ms)
-                if kept is not None:
-                    # The argument and its checks only on the rows the filter keeps:
-                    # an engine evaluates a bare column on every row
-                    # (duckdb-filter-argument, spark-filter-argument).
-                    keep = d.is_true(self.expr(kept, ref, ks, "bool"))
-                    x = d.case_when(keep, x, d.null(k))
-                    if d.keeps_nulls(ms.fn) and not skips:
-                        f_cols[j] = d.quote(f"f{j}")
-                        items.append(f"{keep} AS {f_cols[j]}")
-                if skips:
-                    skipping.add(j)
-                if x in column_of:
-                    m_cols[j] = column_of[x]
-                else:
-                    column_of[x] = c
-                    items.append(f"{x} AS {c}")
-                if ms.fn in VAR_FNS and not ms.distinct:
-                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
-                    shifted = d.stat_input(x, part)
-                    if shifted is not None:
-                        t_cols[j] = d.quote(f"t{j}")
-                        items.append(f"{shifted} AS {t_cols[j]}")
+            with self.layer(a) as binds:
+                g_sql = [self.expr(g, ref, ks, k) for g, k in zip(groups, g_kinds, strict=True)]
+                items = [f"{x} AS {c}" for x, c in zip(g_sql, g_cols, strict=True)]
+                # Measures of one argument (`SUM(x)` and `AVG(x)`) read one column:
+                # the engine then shares their aggregation.
+                column_of: dict[str, str] = {}
+                for j, (ms, c) in enumerate(zip(measures, m_cols, strict=True)):
+                    k = expr_kind(ms.arg, ks)
+                    kept, skips = ms.filter, False
+                    if d.keeps_nulls(ms.fn):
+                        kept, skips = _without_null_skip(ms)
+                    with self.binding(kept is None):
+                        x = self.expr(ms.arg, ref, ks, k)
+                    if kept is not None:
+                        # The argument and its checks only on the rows the filter keeps:
+                        # an engine evaluates a bare column on every row
+                        # (duckdb-filter-argument, spark-filter-argument).
+                        keep = d.is_true(self.expr(kept, ref, ks, "bool"))
+                        x = d.case_when(keep, x, d.null(k))
+                        if d.keeps_nulls(ms.fn) and not skips:
+                            f_cols[j] = d.quote(f"f{j}")
+                            items.append(f"{keep} AS {f_cols[j]}")
+                    if skips:
+                        skipping.add(j)
+                    if x in column_of:
+                        m_cols[j] = column_of[x]
+                    else:
+                        column_of[x] = c
+                        items.append(f"{x} AS {c}")
+                    if ms.fn in VAR_FNS and not ms.distinct:
+                        part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                        shifted = d.stat_input(x, part)
+                        if shifted is not None:
+                            t_cols[j] = d.quote(f"t{j}")
+                            items.append(f"{shifted} AS {t_cols[j]}")
         finally:
             self.d = d
         # `first`, `last` and `string_agg` (#55): each measure's sort keys, as
@@ -6203,7 +6230,7 @@ class _Writer:
         needs = needs or (picks and (self.seq or modes))
         if needs:
             items.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
-        level = self.select(items, d.subquery(self.child(i, needs), a))
+        level = self.select(items, self.over(binds, i, self.child(i, needs), a, needs))
         b = self.alias()
 
         def col(c: str) -> str:
@@ -7023,15 +7050,33 @@ class _Writer:
 
         def write(e: Expr) -> str:
             if isinstance(e, Bin) and e.op == "and":
-                return self.d.and3(write(e.left), write(e.right))
+                with self.binding(False):
+                    return self.d.and3(write(e.left), write(e.right))
             sql = self.expr(e, col, ks, "bool")
             return sql if id(e) in stay else self.d.join_term(sql)
 
         return write(on)
 
+    @contextmanager
+    def binding(self, on: bool) -> Iterator[None]:
+        """Write operands that are evaluated on every row only where `on`, and only where
+        what holds them is (`bind_on`)."""
+        old, self.bind_on = self.bind_on, self.bind_on and on
+        try:
+            yield
+        finally:
+            self.bind_on = old
+
     def expr(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
     ) -> str:
+        with self.binding(_reads_all(e)):
+            return self.written(e, ref, cols, ctx)
+
+    def written(
+        self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
+    ) -> str:
+        """`expr`, each of whose operands is evaluated where `bind_on` says so."""
         d = self.d
 
         def go(x: Expr, k: Kind | None = None) -> str:
@@ -7073,6 +7118,8 @@ class _Writer:
             # engine's identity boundaries treat the two zeros as one.
             case Un(op="fneg", arg=a):
                 return d.float_neg(self.float_operand(a, ref, cols))
+            case Un(op="fabs", arg=a):
+                return d.float_abs(self.float_operand(a, ref, cols))
             case Un(op="ffloor" | "fceil" | "fround" as op, arg=a):
                 f = {"ffloor": d.float_floor, "fceil": d.float_ceil, "fround": d.float_round}[op]
                 return f(self.float_operand(a, ref, cols))
@@ -7267,7 +7314,9 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
-                return d.case_when(go(c, "bool"), go(t, k), go(o, k))
+                cond = go(c, "bool")
+                with self.binding(False):
+                    return d.case_when(cond, go(t, k), go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
                 return sql
