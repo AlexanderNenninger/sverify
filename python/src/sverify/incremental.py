@@ -1635,9 +1635,14 @@ class ResumeRefused(PostconditionError):
 
 
 class StoredRowsBreak(ResumeRefused):
-    """Stored rows break a guarantee their record doesn't carry (ruling 474, N1). The source may
-    have corrected them since, so a node that starts is computed again where it may replace
-    them (#6763)."""
+    """Stored rows break `broken`, one of the `guarantees` their record doesn't carry (ruling
+    474, N1). The sources may have corrected them since, so a node that starts is computed
+    again, and stops with this only where it may not replace them or gives such rows itself
+    (ruling 676)."""
+
+    def __init__(self, message: str, broken: Condition, guarantees: list[Condition]) -> None:
+        super().__init__(message)
+        self.broken, self.guarantees = broken, guarantees
 
 
 @dataclass
@@ -2995,25 +3000,33 @@ class IncrementalView:
         carry (ruling 474, N1). The rows may hold final buckets an earlier
         contract retired, which no precondition of this one bounds, so a new
         guarantee is proved of the live source only. A row that breaks one
-        refuses the resume; nothing is written. A guarantee the record
+        refuses the resume (`StoredRowsBreak`); nothing is written. A guarantee the record
         carries runs no check. It carries none about the table as a whole but a
         key, so another one that is in `resting` is checked (ruling 628)."""
         if stored.contract is None:
             return
         schema = self.table.schema()
         whole = [c for c in self.resting if _retention.whole(c) and not isinstance(c, Unique)]
-        for c in [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]:
+        lacks = [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]
+        for c in lacks:
             if not violations(self.table, c, self.check_engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
             row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
+            out = "Keep the guarantee out of `ensures`"
+            if not any(c is g for g in self.guarantees):
+                out = (
+                    "The guarantee isn't in the node's `ensures`: it follows from a precondition "
+                    "before it. Go back to the earlier conditions"
+                )
             raise StoredRowsBreak(
                 f"{self.name}'s stored rows at {stored.location} break {label(c)}{row}, "
                 "which their record doesn't carry: the contract changed over rows it "
                 "doesn't bound, such as final buckets retired earlier or rows that a "
-                "source no longer returns. Keep the "
-                "guarantee out of `ensures`, or write the node to a new sink; nothing "
-                "was written"
+                f"source no longer returns. {out}, or write the node to a new sink; nothing "
+                "was written",
+                broken=c,
+                guarantees=lacks,
             )
 
     def _resting(self, stored: Stored) -> list[Condition]:

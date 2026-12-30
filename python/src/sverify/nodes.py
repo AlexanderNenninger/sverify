@@ -1935,7 +1935,7 @@ class _Stage:
                 at_record = {**versions, **stored.sources}
                 stage = _Stage._load(node, leaves, at_record, engine, stored, target=target)
             except StoredRowsBreak as e:
-                try:  # the source may have corrected them since (#6763)
+                try:  # the sources may have corrected them since (#6763, ruling 676)
                     return _Stage.build(node, leaves, versions, engine, sink, target, audit, gone=e)
                 except SinkKept:  # the sink may have the only copy of them
                     raise e from None
@@ -1968,13 +1968,23 @@ class _Stage:
                 # A table: the engine speaks of the read that failed. A source says it itself.
                 says = f"{lost} no longer keeps v{stored.sources[lost]}, which the sink recorded"
             why = f"could not resume from {stored.location}: {says}"
-        if found is not None and sink is not None and why is not None and not moved:
+            if isinstance(gone, StoredRowsBreak):
+                why = f"its stored rows break {label(gone.broken)}, which their record doesn't have"
+        # Its own record would bring rows back that break a guarantee.
+        own = not moved and not isinstance(gone, StoredRowsBreak)
+        if found is not None and sink is not None and why is not None and own:
             caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
             if isinstance(caught, _Stage):
                 caught.view.resumed = f"{caught.view.resumed}, and caught up from its own record"
                 return caught
             why = f"{why}; {caught}" if caught else why
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        if isinstance(gone, StoredRowsBreak):
+            from sverify.report import violations
+
+            view = stage.view
+            if any(violations(view.table, c, view.check_engine) for c in gone.guarantees):
+                raise gone  # a source says of its rows what doesn't hold of them
         if sink is None:
             return stage
         if found is None:
