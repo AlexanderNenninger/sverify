@@ -102,6 +102,10 @@
       "issue": 347
     },
     {
+      "match": "an output column that holds an interval",
+      "design": "the plan computes such an interval as its microseconds, and a run would return that integer (#6739); the message says which number to return instead"
+    },
+    {
       "match": "a filter, grouping key or sort on a double",
       "design": "a filter on a rounded double may keep other rows on an engine than the reference does (#568), and Ibis's test compares a mean with a constant; the message says how to compare exact columns instead"
     }
