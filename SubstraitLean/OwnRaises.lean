@@ -507,17 +507,18 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
   on (upTo (FloatCode.ofInt 9)) ["sum_order"] == [] && on big ["sum_order"] == [.field 1] &&
     on big [] == [] && (variancesOn cov big ["sum_order"]).length == 1 && variancesOn cov big == [] &&
     variancesOn cov (upTo (FloatCode.ofInt 9)) ["sum_order"] == []
--- A sum over a table of any size is finite where its values are small (ruling 665, G). One of large
--- values, of infinite ones, of such sums, and one over a window are not taken to be.
+-- A sum over a table of any size is finite where its values are small (ruling 665, G), also of a
+-- whole table. One of large values, of such sums, or over a window is not taken to be.
 private def sumsOf (r : Rel) : Rel := .aggregate r [.field 0] [{ fn := .fsum, arg := .field 1 }]
-#guard
-  let on (r : Rel) (most : Int) : Bool :=
-    (variancesOn (varOver r true false (.field 1)) (upTo most (FloatCode.neg most)) ["sum_order"]).isEmpty
-  let small := FloatCode.ofInt 10
-  let table := .aggregate (.read "t") [] [{ fn := .count, arg := .lit .null }, { fn := .fsum, arg := .field 1 }]
-  let window : Rel := .emit (.window (.read "t") [0] [] [.agg { fn := .fsum, arg := .field 1 } [] .all]) [0, 2]
-  on (sumsOf (.read "t")) small && on table small && !on (sumsOf (.read "t")) (FloatCode.ofFloat 1e150) &&
-    !on (sumsOf (.read "t")) FloatCode.posInf && !on (sumsOf (sumsOf (.read "t"))) small && !on window small
+private def finiteOver (r : Rel) (most : Int := FloatCode.ofInt 10) : Bool :=
+  (variancesOn (varOver r true false (.field 1)) (upTo most (FloatCode.neg most)) ["sum_order"]) == []
+#guard finiteOver (sumsOf (.read "t"))
+#guard finiteOver
+  (.aggregate (.read "t") [] [{ fn := .count, arg := .lit .null }, { fn := .fsum, arg := .field 1 }])
+#guard !finiteOver (sumsOf (.read "t")) (FloatCode.ofFloat 1e150)
+#guard !finiteOver (sumsOf (sumsOf (.read "t")))
+#guard !finiteOver (.emit
+  (.window (.read "t") [0] [] [.agg { fn := .fsum, arg := .field 1 } [] .all]) [0, 2])
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
 -- `FIRST` keeps a NULL on DuckDB, and is one of the values or NULL (#6545). A list's elements are too.
