@@ -145,6 +145,13 @@ def _count(count: ir.Scalar) -> int:
     return int(count.to_pyarrow().as_py())
 
 
+def rows_by(table: ir.Table, cols: Sequence[str]) -> tuple[ir.Table, str]:
+    """Each key `cols` of `table`, NULLs being one key, with its number of rows, and the name
+    of the column that holds the number, which no key has (#6512)."""
+    n = fresh("__sverify_n", cols)
+    return table.group_by(list(cols)).aggregate(**{n: ibis._.count()}), n
+
+
 @dataclass(frozen=True)
 class Unique(TableCondition):
     """No two rows agree on these columns (see `unique`).
@@ -169,8 +176,8 @@ class Unique(TableCondition):
 
     def _count_query(self, table: ir.Table, tables: Callable[[str], ir.Table]) -> ir.Table:
         # Rows beyond the first of each key (NULLs are one key).
-        keys = table.group_by(list(self.cols)).aggregate(n=ibis._.count())
-        return keys.aggregate(v=(keys.n - 1).sum())
+        keys, n = rows_by(table, self.cols)
+        return keys.aggregate(v=(keys[n] - 1).sum())
 
     def _violating(self, rows: list[dict], key: Callable[[Any], Any], other: _Rows) -> list[dict]:
         keys = Counter(key(tuple(r[c] for c in self.cols)) for r in rows)
@@ -806,9 +813,9 @@ class RowsPer(TableCondition):
         if not self.cols:
             return table.aggregate(v=table.count())
         # Rows beyond the bound in each key's group.
-        sizes = table.group_by(list(self.cols)).aggregate(rows=ibis._.count())
-        big = sizes.filter(sizes.rows > self.n)
-        return big.aggregate(v=(big.rows - self.n).sum())
+        sizes, n = rows_by(table, self.cols)
+        big = sizes.filter(sizes[n] > self.n)
+        return big.aggregate(v=(big[n] - self.n).sum())
 
     def _settle(self, v: int | None) -> int:
         return int(v or 0) if self.cols else max(0, int(v or 0) - self.n)
@@ -935,8 +942,8 @@ class NonOverlapping(TableCondition):
         bad = table.filter(lo.isnull() | (hi < lo))
         cols = [*self.by, self.lo, self.hi]
         ranges = table.filter(lo.notnull() & (hi.isnull() | (hi >= lo)))
-        m, p = (fresh(f"__sverify_{c}", cols) for c in "mp")
-        a = ranges.group_by(cols).aggregate(**{m: ibis._.count()})
+        a, m = rows_by(ranges, cols)
+        p = fresh("__sverify_p", cols)
         others = [fresh(f"__sverify_b{i}", cols) for i in range(len(cols) + 1)]
         b = a.rename(dict(zip(others, [*cols, m], strict=True)))
         b_lo, b_hi, b_m = (b[c] for c in others[len(self.by) :])
