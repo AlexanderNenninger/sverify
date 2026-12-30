@@ -124,6 +124,8 @@ bucket](how-to-time-buckets.md), also where quarantine moves one of its rows:
 
 In both cases a recomputation over a complete source gives the other answer:
 it leaves out a row that is set aside, and counts one that was released.
+So the bucket in the sink changes that way if you change the query or a
+condition, since the node is then computed again.
 
 ## Storing set-aside rows
 

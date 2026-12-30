@@ -3943,23 +3943,31 @@ class IncrementalView:
     def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
         """Refuse to go on from the sink at `location` where the final buckets of its
         `record` (`Contract.retention`) are of another column than the one this view
-        drops buckets by (#5866). The watermark of the one says
-        nothing of the other, so a late row would replace a final row of the sink with
-        what the sources still hold, and the next record would name only the new column."""
-        spec = self.retention
-        if spec is None or record is None or record["column"] == spec.column:
-            return
-        through = record["final_through"]
-        if through is None and record["expired"] == 0:
+        drops buckets by, also where only its name is new (#5866, #6666). The watermark of
+        the one says nothing of the other, so a late row would replace a final row of the
+        sink with what the sources still hold, and the next record would name only the new
+        column. A view that drops none needs the column to know the final rows
+        (`_refuse_final`)."""
+        if record is None or (record["final_through"] is None and record["expired"] == 0):
             return  # no bucket was final
+        column, through, spec = record["column"], record["final_through"], self.retention
+        if spec is not None:
+            if column == spec.column:
+                return
+            now = f"now drops its final buckets by {spec.column}"
+        else:
+            i = self.schema.get_field_index(column)
+            if i >= 0 and pa.types.is_temporal(self.schema.field(i).type):
+                return
+            now = f"has no time column {column} now"
         raise _retention.SinkKept(
-            f"{self.name}: the sink {location} holds final buckets of {record['column']}"
+            f"{self.name}: the sink {location} holds final buckets of {column}"
             + ("" if through is None else f", through {through}")
-            + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
-            "is on another time column than before. A late row could replace a final bucket "
-            "whose rows the source no longer has. Nothing was written. Put the arrives_within "
-            "back on the earlier column, or write the node to a new sink and keep this one as "
-            "the record."
+            + f", and the node {now}. The record can't tell a new name for the same buckets "
+            "from other buckets, as of an arrives_within on another time column, where a "
+            "refresh could replace a final bucket whose rows the source no longer has. "
+            f"Nothing was written. Keep the buckets in {column}, by the arrives_within they "
+            "had, or write the node to a new sink and keep this one as the record."
         )
 
     def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
@@ -5438,6 +5446,7 @@ class Pipeline:
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
                 q.entries[k] = replace(e, let_go=0)
+                beyond[k] = e.copies - have
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
@@ -5506,14 +5515,19 @@ class Pipeline:
                 continue
             if not cols.keys() & set(e.conditions):
                 continue  # let go: it passes the row rules that set it aside
-            if t in self.ahead and k not in alone and KEY_STORED not in e.reason:
-                # The batch that was lost set aside every copy, for a clash: also the
-                # stored one, if the row is the one stored.
-                e = replace(e, copies=e.copies - all(i in at for at in hits.values()))
+            # After a lost batch the table can't say whether the row is the stored one,
+            # which has every key of its own stored.
+            itself = t in self.ahead and KEY_STORED not in e.reason
+            itself = itself and all(i in at for at in hits.values())
+            if itself and k not in alone:
+                # The batch set aside every copy, for a clash: also the stored one.
+                e = replace(e, copies=e.copies - 1)
             aside = q.entries[k].copies if q is not None and k in q.entries else 0
             returned = 1 + aside - beyond.get(k, 0)
             if returned > e.copies:
                 continue
+            if itself and returned > 0:
+                continue  # the lost batch may have brought the other copies
             if key not in e.conditions:
                 why = _quarantine.stored_reason(row, stored[key].column_names)
                 e = replace(e, conditions=[key], reason=why)
@@ -5562,17 +5576,23 @@ class Pipeline:
         if t not in self.ahead or not more or seed is None:
             return ch, q
         keys = list(more)
-        rows = seed.weighted(keys)
-        brought = self.store.weights_in(positive(ch), to_schema(rows_of(rows), rows_of(ch).schema))
+        rows = rows_of(seed.weighted(keys))
+        brought = self.store.weights_in(positive(ch), to_schema(rows, rows_of(ch).schema))
+        kept = self.store.consolidated(weighted(_as_arrow(held.kept), 1))
+        base = self.store.weights_in(kept, to_schema(rows, rows_of(kept).schema))
+        beside = seed.repeated({label(c): c.cols for c in self._rules(t)[1]})
         q = None if q is None else q.copy()
         add = []
-        for k, n in zip(keys, brought.to_pylist(), strict=True):
-            aside = 0  # of these copies; the split kept the others
-            if q is not None and (e := q.entries.pop(k, None)) is not None:
-                aside = min(e.copies, more[k])
-                if e.copies > aside:
-                    q.entries[k] = replace(e, copies=e.copies - aside)
-            add.append(aside - min(n, more[k]))
+        for k, n, b in zip(keys, brought.to_pylist(), base.to_pylist(), strict=True):
+            e = None if q is None else q.entries.pop(k, None)
+            aside = 0 if e is None else e.copies
+            left = max(aside - more[k], 0)  # the split kept the others
+            if q is not None and e is not None and left:
+                q.entries[k] = replace(e, copies=left)
+            returned = b + aside - more[k]
+            # A copy in the base table is one of those set aside, unless they were beside it.
+            had = aside + (b if k in beside and not seed.entries[k].let_go else 0)
+            add.append(max(returned + n, had) - b - left - n)
         again = seed.weighted(keys, add)
         return self.store.consolidated(ch, to_schema(again, ch.schema)), q
 
