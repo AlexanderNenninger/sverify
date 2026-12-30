@@ -2565,6 +2565,26 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   return Json.mkObj (known.filter (fun (n, _) => !winCols.any (·.1 == n)) ++ winCols ++
     marked.filter fun (n, _) => !known.any (·.1 == n) && !winCols.any (·.1 == n))
 
+/-- The output columns of the plan as the user names them, each with its kind. -/
+def outputCols (plan : Plan) (cat : Catalog) : List (String × Kind) :=
+  let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
+  (if plan.names.length == kinds.length then plan.names
+    else (List.range kinds.length).map (s!"#{·}")).zip kinds
+
+/-- The output columns that hold a double inside a list or a struct and may differ from the
+reference's on `engine`: their error is not zero, or not known (`colEps`). No bound is
+stated for such a column as a whole, so none of them meets a stated tolerance (#6668). -/
+def openNested (es : List EngineProfile) (P : Parsed) (engine : String) : List String :=
+  match P.I? with
+  | none => []
+  | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    let nested := (outputCols plan cat).zipIdx.filter fun ((_, k), _) =>
+      (k matches .list _ | .struct _) && k.mayDouble
+    if nested.isEmpty then [] else
+      let cs? := colEps es engine cat A F T root
+      nested.filterMap fun ((name, _), i) =>
+        if (cs?.bind (·.getD i none)).any (·.1 == 0) then none else some name
+
 /-- `epsilonCore`'s answer, with an entry for every double output column it leaves out
 (#2573, ruling 283 E1): the column's error as `colEps` gives it, the largest over the engines
 (zero where every engine computes it exactly: a maximum, a passed-through input), and no bound
@@ -2572,14 +2592,11 @@ where an engine's `colEps` gives none. An unhandled shape means no bound, never 
 def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let core ← epsilonCore es P
   let some ⟨_, plan, cat, A, F, _, root, T⟩ := P.I? | return core
-  let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
-  let names := if plan.names.length == kinds.length then plan.names
-    else (List.range kinds.length).map (s!"#{·}")
   let present : List String := match core with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
   let perEngine := (es.map (·.name)).map fun engine => colEps es engine cat A F T root
-  let extra := ((names.zip kinds).zipIdx).filterMap fun ((name, k), i) =>
+  let extra := (outputCols plan cat).zipIdx.filterMap fun ((name, k), i) =>
     if k != .float || present.contains name then none
     else
       let bs := perEngine.map fun cs? => cs?.bind (·.getD i none)

@@ -8,6 +8,7 @@ that engine's own bound on each double column is within what you state, as under
 the portable semantics. An unproved report names the column, its bound and a
 tolerance that holds. Some plans have no such bound, such as twice a `SUM` of
 doubles, and then no tolerance is met: state `floats="plan"`, which claims
-nothing about that column. A `SUM` put into a list, such as `[SUM(x)]`, is
-checked too, also under the portable semantics
+nothing about that column. The same holds of a list that holds sums, also under
+the portable semantics. A list of the source's own doubles is exact and stays
+proved
 ([#6654](https://github.com/AlexanderNenninger/sverify/issues/6654)).
