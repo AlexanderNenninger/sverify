@@ -1123,7 +1123,11 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     let v := match stated? with
       | some st =>
         let rows := rowsAt E ds
-        let cols := epsCols epsE
+        let own := epsCols epsE
+        -- A list of doubles that may differ here has no bound, which only stated doubles ask.
+        let nested := if st.floats == .plan then [] else Epsilon.openNested es P E.name
+        let cols := own.filter (!nested.contains ·.1) ++ nested.map fun c =>
+          (c, { unbounded := true, why := some "no bound is stated for a list or struct as a whole" })
         let (realized, asked) := realizeJson E rows v st cols held
         -- The problems the stated doubles meet that the plan's own bound does not.
         let added : List Json := if st.floats == .plan then [] else

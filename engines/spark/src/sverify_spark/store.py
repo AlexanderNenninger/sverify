@@ -19,7 +19,7 @@ import contextlib
 import json
 import os
 import time
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from typing import Any
 
 import pyarrow as pa
@@ -383,16 +383,11 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
     def kept(self, table: pa.Table) -> Any:
         """Refuses a source whose copy keeps a column Spark has no type for, before anything
         runs: no stand-in will do for a column that something reads (#6587)."""
-        for f in table.schema:
-            if not _has_type(f.type):
-                from sverify.engines import UnsupportedError
-
-                raise UnsupportedError(
-                    f"column `{f.name}` ({f.type}): Spark has no type for it here, and the "
-                    "pipeline's copy of the source keeps it; drop the column before the "
-                    "source, or run on DuckDB or Polars"
-                )
+        _refuse_copy(table.schema, _has_type)
         return super().kept(table)
+
+    def refuse_uncompared(self, schema: pa.Schema) -> None:
+        _refuse_copy(schema, _holds)
 
     def prune(self, rows: pa.Table, keep: frozenset[str]) -> pa.Table:
         rows = super().prune(rows, keep)
@@ -424,6 +419,20 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
 
         session = engine if _is_session(engine) else spark.session()
         return (scan.where is None or scan.local()) and reads(session, scan)
+
+
+def _refuse_copy(schema: pa.Schema, holds: Callable[[pa.DataType], bool]) -> None:
+    """Raises on a column that the pipeline's copy of a source can't have on Spark: one whose
+    type fails `holds`."""
+    for f in schema:
+        if not holds(f.type):
+            from sverify.engines import UnsupportedError
+
+            why = "compares no map values" if _has_type(f.type) else "has no type for it here"
+            raise UnsupportedError(
+                f"column `{f.name}` ({f.type}): Spark {why}, and the pipeline's copy of the "
+                "source keeps it; drop the column before the source, or run on DuckDB or Polars"
+            )
 
 
 def _refuse_maps(schema: pa.Schema) -> None:

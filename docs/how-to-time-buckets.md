@@ -91,7 +91,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   remove its `arrives_within`. Its sink may still have the only copy of the
   final buckets from before. A change of the source that would add, delete or
   replace a row of theirs raises a `ValueError`, and nothing is written.
-  Go back to the node that drops buckets, or write the changed node to a new
+  Once the source has deleted rows of a final bucket, a node without
+  `arrives_within` can't go on in that sink: its first refresh with new rows
+  after a restart raises the same error, also where they are all in open
+  buckets. Put `arrives_within` back, or write the changed node to a new
   sink and keep the old one as the record. Where the sink's record can't say
   which buckets are final, a row that is only added passes. That is so on a
   sink that 0.11 wrote, and until its next write on one that 0.12 wrote for a
@@ -139,10 +142,24 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   the record. A sink that holds buckets whose rows the source expired is
   never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
-- If you move `arrives_within` to another time column, and the sink already
-  holds final buckets of the earlier one, the next refresh raises a
-  `ValueError` and writes nothing. Put it back on the earlier column, or write
-  the node to a new sink and keep the old one as the record.
+- If you change the bound of `arrives_within`, a bucket that the sink's record
+  names final stays final. A wider bound lets in late rows of the other
+  buckets alone, and rows that the source deletes from a final one stay in the
+  sink.
+- If you change the width of the buckets, the time that the sink's record names final
+  stays final. With narrower buckets the node goes on. If a new bucket would be final in part,
+  such as a day of which only the first hours are final, the refresh raises a `ValueError`
+  and writes nothing. Keep the earlier buckets, or write the node to a new sink.
+- The record of a sink that sverify 0.13 or earlier wrote doesn't say where the final time
+  ends, until the first refresh on a later release stores it. Refresh once
+  before you change the width of the buckets or widen `arrives_within`: otherwise a
+  finished bucket could open again. Without `arrives_within`, a changed query over final buckets of such a sink
+  raises a `ValueError`. Refresh once with the unchanged query first.
+- If you rename or drop the bucket column, or move `arrives_within` to another time
+  column, and the sink already holds final buckets, the next refresh raises a
+  `ValueError` and writes nothing: the record can't tell the two apart. Keep
+  the earlier name and column, or write the node to a new sink and keep the old
+  one as the record.
 - The record of a sink that sverify 0.11 or earlier wrote names no final
   bucket and no count of expired rows. A node that drops its final buckets
   resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They

@@ -6,7 +6,7 @@
   "status_note": "filed [#28329](https://github.com/duckdb/duckdb/issues/28329), open (reproduced); fix [#28344](https://github.com/duckdb/duckdb/pull/28344) open. Reproduces on 2.0.0 and the 2.0.1.dev2610291258 and 2.1.0.dev2610310630 nightlies.",
   "summary": "`VAR_POP` and `STDDEV_POP` of a single NaN are `0.0`, not NaN; with a second value they are NaN. IEEE and every other engine propagate the NaN.",
   "repro": "`select var_pop(x) from (values ('nan'::double)) t(x)` gives `0.0`",
-  "handling": "The SQL writer returns NaN when an input is NaN (#54, `Dialect.var_nan`, `Dialect.nan_through`) on every dialect, unless the engine's profile states its `agg.var` `stat_algo` row without the shim: Spark's, whose own `VAR_*` gives NaN (spark-var-pop-one-nan). Polars's own `var` and `std` give NaN from 2.2.0 (polars-var-pop-one-nan-2), so its row has no shim. Under `semantics=\"duckdb\"` DuckDB runs the user's own SQL, without that guard: the checker refuses a population variance whose argument may be NaN or infinite (`Epsilon.ownVariances`, #6362).",
+  "handling": "The SQL writer returns NaN when an input is NaN (#54, `Dialect.var_nan`, `Dialect.nan_through`) on every dialect, unless the engine's profile states its `agg.var` `stat_algo` row without the shim: Spark's, whose own `VAR_*` gives NaN (spark-var-pop-one-nan). Polars's own `var` and `std` give NaN from 2.2.0 (polars-var-pop-one-nan-2), so its row has no shim. Under `semantics=\"duckdb\"` DuckDB runs the user's own SQL, without that guard: the checker refuses a population variance whose argument may be NaN or infinite (`Epsilon.ownStatistics`, #6362).",
   "found_by": "#54",
   "issues": [
     54,
