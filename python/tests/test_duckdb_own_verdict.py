@@ -536,8 +536,8 @@ def test_a_variance_of_small_means_is_proved(fn):
 
 @pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
 def test_dd_3_a_population_variance_of_one_nan_is_zero_on_duckdb(fn):
-    """When DuckDB fixes DD-3 this fails: then take out DD-3's case of `Epsilon.ownStatistics` and the guard
-    `nan_through` (#6362)."""
+    """When DuckDB fixes DD-3 this fails: then take out DD-3's case of
+    `Epsilon.ownStatistics` and the guard `nan_through` (#6362)."""
     data = pa.table({"x": pa.array([math.nan])})
     own, con = duckdb.connect(), sv.connect()
     own.register("t", data)
