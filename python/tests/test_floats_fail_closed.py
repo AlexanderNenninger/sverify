@@ -103,19 +103,41 @@ def test_a_sum_of_doubles_misses_what_its_bound_does_not_give(semantics, floats)
     assert route.refused and "the lenses' " in str(route.why)
 
 
+def _by(t, key):
+    """`key` of each `g`, as a group key of its own."""
+    s = t.group_by("g").aggregate(k=key(t))
+    return s.group_by("k").aggregate(n=s.count())
+
+
+#: Queries that pass a sum or a mean on, most of them as a group key.
+PASSED_ON = {
+    "a key": lambda t: _by(t, lambda t: t.x.sum()).select(s="k"),
+    "a mean as a key": lambda t: _by(t, lambda t: t.x.mean()).select(s="k"),
+    "a scaled sum as a key": lambda t: _by(t, lambda t: t.x.sum() * 3.0).select(s="k"),
+    "distinct": lambda t: _sum(t).distinct(),
+    "a union": lambda t: ibis.union(_sum(t), _sum(t.filter(t.x > 0)), distinct=True),
+    "a join": lambda t: t.select("g").distinct().join(_sum(t), "g").select("g", "s"),
+    "the largest key": lambda t: _by(t, lambda t: t.x.sum()).aggregate(s=_.k.max()),
+    "a list of keys": lambda t: _by(t, lambda t: t.x.sum()).aggregate(s=_.k.collect()),
+    "a sum of keys": lambda t: _by(t, lambda t: t.x.sum()).aggregate(s=_.k.sum()),
+}
+
+
+@pytest.mark.parametrize("semantics", OWN)
+@pytest.mark.parametrize("form", PASSED_ON)
+def test_a_sum_that_is_passed_on_keeps_its_error(semantics, form) -> None:
+    """`GROUP BY s` gives the engine's own sum: 0.5 for 0.5000000000000001."""
+    for floats in ("exact", sv.within(abs=1e-30)):
+        report = _own(semantics, PASSED_ON[form], floats)
+        assert report.verdict == sv.Verdict.UNPROVED
+        assert report.floats_unmet is not None and "s " in report.floats_unmet
+
+
 @pytest.mark.parametrize("semantics", ["portable", *OWN])
-def test_a_sum_that_is_a_key_keeps_its_error(semantics) -> None:
-    """`GROUP BY` gives the engine's own sum, 0.5 for 0.5000000000000001."""
-
-    def key(t):
-        s = _sum(t)
-        return s.group_by("s").aggregate(n=s.count()).select("s")
-
-    missed = _own(semantics, key, "exact")
-    assert missed.verdict == sv.Verdict.UNPROVED
-    assert missed.floats_unmet is not None and "s is within" in missed.floats_unmet
-    of_source = _own(semantics, lambda t: t.group_by("x").aggregate(n=t.count()), "exact")
-    assert of_source.verdict == sv.Verdict.PROVED, str(of_source)
+@pytest.mark.parametrize("key", [lambda t: t.x.max(), lambda t: t.g.sum()], ids=["max", "integers"])
+def test_an_exact_key_stays_exact(semantics, key) -> None:
+    report = _own(semantics, lambda t: _by(t, key).select(s="k"), "exact")
+    assert report.verdict == sv.Verdict.PROVED, str(report)
 
 
 @pytest.mark.parametrize("semantics", OWN)
