@@ -1620,6 +1620,18 @@ class DeltaSink(_TableSink[DeltaTable]):
         for k in self._stale:
             dt.alter.drop_constraint(k, commit_properties=_ONCE)
 
+    def _promise(self, dt: DeltaTable, contract: Contract) -> None:
+        """Before a change is written to an existing table: add the CHECKs of `contract` that
+        it lacks, and let the columns be NULL that `contract` no longer rules it out for.
+        delta-rs refuses a NULL there, and a native commit would write it into a column that
+        readers take for free of NULLs (#6762). Each is a commit of its own, as delta-rs has
+        no other way; where the write stops in between, the next one goes on from them."""
+        if self._missing:
+            dt.alter.add_constraint(self._missing, commit_properties=_ONCE)
+        for f in dt.schema().fields:
+            if not f.nullable and f.name not in contract.not_null:
+                dt.alter.drop_column_not_null(f.name, commit_properties=_ONCE)
+
     def _commit_properties(self, contract: Contract) -> CommitProperties:
         """What a commit records: the contract and the transaction
         `(app_id, epoch)`; delta-rs's conflict check covers the latter
@@ -1663,7 +1675,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         if root is None:
             return None
         commit = self._commit_properties(change.contract)
-        done = self._commit_files(table, root, change, self._missing, commit)
+        done = self._commit_files(table, root, change, commit)
         if done is None:
             return None
         contract = change.contract
@@ -1776,15 +1788,14 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _write_arrow(self, table: DeltaTable, created: bool, change: SinkChange) -> SinkWrite:
         assert self._view is not None
-        dt, contract, schema, missing = table, change.contract, change.schema, self._missing
+        dt, contract, schema = table, change.contract, change.schema
         options = resolve(self.storage_options)
         commit = self._commit_properties(contract)
         read = self._read
         mode: Literal["created", "overwrite", "merge"]
         if not created and not change.replace:
             mode = "merge"
-            if missing:
-                dt.alter.add_constraint(missing, commit_properties=_ONCE)
+            self._promise(dt, contract)
             self._check(dt, contract, read)
             inserted, deleted = self._merge(
                 dt, schema, change.change, self._view.state, commit, self._view.store
@@ -1826,7 +1837,6 @@ class DeltaSink(_TableSink[DeltaTable]):
         dt: DeltaTable,
         root: str,
         change: SinkChange,
-        missing: dict[str, str],
         commit: CommitProperties,
     ) -> tuple[int, int] | None:
         """Have DuckDB write the files of the change, and commit them in one transaction with the
@@ -1885,8 +1895,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             if found is None:
                 return None
             gone = found
-        if missing:
-            dt.alter.add_constraint(missing, commit_properties=_ONCE)
+        self._promise(dt, change.contract)
         if gone:
             logged = _file_uris(root, file_stats(dt)) or {}
             by_local = {v: k for k, v in logged.items()}

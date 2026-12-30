@@ -5662,6 +5662,30 @@ def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
     return out
 
 
+def same_slots(a: Rel, b: Rel) -> bool:
+    """Whether `a` and `b` have the same nodes, each with as many slots, so that the marks
+    which fit one (`unchecked_slots`) name the same slots in the other. It compares the
+    model's nodes: one JSON `project` is an `Emit`, or an `Emit` of a `Project` (#6768). A
+    measure of another function, or with a filter of its own, has another slot."""
+    todo = [(a, b)]
+    while todo:
+        x, y = todo.pop()
+        match x, y:
+            case Project(exprs=es), Project(exprs=fs):
+                same = len(es) == len(fs)
+            case Aggregate(measures=ms), Aggregate(measures=ns):
+                same = [(m.fn, m.filter is None) for m in ms] == [
+                    (n.fn, n.filter is None) for n in ns
+                ]
+            case _:
+                same = type(x) is type(y)
+        below = inputs(x), inputs(y)
+        if not same or len(below[0]) != len(below[1]):
+            return False
+        todo += zip(*below, strict=True)
+    return True
+
+
 ORD = "o"
 
 
