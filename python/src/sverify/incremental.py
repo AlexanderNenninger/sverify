@@ -714,7 +714,7 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         col = table.column(f.name)
         if not f.nullable and col.null_count:
             raise ValueError(f"{col.null_count} NULL(s) in column {f.name}, NOT NULL before")
-        back = col.cast(f.type, safe=True)
+        back = to_schema(table.select([f.name]), pa.schema([f])).column(0)
         _check_fits(col, back, f)
         cols.append(back)
     return pa.Table.from_arrays(cols, schema=schema)
@@ -4194,7 +4194,7 @@ class IncrementalView:
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
         schema = self._result_on(empty).schema
-        rows = rows_of(self.store.consolidated(arrow_of(groups))).cast(self._group_schema)
+        rows = self._as_groups(groups)
         return self._finished(rows, schema)
 
     def _finished(self, rows: pa.Table, schema: pa.Schema) -> pa.Table:
@@ -4255,7 +4255,12 @@ class IncrementalView:
         spec = self.linear or self.semi
         assert spec is not None
         found = self.store.with_keys(full, spec.keys, keys)
-        return rows_of(self.store.consolidated(arrow_of(found))).cast(self._group_schema)
+        return self._as_groups(found)
+
+    def _as_groups(self, found: State) -> pa.Table:
+        """Weighted rows of the state per group as plain ones."""
+        rows = rows_of(self.store.consolidated(arrow_of(found)))
+        return to_schema(rows, self._group_schema)
 
     def _groups_after(self, full: State, old: pa.Table, new: pa.Table) -> State:
         """The state per group with the touched groups' rows `old` replaced
@@ -4297,7 +4302,7 @@ class IncrementalView:
                     for f in schema
                 ]
             )
-            contrib = contrib.rename_columns(schema.names).cast(wide)
+            contrib = to_schema(contrib.rename_columns(schema.names), wide)
             # With retention, the final buckets stay as they are: a source's
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
@@ -5413,7 +5418,7 @@ class Pipeline:
                     self.unanswered.setdefault(t, set()).add(label(c))
                     continue
                 as_source = pa.schema([schema.field(k) for k in c.cols])
-                keys = stored.select(cols).rename_columns(list(c.cols)).cast(as_source)
+                keys = to_schema(stored.select(cols).rename_columns(list(c.cols)), as_source)
                 if '"join"' in view.plan or '"aggregate"' in view.plan:
                     keys = keys.drop_null()  # an outer join or a ROLLUP writes NULLs of its own
                 known[label(c)] = keys
