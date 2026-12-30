@@ -69,6 +69,7 @@ CASES = [
             lambda t: t.agg(r=(t.d + t.f).mean().floor()),
             lambda t: t.select(r=(t.d + t.f).cast("!decimal(5, 2)") * 3),
             lambda t: t.mutate(p=t.d + t.f).pivot_longer("p").select(r=ibis._.value * 3),
+            lambda t: t.agg(r=(t.d * t.d).collect()[0].cast("!decimal(5, 2)")),
         )
     ),
     ("#4340", STAMPS, ([NOON.replace(hour=0)],), lambda t: t.select(r=t.xs.contains(NOON.date()))),
