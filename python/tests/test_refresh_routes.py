@@ -282,6 +282,37 @@ def top_double(orders):
     return orders.group_by("customer").aggregate(m=orders.amount.cast("float64").max())
 
 
+@sv.transform(requires={"orders": [_.amount >= 0, _.amount < 1_000]})
+def spread(orders):
+    x = orders.amount.cast("float64")
+    return orders.group_by("customer").aggregate(s=x.sum(), m=x.max())
+
+
+@sv.transform()
+def named(t):
+    return t.select(t.customer, total=t.s, top=t.m)
+
+
+@pytest.mark.polars_uninspectable
+def test_a_fused_shimmed_step_passes_its_tolerance_on(tmp_path) -> None:
+    """`spread` runs with a shim on Polars, for its `MAX`, and its sum is within a bound. The
+    stage keeps both. With the `MAX` alone nothing is within a bound, and no warning says so."""
+    orders = make_orders(tmp_path / "orders", [(1, "ada", 5), (2, "ada", 7)])
+    r = named(spread(orders)).refresh(engine="polars")["named"].route
+    assert r is not None and r.cls == "shim" and r.shims, r
+    assert r.lenses is not None and r.lenses.floats != "exact" and r.lenses.bound is None, r
+    note = "is within its own plan's bound"
+    assert any(w.startswith("spread (fused into named)") and note in w for w in r.warnings), r
+    alone = scaled_top(top_double(orders)).refresh(engine="polars")["scaled_top"].route
+    assert alone is not None and alone.cls == "shim", alone
+    assert not any(note in w for w in alone.warnings), alone
+
+
+@sv.transform()
+def scaled_top(t):
+    return t.select(t.customer, m=t.m * 2.0)
+
+
 def test_a_stages_evidence_is_its_chains_as_one_plan(tmp_path) -> None:
     """E7 (ruling 492 amendment C): the evidence is the checker's rule over
     the chain as one plan: "proved" where every report of the chain is, also
