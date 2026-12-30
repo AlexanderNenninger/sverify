@@ -130,6 +130,13 @@ change to the result, with a trailing `__weight` column. -/
 def delta (plan : Plan) : IO UInt32 := do
   if let some (code, msg) := checkPlan plan then
     IO.eprintln msg; return code
+  -- The delta plan reads the changes of `t` as `t$delta`, so neither may be the plan's own (#5871).
+  if let some (t, _) := plan.tables.find? (fun (t, _) => Write.isDeltaName t) then
+    IO.eprintln s!"the plan reads {t}: a name that ends in $delta is that of a table's changes"
+    return 2
+  if let some (t, _) := plan.tables.find? (fun (_, _, s) => Write.hasWeight s) then
+    IO.eprintln s!"{t} has a column __weight, which its changes have beside its columns"
+    return 2
   -- `isIncremental_iff`: this decides `Rel.Incremental`.
   if !plan.root.isIncremental then
     IO.eprintln (blockedMessage plan.root.blockers); return 3

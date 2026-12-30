@@ -42,3 +42,19 @@ def test_each_blocking_operator_is_listed_with_where():
     top = ORDERS.group_by("cust").aggregate(total=ORDERS.amount.sum()).limit(3)
     both = top.left_join(CUSTOMERS, top.cust == CUSTOMERS.cid).select(top.cust)
     assert refusal(both) == PREFIX + "left join over o, c; fetch over o; aggregate over o"
+
+
+def test_a_table_named_as_a_change_is_refused():
+    """#5871: the plan read `t$delta` both as the table and as the changes of `t`."""
+    t = ibis.table({"a": "int64", "x": "int64"}, name="t")
+    other = ibis.table({"a": "int64", "x": "int64"}, name="t$delta")
+    joined = t.join(other, "a").select(t.a, t.x, y=other.x)
+    with pytest.raises(ValueError, match=r"the plan reads t\$delta"):
+        delta_plans(plan_json(connect(), joined))
+
+
+@pytest.mark.parametrize("column", ["__weight", "__WEIGHT"])
+def test_a_column_named_as_the_weight_is_refused(column):
+    t = ibis.table({"a": "int64", column: "int64"}, name="t")
+    with pytest.raises(ValueError, match="t has a column __weight"):
+        delta_plans(plan_json(connect(), t.filter(t.a > 0)))
