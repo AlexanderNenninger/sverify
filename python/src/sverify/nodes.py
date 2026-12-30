@@ -1937,6 +1937,8 @@ class _Stage:
                     _carry_expired(stage.view, sink, stored)
                 else:
                     _may_replace(node, leaves, engine, sink, stored, target, stage.view, again)
+                    # A bucket that the record names is final, whatever the bound is now (#6666).
+                    stage.view._take_retention(stored.retention, stored.location)
                 sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
