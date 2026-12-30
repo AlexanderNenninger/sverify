@@ -1094,10 +1094,16 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
     if code == "unbounded":
         why = f" ({p['why']})" if p.get("why") else ""
         asks = stated.floats if isinstance(stated.floats, Within) else "exact doubles"
+        kind = report.output.get(col)
+        cap = (
+            ""
+            if getattr(kind, "is_nested", bool)()
+            else "bound the column with sv.max_rows(n) in requires, "
+        )
         text = (
             f"{col} has no bound on its distance to {_value_of(report)}{why}, and the "
-            f'postcondition asks {asks}: state sv.equivalent(floats="plan"), bound the '
-            "column with sv.max_rows(n) in requires, or run with unverified=True"
+            f'postcondition asks {asks}: state sv.equivalent(floats="plan"), {cap}'
+            "or run with unverified=True"
         )
         return f"{where}: {text}{cited}"
     if code == "held_unbounded":
@@ -1219,9 +1225,8 @@ def floats_on(report: Report) -> dict[str, list[str]]:
 
 def _states_floats(report: Report) -> bool:
     """Whether the report's observation states its doubles, and its output has one, also inside
-    a list. The checker bounds no list as a whole, so one it computes from an engine's sum
-    is a miss. An aggregate that builds a list has no entry in its answer: over sums,
-    that one is still taken as met (#6668)."""
+    a list. The checker bounds no list as a whole, so one that isn't exact on the engine is a
+    miss (`Epsilon.openNested`, #6668)."""
     from sverify._enums import holds
 
     return report.lenses.floats != "plan" and any(

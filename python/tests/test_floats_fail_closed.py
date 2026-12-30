@@ -123,14 +123,22 @@ def _in_a_list(t):
     return s.select("g", s=ibis.array([s.s]))
 
 
+def _list_of_sums(t):
+    return _sum(t).group_by("g").aggregate(s=_.s.collect())
+
+
 @pytest.mark.parametrize("semantics", ["portable", *OWN])
 @pytest.mark.parametrize("floats", ["exact", sv.within(abs=1e-6)], ids=str)
-def test_a_sum_inside_a_list_is_asked_too(semantics, floats) -> None:
+@pytest.mark.parametrize("column", [_in_a_list, _list_of_sums])
+def test_a_sum_inside_a_list_is_asked_too(semantics, floats, column) -> None:
     """The checker bounds no list, so no tolerance is met there (#6668)."""
-    report = _own(semantics, _in_a_list, floats)
+    report = _own(semantics, column, floats)
     assert report.verdict == sv.Verdict.UNPROVED
     assert report.floats_unmet is not None and "s has no bound" in report.floats_unmet
-    assert _own(semantics, _in_a_list, "plan")._floats_on == {}
+    assert "max_rows" not in report.floats_unmet
+    # Nothing else reads it: the plan's own doubles state nothing.
+    plan = _own(semantics, column, "plan")
+    assert plan._floats_on == {} and plan.verdict == sv.Verdict.PROVED
 
 
 @pytest.mark.parametrize("semantics", ["portable", *OWN])
@@ -139,9 +147,11 @@ def test_a_sum_inside_a_list_is_asked_too(semantics, floats) -> None:
     [
         lambda t: t.select("g", s=ibis.array([t.x])),
         lambda t: t.group_by("g").aggregate(s=t.x.collect()),
+        lambda t: t.group_by("g").aggregate(s=(t.x * 2.0).collect()),
+        lambda t: t.group_by("g").aggregate(m=t.x.max()).group_by("g").aggregate(s=_.m.collect()),
         lambda t: t.group_by("g").aggregate(s=t.g.collect()),
     ],
-    ids=["[x]", "a list of x", "a list of integers"],
+    ids=["[x]", "a list of x", "a list of 2x", "a list of maxima", "a list of integers"],
 )
 def test_a_list_of_the_sources_doubles_is_exact(semantics, column) -> None:
     report = _own(semantics, column, "exact")
