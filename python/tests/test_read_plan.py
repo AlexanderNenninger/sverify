@@ -2,6 +2,7 @@
 form, is no reason to stop (#6730). Polars runs both."""
 
 import json
+import random
 import warnings
 
 import ibis
@@ -95,6 +96,158 @@ def test_a_value_of_a_nested_column_is_read(value):
     with pytest.raises(Unsupported, match="no SQL form yet"):
         parse_plan(plan)
     assert open_choices(read(plan)) == []
+
+
+ELEMENTS = {
+    "filter": lambda t: t.l.filter(lambda e: e > 2)[0],
+    "map": lambda t: t.l.map(lambda e: e + 1)[0],
+    "map to a double": lambda t: t.l.map(lambda e: e.cast("float64"))[0],
+    "filter of a map": lambda t: t.l.map(lambda e: e + 1).filter(lambda e: e > 2)[0],
+}
+
+
+@pytest.mark.parametrize("to", ["decimal(38, 0)", "decimal(18, 2)", "float64", "int32"])
+@pytest.mark.parametrize("element", ELEMENTS.values(), ids=ELEMENTS)
+def test_a_cast_of_a_lambdas_element_is_read(element, to):
+    """#6738: the overflow check of a sum has such a cast. A tie below it is still found."""
+    assert open_choices(read(_plan(T.select("id", v=element(T).cast(to))))) == []
+    tied = T.mutate(l=_.l.lag().over(ORDER))
+    v = element(tied).cast(to)
+    assert open_choices(read(_plan(tied.select("id", v=v)))) == ["a window"]
+    assert "a window that chooses rows" in open_choices(read(_plan(tied.filter(v.notnull()))))
+
+
+@pytest.mark.parametrize("function", ["sum", "min", "max", "mean"])
+@pytest.mark.parametrize("element", ELEMENTS.values(), ids=ELEMENTS)
+def test_a_measure_of_a_lambdas_element_is_read(element, function):
+    assert open_choices(read(_plan(T.agg(v=getattr(element(T), function)())))) == []
+
+
+def test_an_element_has_the_kind_of_a_column():
+    """A cast of a double to text, which the parser refuses of a column, stays refused of an
+    element that a `filter` keeps or a `transform` computes."""
+    t = ibis.table({"f": "array<float64>", "l": "array<int64>", "x": "float64"}, name="t")
+    kept, double = t.f.filter(lambda e: e > 0)[0], t.l.map(lambda e: e.cast("float64"))[0]
+    for v in (t.x, t.f[0], kept, double):
+        assert plan_choices(json.dumps(_plan(t.select(v=v.cast("string"))))) == (UNNAMED_CHOICE,)
+
+
+def test_an_element_whose_kind_the_parser_does_not_know_is_not_cast():
+    """The parser reads no TRY_CAST to a decimal, so it doesn't know this body's kind."""
+    tried = T.l.map(lambda e: e.try_cast("decimal(10, 2)"))[0]
+    assert plan_choices(json.dumps(_plan(T.select(v=tried)))) == ()
+    assert plan_choices(json.dumps(_plan(T.select(v=tried.cast("int32"))))) == (UNNAMED_CHOICE,)
+
+
+def test_a_sum_of_doubles_that_a_lambda_gives_is_a_sum_of_doubles():
+    def functions(q):
+        return [f for f in ("fsum", "sum") if f"fn='{f}'" in repr(read(_plan(q)))]
+
+    assert functions(T.agg(v=ELEMENTS["map"](T).sum())) == functions(T.agg(v=T.k.sum())) == ["sum"]
+    doubles = T.agg(v=ELEMENTS["map to a double"](T).sum())
+    assert functions(doubles) == functions(T.agg(v=T.x.sum())) == ["fsum"]
+
+
+CAST_I64 = {"type": {"i64": {}}, "failureBehavior": "FAILURE_BEHAVIOR_THROW_EXCEPTION"}
+
+
+def test_a_lambda_with_a_subquery_is_unreadable_though_its_kind_is_known():
+    plan = _plan(T.select("id", v=T.l.map(lambda e: e * 2)[0].cast("decimal(38, 0)")))
+    assert plan_choices(json.dumps(plan)) == ()
+    (call,) = _calls(plan)
+    subquery = {"subquery": {"scalar": {"input": LIMIT_ROWS}}}
+    call["arguments"][1]["value"]["lambda"]["body"] = {"cast": {**CAST_I64, "input": subquery}}
+    assert plan_choices(json.dumps(plan)) == (UNNAMED_CHOICE,)
+
+
+def test_an_inner_lambda_never_takes_the_kind_of_a_column():
+    """The inner body reads the outer element, a list, where the table's first column is an
+    integer: a cast of it is refused. Its own element is an integer."""
+    t = ibis.table({"id": "int64", "ll": "array<array<int64>>"}, name="t")
+    inner = t.ll.map(lambda e: e.map(lambda x: x + 1))[0][0]
+    for steps, cast, choices in (
+        (0, True, ()),
+        (1, False, ()),
+        (1, True, (UNNAMED_CHOICE,)),
+        (2, False, (UNNAMED_CHOICE,)),
+    ):
+        plan = _plan(t.select(v=inner.cast("decimal(38, 0)") if cast else inner))
+        _outer, call = _calls(plan)
+        reads = {**ELEMENT, "lambdaParameterReference": {"stepsOut": steps}}
+        call["arguments"][1]["value"]["lambda"]["body"] = {"selection": reads}
+        assert plan_choices(json.dumps(plan)) == choices, (steps, cast)
+
+
+def test_a_cast_of_a_flat_column_of_an_unknown_type_stays_unread():
+    plan = _plan(T.select(v=T.id.cast("decimal(38, 0)")))
+    plan["relations"][0]["root"]["input"]["project"]["input"]["read"]["baseSchema"]["struct"][
+        "types"
+    ] = [{"binary": {}}] * len(T.columns)
+    assert plan_choices(json.dumps(plan)) == (UNNAMED_CHOICE,)
+
+
+N = ibis.table(
+    {
+        "id": "int64",
+        "g": "int64",
+        "k": "int64",
+        "x": "float64",
+        "l": "array<int64>",
+        "f": "array<float64>",
+        "d": "array<decimal(10, 2)>",
+        "s": "struct<a: int64, l: array<int64>>",
+        "ll": "array<array<int64>>",
+    },
+    name="t",
+)
+#: A value of a nested column, and one of a flat column of the same type.
+TWINS = [
+    (lambda t: t.l.filter(lambda e: e > 2)[0], lambda t: t.k),
+    (lambda t: t.l.map(lambda e: e + 1)[0], lambda t: t.k),
+    (lambda t: t.l.map(lambda e: e.cast("float64"))[0], lambda t: t.x),
+    (lambda t: t.f.filter(lambda e: e > 2)[1], lambda t: t.x),
+    (lambda t: t.d.filter(lambda e: e > 2)[1], lambda t: t.k.cast("decimal(10, 2)")),
+    (lambda t: t.s.l.filter(lambda e: e > 2)[1], lambda t: t.k),
+    (lambda t: t.l.map(lambda e: e + 1).filter(lambda e: e > 2)[1], lambda t: t.k),
+    (lambda t: t.ll.map(lambda e: e.map(lambda x: x + 1))[0][0], lambda t: t.k),
+    (lambda t: t.s.a, lambda t: t.k),
+]
+TO = ["decimal(38, 0)", "decimal(18, 2)", "float64", "int32", "int64", "string", None]
+
+
+def _shaped(value, to, r: random.Random) -> ibis.Table:
+    """A query over `value` cast to `to`, whose shape `r` picks."""
+    shape, order, measure = r.randrange(7), r.choice(["g", "id"]), r.choice(["sum", "max", "min"])
+    q = N.mutate(q=_.id.lag().over(ibis.window(order_by=order))) if shape == 6 else N
+    v = value(q) if to is None else value(q).cast(to)
+    if shape == 0:
+        return q.filter(v.notnull()).group_by("g").agg(o=_.id.collect())
+    t = q.mutate(v=v)
+    return [
+        lambda: t.group_by("g").agg(o=getattr(t.v, "min" if to == "string" else measure)()),
+        lambda: t.select("id", o=t.v.lag().over(ibis.window(order_by=order))),
+        lambda: t.order_by("v").limit(3).select("id", "v"),
+        lambda: t.select("id", o=ibis.row_number().over(ibis.window(group_by="g", order_by="v"))),
+        lambda: t.select("g", "v").distinct(),
+        lambda: t.group_by("v").agg(o=t.q.sum()),
+    ][shape - 1]()
+
+
+def test_a_nested_value_has_the_choices_of_a_flat_one():
+    """1,500 pairs of plans of one shape. #6738: 858 of 1,341 such pairs differed, as the
+    nested one was unreadable."""
+    compared = 0
+    for seed in range(1500):
+        r = random.Random(seed)
+        twins, to, shape = r.choice(TWINS), r.choice(TO), r.random()
+        nested, flat = (_shaped(v, to, random.Random(shape)) for v in twins)
+        try:
+            plans = [to_substrait_json(q) for q in (nested, flat)]
+        except Unsupported:
+            continue  # the producer refuses one, such as a cast of a double to text
+        compared += 1
+        assert set(plan_choices(plans[0])) == set(plan_choices(plans[1])), seed
+    assert compared > 1200
 
 
 @pytest.mark.parametrize("function", ["sum", "mean", "max", "median", "var"])
@@ -220,6 +373,10 @@ def test_a_writer_refuses_an_expression_without_a_sql_form(dialect, ctx):
     [
         (T.select(v=T.s.a), "struct columns have no SQL form yet (#94)"),
         (T.select(v=T.l.map(lambda e: e + 1)), "lambdas have no SQL form yet (#348)"),
+        (
+            T.agg(v=ELEMENTS["filter"](T).cast("decimal(38, 0)").sum()),
+            "lambdas have no SQL form yet (#348)",
+        ),
         (T.filter(_.l.contains(3)).select("s"), "struct columns have no SQL form yet (#94)"),
     ],
 )
@@ -262,6 +419,27 @@ def test_the_assumed_check_finds_its_choices(nested):
         # The rows stay numbered: the check and the run pick the same ones.
         assert r.run(_con(), "polars").to_pylist() == [{"q": 0 * 3 + 1 * 3 + 2}]
     assert any("a LIMIT in a statement of its own" in w for w in r.routes["polars"].warnings)
+
+
+@pytest.mark.parametrize("element", [ELEMENTS["filter"], ELEMENTS["map"]])
+def test_the_assumed_check_of_a_sum_of_elements_finds_its_choices(element):
+    """Over lists that are NULL or empty too, whose element is NULL."""
+    t = T.drop("s")
+    top = t.order_by("k").limit(7)
+    q = top.agg(q=(element(top) * 1).sum())
+    r = sv.verify(q, requires={"t": [_.id.notnull()]}, on_inferred="warn", counterexamples=0)
+    assert r._assumed_check is not None and r._assumed_choices() == ["a LIMIT"]
+    rows = pa.Table.from_pylist(
+        [{**_row(i), "l": x} for i, x in enumerate([[3], None, [], [4, 5]])],
+        schema=T.schema().to_pyarrow(),
+    )
+    want = {True: 7, False: 9}[element is ELEMENTS["filter"]]
+    for data, total in ((rows, want), (rows.slice(0, 0), None)):
+        con = sv.connect("polars")
+        con.put("t", data)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            assert r.run(con, "polars", unverified=True).to_pylist() == [{"q": total}]
 
 
 @pytest.mark.parametrize("readable", [True, False])
@@ -340,8 +518,19 @@ def test_a_view_is_open_only_where_its_plan_has_a_choice(nested):
     assert kept.rows() == kept.recompute() and tied.rows() == tied.recompute()
 
 
-@NESTED
-def test_a_view_stored_when_its_ties_counted_as_open_resumes(nested, monkeypatch, tmp_path):
+def _collected(nested):
+    return lambda t: nested(t).group_by("g").agg(c=_.id.collect())
+
+
+def _summed_element(t: ibis.Table) -> ibis.Table:
+    v = t.l.filter(lambda e: e >= 0)[0].cast("decimal(38, 0)")
+    return t.mutate(v=v).group_by("g").agg(c=_.id.collect(), n=_.v.max())
+
+
+@pytest.mark.parametrize(
+    "query", [*map(_collected, (_carries_struct, _reads_struct, _lambda)), _summed_element]
+)
+def test_a_view_stored_when_its_ties_counted_as_open_resumes(query, monkeypatch, tmp_path):
     """0.13.1 recomputed such a view at every batch. Its stored rows are the view's either
     way, so the view goes on from them by its touched groups."""
     from sverify import incremental
@@ -355,8 +544,7 @@ def test_a_view_stored_when_its_ties_counted_as_open_resumes(nested, monkeypatch
     def view(resume=None):
         pipe = Pipeline(sv.connect("polars"), "polars")
         t = pipe.source("t", DeltaSource(str(tmp_path / "t")))
-        q = nested(t).group_by("g").agg(c=_.id.collect())
-        return pipe, pipe.view("v", q, resume=resume)
+        return pipe, pipe.view("v", query(t), resume=resume)
 
     write_deltalake(
         str(tmp_path / "t"), rows(range(8)), configuration={"delta.enableChangeDataFeed": "true"}
