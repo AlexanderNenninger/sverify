@@ -44,7 +44,6 @@ from __future__ import annotations
 import copy
 import functools
 import json
-import keyword
 import subprocess
 import warnings
 from collections.abc import Mapping, Sequence
@@ -60,8 +59,8 @@ from sverify._checker import MAX_MAG, checker_build, checker_path, decode_double
 from sverify._plugins import _dist
 from sverify._proposal import Code as Code  # documented here (`docs/stability.md`)
 from sverify._proposal import Confirmation, Proposal
+from sverify._text_conditions import names, null_passes, text_condition
 from sverify._unsupported import PluginConflictError, SverifyWarning
-from sverify.conditions import TextFact
 from sverify.report import Inferred
 
 #: The entry-point group a package registers its proposer under.
@@ -172,31 +171,15 @@ def _year_of(code: int, per_year_unit: timedelta) -> int:
     return (_EPOCH + timedelta(microseconds=us)).year
 
 
-def _names(col: str) -> tuple[str, str]:
-    """How a condition names `col`: as an Ibis deferred (`_.col`, or
-    `_["col"]` where it is no identifier) and as a quoted SQL identifier."""
-    ref = f"_.{col}" if col.isidentifier() and not keyword.iskeyword(col) else f"_[{col!r}]"
-    return ref, '"' + col.replace('"', '""') + '"'
-
-
-def _null_passes(col: str, cond: Inferred) -> Inferred:
-    """`cond` with its Ibis text letting NULL pass where its SQL does
-    (`_.col.isnull() | ...`), so pasting the one reads as the other (#4475)."""
-    ref, sql = _names(col)
-    if cond.startswith(f"{sql} IS NULL OR "):
-        cond.text = f"{ref}.isnull() | {cond.text}"
-    return cond
-
-
 def _bound_conditions(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
     """`lo <= col <= hi` as conditions, rounded inward to round numbers (or
     whole years), each side its own condition. Empty for a type the
     inference does not write bounds for."""
-    return [_null_passes(col, c) for c in _bounds(col, dtype, lo, hi)]
+    return [null_passes(col, c) for c in _bounds(col, dtype, lo, hi)]
 
 
 def _bounds(col: str, dtype: Any, lo: int | None, hi: int | None) -> list[Inferred]:
-    ref, sql = _names(col)
+    ref, sql = names(col)
     # NULL cannot overflow, so a bound lets it pass.
     null = f"{sql} IS NULL OR " if dtype.nullable else ""
     out = []
@@ -353,7 +336,7 @@ def _double_conditions(
 
 def _ne_condition(col: str, dtype: Any, k: int) -> Inferred | None:
     """`col != k`, for a code `k` of the column's type (a divisor's 0)."""
-    ref, sql = _names(col)
+    ref, sql = names(col)
     null = f"{sql} IS NULL OR " if dtype.nullable else ""
     if dtype.is_integer():
         v = str(k)
@@ -363,40 +346,13 @@ def _ne_condition(col: str, dtype: Any, k: int) -> Inferred | None:
         v = f"{_decimals.scaled(k, -dtype.scale):.{dtype.scale}f}"
     else:
         return None
-    return _null_passes(col, Inferred(f"{null}{sql} <> {v}", f"({ref} != {v})"))
+    return null_passes(col, Inferred(f"{null}{sql} <> {v}", f"({ref} != {v})"))
 
 
 def _not_null_condition(col: str) -> Inferred:
     """`col IS NOT NULL` (a divisor's `COUNT` of the column)."""
-    ref, sql = _names(col)
+    ref, sql = names(col)
     return Inferred(f"{sql} IS NOT NULL", f"{ref}.notnull()")
-
-
-def _text_condition(col: str, fact: TextFact) -> Inferred:
-    """`col` holds text of the declared `fact` (NULL passes): `"ascii"`, the precondition
-    under which `ILIKE`, `reverse`, `ascii` and `levenshtein` agree across engines
-    (#1506); `"plain"` for a regular expression with `\\w`, `\\d`, `\\s` or `\\b`, no
-    vertical tab either (`Text.classesDiffer`); `"upper_agreed"` and `"lower_agreed"`,
-    in the agreed alphabet of `UPPER` or `LOWER`: no scalar the engines map differently
-    (`Text.upperRaises`, `lowerRaises`, D51).
-    Its SQL is DuckDB's, as every SQL condition's, and the same predicate as the writers'
-    guard (`ascii_text`, `case_differs`), written here since `verify` needs no engine
-    (#3396). Its Ibis form is one regular expression with the same characters."""
-    from sverify.sql.core import case_class
-
-    ref, sql = _names(col)
-    if fact in ("upper_agreed", "lower_agreed"):
-        which: Literal["upper", "lower"] = "upper" if fact == "upper_agreed" else "lower"
-        bad = case_class(which)
-        cond = f"NOT regexp_matches({sql}, '{bad}')"
-    else:
-        bad = r"[^\x00-\x7f]|\x0b" if fact == "plain" else r"[^\x00-\x7f]"
-        cond = f"(strlen({sql}) = length({sql}))"
-        if fact == "plain":
-            cond = f"({cond} AND NOT ({sql} LIKE '%\x0b%'))"
-    out = _null_passes(col, Inferred(f"{sql} IS NULL OR {cond}", f"(~{ref}.re_search({bad!r}))"))
-    out.fact = fact
-    return out
 
 
 class Infer:
@@ -421,7 +377,7 @@ class Infer:
             col = list(schema)[n["col"]]
             have = out.setdefault(n["table"], [])
             if "text" in n:
-                new = [_text_condition(col, n["text"])]
+                new = [text_condition(col, n["text"])]
             elif n.get("not_null"):
                 new = [_not_null_condition(col)] if schema[col].nullable else []
             elif "ne" in n:
