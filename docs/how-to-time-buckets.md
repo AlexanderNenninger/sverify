@@ -143,6 +143,15 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   names final stays final. A wider bound lets in late rows of the other
   buckets alone, and rows that the source deletes from a final one stay in the
   sink.
+- If you change the width of the buckets, the time that the sink's record names final
+  stays final. With narrower buckets the node goes on. If a new bucket would be final in part,
+  such as a day of which only the first hours are final, the refresh raises a `ValueError`
+  and writes nothing. Keep the earlier buckets, or write the node to a new sink.
+- The record of a sink that sverify 0.13 or earlier wrote doesn't say where the final time
+  ends, until the first refresh on a later release stores it. Refresh once
+  before you change the width of the buckets or widen `arrives_within`: otherwise a
+  finished bucket could open again. Without `arrives_within`, a changed query over final buckets of such a sink
+  raises a `ValueError`. Refresh once with the unchanged query first.
 - If you rename or drop the bucket column, or move `arrives_within` to another time
   column, and the sink already holds final buckets, the next refresh raises a
   `ValueError` and writes nothing: the record can't tell the two apart. Keep
