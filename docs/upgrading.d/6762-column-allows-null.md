@@ -12,4 +12,4 @@ from deltalake import DeltaTable
 DeltaTable("lake/orders").alter.drop_column_not_null("amount")
 ```
 
-The next refresh goes on from the stored rows. New sinks don't need this: the column now allows NULL before such a row is written.
+The next refresh goes on from the stored rows. A sink that hasn't stopped needs no change: its column now allows NULL before such a row is written.
