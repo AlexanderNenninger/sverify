@@ -1,11 +1,11 @@
-"""A source column and NULL, when the source's schema changes under a running node: a NULL that
+"""A column and NULL, when the schema of a source or a rule of the node changes: a NULL that
 the new schema rules out is refused (#6661), and one that it allows reaches the sink (#6662)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 import ibis
 import pyarrow as pa
@@ -26,6 +26,33 @@ INT = pa.int64()
 
 
 Rows = Sequence[Mapping[str, int | None]]
+
+
+class Lake:
+    """A folder of `fmt` tables, one sink each, read back without sverify."""
+
+    def __init__(self, fmt: str, home: Any) -> None:
+        self.home, self.catalog = home, cast(Any, None)
+        if fmt == "iceberg":
+            sql = pytest.importorskip("pyiceberg.catalog.sql")
+            uri = f"sqlite:///{home}/c.db"
+            self.catalog = sql.SqlCatalog("c", uri=uri, warehouse=f"file://{home}")
+            self.catalog.create_namespace("db")
+
+    def sink(self, name: str) -> Any:
+        if self.catalog is None:
+            return DeltaSink(self.home / name)
+        return IcebergSink(self.catalog, f"db.{name}")
+
+    def schema(self, name: str) -> pa.Schema:
+        if self.catalog is None:
+            return pa.schema(DeltaTable(self.home / name).schema().to_arrow())
+        return self.catalog.load_table(f"db.{name}").schema().as_arrow()
+
+    def rows(self, name: str) -> pa.Table:
+        if self.catalog is None:
+            return DeltaTable(self.home / name).to_pyarrow_table()
+        return self.catalog.load_table(f"db.{name}").scan().to_arrow()
 
 
 def table(rows: Rows, *names: str, null: tuple[str, ...] = ()) -> pa.Table:
@@ -263,27 +290,16 @@ def groups(rows: pa.Table) -> list[Any]:
 @pytest.mark.parametrize("fmt", ["delta", "iceberg"])
 @pytest.mark.parametrize("step", [picked, counted])
 def test_a_null_that_the_new_schema_allows(tmp_path, engine, fmt, step) -> None:
-    path = f"{tmp_path}/t"
-    if fmt == "iceberg":
-        sql = pytest.importorskip("pyiceberg.catalog.sql")
-        uri, home = f"sqlite:///{tmp_path}/c.db", f"file://{tmp_path}"
-        catalog = sql.SqlCatalog("c", uri=uri, warehouse=home)
-        catalog.create_namespace("db")
+    path, lake = f"{tmp_path}/t", Lake(fmt, tmp_path)
 
     def start(out: str) -> Any:
-        sink = IcebergSink(catalog, f"db.{out}") if fmt == "iceberg" else DeltaSink(tmp_path / out)
-        return step(DeltaSource(path, name="t")).write(sink)
-
-    def stored(out: str) -> pa.Schema:
-        if fmt == "iceberg":
-            return catalog.load_table(f"db.{out}").schema().as_arrow()
-        return pa.schema(DeltaTable(tmp_path / out).schema().to_arrow())
+        return step(DeltaSource(path, name="t")).write(lake.sink(out))
 
     write_deltalake(path, table([{"id": 0, "g": 1}, {"id": 1, "g": 2}], "id", "g"))
     jobs = {name: start(name) for name in ("running", "restarted")}
     for job in jobs.values():
         job.refresh(engine=engine)
-    assert not stored("running").field("g").nullable
+    assert not lake.schema("running").field("g").nullable
 
     more = [{"id": 0, "g": 1}, {"id": 1, "g": 2}, {"id": 2, "g": None}]
     write_deltalake(
@@ -294,8 +310,100 @@ def test_a_null_that_the_new_schema_allows(tmp_path, engine, fmt, step) -> None:
         for name, job in jobs.items():
             job.refresh(engine=engine)
             assert groups(job.to_arrow()) == [1, 2, *[None] * (1 if step is counted else i + 1)]
-            assert stored(name).field("g").nullable
+            assert lake.schema(name).field("g").nullable
         # What the node still proves, the table still promises.
-        nullable = [[f.nullable for f in stored(name)] for name in jobs]
+        nullable = [[f.nullable for f in lake.schema(name)] for name in jobs]
         assert nullable[0] == nullable[1]
         write_deltalake(path, table([{"id": 3, "g": None}], "id", "g", null=("g",)), mode="append")
+
+
+def amounts(rule: Any) -> Any:
+    return sv.transform(requires={"t": [rule]})(lambda t: t.select("id", "x"))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
+@pytest.mark.parametrize("quiet", [False, True], ids=["with a NULL", "before the NULL"])
+def test_a_rule_that_is_dropped_allows_null(tmp_path, engine, fmt, quiet) -> None:
+    """The rule ruled a NULL out of the sink's column. Without it, the column allows one no
+    later than a row has it, and a rule that rules it out again needs the rows corrected (#6762)."""
+    path, lake = f"{tmp_path}/t", Lake(fmt, tmp_path)
+
+    def job(rule: Any) -> Any:
+        return amounts(rule)(DeltaSource(path, name="t")).write(lake.sink("o"))
+
+    def stored() -> tuple[bool, list[Any]]:
+        """Whether the column allows NULL, and its values."""
+        values = lake.rows("o")["x"].to_pylist()
+        return lake.schema("o").field("x").nullable, sorted(values, key=str)
+
+    def add(*rows: Mapping[str, int | None]) -> None:
+        write_deltalake(path, table(rows, "id", "x", null=("x",)), mode="append")
+
+    add(ONE)
+    job(_.x >= 0).refresh(engine=engine)
+    assert stored() == (False, [1])
+    loose = job(_.id > 0)
+    if quiet:
+        loose.refresh(engine=engine)
+        assert stored()[1] == [1]
+    add(BROKEN)
+    loose.refresh(engine=engine)
+    assert stored() == (True, [1, None])
+    add({"id": 3, "x": 3})
+    job(_.id > 0).refresh(engine=engine)
+    assert stored() == (True, [1, 3, None])
+
+    with pytest.raises(PreconditionError):
+        job(_.x >= 0).refresh(engine=engine)
+    assert stored() == (True, [1, 3, None])
+    DeltaTable(path).delete("x is null")
+    job(_.x >= 0).refresh(engine=engine)
+    assert stored()[1] == [1, 3]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_write_that_stops_after_the_column_allows_null(tmp_path, monkeypatch, engine) -> None:
+    """delta-rs widens the column in a commit of its own. The next refresh goes on from there."""
+    path = f"{tmp_path}/t"
+    write_deltalake(path, table([ONE], "id", "x", null=("x",)))
+
+    def job(rule: Any) -> Any:
+        return amounts(rule)(DeltaSource(path, name="t")).write(DeltaSink(tmp_path / "o"))
+
+    job(_.x >= 0).refresh(engine=engine)
+    write_deltalake(path, table([BROKEN], "id", "x", null=("x",)), mode="append")
+
+    def stop(*_a: Any) -> None:
+        raise OSError("stopped")
+
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_check", stop)
+        with pytest.raises(OSError, match="stopped"):
+            job(_.id > 0).refresh(engine=engine)
+    assert DeltaTable(tmp_path / "o").to_pyarrow_table().num_rows == 1
+    out = job(_.id > 0).refresh(engine=engine)
+    assert out.nodes[0].write.mode == "merge"  # resumed, not computed again
+    stored = DeltaTable(tmp_path / "o").to_pyarrow_table()["x"].to_pylist()
+    assert sorted(stored, key=str) == [1, None]
+
+
+def test_an_identifier_field_stays_required(tmp_path) -> None:
+    """Another writer made the column an identifier. Without the rule, rows are still written,
+    and a NULL there stops the write."""
+    path, lake = f"{tmp_path}/t", Lake("iceberg", tmp_path)
+
+    def job(rule: Any) -> Any:
+        return amounts(rule)(DeltaSource(path, name="t")).write(lake.sink("o"))
+
+    write_deltalake(path, table([ONE], "id", "x", null=("x",)))
+    job(_.x >= 0).refresh()
+    with lake.catalog.load_table("db.o").update_schema() as update:
+        update.set_identifier_fields("x")
+    write_deltalake(path, table([{"id": 3, "x": 3}], "id", "x", null=("x",)), mode="append")
+    job(_.id > 0).refresh()
+    write_deltalake(path, table([BROKEN], "id", "x", null=("x",)), mode="append")
+    with pytest.raises(ValueError, match="Mismatch in fields"):
+        job(_.id > 0).refresh()
+    assert not lake.schema("o").field("x").nullable
+    assert sorted(lake.rows("o")["x"].to_pylist()) == [1, 3]
