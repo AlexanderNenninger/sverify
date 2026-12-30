@@ -780,7 +780,8 @@ end Example
      (.bin .dsub, "decimal_rescale", "polars-decimal-arith"),
      -- C7: the writer gives every divisor the dividend's length, so Polars never multiplies by
      -- its reciprocal (rulings 574 and 670).
-     (.bin .fdiv, "rounding", "polars-exact-division")]
+     (.bin .fdiv, "rounding", "polars-exact-division"),
+     (.bin .fdivIeee, "rounding", "polars-exact-division")]
     -- C8: `round(x, d)` asks for half away from zero (`Polars.asks`).
     Polars.asks
 
