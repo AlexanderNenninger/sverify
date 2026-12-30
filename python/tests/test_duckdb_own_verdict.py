@@ -530,8 +530,30 @@ def test_a_statistic_of_an_infinity_duckdb_makes_is_refused(fn, case):
 
 @pytest.mark.parametrize("fn", VARIANCES)
 def test_a_variance_of_small_means_is_proved(fn):
-    """No sum of them overflows, so DuckDB's own means are finite."""
-    assert not _of_means(f"{fn}(a)", 1000.0).errors
+    """No sum of them overflows, so DuckDB's own means are finite. The run gives its own value."""
+    report = _of_means(f"{fn}(a)", 1000.0)
+    assert not report.errors
+    data = pa.table({"g": [1, 1, 1, 2], "x": [0.1, 0.1, 0.1, 5.0], "y": [1.0, 1.0, 1.0, 2.0]})
+    own, con = duckdb.connect(), sv.connect()
+    own.register("t", data)
+    con.put("t", data)
+    [(native,)] = own.sql(
+        f"SELECT {fn}(a) FROM (SELECT g, avg(x) AS a FROM t GROUP BY g)"
+    ).fetchall()
+    [row] = report.run(con, "duckdb").to_pylist()
+    assert row["s"] == native and math.isfinite(native)
+
+
+@pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
+def test_a_population_variance_of_means_that_may_be_nan_is_refused(fn):
+    report = sv.verify(
+        f"SELECT {fn}(a) AS s FROM (SELECT g, avg(x) AS a FROM t GROUP BY g)",
+        tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x IS NULL OR isnan(x) OR x BETWEEN -1000 AND 1000"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert any("single NaN or infinity" in str(e) for e in report.errors), report.errors
 
 
 @pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])

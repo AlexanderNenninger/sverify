@@ -132,6 +132,12 @@ def raisingArgs (doubles : Bool) : Expr → List Expr
     else []
   | _ => []
 
+/-- The expressions whose values the aggregate reads: both of a pair. -/
+def _root_.Substrait.Measure.sides (m : Measure) : List Expr :=
+  match m.arg with
+  | .bin .pair x y => [x, y]
+  | x => [x]
+
 /-- What an aggregate may raise over the engine's own values of its argument, described by `value`:
 an integer or decimal `SUM` past its type, on at most `rows` rows. -/
 def sumIssues (value : Expr → AVal) (exact : Expr → Bool) (rows : Nat) (m : Measure) :
@@ -232,7 +238,7 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
           (s.measures.flatMap (infIssues (·.ownAbs same eenv []) exact n)).map fun (i, e) => (i, e, s.what)
         reads := s.exprs.any fun x => !(moved true x).isEmpty
         byRule := s.exprs.any (fun x => (moved false x).any byRule) ||
-          s.measures.any fun m => m.fn = .sum && byRule m.arg }
+          s.measures.any fun m => (m.fn matches .sum | .var _ _ | .cov _) && m.sides.any byRule }
   -- Inner positions come first: an overflow counts where a later one reads.
   let rec kept : List SiteIssues → List (Issue × Expr × String)
     | [] => []
@@ -280,12 +286,9 @@ def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
         let own (x : Expr) : AVal :=
           if (t.rows && !x.cols.isEmpty) || x.tainted S t then x.ownAbs (sameCall E X) senv []
           else x.absD env []
-        let sides := match m.arg with
-          | .bin .pair x y => [x, y]
-          | x => [x]
         if guarded && m.fn.mayMeetOneNonFinite (own m.arg) then
           some ("degenerate variance", m.arg, s.what)
-        else if sides.any fun x => (own x).nonFinite.any fun c => !(x.absD env []).has c then
+        else if m.sides.any fun x => (own x).nonFinite.any fun c => !(x.absD env []).has c then
           some ("statistic of an infinity", m.arg, s.what)
         else none
 
