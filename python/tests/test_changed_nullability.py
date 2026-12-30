@@ -4,8 +4,10 @@ the new schema rules out is refused (#6661), and one that it allows reaches the 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 from ibis import _
@@ -13,7 +15,7 @@ from ibis import _
 import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify.errors import PostconditionError, PreconditionError, VerificationError
-from sverify.incremental import Changes, Snapshot, SourceBatch
+from sverify.incremental import Changes, IncrementalView, Snapshot, SourceBatch
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 
 pytest.importorskip("deltalake")
@@ -140,6 +142,69 @@ def test_a_column_that_allows_null_before_the_first_refresh(
         2,
         None,
     ]
+
+
+def hourly(policy: Any) -> Any:
+    @sv.transform(
+        requires={"t": [sv.arrives_within("ts", "PT1H")]},
+        ensures=[sv.unique("hour")],
+        on_violation=policy,
+    )
+    def counts(t: Any) -> Any:
+        return t.group_by(hour=t.ts.truncate("h")).aggregate(n=t.count())
+
+    return counts
+
+
+def at(hours: Sequence[float], null: bool) -> pa.Table:
+    """A row at each of the `hours`, with a column `x` that may be nullable."""
+    day = datetime(2026, 1, 1)
+    ts = pa.array([day + timedelta(hours=h) for h in hours], pa.timestamp("us"))
+    fields = [pa.field("ts", ts.type, nullable=False), pa.field("x", INT, nullable=null)]
+    return pa.table([ts, pa.array([1] * len(hours), INT)], schema=pa.schema(fields))
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("policy", ["error", "quarantine"])
+def test_final_buckets_stay_where_an_unread_column_allows_null(tmp_path, engine, policy) -> None:
+    """`unique("hour")` still holds, so it isn't checked on every row, which would turn the
+    retention off (#6695)."""
+    source = Given(at([], False), at([0, 0.5, 3], True), at([0.5, 3], True), feed=False)
+    job = hourly(policy)(source).write(DeltaSink(tmp_path / "o"))
+    for source.at in (1, 2):  # the second lacks a row of the final bucket
+        job.refresh(engine=engine)
+    rows = DeltaTable(tmp_path / "o").to_pyarrow_table().sort_by("hour")
+    assert rows["n"].to_pylist() == [2, 1]
+
+
+def test_a_guarantee_on_the_whole_table_that_falls_stops_the_build(tmp_path, monkeypatch) -> None:
+    """No known query gets there, so the second proof is replaced by one that fails."""
+    fails = sv.verify(ibis.table({"x": "int64"}, name="t"), ensures=[_.x > 0])
+    monkeypatch.setattr(
+        IncrementalView, "_prove_again", lambda view, _query: (view.guarantees, fails)
+    )
+    source = Given(at([], False), at([0, 3], True), feed=False)
+    job = hourly("error")(source).write(DeltaSink(tmp_path / "o"))
+    source.at = 1
+    with pytest.raises(VerificationError):
+        job.refresh()
+    assert not (tmp_path / "o").exists()
+
+
+@sv.transform(requires={"t": [_.x < 1000]})
+def raised(t: Any) -> Any:
+    return t.select("id", y=t.x + 1)
+
+
+def test_the_other_columns_stay_not_null(tmp_path) -> None:
+    """The second proof has the node's preconditions: without them, the sum may overflow, and
+    no column counts as proved (#6695). They rule a NULL out of `x`, so `y` has none either."""
+    source = Given(table([ONE], "id", "x"), table([ONE], "id", "x", null=("x",)), feed=False)
+    job = raised(source).write(DeltaSink(tmp_path / "o"))
+    source.at = 1
+    job.refresh()
+    schema = pa.schema(DeltaTable(tmp_path / "o").schema().to_arrow())
+    assert [schema.field(c).nullable for c in ("id", "y")] == [False, False]
 
 
 @sv.transform()
