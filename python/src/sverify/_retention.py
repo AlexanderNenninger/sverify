@@ -394,8 +394,8 @@ def final_end(record: Mapping[str, Any]) -> datetime | None:
 def with_end(
     record: Mapping[str, Any], of: tuple[timedelta, timedelta] | None
 ) -> dict[str, Any]:
-    """`record`, with the end of its final time where it lacks one: of a node whose
-    buckets, `of` a width and an origin (`buckets_of`), are still those that the record's last final one is of."""
+    """`record`, with the end of its final time where it lacks one. The buckets of its node,
+    `of` a width and an origin (`buckets_of`), are still those of its last final one."""
     out = dict(record)
     if of is not None and final_end(record) is None and record["final_through"] is not None:
         start = datetime.fromisoformat(record["final_through"])
