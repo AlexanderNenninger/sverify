@@ -53,7 +53,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, get_args
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, WEIGHT, release
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, release
 from sverify._unsupported import (
     FRAMELESS,
     EngineMissingError,
@@ -628,19 +628,14 @@ class Store[S](ABC):
         """`rows` as the store holds a table that keeps only the columns `keep`
         (#1329, reduction 2): here, the others NULL, which Parquet stores at
         almost no cost. `WEIGHT` stays."""
-        import pyarrow as pa
+        from sverify._weighted import masked
 
-        return pa.table(
-            [
-                c if f.name in keep or f.name == WEIGHT else pa.nulls(len(rows), f.type)
-                for f, c in zip(rows.schema, rows.columns, strict=True)
-            ],
-            schema=rows.schema,
-        )
+        return masked(rows, keep)
 
     def widen(self, rows: S, schema: pa.Schema) -> S:
         """`rows` (an expanded state of pruned rows, `prune`) with every column
-        of `schema`, a column `prune` dropped as NULL: here, `rows` as they are."""
+        of `schema`, a column `prune` dropped as NULL: here, `rows` as they are.
+        `schema` says that such a column may be NULL."""
         return rows
 
     def has_negative(self, z: S) -> bool:

@@ -139,10 +139,15 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   the record. A sink that holds buckets whose rows the source expired is
   never computed again, also after a change of plan or of sverify: the build
   raises `ValueError` and says what to do.
-- If you move `arrives_within` to another time column, and the sink already
-  holds final buckets of the earlier one, the next refresh raises a
-  `ValueError` and writes nothing. Put it back on the earlier column, or write
-  the node to a new sink and keep the old one as the record.
+- If you change the bound of `arrives_within`, a bucket that the sink's record
+  names final stays final. A wider bound lets in late rows of the other
+  buckets alone, and rows that the source deletes from a final one stay in the
+  sink.
+- If you rename or drop the bucket column, or move `arrives_within` to another time
+  column, and the sink already holds final buckets, the next refresh raises a
+  `ValueError` and writes nothing: the record can't tell the two apart. Keep
+  the earlier name and column, or write the node to a new sink and keep the old
+  one as the record.
 - The record of a sink that sverify 0.11 or earlier wrote names no final
   bucket and no count of expired rows. A node that drops its final buckets
   resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They

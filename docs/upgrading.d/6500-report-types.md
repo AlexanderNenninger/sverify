@@ -7,6 +7,8 @@ A new table, a function sink and your own `Sink` get other types than before in 
 | A `SMALLINT` or `INTEGER` column of the source, or `min` of one | Polars, Spark | `BIGINT` | the source's type |
 | `CAST(a AS INTEGER)` of a `SMALLINT` `a`, or a constant such as `1::SMALLINT` | every engine | `BIGINT` | the cast's type |
 | A `FLOAT` column of the source | Polars, Spark | `DOUBLE` | `FLOAT` |
+| A `FLOAT` inside a list, a struct or a map | Polars, Spark | `DOUBLE` in a list or a struct | `FLOAT` |
+| A `SMALLINT` or `INTEGER` inside a struct | Polars | `BIGINT` | the source's type |
 | `COALESCE(a, a)` of a `SMALLINT` `a` | DuckDB | `SMALLINT` | `BIGINT` |
 
 To store a column at another integer type, cast it in the query: the report then gives the cast's type.

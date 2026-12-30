@@ -1773,6 +1773,35 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) :
     engineKept recip exact senv env l ++
       engineKept recip (fun _ => false) (AVal.top :: senv) (AVal.top :: env) b
 
+/-- Does `e` hold an operation that can make an infinity, also in the body of a lambda? Only such
+an operation keeps a check (`engineKept_nil`), so an expression without one needs no description
+of its rows (`keptInput`), which costs a walk of the plan below for each engine (#6558). -/
+def _root_.Substrait.Expr.mayKeep : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un f a => f == .fmath .exp || a.mayKeep
+  | .bin f a b => f.makesInf || a.mayKeep || b.mayKeep
+  | .ifThen c t e => c.mayKeep || t.mayKeep || e.mayKeep
+  | .hof _ l b => l.mayKeep || b.mayKeep
+
+theorem engineKept_nil (recip : Bool) : ∀ (e : Expr) (exact : Expr → Bool) (senv env : List AVal),
+    e.mayKeep = false → engineKept recip exact senv env e = []
+  | .lit _, _, _, _, _ | .field _, _, _, _, _ => rfl
+  | .un f a, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp [engineKept, engineKept_nil recip a exact senv env h.2, h.1]
+  | .bin f a b, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp [engineKept, engineKept_nil recip a exact senv env h.1.2,
+      engineKept_nil recip b exact senv env h.2, h.1.1]
+  | .ifThen c t e, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [engineKept, engineKept_nil recip c _ _ _ h.1.1, engineKept_nil recip t _ _ _ h.1.2,
+      engineKept_nil recip e _ _ _ h.2, List.append_nil]
+  | .hof _ l b, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [engineKept, engineKept_nil recip l _ _ _ h.1, engineKept_nil recip b _ _ _ h.2,
+      List.append_nil]
+
 /-- What `engineKeptOver` reads of the rows of `i`, bound once for every expression of its node: the
 reference's description, `inputEps` and the engine's description with the size of its sums and
 means (`engineEnv`, `sized`). -/
@@ -1855,6 +1884,31 @@ def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls :
   | .hof _ l b =>
     subnormalDivisors own calls senv env l ++
       subnormalDivisors own calls (AVal.top :: senv) (AVal.top :: env) b
+
+omit [Boxes.Ambient] in
+/-- A division can make an infinity, so an expression without such an operation has no divisor
+listed either. -/
+theorem subnormalDivisors_nil (own : List AVal → List AVal → Expr → AVal) (calls : Expr → Bool) :
+    ∀ (e : Expr) (senv env : List AVal), e.mayKeep = false →
+      subnormalDivisors own calls senv env e = []
+  | .lit _, _, _, _ | .field _, _, _, _ => rfl
+  | .un _ a, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls a senv env h.2]
+  | .bin f a b, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls a senv env h.1.2,
+      subnormalDivisors_nil own calls b senv env h.2, List.nil_append]
+    split <;> first | rfl | (exact absurd h.1.1 (by simp [BinFn.makesInf]))
+  | .ifThen c t e, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls c _ _ h.1.1,
+      subnormalDivisors_nil own calls t _ _ h.1.2, subnormalDivisors_nil own calls e _ _ h.2,
+      List.append_nil]
+  | .hof _ l b, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls l _ _ h.1,
+      subnormalDivisors_nil own calls b _ _ h.2, List.append_nil]
 
 /-- What stops the measure `m` over the rows of `r` on the engine `e`, where the reference has a
 value (ruling 578):
@@ -1969,11 +2023,10 @@ where
     xs.flatMap (listStops env cols)
   /-- The stops of their operations on doubles. -/
   doubles (r : Rel) (xs : List Expr) : List Stop :=
-    -- Most expressions hold no operation on doubles, and their rows need no description.
-    if xs.all fun x => (subExprs x).all fun
-      | .bin f _ _ => !f.makesInf
-      | .un f _ => f != .fmath .exp
-      | _ => true then [] else
+    -- Most expressions hold no operation on doubles, and their rows need no description
+    -- (`engineKept_nil`, `subnormalDivisors_nil`).
+    let xs := xs.filter (·.mayKeep)
+    if xs.isEmpty then [] else
     let input := keptInput es engine cat A F T r
     let recip := divRecip es engine
     let (env, own, senv) := input
@@ -2018,7 +2071,7 @@ def keepsMarked (es : List EngineProfile) (engine : String) (cat : Catalog) (A :
 where
   /-- Whether one of the expressions `xs` over the rows of `r`, each at its slot, does. -/
   slots (r : Rel) (m : Marks) (xs : List (Nat × Expr)) : Bool :=
-    let marked := xs.filter fun (i, _) => m.slots.contains i
+    let marked := xs.filter fun (i, x) => x.mayKeep && m.slots.contains i
     if marked.isEmpty then false else
       let input := keptInput es engine cat A F T r
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
@@ -2042,8 +2095,8 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
     let listed (q : Issue × Expr) : Bool := issues.get.contains q
     let stops := (engineStops es engine schemas cat A F T caps listed r ++ ownStops r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
-      let input := keptInput es engine cat A F T i
-      fun x => (engineKeptOver es engine input x).isEmpty
+      let input := Thunk.mk fun _ => keptInput es engine cat A F T i
+      fun x => !x.mayKeep || (engineKeptOver es engine input.get x).isEmpty
     let marks := if reads && keepsMarked es engine cat A F T r base
       then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
     if stops.isEmpty && marks.isEmpty then none else
@@ -2073,7 +2126,17 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
         if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
     ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
     stops [v 0 1, v 1 2] none quotient == every [] &&
-    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"]
+    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"] &&
+    -- In a lambda over a list of doubles, each alone and beside a product that can't overflow.
+    [[], [.bin .fmul (.field 1) (.field 1)]].all fun (beside : List Expr) =>
+      let mapped (body : Expr) := stops [AVal.top, v 0 1] none
+        (.project (.read "t") (.hof .transform (.field 0) body :: beside))
+      let infinite (op : String) := ("overflow to infinity", op)
+      mapped (.bin .fmul (.field 0) (flt 2)) == every [infinite "multiply"] &&
+        mapped (.un (.fmath .exp) (.field 0)) == every [infinite "exp"] &&
+        mapped (.bin .fdiv (flt 1) (.field 0)) == builtinEngines.map (fun ep =>
+          (ep.name, infinite "divide" :: if ep.name == "polars" then [tiny] else [])) &&
+        mapped (.un .isNull (.field 0)) == every []
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument

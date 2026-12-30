@@ -184,7 +184,9 @@ class Source(Pipeable, ABC):
       first audited refresh also compares the rows its sink stored with the
       nodes' recomputation on the restored table, over the buckets a node
       still maintains: a row that changed at or below the cursor shows
-      there. A row that arrived late into a final bucket is not found.
+      there if the stored rows would differ with it. A late row that every
+      node filters out is not found, nor is one that arrived late into a
+      final bucket.
     - `kind="snapshot"` batches are the whole table. The source diffs each
       against the last, so the change is exact and nothing is assumed.
     - `kind="changes"` batches are rows added and removed, trusted as read.
@@ -1030,7 +1032,8 @@ def from_query(
     cursor and compares. After a restart, an audited refresh also compares
     the rows the sink stored with the recomputation over the buckets the
     node still maintains, which finds a row that arrived below the cursor
-    while the job was down; a late row in a final bucket is not found. A
+    while the job was down if the stored rows would differ with it. A late
+    row that the node filters out, or one in a final bucket, is not found. A
     row with a NULL `cursor_on` is refused: no later read would return it.
     A sink records the cursor with its column, so a job restarted with
     another `cursor_on` reads the whole table.
