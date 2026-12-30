@@ -795,8 +795,9 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
   | .aggregate r gs ms => (colEps es engine cat A F T r).map fun cs =>
       let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
-      let keys := gs.all fun g => exactP (exprEps es engine env cs g held)
-      keepIf keys <| gs.map (fun _ => some (0, true)) ++ ms.map fun m => do
+      -- A key keeps its own error: one that is not exact may give other groups as well.
+      let keys := gs.map fun g => exprEps es engine env cs g held
+      keepIf (keys.all exactP) <| keys ++ ms.map fun m => do
         -- An order or a `DISTINCT` by values that are not the reference's: other rows count,
         -- or come first, and no bound holds of the result.
         guard <| (Measure.decides { m with filter := none }).all fun e =>

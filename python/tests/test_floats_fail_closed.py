@@ -103,6 +103,21 @@ def test_a_sum_of_doubles_misses_what_its_bound_does_not_give(semantics, floats)
     assert route.refused and "the lenses' " in str(route.why)
 
 
+@pytest.mark.parametrize("semantics", ["portable", *OWN])
+def test_a_sum_that_is_a_key_keeps_its_error(semantics) -> None:
+    """`GROUP BY` gives the engine's own sum, 0.5 for 0.5000000000000001."""
+
+    def key(t):
+        s = _sum(t)
+        return s.group_by("s").aggregate(n=s.count()).select("s")
+
+    missed = _own(semantics, key, "exact")
+    assert missed.verdict == sv.Verdict.UNPROVED
+    assert missed.floats_unmet is not None and "s is within" in missed.floats_unmet
+    of_source = _own(semantics, lambda t: t.group_by("x").aggregate(n=t.count()), "exact")
+    assert of_source.verdict == sv.Verdict.PROVED, str(of_source)
+
+
 @pytest.mark.parametrize("semantics", OWN)
 def test_a_tolerance_above_the_sums_bound_is_met(semantics) -> None:
     report = _own(semantics, _sum, sv.within(abs=1e-6))
@@ -127,9 +142,14 @@ def _list_of_sums(t):
     return _sum(t).group_by("g").aggregate(s=_.s.collect())
 
 
+def _list_as_a_key(t):
+    s = _sum(t)
+    return s.group_by(s=ibis.array([s.s])).aggregate(n=s.count()).select("s")
+
+
 @pytest.mark.parametrize("semantics", ["portable", *OWN])
 @pytest.mark.parametrize("floats", ["exact", sv.within(abs=1e-6)], ids=str)
-@pytest.mark.parametrize("column", [_in_a_list, _list_of_sums])
+@pytest.mark.parametrize("column", [_in_a_list, _list_of_sums, _list_as_a_key])
 def test_a_sum_inside_a_list_is_asked_too(semantics, floats, column) -> None:
     """The checker bounds no list, so no tolerance is met there (#6668)."""
     report = _own(semantics, column, floats)
