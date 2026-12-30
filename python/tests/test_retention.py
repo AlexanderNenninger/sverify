@@ -1034,6 +1034,7 @@ def test_a_restart_that_cannot_resume_keeps_the_final_buckets(tmp_path, engine):
     assert record.retention == {
         "column": "bucket",
         "final_through": "2026-11-03T01:00:00",
+        "final_before": "2026-11-03T02:00:00",
         "expired": 6,
     }
     # A crash; the source moves on and serves only its new version.

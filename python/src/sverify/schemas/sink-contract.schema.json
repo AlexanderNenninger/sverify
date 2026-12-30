@@ -98,6 +98,7 @@
       "properties": {
         "column": {"type": "string"},
         "final_through": {"type": ["string", "null"]},
+        "final_before": {"description": "The end of the last final bucket (ISO 8601): every row whose time is before it is final, whatever the width of a bucket is now. Absent where final_through is null, and in records written before this field (0.13 and earlier).", "type": "string"},
         "expired": {"type": ["integer", "null"], "minimum": 0},
         "unchecked_since": {"description": "The sverify release that computed the final buckets, where a later one resumed on them without checking them against the fixes since. Never cleared. Absent otherwise.", "type": "string"}
       },
