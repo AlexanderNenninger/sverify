@@ -1,0 +1,82 @@
+{
+  "id": "duckdb-stat-degenerate-pairs",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "`corr` and `covar_*` of too few pairs, a constant side, and one pair with a NaN or an infinity",
+  "verdict": "`covar_*` as the reference; `corr` NaN for one pair or a constant side, NULL for no pairs",
+  "area": "aggregates",
+  "options": [
+    "stat_degenerate",
+    "nan_creation"
+  ],
+  "rows": [
+    {
+      "group": "agg.stat",
+      "option": "stat_degenerate",
+      "types": [
+        "fp64"
+      ]
+    }
+  ],
+  "constructs": [
+    "corr",
+    "covar_pop",
+    "covar_samp"
+  ],
+  "settings": {},
+  "description": [
+    "`covar_samp` is NULL for no pairs and for one, a NaN or an infinity in it included, and 0 for a constant side. `covar_pop` is NULL for no pairs, 0 for one pair or a constant side, and NaN for one pair with a NaN or an infinity. A pair with a NULL on either side doesn't count.",
+    "`corr` is NULL for no pairs, and NaN for one pair, for a constant side, for a side of `0.0` and `-0.0`, and for the pairs (1e-200, -1e-200) and (-1e-200, 1e-200), whose squares underflow. The sign of a covariance's zero there: duckdb-covar-zero-sign."
+  ],
+  "reference": [
+    "`corrOf` is NULL for fewer than two pairs or a side whose values are all equal; `covOf` is NULL for no pairs and, for a sample, for one; a NaN gives NaN otherwise. The table `degeneratePairFacts` (`engines/Sverify/Engines/Tables.lean`) compares these values with it.",
+    "A pair with an infinity is `nan_creation`'s, not `stat_degenerate`'s: the reference raises a domain error there, whatever the number of pairs (`AggFn.nanCase`, #257)."
+  ],
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "claude/6362-corr (#6362)",
+      "evidence": [
+        {
+          "sql": "SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE)) t(x, y)",
+          "observed": "nan, NULL, 0.0"
+        },
+        {
+          "sql": "SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE), (1.0, 3.0)) t(x, y)",
+          "observed": "nan, 0.0, 0.0"
+        },
+        {
+          "sql": "SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES ('nan'::DOUBLE, 2.0::DOUBLE)) t(x, y)",
+          "observed": "nan, NULL, nan"
+        },
+        {
+          "sql": "SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES (NULL::DOUBLE, 1.0::DOUBLE), (2.0, NULL)) t(x, y)",
+          "observed": "NULL, NULL, NULL"
+        }
+      ],
+      "notes": "Each input ungrouped and as the one group of a `GROUP BY`: no pairs, a NULL on one side only, one pair, one pair beside half-NULL ones, a constant side, one pair with a NaN or an infinity on a side, a side of both zeros, and pairs whose squares underflow."
+    },
+    {
+      "checked_at": "2026-12-29",
+      "method": "probe",
+      "checked_by": "claude/6362-corr (#6362)",
+      "evidence": [
+        {
+          "sql": "covar_pop and covar_samp of no rows, half-NULL pairs only, one pair, constant x, constant y, one pair with a NaN on x, on y and on both, a NaN pair beside two others, a side of both zeros, and the underflow pairs",
+          "observed": "native DuckDB, sverify's written plan on DuckDB and Lean's evaluation agree in all 88 comparisons, up to the zero's sign of the underflow pairs (native and written -0.0, Lean 0.0)"
+        },
+        {
+          "sql": "covar_pop and covar_samp of (inf, 2) and of (2, -inf)",
+          "observed": "nan_creation: native NaN and NULL; the written plan and Lean raise a domain error, in all 16 comparisons"
+        }
+      ],
+      "notes": "104 comparisons: both functions, SQL and Ibis, grouped and ungrouped, 13 inputs (ruling 665, amendments A and B)."
+    }
+  ],
+  "issues": [
+    6362
+  ]
+}

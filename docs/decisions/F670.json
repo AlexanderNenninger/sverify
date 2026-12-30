@@ -1,0 +1,13 @@
+{
+  "id": "F670",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6669: the threshold rule (F275) holds inside a lambda's body: a function that jumps there needs an operand that is exact on the engine, as on a column, and an exact list is not enough. An element is exact where its list is, and has no known range, so a clamp around it doesn't lift the refusal. On Polars a comparison, `sign`, `round` or `CASE` condition over a quotient of doubles in a lambda is refused; on DuckDB and Spark, whose division is IEEE's, the rule is met.",
+  "issues": [
+    6669
+  ],
+  "source": "fable-ruling-670-6669-the-threshold-rule-holds-inside-a-lambdas-body-and-the-plans-it-newly-refuses-on-polars-are-accepted.md",
+  "note": "Applies F275 (D1, D2) and amends nothing. No plan computes other rows, so no MEANING_CHANGES entry. Whether Polars's exact division through a full-length divisor (#5996, F574 R6) can lift the refusal, on columns too, is a later change with its own ruling."
+}

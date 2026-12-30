@@ -59,8 +59,9 @@ def Profile.polars.table : ProfileTable where
     (none, "non_ascii_text", .oneOf ["ERROR", "COMPUTE"]),
     -- The translation passes `ddof` 1 or 0 (polars-var-std-streaming).
     (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
-    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
-    -- are NULL (polars-var-std-streaming).
+    -- `CORR` of a constant side is NaN grouped, and NaN, 0 or another number ungrouped
+    -- (polars-corr-degenerate-ungrouped), so the choices stay loose; `VAR_*` and `STDDEV_*` of too
+    -- few values are NULL (polars-var-std-streaming).
     (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
     (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
@@ -364,6 +365,9 @@ def Profile.polars.obs : ObsTable := [
   (none, "distribution", (ObsRow.native ["polars-var-std-streaming"]).tracking 2544),
   (some "agg.var", "stat_degenerate", (ObsRow.native
     ["polars-var-std-streaming", "polars-var-pop-one-nan-2"]).tracking 2544),
+  (some "agg.stat", "stat_degenerate", { (ObsRow.shimmed "corr_degenerate_null" "corr degenerate null"
+      ["polars-corr-2", "polars-corr-degenerate-ungrouped", "polars-stat-degenerate-pairs"]).tracking 2544 with
+    note := "The run decides the NULL cases of CORR and COVAR_* itself, from counts, min and max. `Polars.corr_degenerate_null` proves the guard's value. What runs on the engine is tested." }),
   (none, "case_sensitivity", (ObsRow.native ["polars-match-functions"]).proved "Lowering.polars_exact"),
   -- `substring` from Polars's `str.slice`, code points from 0 (ruling 286 B).
   (some "str.sub", "string_positions", (ObsRow.shimmed "substring from the slice"

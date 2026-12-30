@@ -529,6 +529,7 @@ PINNED_PARTS = {
         "prune",
         "read",
         "reads",
+        "refuse_uncompared",
         "retire",
         "row_count",
         "sink_writer",

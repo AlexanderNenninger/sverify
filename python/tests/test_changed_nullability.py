@@ -1,0 +1,153 @@
+"""A source column and NULL, when the source's schema changes under a running node: a NULL that
+the new schema rules out is refused (#6661), and one that it allows reaches the sink (#6662)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+import pyarrow as pa
+import pytest
+
+import sverify as sv
+from _engines import DUCKDB_POLARS
+from sverify.errors import PreconditionError
+from sverify.incremental import Changes, Snapshot, SourceBatch
+from sverify.io import DeltaSink, DeltaSource, IcebergSink
+
+pytest.importorskip("deltalake")
+from deltalake import DeltaTable, write_deltalake  # noqa: E402
+
+ENGINES = [*DUCKDB_POLARS, pytest.param("spark", marks=pytest.mark.spark)]
+INT = pa.int64()
+
+
+Rows = Sequence[Mapping[str, int | None]]
+
+
+def table(rows: Rows, *names: str, null: tuple[str, ...] = ()) -> pa.Table:
+    """`rows` in the INT columns `names`, those in `null` nullable."""
+    schema = pa.schema([pa.field(n, INT, n in null) for n in names])
+    return pa.table([pa.array([r.get(n) for r in rows], INT) for n in names], schema=schema)
+
+
+class Given:
+    """Versions of a table that the test states, whole or by their change."""
+
+    name = "t"
+
+    def __init__(self, *tables: pa.Table, feed: bool, at: int = 0) -> None:
+        self.tables, self.feed, self.at = tables, feed, at
+
+    def schema(self) -> pa.Schema:
+        return self.tables[self.at].schema
+
+    def latest(self) -> int:
+        return self.at
+
+    def snapshot(self, version: int | None = None) -> Snapshot:
+        at = self.at if version is None else version
+        return Snapshot(version=at, table=self.tables[at], facts=[])
+
+    def changes(self, since: int, until: int | None = None) -> SourceBatch:
+        end = self.at if until is None else until
+        new = self.tables[end]
+        if not self.feed:
+            return SourceBatch.from_snapshot(since, end, new, why="no feed")
+        change = Changes(inserts=new.slice(self.tables[since].num_rows))
+        return SourceBatch(
+            start=since, end=end, changes=change, snapshot_facts=[], schema=new.schema
+        )
+
+
+@sv.transform()
+def plain(t: Any) -> Any:
+    return t.select("id", "x")
+
+
+@sv.transform()
+def unread(t: Any) -> Any:
+    return t.select("id")
+
+
+@sv.transform(ensures=[sv.unique("id")], requires={"t": [sv.unique("id")]})
+def contracted(t: Any) -> Any:
+    return t.select("id", "x")
+
+
+ONE = {"id": 1, "x": 1}
+BROKEN = {"id": 2, "x": None}
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("feed", [False, True])
+@pytest.mark.parametrize("step", [plain, unread, contracted])
+def test_a_null_that_the_new_schema_rules_out(engine, step, feed) -> None:
+    given = table([ONE], "id", "x"), table([ONE, BROKEN], "id", "x", "more", null=("more",))
+    source = Given(*given, feed=feed)
+    job = step(source)
+    job.refresh(engine=engine)
+    before = job.to_arrow()
+    source.at = 1
+    for _ in range(2):  # refused again, with nothing taken over
+        with pytest.raises(PreconditionError, match=r"column 'x' holds 1 NULL\(s\)"):
+            job.refresh(engine=engine)
+        assert job.to_arrow().equals(before)
+    with pytest.raises(PreconditionError, match=r"column 'x' holds 1 NULL\(s\)"):
+        step(Given(*given, feed=feed, at=1)).refresh(engine=engine)
+
+
+@sv.transform()
+def counted(t: Any) -> Any:
+    return t.group_by("g").aggregate(n=t.count())
+
+
+@sv.transform()
+def picked(t: Any) -> Any:
+    return t.select("id", "g")
+
+
+def groups(rows: pa.Table) -> list[Any]:
+    return sorted(rows["g"].to_pylist(), key=str)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
+@pytest.mark.parametrize("step", [picked, counted])
+def test_a_null_that_the_new_schema_allows(tmp_path, engine, fmt, step) -> None:
+    path = f"{tmp_path}/t"
+    if fmt == "iceberg":
+        sql = pytest.importorskip("pyiceberg.catalog.sql")
+        uri, home = f"sqlite:///{tmp_path}/c.db", f"file://{tmp_path}"
+        catalog = sql.SqlCatalog("c", uri=uri, warehouse=home)
+        catalog.create_namespace("db")
+
+    def start(out: str) -> Any:
+        sink = IcebergSink(catalog, f"db.{out}") if fmt == "iceberg" else DeltaSink(tmp_path / out)
+        return step(DeltaSource(path, name="t")).write(sink)
+
+    def stored(out: str) -> pa.Schema:
+        if fmt == "iceberg":
+            return catalog.load_table(f"db.{out}").schema().as_arrow()
+        return pa.schema(DeltaTable(tmp_path / out).schema().to_arrow())
+
+    write_deltalake(path, table([{"id": 0, "g": 1}, {"id": 1, "g": 2}], "id", "g"))
+    jobs = {name: start(name) for name in ("running", "restarted")}
+    for job in jobs.values():
+        job.refresh(engine=engine)
+    assert not stored("running").field("g").nullable
+
+    more = [{"id": 0, "g": 1}, {"id": 1, "g": 2}, {"id": 2, "g": None}]
+    write_deltalake(
+        path, table(more, "id", "g", null=("g",)), mode="overwrite", schema_mode="overwrite"
+    )
+    jobs["restarted"] = start("restarted")
+    for i in range(2):
+        for name, job in jobs.items():
+            job.refresh(engine=engine)
+            assert groups(job.to_arrow()) == [1, 2, *[None] * (1 if step is counted else i + 1)]
+            assert stored(name).field("g").nullable
+        # What the node still proves, the table still promises.
+        nullable = [[f.nullable for f in stored(name)] for name in jobs]
+        assert nullable[0] == nullable[1]
+        write_deltalake(path, table([{"id": 3, "g": None}], "id", "g", null=("g",)), mode="append")

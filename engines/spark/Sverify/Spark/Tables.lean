@@ -60,10 +60,9 @@ def Profile.spark.table : ProfileTable where
     (none, "non_ascii_text", .oneOf ["ERROR", "COMPUTE"]),
     -- `var_samp` and `var_pop`, each by its name (spark-var-stddev).
     (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
-    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
-    -- are NULL (spark-var-stddev).
-    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
-    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
+    -- Too few values or pairs and a constant side are NULL (spark-var-stddev,
+    -- spark-stat-degenerate-pairs).
+    (none, "stat_degenerate", .oneOf ["NULL"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -306,6 +305,10 @@ def Profile.spark.obs : ObsTable := [
   (none, "distribution", (ObsRow.native ["spark-var-stddev"]).tracking 2544),
   (some "agg.var", "stat_degenerate", (ObsRow.native
     ["spark-var-stddev", "spark-var-pop-one-nan"]).tracking 2544),
+  -- `CORR` is NULL too where a side's squares underflow (spark-corr-underflow), which isn't a NULL
+  -- case of the reference's: the written query raises there (ruling 520).
+  (some "agg.stat", "stat_degenerate", (ObsRow.native
+    ["spark-corr", "spark-stat-degenerate-pairs", "spark-corr-underflow"]).tracking 2544),
   (none, "case_sensitivity", (ObsRow.native ["spark-match-functions"]).proved "Rel.spark_sound"),
   (none, "string_positions", (ObsRow.native ["spark-strpos", "spark-substring"]).proved "Rel.spark_sound"),
   -- Each frame's values are added in some order, which no fact fixes between runs: within
