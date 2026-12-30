@@ -71,3 +71,80 @@ def test_the_verdict_does_not_depend_on_the_installed_engines(monkeypatch, insta
     assert some.floats_unmet == everything.floats_unmet
     assert some.verdict == everything.verdict
     assert set(some._floats_on) == {"duckdb", "polars", "spark"}
+
+
+# -- under an engine's own semantics (#6654, ruling 667) -----------------------
+
+OWN = ("duckdb", "polars", "substrait")
+
+
+def _own(semantics: str, column, floats) -> sv.Report:
+    t = ibis.table({"g": "int64", "x": "float64"}, name="t")
+    return sv.verify(
+        column(t),
+        requires={"t": [_.x.notnull(), _.x.between(-1, 1), sv.max_rows(100)]},
+        ensures=[sv.equivalent(floats=floats, zeros="canon")],
+        semantics=semantics,
+        counterexamples=0,
+    )
+
+
+def _sum(t):
+    return t.group_by("g").aggregate(s=t.x.sum())
+
+
+@pytest.mark.parametrize("semantics", OWN)
+@pytest.mark.parametrize("floats", ["exact", sv.within(rel=1e-6), sv.within(abs=1e-15)], ids=str)
+def test_a_sum_of_doubles_misses_what_its_bound_does_not_give(semantics, floats) -> None:
+    report = _own(semantics, _sum, floats)
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert report.floats_unmet is not None and "s is within" in report.floats_unmet
+    route = report.route("polars" if semantics == "polars" else "duckdb")
+    assert route.refused and "the lenses' " in str(route.why)
+
+
+@pytest.mark.parametrize("semantics", OWN)
+def test_a_tolerance_above_the_sums_bound_is_met(semantics) -> None:
+    report = _own(semantics, _sum, sv.within(abs=1e-6))
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    assert report.floats_unmet is None
+    assert _own(semantics, _sum, "plan")._floats_on == {}
+
+
+@pytest.mark.parametrize("semantics", OWN)
+def test_scalar_operations_on_exact_doubles_stay_exact(semantics) -> None:
+    report = _own(semantics, lambda t: t.select(y=t.x * 2.0), "exact")
+    assert report.verdict == sv.Verdict.PROVED, str(report)
+    assert all(not ps for ps in report._floats_on.values())
+
+
+def test_an_own_verdict_is_judged_on_its_engine_alone() -> None:
+    """Another engine that meets the tolerance says nothing of DuckDB's doubles."""
+    report = _own("duckdb", _sum, "exact")
+    assert set(report._floats_on) == {"duckdb"}
+    assert "DuckDB doesn't meet the lenses' exact doubles" in str(report.route("duckdb").why)
+    engines = {e: {**v, "floats_added": []} for e, v in (report._engines or {}).items()}
+    assert _with_engines(report, engines).floats_unmet is None
+    for missing in (
+        {e: v for e, v in engines.items() if e != "duckdb"},
+        {**engines, "duckdb": {k: v for k, v in engines["duckdb"].items() if k != "floats_added"}},
+    ):
+        assert "the checker gave no verdict on duckdb" in str(
+            _with_engines(report, missing).floats_unmet
+        )
+
+
+def test_an_infinity_only_duckdb_rounds_to_is_no_proved_tolerance() -> None:
+    """DuckDB's mean of three of these is one step above them, so the product is infinite,
+    where the plan's value is the largest double."""
+    most = 3.9001979951054198
+    report = sv.verify(
+        "SELECT max(a * 4.609235575010149e307) AS s FROM (SELECT g, avg(x) AS a FROM t GROUP BY g)",
+        tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": [f"x IS NOT NULL AND x BETWEEN -{most} AND {most}", sv.max_rows(100)]},
+        ensures=[sv.equivalent(floats=sv.within(rel=1e-6))],
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert "s has no bound on its distance to the plan's value" in str(report.floats_unmet)
