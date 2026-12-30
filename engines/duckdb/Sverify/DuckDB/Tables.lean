@@ -83,10 +83,11 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- `variance` and `stddev` are the sample's, `var_pop` the population's
     -- (duckdb-var-distribution).
     (none, "distribution", .asked ["SAMPLE", "POPULATION"] ["SAMPLE"]),
-    -- `CORR`'s NULL cases are not characterized here; `VAR_*` and `STDDEV_*` of too few values
-    -- are NULL (duckdb-var-distribution).
-    (none, "stat_degenerate", .loose ["NULL", "NAN", "ERROR"]),
-    (some "agg.var", "stat_degenerate", .oneOf ["NULL"]),
+    -- `VAR_*`, `STDDEV_*` and `COVAR_*` of too few values are NULL (duckdb-var-distribution,
+    -- duckdb-stat-degenerate-pairs). `CORR` of one pair or a constant side is NaN, and of no pairs
+    -- NULL (duckdb-corr).
+    (none, "stat_degenerate", .oneOf ["NULL"]),
+    (some "agg.stat", "stat_degenerate", .oneOf ["NULL", "NAN"]),
     (none, "nan_creation", .oneOf ["NAN"]),
     (none, "float_overflow", .oneOf ["INFINITY"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
@@ -323,6 +324,11 @@ def Profile.duckdb.obs : ObsTable := [
       ["duckdb-var-distribution", "duckdb-var-pop-one-value", "duckdb-stat-arg-types"] with
     note := "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN." }).proved
     "Stat.nanGuard_varStat"),
+  -- The written `CORR` decides its NULL cases itself, by the count of pairs and each side's `MIN`
+  -- and `MAX`. The user's own SQL doesn't: there `Epsilon.ownCorrelations` refuses it (ruling 665).
+  (some "agg.stat", "stat_degenerate", { (ObsRow.shimmed "corr_degenerate_null" "corr degenerate null"
+      ["duckdb-corr", "duckdb-stat-degenerate-pairs", "duckdb-stat-arg-types"]).tracking 1985 with
+    note := "COVAR_* of too few pairs is NULL, as in the portable semantics. DuckDB's CORR of one pair or a constant side is NaN, where the written plan's guard gives NULL. `Stat.corrGuard_corrStat` proves the guard's value. What runs on the engine is tested." }),
   (none, "case_sensitivity", (ObsRow.native ["duckdb-string-match-case"]).proved
     "Lowering.duckdb_exact"),
   (none, "string_positions", (ObsRow.native ["duckdb-string-match-case", "duckdb-R13"]).proved
@@ -384,7 +390,8 @@ def Profile.duckdb.reruns : RerunTable := [
 /-- What each shim DuckDB's rows name costs at run time. -/
 def Profile.duckdb.shimCosts : List (String × ShimCost) :=
   [("MIN % -1 written out", .expression),
-   ("ORDER BY the keys", .sort), ("nan_through", .expression), ("quantile_guard", .expression),
+   ("ORDER BY the keys", .sort), ("nan_through", .expression),
+   ("corr_degenerate_null", .expression), ("quantile_guard", .expression),
    ("null_order", .argument), ("list_lt", .expression), ("log(b, x) domain guard", .expression),
    ("integer power as checked products", .expression), ("trunc before the cast", .expression),
    ("int_avg", .expression), ("agg_nulls", .expression), ("collect_nulls_empty", .expression)]

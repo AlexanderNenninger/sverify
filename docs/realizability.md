@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 12 | 37 | 1 | 4 | 14 | 0 | 11 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 13 | 38 | 1 | 4 | 14 | 0 | 10 | 0 |
 | Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 27 | 1 | 7 | 18 | 4 | 12 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 37 | 1 | 7 | 12 | 6 | 11 | 0 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 39 | 1 | 7 | 12 | 6 | 10 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 37 | 4 | 29 | 0 | 0 | 0 | 11 |
-| Polars | 51 | 1 | 25 | 0 | 0 | 0 | 12 |
-| Spark | 37 | 26 | 13 | 0 | 0 | 0 | 12 |
+| DuckDB | 37 | 4 | 30 | 0 | 0 | 0 | 11 |
+| Polars | 51 | 1 | 26 | 0 | 0 | 0 | 12 |
+| Spark | 37 | 27 | 13 | 0 | 0 | 0 | 12 |
 
 ## Shims
 
@@ -60,6 +60,7 @@ Rows per evidence level:
 | DuckDB | `log(b, x) domain guard` | expression | fp.log: `on_domain_error` |
 | DuckDB | `list_lt` | expression | `list_null_order` |
 | DuckDB | `nan_through` | expression | agg.var: `stat_algo`, agg.var: `stat_degenerate` |
+| DuckDB | `corr_degenerate_null` | expression | agg.stat: `stat_degenerate` |
 | DuckDB | `int_avg` | expression | `avg_int_result` |
 | DuckDB | `quantile_guard` | expression | `quantile_interp` |
 | DuckDB | `null_order` | argument | `null_order` |
@@ -74,7 +75,7 @@ Rows per evidence level:
 | Polars | `round_half_away` | argument | fp.round: `rounding` |
 | Polars | `max_nan_greatest` | expression | agg.order: `nan_order` |
 | Polars | `substring from the slice` | expression | `substring_range`, str.sub: `string_positions` |
-| Polars | `corr_degenerate_null` | expression | `stat_algo` |
+| Polars | `corr_degenerate_null` | expression | `stat_algo`, agg.stat: `stat_degenerate` |
 | Polars | `avg_int_declared` | expression | `avg_int_result` |
 | Polars | `quantile_guard` | sort | `quantile_interp` |
 | Polars | `null_order` | argument | `null_order` |
@@ -98,7 +99,7 @@ Rows per evidence level:
 
 ## DuckDB 2.0.0
 
-12 shims (1 argument, 10 expression, 1 sort). Its run is proved sound by `Engine.duckdb_sound`, under `Engine.NoRaiseSide`.
+13 shims (1 argument, 11 expression, 1 sort). Its run is proved sound by `Engine.duckdb_sound`, under `Engine.NoRaiseSide`.
 
 | Group | Option | Portable tool | Portable | DuckDB | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -159,7 +160,8 @@ Rows per evidence level:
 | every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_cov_chan`; [duckdb-var-stddev](../engines/duckdb/facts/duckdb-var-stddev.json), [duckdb-covar](../engines/duckdb/facts/duckdb-covar.json), [duckdb-covar-zero-sign](../engines/duckdb/facts/duckdb-covar-zero-sign.json), [duckdb-corr](../engines/duckdb/facts/duckdb-corr.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
 | agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | shim `nan_through` (expression) | proof | proved `Stat.nanGuard_varStat`; [duckdb-var-stddev](../engines/duckdb/facts/duckdb-var-stddev.json), [duckdb-var-pop-one-value](../engines/duckdb/facts/duckdb-var-pop-one-value.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
 | every | `window_sum_algo` | choose | `RECOMPUTE` | `TREE`, `RUNNING_ADD`, `RECOMPUTE` | observed: within the plan's bound | probe | tested: [duckdb-window-sum-order](../engines/duckdb/facts/duckdb-window-sum-order.json) |
-| every | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | not characterized | missing |  |
+| every | `stat_degenerate` | choose | `NULL` | `NULL` | native | missing | proved `Choice.le_sound` |
+| agg.stat | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN` | shim `corr_degenerate_null` (expression) | probe | tested: [duckdb-corr](../engines/duckdb/facts/duckdb-corr.json), [duckdb-stat-degenerate-pairs](../engines/duckdb/facts/duckdb-stat-degenerate-pairs.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
 | agg.var | `stat_degenerate` | choose | `NULL` | `NULL` | shim `nan_through` (expression) | proof | proved `Stat.nanGuard_varStat`; [duckdb-var-distribution](../engines/duckdb/facts/duckdb-var-distribution.json), [duckdb-var-pop-one-value](../engines/duckdb/facts/duckdb-var-pop-one-value.json), [duckdb-stat-arg-types](../engines/duckdb/facts/duckdb-stat-arg-types.json) |
 | every | `avg_int_result` | choose | `DECLARED_TYPE` | `FP64` | shim `int_avg` (expression) | proof | proved `Shim.avg_trunc`; [duckdb-avg-int](../engines/duckdb/facts/duckdb-avg-int.json), `../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references`, [duckdb-avg-int-rendering](../engines/duckdb/facts/duckdb-avg-int-rendering.json) |
 | every | `quantile_interp` | open | `BETWEEN` | `LINEAR` | shim `quantile_guard` (expression) | probe | tested: [duckdb-quantile-cont-interpolation](../engines/duckdb/facts/duckdb-quantile-cont-interpolation.json), `tests/test_duckdb_quantile_900.py::test_the_whole_positions_the_double_misses_give_the_model_value`, `tests/test_duckdb_quantile_900.py::test_a_random_group_stays_between_the_neighbours` |
@@ -254,6 +256,7 @@ Rows per evidence level:
 | every | `window_sum_algo` | choose | `RECOMPUTE` | `RUNNING_ADD`, `TREE` | observed: within the plan's bound | probe | tested: [polars-window-agg](../engines/polars/facts/polars-window-agg.json), [polars-cum-sum-float-2](../engines/polars/facts/polars-cum-sum-float-2.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json) |
 | every | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | not characterized | missing |  |
 | agg.var | `stat_degenerate` | choose | `NULL` | `NULL` | native | probe | tested: [polars-var-std-streaming](../engines/polars/facts/polars-var-std-streaming.json), [polars-var-pop-one-nan-2](../engines/polars/facts/polars-var-pop-one-nan-2.json) |
+| agg.stat | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | shim `corr_degenerate_null` (expression) | probe | tested: [polars-corr-2](../engines/polars/facts/polars-corr-2.json), [polars-corr-degenerate-ungrouped](../engines/polars/facts/polars-corr-degenerate-ungrouped.json), [polars-stat-degenerate-pairs](../engines/polars/facts/polars-stat-degenerate-pairs.json) |
 | every | `avg_int_result` | choose | `DECLARED_TYPE` | `FP64` | shim `avg_int_declared` (expression) | proof | proved `Polars.avg_int_declared`; [polars-avg-int](../engines/polars/facts/polars-avg-int.json), [polars-avg-int-rendering](../engines/polars/facts/polars-avg-int-rendering.json) |
 | every | `quantile_interp` | open | `BETWEEN` | `LINEAR_DIFF` | shim `quantile_guard` (sort) | fuzz | tested: [polars-quantile](../engines/polars/facts/polars-quantile.json), `tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references` |
 | every | `tie_pick` | open | `ANY_ROW` | `FIRST_READ` | native | probe | tested: [polars-first-last](../engines/polars/facts/polars-first-last.json), [polars-arg-min-max](../engines/polars/facts/polars-arg-min-max.json) |
@@ -356,8 +359,9 @@ Refused on Polars, with no expression there:
 | every | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_cov_spark`; [spark-covar](../engines/spark/facts/spark-covar.json), [spark-covar-zero-sign](../engines/spark/facts/spark-covar-zero-sign.json), [spark-corr](../engines/spark/facts/spark-corr.json), [spark-stat-merge-depth](../engines/spark/facts/spark-stat-merge-depth.json) |
 | agg.var | `stat_algo` | choose | `EXACT` | `WELFORD_CHAN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.core_var_spark`; [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-var-pop-one-nan](../engines/spark/facts/spark-var-pop-one-nan.json) |
 | every | `window_sum_algo` | choose | `RECOMPUTE` | `RECOMPUTE`, `RUNNING_ADD`, `TREE` | observed: within the plan's bound | probe | tested: [spark-window-agg](../engines/spark/facts/spark-window-agg.json) |
-| every | `stat_degenerate` | choose | `NULL` | `NULL`, `NAN`, `ERROR` | not characterized | missing |  |
+| every | `stat_degenerate` | choose | `NULL` | `NULL` | native | missing | proved `Choice.le_sound` |
 | agg.var | `stat_degenerate` | choose | `NULL` | `NULL` | native | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json), [spark-var-pop-one-nan](../engines/spark/facts/spark-var-pop-one-nan.json) |
+| agg.stat | `stat_degenerate` | choose | `NULL` | `NULL` | native | fuzz | tested: [spark-corr](../engines/spark/facts/spark-corr.json), [spark-stat-degenerate-pairs](../engines/spark/facts/spark-stat-degenerate-pairs.json), [spark-corr-underflow](../engines/spark/facts/spark-corr-underflow.json) |
 | every | `avg_int_result` | choose | `DECLARED_TYPE` | `FP64` | shim `int_avg_decimal` (expression) | proof | proved `Shim.avg_trunc`; [spark-avg-int](../engines/spark/facts/spark-avg-int.json) |
 | every | `quantile_interp` | open | `BETWEEN` | `LINEAR_DIFF` | shim `quantile_guard` (sort) | fuzz | tested: [spark-quantile](../engines/spark/facts/spark-quantile.json), `tests/test_aggregate.py::test_a_continuous_quantiles_neighbours_are_the_references` |
 | every | `tie_pick` | open | `ANY_ROW` | `ANY_ROW` | native | probe | tested: [spark-first-last](../engines/spark/facts/spark-first-last.json) |
