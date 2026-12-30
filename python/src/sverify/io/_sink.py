@@ -922,8 +922,11 @@ class Sink:
             record = Stored.of(self.location, self.location, done, pa.table({}))
             _refuse_over_final(view, self, record, cause or "")
         # Rows of another table are replaced whole: they may be in a bucket that closed for
-        # this view without a row, and `_onto_retired` leaves such buckets alone.
-        whole = other and not view.retired_rows
+        # this view without a row, and `_onto_retired` leaves such buckets alone. So are those
+        # of another plan where no bucket was final: their columns may be others (#6704).
+        replanned = done is not None and done.plan != contract.plan and not foreign
+        none_final = done is not None and _last_final(done, False) is None
+        whole = (other or replanned and none_final) and not view.retired_rows
         if since is None and not whole and not self._anew and self.source() is not None:
             # The state has buckets that the record names final, since the job resumed or a
             # refresh stopped: the sink's rows of them stay (#6626).
