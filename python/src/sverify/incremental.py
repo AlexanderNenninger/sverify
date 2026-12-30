@@ -139,6 +139,7 @@ from sverify._weighted import (
     has_negative,
     inserted_count,
     instants_schema,
+    masked_schema,
     negated,
     negative,
     one_pair,
@@ -5007,6 +5008,8 @@ class Pipeline:
         self.kept: dict[str, frozenset[str]] = {}
         """The columns each sealed source keeps where its views and conditions
         read fewer than all (`_kept_columns`); the others are NULL in its store."""
+        self.stated: dict[str, pa.Schema] = {}
+        """The schema that each source in `kept` states (`_stated`)."""
         self.policies: dict[str, dict[str, Policy]] = {}
         """What a batch that breaks each precondition does, by table and
         label: the strictest of the views' and the source's settings."""
@@ -5096,7 +5099,7 @@ class Pipeline:
                 continue
             table = arrow_of(table)  # instants in UTC, as the store reads them
             if (keep := self._kept_columns(t, table.schema.names)) is not None:
-                self.kept[t] = keep
+                self.kept[t], self.stated[t] = keep, table.schema
                 table = self._pruned(t, table)
             schema = pa.schema([*table.schema, pa.field(WEIGHT, pa.int64())])
             merge = Merger(self.con, schema, store, f"source `{t}`")
@@ -5171,6 +5174,12 @@ class Pipeline:
         keep = self.kept.get(t)
         return rows if keep is None else self.store.prune(rows, keep)
 
+    def _stated(self, t: str) -> pa.Schema:
+        """The schema of `t` as its source states it. The connection's says that a column
+        no view reads may be NULL (`masked_schema`), and new rows are read in this one, so
+        that a NULL which the source has in a NOT NULL column isn't lost there (#5891)."""
+        return self.stated[t] if t in self.kept else self.con.schema(t)
+
     def _state_of(self, name: str) -> State:
         """The rows of the view or source `name`, with their weights, before the next commit."""
         if (view := next((v for v in self._views if v.name == name), None)) is not None:
@@ -5184,7 +5193,9 @@ class Pipeline:
         (`Store.widen`: a column it does not keep is NULL, `Rel.pruneRead`)."""
         store = self.store
         rows = store.expanded(state)
-        return rows if t not in self.kept else store.widen(rows, self.con.schema(t))
+        if (keep := self.kept.get(t)) is None:
+            return rows
+        return store.widen(rows, masked_schema(self.stated[t], keep))
 
     def _covers(self, view: IncrementalView) -> None:
         """Refuse a view that reads a column a sealed source no longer keeps:
@@ -5935,6 +5946,7 @@ class Pipeline:
         changes: Mapping[str, pa.Table],
         new_tables: Mapping[str, pa.Table | Native],
         facts: Mapping[str, Sequence[Fact]],
+        compared: Collection[str],
     ) -> list[Discharged]:
         """Establish the base-table preconditions for a batch: row conditions
         on the inserted rows alone (from `facts` about them where possible),
@@ -5946,9 +5958,8 @@ class Pipeline:
             conds = self.requires.get(t, [])
             rowwise = [c for c in conds if not (isinstance(c, TableCondition) and c._batched)]
             inserts = rows_of(positive(ch))
-            for v in self._views:
-                if t in v.tables:
-                    _refuse_schema(v.plan, {t: inserts}, t)
+            if t not in compared:
+                self._refuse_rows(t, inserts)
             if rowwise and inserts.num_rows:
                 found += self._discharge(
                     t, inserts, rowwise, facts.get(t), f"inserted row(s) of {t}"
@@ -5962,6 +5973,12 @@ class Pipeline:
                         p = replace(p, source=f"{p.source}, {STILL_RETURNED}")
                     found += [] if p is None else [p]
         return found
+
+    def _refuse_rows(self, t: str, rows: pa.Table) -> None:
+        """Raise if `rows` of `t` differ from the schema that a view of it was verified for."""
+        for v in self._views:
+            if t in v.tables:
+                _refuse_schema(v.plan, {t: rows}, t)
 
     def _refuse_stored(self, t: str, c: Unique, inserts: pa.Table) -> None:
         """Raise if `inserts` has a key that a stored row has (`stored_keys`)."""
@@ -6058,6 +6075,7 @@ class Pipeline:
                 v._compare_resumed()
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
+        compared: set[str] = set()
         """The tables whose change is consolidated already."""
         vacuumed: dict[str, _Since] = {}
         """The tables whose files of the version the pipeline holds are gone, each with
@@ -6115,7 +6133,7 @@ class Pipeline:
                     _audit_source(t, src, self._unlike(t, reread), start, start)
                 report.append(SourceRefresh(t, start, start, "unchanged"))
                 continue
-            schema = self.con.schema(t)
+            schema = self._stated(t)
             evolved = SchemaChange.of(
                 instants_schema(schema), instants_schema(batch.schema or schema)
             )
@@ -6186,6 +6204,10 @@ class Pipeline:
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:
+                    if not self._quarantining(t):
+                        # The change has NULL in the columns that no view reads.
+                        self._refuse_rows(t, _in_order(arrow_of(new), schema.names))
+                        compared.add(t)
                     ch = self._diff(t, new)
                     if native is not None:
                         whole[t] = native.scan
@@ -6199,7 +6221,8 @@ class Pipeline:
                 if t in others and self._lateness(t):
                     detail += "; its watermark starts from the new table"
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
+                held = self.con.schema(t)
+                ch = self.store.consolidated(change_table(batch.changes, held, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
@@ -6295,6 +6318,7 @@ class Pipeline:
                 gone=vacuumed,
                 moved=moved,
                 others=others,
+                compared=compared,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
@@ -6559,6 +6583,7 @@ class Pipeline:
         gone: Mapping[str, _Since] | None = None,
         moved: Mapping[str, _quarantine.Moves] | None = None,
         others: Set[str] = frozenset(),
+        compared: Collection[str] = (),
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
@@ -6570,7 +6595,9 @@ class Pipeline:
         in `gone` the old rows can't be read, and every new one is an insert; its value is
         what the source says of the change. `moved` has what a quarantine did to
         the change of a table. One in `others` is another table than it was, so its
-        largest times are those of its rows. A view with
+        largest times are those of its rows. For one in `compared`, the caller checked the
+        rows that its change comes from (`_refuse_rows`): the change has NULL in the columns
+        that no view reads. A view with
         open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
@@ -6669,7 +6696,7 @@ class Pipeline:
             arrived += first
             latest |= marks
         with audited(audit):
-            found = arrived + self._check_batch(changes, new_tables, facts or {})
+            found = arrived + self._check_batch(changes, new_tables, facts or {}, compared)
         assumed: dict[str, str] = {}
         for v in self._views:
             if v.assumed and set(v.tables) & set(changes):
