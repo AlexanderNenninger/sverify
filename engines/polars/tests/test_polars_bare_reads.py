@@ -144,6 +144,37 @@ def test_a_sink_that_lost_its_rows_is_computed_again_once(tmp_path, monkeypatch)
     assert n == 3 and started.startswith("resumed")
 
 
+@pytest.mark.parametrize("crossed", [False, True], ids=["constant", "cross join"])
+def test_a_sink_short_of_rows_is_computed_again_over_a_change_feed(
+    tmp_path, monkeypatch, crossed: bool
+) -> None:
+    """A row per source row: the feed alone would add the new rows and leave the lost ones out."""
+    deltalake = pytest.importorskip("deltalake")
+    path, out = str(tmp_path / "t"), str(tmp_path / "o")
+    feed = {"delta.enableChangeDataFeed": "true"}
+    deltalake.write_deltalake(path, _rows("map", [1, 2]), configuration=feed)
+    other = StaticSource(pa.table({"a": [7, 8]}), name="u")
+    f = (lambda t, u: _one(t).cross_join(u)) if crossed else (lambda t, u: _one(t))
+
+    def refreshed() -> tuple[int, str]:
+        node = sv.transform()(f)(DeltaSource(path, name="t"), other)
+        (done,) = node.write(DeltaSink(out, name="o")).refresh(engine="polars").nodes
+        return deltalake.DeltaTable(out).to_pyarrow_table().num_rows, str(done.started)
+
+    per_row = 2 if crossed else 1
+    with monkeypatch.context() as earlier:
+        changes = incremental.MEANING_CHANGES
+        earlier.setattr(incremental, "MEANING_CHANGES", changes[: changes.index("#6605")])
+        earlier.setattr(engine, "rows_only", lambda src: pl.LazyFrame({engine._ROWS: []}))
+        assert refreshed()[0] == 0
+    deltalake.write_deltalake(path, _rows("map", [3]), mode="append")
+    n, started = refreshed()
+    assert n == 3 * per_row and "(#6605)" in started
+    deltalake.write_deltalake(path, _rows("map", [4]), mode="append")
+    n, started = refreshed()
+    assert n == 4 * per_row and started.startswith("resumed")
+
+
 def test_a_scan_reads_no_column_for_its_rows(tmp_path) -> None:
     """The row counts are in the files' footers, and a column of the name is no other."""
     pl.DataFrame({"a": [1, 2, 3], "__SV_ROWS": [7, 7, 7], "__sv_rows": [9, 9, 9]}).write_parquet(
