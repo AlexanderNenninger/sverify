@@ -1184,9 +1184,15 @@ def floats_on(report: Report) -> dict[str, list[str]]:
 
 
 def _states_floats(report: Report) -> bool:
-    """Whether the report's observation states its doubles, and its output has one."""
+    """Whether the report's observation states its doubles, and its output has one, also inside
+    a list. The checker bounds no list as a whole, so one it computes from an engine's sum
+    is a miss. An aggregate that builds a list has no entry in its answer: over sums,
+    that one is still taken as met (#6668)."""
+    from sverify._enums import holds
+
     return report.lenses.floats != "plan" and any(
-        getattr(t, "is_floating", bool)() for t in report.output.values()
+        hasattr(t, "is_floating") and holds(t, lambda x: x.is_floating())
+        for t in report.output.values()
     )
 
 
