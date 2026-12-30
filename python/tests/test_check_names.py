@@ -97,7 +97,8 @@ def test_a_pipeline_checks_a_condition_whatever_its_columns_are_called(
     on = _on(engine)
     for name in NAMES if engine != "spark" else NAMES[:4]:
         source = StaticSource(_good(name), name="t")
-        query, requires = f'SELECT "{name}", x FROM t', {"t": [CONDITIONS[kind](name)]}
+        requires: Any = {"t": [CONDITIONS[kind](name)]}
+        query = f'SELECT "{name}", x FROM t'
         node = source.pipe(sv.sql(query, name="t", requires=requires))
         node.refresh(engine=on)
         more = {"c": 5, "x": 5, "lo": 100, "hi": 200}
