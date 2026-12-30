@@ -857,6 +857,54 @@ def _undeclared(v: Any) -> bool:
     return v.dtype.is_floating() and (t.is_decimal() or v.dtype.is_float32() and t.is_float64())
 
 
+@_remembered
+def _returned_as_interval(v: Any) -> bool:
+    """Whether the engines return the interval `v` as one: it's the time between two
+    timestamps, or taken from such values. The plan computes every other interval as an
+    integer, its microseconds."""
+    match v:
+        case ops.TimestampDiff():
+            return True
+        case ops.Field(rel=rel, name=name):
+            sides: list[Any] = [rel]
+            while isinstance(sides[-1], ops.Set):  # no recursion over a long chain (#2769)
+                last = sides.pop()
+                sides += [last.right, last.left]
+            return all(_column_returned_as_interval(side, name) for side in sides)
+        case ops.ScalarSubquery():
+            of_rel: Any = v.rel
+            return _returned_as_interval(ops.Field(of_rel, of_rel.schema.names[0]))
+        case ops.WindowFunction(func=func):
+            return _returned_as_interval(func)
+        case ops.NullIf(arg=arg):
+            return _returned_as_interval(arg)
+    of = [a for a in v.__children__ if isinstance(a, ops.Value) and a.dtype.is_interval()]
+    return bool(of) and all(map(_returned_as_interval, of))
+
+
+def _column_returned_as_interval(rel: Any, name: str) -> bool:
+    if (value := _definition(rel, name)) is not None:
+        return _returned_as_interval(value)
+    parent = getattr(rel, "parent", None)
+    if isinstance(parent, ops.Relation) and name in parent.schema:
+        return _returned_as_interval(ops.Field(parent, name))
+    return False
+
+
+def _refuse_integer_intervals(op: Any) -> None:
+    """Refuse an output column that Ibis types an interval and that a run would return as an
+    integer (#6739)."""
+    for name, t in op.schema.items():
+        if t.is_interval() and not _returned_as_interval(ops.Field(op, name)):
+            raise Unsupported(
+                f"an output column that holds an interval, {name}, is not supported unless it is "
+                "the time between two timestamps",
+                hint="return a number of one unit, such as the days in n.as_interval('D') as n, "
+                'or b.delta(a, unit="day") for the days between two dates',
+                construct="INTERVAL",
+            )
+
+
 def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
@@ -872,6 +920,7 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     try:
         with compiling(semantics) as compiler:
             op: Any = expr.op()
+            _refuse_integer_intervals(op)
             return plan(compiler, _at_schema(op), list(op.schema.names))
     finally:
         _TYPES.reset(memo)
