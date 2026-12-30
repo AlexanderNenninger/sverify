@@ -737,15 +737,19 @@ def _moves(own: Any, to: Any) -> bool:
 
 
 def refuse_nested(op: Any, *elements: Any) -> None:
-    """Refuse a list of float32s, or of computed decimals, that Ibis types
-    float64: a later use of an element would not see DuckDB's type."""
-    if any(
-        e.dtype.is_floating() and exact(e).is_decimal() and not isinstance(e, ops.Literal)
-        for e in elements
-    ):
+    """Refuse a list whose elements the plan computes at another type than Ibis's: float32s
+    or decimals that Ibis types float64, or doubles that it types decimals (#6753). A later use
+    of an element would not see DuckDB's type."""
+    for e in elements:
+        decimal, exactly = e.dtype.is_decimal(), exact(e)
+        if isinstance(e, ops.Literal) or not (
+            exactly.is_floating() if decimal else e.dtype.is_floating() and exactly.is_decimal()
+        ):
+            continue
+        computed, typed = ("doubles", "decimals") if decimal else ("decimals", "float64")
         raise ProducerUnsupported(
-            f"{op_label(type(op).__name__)} of numbers that DuckDB computes as decimals and Ibis "
-            "types float64 is not supported",
+            f"{op_label(type(op).__name__)} of numbers that DuckDB computes as {computed} and Ibis "
+            f"types {typed} is not supported",
             FLOAT_FIX,
             construct=op_construct(op),
         )

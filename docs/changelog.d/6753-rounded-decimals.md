@@ -5,4 +5,6 @@ sverify computed a double. A filter on the result, such as `(t.d + t.f).round(2)
 than Ibis in a proved report ([#6753](https://github.com/AlexanderNenninger/sverify/issues/6753)). The same held for a
 rounded `sqrt`, logarithm or other function of a decimal, for a rounded `sum`, `mean`, `std` or `var` over such values,
 and for a cast to the decimal type that Ibis already gave the value but for its nullability. sverify now computes the
-decimal on every engine. On Spark, this needs a decimal of at most 18 digits.
+decimal on every engine. On Spark, this needs a decimal of at most 18 digits. A list of such values, as `collect()`
+builds, is refused, since Ibis takes its elements for decimals: collect `(t.d + t.f).cast("float64")`. `pivot_longer`
+casts them to the decimal, as Ibis's SQL does.

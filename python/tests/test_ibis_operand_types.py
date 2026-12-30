@@ -68,6 +68,7 @@ CASES = [
             lambda t: t.agg(r=(t.d + t.f).sum().round(2)),
             lambda t: t.agg(r=(t.d + t.f).mean().floor()),
             lambda t: t.select(r=(t.d + t.f).cast("!decimal(5, 2)") * 3),
+            lambda t: t.mutate(p=t.d + t.f).pivot_longer("p").select(r=ibis._.value * 3),
         )
     ),
     ("#4340", STAMPS, ([NOON.replace(hour=0)],), lambda t: t.select(r=t.xs.contains(NOON.date()))),
@@ -106,6 +107,17 @@ def test_mixed_operands_compute_as_ibiss_sql_does(issue, t, row, build):
         # #4341: DuckDB compares at FLOAT, which the model holds no decimal cast to (#4440).
         (lambda t: NUMBERS.select(r=NUMBERS.g == NUMBERS.d), "float32"),
         (lambda t: t.select(r=t.ts.nullif(t.d)), "a date and a timestamp"),
+        # #6753: a decimal to Ibis, a double to its SQL, as is each element.
+        (
+            lambda t: NUMBERS.agg(r=(NUMBERS.d + NUMBERS.f).collect()),
+            r'doubles .*cast\("float64"\)',
+        ),
+        (
+            lambda t: NUMBERS.agg(z=(NUMBERS.d + NUMBERS.f).collect()).select(r=ibis._.z.length()),
+            "doubles and Ibis types decimals",
+        ),
+        (lambda t: NUMBERS.select(r=ibis.array([NUMBERS.d * NUMBERS.f])), "Ibis types decimals"),
+        (lambda t: NUMBERS.agg(r=NUMBERS.d.sqrt().collect()), "Ibis types decimals"),
         # #4344: Ibis types the result an integer, its SQL a decimal.
         (lambda t: INTS.select(r=INTS.a.clip(upper=1.9)), "clip"),
     ],

@@ -356,7 +356,8 @@ def _pivot_longer(op: Any) -> Any | None:
     for s in structs:
         vals = {}
         for f, v in zip(s.names, s.values, strict=True):
-            vals[col[f]] = v.to_expr().cast(elem.fields[f])
+            # Not `.cast`, which drops a cast to Ibis's type of `v` (#6753).
+            vals[col[f]] = ops.Cast(v, elem.fields[f]).to_expr()
         branches.append(base.select(**others, **vals))
     union = ibis.union(*branches, distinct=False)
     u = union.op()
