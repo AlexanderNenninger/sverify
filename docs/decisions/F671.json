@@ -1,0 +1,16 @@
+{
+  "id": "F671",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6679: the sink's record stores where the final time ends (`retention.final_before`), so a changed bucket width can't open it. A bucket is final where it ends at or before that end, and open where it starts at or after it; a new bucketing with a bucket across the end stops with `SinkKept`. A changed query over a record that names a final bucket and lacks the end stops too, with or without a bound, until the unchanged node has been refreshed once.",
+  "issues": [
+    6679
+  ],
+  "amends": [
+    "F668"
+  ],
+  "source": "fable-ruling-671-6679-the-sinks-record-stores-where-the-final-time-ends-so-a-changed-bucket-width-cannot-open-it.md",
+  "note": "Applies F664 and F464. The end is an optional key that earlier releases ignore, so `CONTRACT_FORMAT` stays; `final_through` is still written. Declined: a stop without new stored state, which covers one of the three ways to the loss, or in its wider forms stops ordinary changes of the query for good; and letting a changed query with a bound go on over an earlier record, which leaves a loss without an error. No entry in `MEANING_CHANGES`."
+}
