@@ -3932,8 +3932,8 @@ class IncrementalView:
     def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
         """Refuse to go on from the sink at `location` where the final buckets of its
         `record` (`Contract.retention`) are of another column than the one this view
-        drops buckets by, also where only its name is new (#5866, #6666). The watermark of the one says
-        nothing of the other, so a late row would replace a final row of the sink with
+        drops buckets by, also where only its name is new (#5866, #6666). The watermark of the
+        one says nothing of the other, so a late row would replace a final row of the sink with
         what the sources still hold, and the next record would name only the new column."""
         spec = self.retention
         if spec is None or record is None or record["column"] == spec.column:

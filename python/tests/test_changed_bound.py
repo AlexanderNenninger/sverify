@@ -185,7 +185,7 @@ def test_a_node_computed_again_equals_a_new_one(tmp_path, change):
     assert job.counts() == {0: 1, 1: 1, 4: 1}
     job.refresh(**change)
     aside = job.node.quarantined().to_pylist()
-    assert [(r["id"], r["ts"].hour) for r in sorted(aside, key=lambda r: r["ts"])] == [(6, 0), (6, 5)]
+    assert sorted((r["id"], r["ts"].hour) for r in aside) == [(6, 0), (6, 5)]
     new = job.make(**change, out="-new")
     new.refresh(engine=job.engine)
     assert job.counts() == job.counts("-new") == {1: 1, 4: 1}
