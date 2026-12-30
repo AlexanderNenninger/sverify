@@ -7,13 +7,14 @@ import warnings
 import ibis
 import pyarrow as pa
 import pytest
+from deltalake import write_deltalake
 from ibis import _
 
 import sverify as sv
 from sverify.errors import PreconditionError
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import Pipeline
-from sverify.io import Changes
+from sverify.io import Changes, DeltaSource
 from sverify.sql.core import UNNAMED_CHOICE, Unsupported, open_choices, parse_plan, plan_choices
 from sverify.sql.core import read_plan as read
 
@@ -105,8 +106,127 @@ def test_a_measure_of_a_struct_field_is_read(function):
 def test_a_condition_on_a_struct_or_lambda_that_reads_a_tie_chooses_rows():
     """What an expression without a SQL form reads is kept: here a window's value over ties."""
     last = T.mutate(p=_.s.lag().over(ORDER), q=_.l.lag().over(ORDER))
-    for cond in (last.p.a > 1, last.q.contains(3)):
-        assert "a window that chooses rows" in open_choices(read(_plan(last.filter(cond))))
+    for v in (last.p.a, last.q.contains(3).ifelse(1, 0)):
+        summed = last.mutate(v=v).group_by("g").agg(n=_.v.sum())
+        for q in (
+            last.filter(v > 0),
+            last.group_by(v=v).agg(n=_.id.sum()),
+            summed.filter(_.n > 1),
+        ):
+            assert "a window that chooses rows" in open_choices(read(_plan(q)))
+
+
+def _calls(node) -> list[dict]:
+    """The function calls in a plan that take a lambda."""
+    found = []
+    if isinstance(node, dict):
+        args = node.get("arguments")
+        if isinstance(args, list) and any("lambda" in a.get("value", ()) for a in args):
+            found.append(node)
+    for x in node.values() if isinstance(node, dict) else node if isinstance(node, list) else ():
+        found += _calls(x)
+    return found
+
+
+def test_a_lambda_over_two_lists_reads_both():
+    """Only the second list is a window's value over ties."""
+    last = T.mutate(q=_.l.lag().over(ORDER))
+    plan = _plan(last.filter(last.l.contains(3)))
+    assert "a window that chooses rows" not in open_choices(read(plan))
+    (call,) = _calls(plan)
+    tied = {"directReference": {"structField": {"field": len(T.columns)}}, "rootReference": {}}
+    call["arguments"].insert(1, {"value": {"selection": tied}})
+    assert "a window that chooses rows" in open_choices(read(plan))
+
+
+ELEMENT = {"directReference": {"structField": {"field": 0}}, "lambdaParameterReference": {}}
+LIMIT_ROWS = {"fetch": {"input": {"read": {}}, "count": 1}}
+
+
+def _with_body(body: dict) -> str:
+    plan = _plan(T.select("id", v=T.l.map(lambda e: e * 2)))
+    (call,) = _calls(plan)
+    call["arguments"][1]["value"]["lambda"]["body"] = body
+    return json.dumps(plan)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"selection": ELEMENT},
+        {"literal": {"i64": 1}},
+        {"cast": {"type": {"fp64": {}}, "input": {"selection": ELEMENT}}},
+        {
+            "ifThen": {
+                "ifs": [{"if": {"literal": {"boolean": True}}, "then": {"selection": ELEMENT}}]
+            }
+        },
+    ],
+)
+def test_a_lambda_of_its_element_and_constants_is_read(body):
+    assert plan_choices(_with_body(body)) == ()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"subquery": {"scalar": {"input": LIMIT_ROWS}}},
+        {"cast": {"input": {"subquery": {"scalar": {"input": LIMIT_ROWS}}}}},
+        {"selection": {**ELEMENT, "lambdaParameterReference": {"stepsOut": 1}}},
+        {
+            "selection": {
+                "directReference": {"structField": {"field": 0}},
+                "outerReference": {"stepsOut": 1},
+            }
+        },
+        {"selection": {"directReference": {"structField": {"field": 0}}, "rootReference": {}}},
+        {"windowFunction": {}},
+        {},
+    ],
+)
+def test_a_lambda_that_may_read_more_makes_the_plan_unreadable(body):
+    assert plan_choices(_with_body(body)) == (UNNAMED_CHOICE,)
+
+
+def test_a_lambda_in_a_lambda_is_read():
+    t = ibis.table({"id": "int64", "ll": "array<array<int64>>"}, name="t")
+    q = t.select("id", v=t.ll.map(lambda e: e.map(lambda x: x + 1)))
+    assert open_choices(read(_plan(q))) == []
+
+
+def test_a_window_over_an_expression_is_read_only_for_a_struct_or_lambda():
+    """The reading mode takes no more of the plans that hold neither."""
+    by_g = ibis.window(group_by="g")
+    assert plan_choices(json.dumps(_plan(T.select(v=T.s.a.sum().over(by_g))))) == ()
+    flat = T.drop("s", "l")
+    plan = _plan(flat.select(v=(flat.id * flat.k).sum().over(by_g)))
+    assert plan_choices(json.dumps(plan)) == (UNNAMED_CHOICE,)
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+@pytest.mark.parametrize("ctx", [None, "int"])
+def test_a_writer_refuses_an_expression_without_a_sql_form(dialect, ctx):
+    from sverify.sql import dialect_of
+    from sverify.sql.core import _base
+
+    writer = _base._Writer(dialect_of(dialect))
+    for e in (_base.Opaque((_base.Field(0),)), _base.Un("neg", _base.Opaque((_base.Field(0),)))):
+        with pytest.raises(Unsupported):
+            writer.expr(e, str, ["int"], ctx)
+
+
+@pytest.mark.parametrize(
+    "q, message",
+    [
+        (T.select(v=T.s.a), "struct columns have no SQL form yet (#94)"),
+        (T.select(v=T.l.map(lambda e: e + 1)), "lambdas have no SQL form yet (#348)"),
+        (T.filter(_.l.contains(3)).select("s"), "struct columns have no SQL form yet (#94)"),
+    ],
+)
+def test_a_writers_refusal_is_as_before(q, message):
+    with pytest.raises(Unsupported) as e:
+        parse_plan(_plan(q))
+    assert str(e.value).startswith(message)
 
 
 @pytest.mark.parametrize("change", ["function", "lambda"])
@@ -160,6 +280,25 @@ def test_the_assumed_check_is_refused_where_the_runner_leaves_rows_open(readable
         r._assumed_broken(_con(), "polars")
 
 
+def test_a_choice_the_walk_does_not_name_is_refused_over_a_struct(monkeypatch):
+    """A quantile over `-0.0` and `0.0` has either sign: the report isn't determined, and the
+    walk names nothing. A determined report over a struct isn't asked."""
+    from sverify import report as report_module
+
+    monkeypatch.setattr(report_module, "_rows_open", lambda target: True)
+    t = _carries_struct(T)
+    agg = t.group_by("g").agg(q=_.x.quantile(0.5), m=t.s.d.max())
+    r = sv.verify(agg.select(z=agg.m * 2.0, g=agg.g, q=agg.q).select("g", "q"), counterexamples=0)
+    assert r.assumed and not r.deterministic
+    assert r._assumed_check is not None and plan_choices(json.dumps(r._assumed_check[0])) == ()
+    assert r._assumed_choices() == [UNNAMED_CHOICE]
+    with pytest.raises(PreconditionError, match=f"each evaluate {UNNAMED_CHOICE} on polars"):
+        r._assumed_broken(_con(), "polars")
+    total = sv.verify(t.group_by("g").agg(q=(_.id * 2).sum()), counterexamples=0)
+    assert total.assumed and total.deterministic and total._assumed_choices() == []
+    assert total._assumed_broken(_con(), "polars") == []
+
+
 @NESTED
 def test_a_margin_check_finds_its_choices(nested):
     top = nested(T).order_by("k").limit(6)
@@ -199,3 +338,36 @@ def test_a_view_is_open_only_where_its_plan_has_a_choice(nested):
     assert tied.ties_open and tied.touched is None
     pipe.apply({"t": Changes(inserts=[tuple(_row(9).values())])})
     assert kept.rows() == kept.recompute() and tied.rows() == tied.recompute()
+
+
+@NESTED
+def test_a_view_stored_when_its_ties_counted_as_open_resumes(nested, monkeypatch, tmp_path):
+    """0.13.1 recomputed such a view at every batch. Its stored rows are the view's either
+    way, so the view goes on from them by its touched groups."""
+    from sverify import incremental
+    from test_record_runtime import stored_by
+
+    def rows(ids) -> pa.Table:
+        return pa.Table.from_pylist(
+            [{"id": i, "g": i // 4, "s": {"a": i}, "l": [i, i + 1]} for i in ids]
+        )
+
+    def view(resume=None):
+        pipe = Pipeline(sv.connect("polars"), "polars")
+        t = pipe.source("t", DeltaSource(str(tmp_path / "t")))
+        q = nested(t).group_by("g").agg(c=_.id.collect())
+        return pipe, pipe.view("v", q, resume=resume)
+
+    write_deltalake(
+        str(tmp_path / "t"), rows(range(8)), configuration={"delta.enableChangeDataFeed": "true"}
+    )
+    with monkeypatch.context() as m:
+        m.setattr(incremental, "plan_choices", lambda plan: (UNNAMED_CHOICE,))
+        _pipe, old = view()
+    assert old.ties_open and old.strategy == "recompute and diff"
+    pipe, new = view(stored_by(old))
+    assert new.resumed is not None and new.resumed.startswith("resumed from")
+    assert not new.ties_open and new.strategy == "touched groups"
+    write_deltalake(str(tmp_path / "t"), rows([8, 9]), mode="append")
+    pipe.refresh()
+    assert new.rows() == new.recompute() and len(new.rows()) == 3

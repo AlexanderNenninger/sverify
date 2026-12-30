@@ -3231,6 +3231,51 @@ def _asof_join_below(r: Rel) -> Join | None:
     return r
 
 
+def _closed(e: Any, depth: int = 0) -> bool:
+    """Whether the expression `e` of a plan, in the bodies of `depth` lambdas, reads their
+    parameters and constants only. What isn't listed here, such as a subquery, may read
+    anything."""
+    if not isinstance(e, dict) or len(e) != 1:
+        return False
+    ((key, v),) = e.items()
+    match key, v:
+        case "literal", _:
+            return depth > 0
+        case "lambda", {"body": body, **rest}:
+            return rest.keys() <= {"parameters"} and _closed(body, depth + 1)
+        case "cast", {"input": x}:
+            return depth > 0 and _closed(x, depth)
+        case "scalarFunction", _:
+            args = v.get("arguments") or []
+            return depth > 0 and all(
+                a.keys() == {"value"} and _closed(a["value"], depth) for a in args
+            )
+        case "ifThen", {"ifs": ifs, **rest}:
+            parts = [x for i in ifs for x in (i.get("if"), i.get("then"))]
+            parts += [rest["else"]] if "else" in rest else []
+            return depth > 0 and all(_closed(x, depth) for x in parts)
+        case "selection", {"directReference": _, "expression": x, **rest}:
+            return depth > 0 and not rest and _closed(x, depth)
+        case "selection", {"directReference": _, "lambdaParameterReference": p, **rest}:
+            return not rest and int(p.get("stepsOut", 0)) < depth
+    return False
+
+
+def _holds_opaque(e: Expr) -> bool:
+    match e:
+        case Opaque():
+            return True
+        case Un(arg=a):
+            return _holds_opaque(a)
+        case Bin(left=a, right=b):
+            return _holds_opaque(a) or _holds_opaque(b)
+        case If(cond=c, then=t, orelse=o):
+            return _holds_opaque(c) or _holds_opaque(t) or _holds_opaque(o)
+        case DecOp(args=args):
+            return any(map(_holds_opaque, args))
+    return False
+
+
 class _Parser:
     def __init__(self, plan: dict, dialect: Dialect | None = None, *, reads: bool = False):
         self.fns = _plan_read.function_names(plan, Unsupported)
@@ -3307,14 +3352,20 @@ class _Parser:
             seg = _field(sf, "child")
         return e
 
-    def higher_order(self, args: list, out: Any, cols: _Cols) -> Expr:
+    def higher_order(self, name: str, args: list, cols: _Cols) -> Expr:
         """A list function that takes a lambda. The model's lambdas are closed (#94): the
         body reads its parameter and constants, so the call reads what its lists read."""
-        lambdas = [a for a in args if _field(a, "lambda") is not None]
-        if self.reads and "rootReference" in json.dumps(lambdas):
-            raise WriterUnsupported("a lambda that reads a column is not supported")
-        lists = tuple(self.expr(a, cols) for a in args if a not in lambdas) if self.reads else ()
-        return self.no_sql("lambdas have no SQL form yet (#348)", lists, _lean_type_kind(out))
+        lists: list[Expr] = []
+        for a in args if self.reads else ():
+            if _field(a, "lambda") is None:
+                lists.append(self.expr(a, cols))
+            elif not _closed(a):
+                raise WriterUnsupported(
+                    "a lambda that reads more than its element is not supported"
+                )
+        # What a `transform`'s elements are isn't kept: nothing here asks for it.
+        kind: LeanKind = "bool" if name in ("any_match", "all_match") else Lst("other")
+        return self.no_sql("lambdas have no SQL form yet (#348)", tuple(lists), kind)
 
     def expr(self, j: Any, cols: _Cols) -> Expr:
         """`parseExpr`."""
@@ -3352,7 +3403,7 @@ class _Parser:
                     name = full_name = "modulus"
                 arg_js = [_req(a, "value") for a in _arr(v, "arguments")]
                 if name in ("any_match", "all_match", "transform", "filter"):
-                    return self.higher_order(arg_js, _field(v, "outputType"), cols)
+                    return self.higher_order(name, arg_js, cols)
                 # `array_length(regexp_match(s, p))`: NULL if `p` does not match.
                 if name == "array_length" and len(arg_js) == 1:
                     g = _field(arg_js[0], "scalarFunction")
@@ -3869,7 +3920,7 @@ class _Parser:
                     raise Unsupported(
                         "avg of DECIMAL over a window is written as SUM and COUNT (#27)"
                     )
-                if not self.reads and not _issue_free(m.arg):
+                if not _issue_free(m.arg) and not _holds_opaque(m.arg):
                     raise Unsupported(
                         "window aggregates of expressions are not supported; use a column"
                     )
@@ -4203,7 +4254,7 @@ class _Parser:
                     raise WriterUnsupported("unnest keeping empty lists is not supported")
                 inp = self.rel(_req(r, "input"))
                 col = _nat_d(detail, "column")
-                if col >= arity(inp) or not (self.reads or isinstance(lean_kinds(inp)[col], Lst)):
+                if col >= arity(inp) or not isinstance(lean_kinds(inp)[col], Lst):
                     raise Unsupported("unnest needs a list column")
                 core = Unnest(inp, col)
             case "read":
@@ -5175,7 +5226,9 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
 def read_plan(plan: dict) -> Rel:
     """The relations of a plan, for a caller that asks something about them and writes no
     SQL: what has no SQL form, a struct column or a lambda, is no reason to refuse here
-    (#6730). An expression without one is an `Opaque`.
+    (#6730). An expression without one is an `Opaque`. Two equal `Opaque`s may differ in
+    value, so don't compare the result with another plan's, use it as a key or share it
+    between plans.
 
     Raises:
         Unsupported: The plan can't be read. The caller can't tell what it holds, so it must
