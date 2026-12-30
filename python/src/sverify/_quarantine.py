@@ -40,6 +40,7 @@ import pyarrow as pa
 
 from sverify._cursor import _TAG, cursor_json, cursor_value
 from sverify._meta import fresh
+from sverify._to_schema import to_schema
 from sverify._weighted import (
     WEIGHT,
     _call,
@@ -520,7 +521,7 @@ def split_snapshot(
     q = Quarantined(rows.schema)
     for k, e in _entries(first, version, at, old) + _entries(second, version, at, old):
         q.entries[k] = e
-    return expanded(second.ok).cast(rows.schema), q
+    return to_schema(expanded(second.ok), rows.schema), q
 
 
 def lacking(rows: pa.Table, held: Quarantined, store: Store) -> dict[str, int]:
@@ -603,7 +604,7 @@ def split_batch(
         for k in key_only:
             del q.entries[k]
         pool = store.consolidated(
-            old, held.cast(old.schema), first.ok.cast(old.schema), deletes.cast(old.schema)
+            old, *(to_schema(rows, old.schema) for rows in (held, first.ok, deletes))
         )
         if has_negative(pool):
             raise ValueError("changes delete rows that are not in the table")

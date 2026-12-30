@@ -112,7 +112,7 @@ from sverify._plan_read import (
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Scan, ScanSnapshot
+from sverify._scan import Native, Scan, ScanSnapshot, misfit
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
 from sverify._threads import holding, locked
@@ -139,6 +139,7 @@ from sverify._weighted import (
     has_negative,
     inserted_count,
     instants_schema,
+    masked_schema,
     negated,
     negative,
     one_pair,
@@ -714,7 +715,7 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         col = table.column(f.name)
         if not f.nullable and col.null_count:
             raise ValueError(f"{col.null_count} NULL(s) in column {f.name}, NOT NULL before")
-        back = col.cast(f.type, safe=True)
+        back = to_schema(table.select([f.name]), pa.schema([f])).column(0)
         _check_fits(col, back, f)
         cols.append(back)
     return pa.Table.from_arrays(cols, schema=schema)
@@ -738,9 +739,31 @@ def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
 
 def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> None:
     """Raise if `back`, `col` cast to field `f`, is not what `col` held:
-    Arrow's safe cast rounds a double to a float without a word (G38, #5698)."""
-    if col.type != f.type and pa.types.is_floating(f.type) and not _round_trips(col, back):
-        raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+    Arrow's safe cast rounds a double to a float without a word (G38, #5698),
+    also inside a list, a struct or a map (#6581)."""
+    if col.type == f.type:
+        return
+    for was, now in zip(_leaves(col), _leaves(back), strict=True):
+        if was.type != now.type and pa.types.is_floating(now.type) and not _round_trips(was, now):
+            raise ValueError(misfit(f))
+
+
+def _leaves(col: pa.ChunkedArray) -> list[pa.ChunkedArray]:
+    """The columns of plain values that `col` holds: itself, or what is in its lists,
+    structs and maps, without what lies under a NULL."""
+    t = col.type
+    if pa.types.is_map(t):
+        entry = pa.struct([t.key_field, t.item_field.with_nullable(True)])
+        col, t = col.cast(pa.list_(entry)), pa.list_(entry)
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        return _leaves(pa.chunked_array([c.flatten() for c in col.chunks], t.value_type))
+    if pa.types.is_struct(t):
+        return [
+            leaf
+            for i, f in enumerate(t)
+            for leaf in _leaves(pa.chunked_array([c.flatten()[i] for c in col.chunks], f.type))
+        ]
+    return [col]
 
 
 def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
@@ -2294,6 +2317,9 @@ class IncrementalView:
         self.retired_through: object = None
         """The start of the last bucket retired: the state holds every bucket
         after it, and none at or before it. None: nothing retired."""
+        self.committed_latest: Any = None
+        """The largest time read of the retention's column at the last commit of every sink
+        that this job knows: it says which buckets are final (`_final_latest`)."""
         self.retired_rows = 0
         """How many rows retiring dropped from the state: the sink alone holds
         them (`Contract.retention`)."""
@@ -4191,7 +4217,7 @@ class IncrementalView:
         # The schema the engine gives the view, from a run on no rows.
         empty = {t: self.con.schema(t).empty_table() for t in self.tables}
         schema = self._result_on(empty).schema
-        rows = rows_of(self.store.consolidated(arrow_of(groups))).cast(self._group_schema)
+        rows = self._as_groups(groups)
         return self._finished(rows, schema)
 
     def _finished(self, rows: pa.Table, schema: pa.Schema) -> pa.Table:
@@ -4252,7 +4278,12 @@ class IncrementalView:
         spec = self.linear or self.semi
         assert spec is not None
         found = self.store.with_keys(full, spec.keys, keys)
-        return rows_of(self.store.consolidated(arrow_of(found))).cast(self._group_schema)
+        return self._as_groups(found)
+
+    def _as_groups(self, found: State) -> pa.Table:
+        """Weighted rows of the state per group as plain ones."""
+        rows = rows_of(self.store.consolidated(arrow_of(found)))
+        return to_schema(rows, self._group_schema)
 
     def _groups_after(self, full: State, old: pa.Table, new: pa.Table) -> State:
         """The state per group with the touched groups' rows `old` replaced
@@ -4294,7 +4325,7 @@ class IncrementalView:
                     for f in schema
                 ]
             )
-            contrib = contrib.rename_columns(schema.names).cast(wide)
+            contrib = to_schema(contrib.rename_columns(schema.names), wide)
             # With retention, the final buckets stay as they are: a source's
             # expiry deletes only their rows (`Retention.expiry_sound`).
             contrib = self._kept_groups(contrib)
@@ -4416,9 +4447,9 @@ class IncrementalView:
         """`_kept` for rows of the state per group (or contributions to it),
         whose keys hold the view's bucket column."""
         spec, lin = self.retention, self.linear
-        if spec is None or lin is None or not self._retires() or spec.column not in lin.columns:
+        if spec is None or lin is None or spec.column not in lin.columns:
             return table
-        cutoff = spec.cutoff(self.pipeline.latest.get((spec.table, spec.ts)))
+        cutoff = spec.cutoff(self._final_latest())
         if cutoff is None:
             return table
         return _retention.after(table, lin.keys[lin.columns.index(spec.column)], cutoff)
@@ -4468,9 +4499,24 @@ class IncrementalView:
         keeps what the state drops."""
         return self.retention is not None and all(s.keeps_retired for s in self._sinks)
 
-    def _final_cutoff(self) -> Any:
-        """Where the view has a final bucket at the watermark, the last start at which one
-        is final; None where it has none, or keeps them all.
+    def _latest_read(self) -> Any:
+        """The largest time read of the retention's column, None before the first."""
+        spec = self.retention
+        return None if spec is None else self.pipeline.latest.get((spec.table, spec.ts))
+
+    def _final_latest(self) -> Any:
+        """The largest time by which a bucket is final: a delete from one is the source's
+        expiry, and the state and the sink keep the row. A commit of every sink must have named
+        the bucket final, so after a refresh that stopped, one that only that refresh read
+        far enough for is still open (ruling 664). A view without a sink goes by what it read,
+        and one whose sinks don't keep what the state drops has no final bucket: None."""
+        read = self._latest_read() if self._retires() else None
+        # None too for a source that is another table now: it has no final bucket yet.
+        return self.committed_latest if self._sinks and read is not None else read
+
+    def _final_cutoff(self, latest: Any) -> Any:
+        """Where the view has a final bucket when the largest time is `latest`, the last start
+        at which one is final; None where it has none, or keeps them all.
 
         Until some are retired, the state holds every bucket, and one is final only if it
         starts at or before the cutoff. A filter over the groups may have left a final
@@ -4478,22 +4524,22 @@ class IncrementalView:
         spec = self.retention
         if spec is None or not self._retires():
             return None
-        cutoff = spec.cutoff(self.pipeline.latest.get((spec.table, spec.ts)))
+        cutoff = spec.cutoff(latest)
         if cutoff is None or spec.filtered or self.retired_rows:
             return cutoff
         return cutoff if through(arrow_of(self.state), spec.column, cutoff).num_rows else None
 
     def _kept(self, result: State) -> State:
         """The rows of a result (or a weighted table) whose change the view
-        computes: with retention, the buckets that are not final at the
-        watermark before the batch. A final bucket changes in no admissible
+        computes: with retention, the buckets that are not final before
+        the batch (`_final_latest`). A final bucket changes in no admissible
         batch (`Retention.retention_sound`), and a source's expiry deletes
         only rows of final buckets (`Retention.expiry_sound`): the state and
         the sink keep those buckets as they were."""
         spec = self.retention
-        if spec is None or not self._retires():
+        if spec is None:
             return result
-        cutoff = spec.cutoff(self.pipeline.latest.get((spec.table, spec.ts)))
+        cutoff = spec.cutoff(self._final_latest())
         if cutoff is None:
             return result
         return _retention.after(arrow_of(result), spec.column, cutoff)
@@ -4984,6 +5030,8 @@ class Pipeline:
         self.kept: dict[str, frozenset[str]] = {}
         """The columns each sealed source keeps where its views and conditions
         read fewer than all (`_kept_columns`); the others are NULL in its store."""
+        self.stated: dict[str, pa.Schema] = {}
+        """The schema that each source in `kept` states (`_stated`)."""
         self.policies: dict[str, dict[str, Policy]] = {}
         """What a batch that breaks each precondition does, by table and
         label: the strictest of the views' and the source's settings."""
@@ -5073,7 +5121,7 @@ class Pipeline:
                 continue
             table = arrow_of(table)  # instants in UTC, as the store reads them
             if (keep := self._kept_columns(t, table.schema.names)) is not None:
-                self.kept[t] = keep
+                self.kept[t], self.stated[t] = keep, table.schema
                 table = self._pruned(t, table)
             schema = pa.schema([*table.schema, pa.field(WEIGHT, pa.int64())])
             merge = Merger(self.con, schema, store, f"source `{t}`")
@@ -5148,6 +5196,12 @@ class Pipeline:
         keep = self.kept.get(t)
         return rows if keep is None else self.store.prune(rows, keep)
 
+    def _stated(self, t: str) -> pa.Schema:
+        """The schema of `t` as its source states it. The connection's says that a column
+        no view reads may be NULL (`masked_schema`), and new rows are read in this one, so
+        that a NULL which the source has in a NOT NULL column isn't lost there (#5891)."""
+        return self.stated[t] if t in self.kept else self.con.schema(t)
+
     def _state_of(self, name: str) -> State:
         """The rows of the view or source `name`, with their weights, before the next commit."""
         if (view := next((v for v in self._views if v.name == name), None)) is not None:
@@ -5161,7 +5215,9 @@ class Pipeline:
         (`Store.widen`: a column it does not keep is NULL, `Rel.pruneRead`)."""
         store = self.store
         rows = store.expanded(state)
-        return rows if t not in self.kept else store.widen(rows, self.con.schema(t))
+        if (keep := self.kept.get(t)) is None:
+            return rows
+        return store.widen(rows, masked_schema(self.stated[t], keep))
 
     def _covers(self, view: IncrementalView) -> None:
         """Refuse a view that reads a column a sealed source no longer keeps:
@@ -5395,7 +5451,7 @@ class Pipeline:
                     self.unanswered.setdefault(t, set()).add(label(c))
                     continue
                 as_source = pa.schema([schema.field(k) for k in c.cols])
-                keys = stored.select(cols).rename_columns(list(c.cols)).cast(as_source)
+                keys = to_schema(stored.select(cols).rename_columns(list(c.cols)), as_source)
                 if '"join"' in view.plan or '"aggregate"' in view.plan:
                     keys = keys.drop_null()  # an outer join or a ROLLUP writes NULLs of its own
                 known[label(c)] = keys
@@ -5743,17 +5799,10 @@ class Pipeline:
                 if not ch.num_rows and (moves is None or not moves.changes):
                     continue
                 before: Any = self.latest.get((t, c.col))
-                # Deletes before the watermark are expiries where every view
-                # that retires buckets of the column holds them in final ones.
+                # A delete is an expiry for a view that holds it in a final bucket.
                 retiring = self._retiring(t, c.col)
-                ends = [
-                    v.retention.final_before(before)
-                    for v in retiring
-                    if v.retention is not None and before is not None
-                ]
-                bad, expired, latest[(t, c.col)] = _retention.check_batch(
-                    ch, c, before, min(ends) if ends else None
-                )
+                finals = [(v.retention, v._final_latest()) for v in retiring if v.retention]
+                bad, expired, latest[(t, c.col)] = _retention.check_batch(ch, c, before, finals)
                 if bad is not None and bad.nulls:
                     raise PreconditionError(
                         f"{bad.nulls} changed row(s) of {t} violate {label(c)}: {c.col} is "
@@ -5765,7 +5814,7 @@ class Pipeline:
                 if bad is not None and bad.open:
                     raise PreconditionError(
                         f"{bad.open} deleted row(s) of {t} violate {label(c)}: {c.col} before "
-                        f"the watermark {_retention.show_time(bad.watermark)}, in a time bucket "
+                        f"the watermark {_retention.show_time(bad.final)}, in a time bucket "
                         "that is not final yet; the batch was rejected, nothing was applied",
                         source=t,
                         condition=c,
@@ -5799,15 +5848,17 @@ class Pipeline:
                     seen = _retention.latest_of(positive(kept).column(c.col))
                     if seen is not None and (before is None or seen > before):
                         latest[(t, c.col)] = seen
-                    expired += self._moved_final(moves, c.col, ends)
+                    ends = [spec.final_before(at) for spec, at in finals]
+                    more = self._moved_final(moves, c.col, ends)
+                    expired = [a + b for a, b in zip(expired, more, strict=True)]
                 wm = (
                     "no watermark yet"
                     if mark is None
                     else f"watermark {_retention.show_time(mark)}"
                 )
-                if expired:
-                    wm += f", {expired} expired row(s) deleted from final buckets"
-                    dropped.update({v.name: expired for v in retiring})
+                if any(expired):
+                    wm += f", {max(expired)} expired row(s) deleted from final buckets"
+                    dropped.update({v.name: n for v, n in zip(retiring, expired, strict=False)})
                 if since is not None and since.assumes:
                     wm += f"; {since.assumes}"
                 if bounded:
@@ -5815,17 +5866,17 @@ class Pipeline:
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
         return found, latest, dropped
 
-    def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> int:
+    def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> list[int]:
         """Count, for the report, the rows of final buckets that a quarantine set aside
-        or released, where the views' final buckets end at `ends`. Returns how many rows
-        set aside the source deleted from final buckets: they are expired, as the bucket
-        may hold them."""
+        or released, where the views' final buckets end at `ends`. Returns, for each,
+        how many rows set aside the source deleted from final buckets: they are expired, as
+        the bucket may hold them."""
         for end in ends:
             out = _retention.count_before(moves.out, col, end)
             moves.out_final = max(moves.out_final, out)
             back = _retention.count_before(moves.back, col, end)
             moves.back_final = max(moves.back_final, back)
-        return _retention.count_before(moves.gone, col, min(ends) if ends else None)
+        return [_retention.count_before(moves.gone, col, end) for end in ends or [None]]
 
     def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
         """The views that drop final buckets of source `t`'s time column `col`
@@ -5865,21 +5916,14 @@ class Pipeline:
                     "the retired buckets"
                 )
                 continue
-            latest = self.latest.get((spec.table, spec.ts))
+            latest = v._latest_read()
             report.watermark = spec.watermark(latest)
-            cutoff = spec.cutoff(latest)
             behind = [s.name for s in v._sinks if s._written != v.serial]
             if behind:
                 report.waiting = f"sink {behind[0]} writes them"
-            elif cutoff is not None and (v.retired_through is None or cutoff > v.retired_through):
-                # An engine that drops them in place has no way back.
-                with _Changing(self, None):
-                    report.retired = v.store.retire(v, spec.column, cutoff)
-                    v.retired_rows += report.retired
-                    if v.groups is not None:
-                        v.groups = v._trimmed(v.groups, cutoff)
-                    v.retired_through = cutoff
-                    v._publish()
+            else:
+                v.committed_latest = latest
+                report.retired = self._drop_final(v)
             state = arrow_of(v.state)
             report.open = _retention.buckets(state, spec.column)
             report.rows = state.num_rows
@@ -5887,11 +5931,44 @@ class Pipeline:
                 report.rows += arrow_of(v.groups).num_rows
         return out
 
+    @_on_own_store
+    def _drop_final(self, v: IncrementalView) -> int:
+        """Drop the buckets of `v` that are final (`_final_latest`) from its state, which
+        may hold some since it resumed or since a refresh stopped. Returns how many rows
+        left the state."""
+        spec = v.retention
+        cutoff = None if spec is None else spec.cutoff(v._final_latest())
+        if spec is None or cutoff is None:
+            return 0
+        if v.retired_through is not None and cutoff <= v.retired_through:
+            return 0
+        # An engine that drops them in place has no way back.
+        with _Changing(self, None):
+            retired = v.store.retire(v, spec.column, cutoff)
+            v.retired_rows += retired
+            if v.groups is not None:
+                v.groups = v._trimmed(v.groups, cutoff)
+            v.retired_through = cutoff
+            v._publish()
+        return retired
+
+    def _settle(self) -> None:
+        """Before a batch: where the last refresh stopped after its commit landed, in the
+        write or before `retire`, the buckets that the commit names are final (ruling 664).
+        The sinks are read before the sources, so a sink that can't be read stops the refresh
+        with nothing applied."""
+        for v in self._views:
+            for s in v._sinks:
+                s._settle(v)
+            if v._sinks and all(s._holds(v) for s in v._sinks):
+                v.committed_latest = v._latest_read()
+
     def _check_batch(
         self,
         changes: Mapping[str, pa.Table],
         new_tables: Mapping[str, pa.Table | Native],
         facts: Mapping[str, Sequence[Fact]],
+        compared: Collection[str],
     ) -> list[Discharged]:
         """Establish the base-table preconditions for a batch: row conditions
         on the inserted rows alone (from `facts` about them where possible),
@@ -5903,9 +5980,8 @@ class Pipeline:
             conds = self.requires.get(t, [])
             rowwise = [c for c in conds if not (isinstance(c, TableCondition) and c._batched)]
             inserts = rows_of(positive(ch))
-            for v in self._views:
-                if t in v.tables:
-                    _refuse_schema(v.plan, {t: inserts}, t)
+            if t not in compared:
+                self._refuse_rows(t, inserts)
             if rowwise and inserts.num_rows:
                 found += self._discharge(
                     t, inserts, rowwise, facts.get(t), f"inserted row(s) of {t}"
@@ -5919,6 +5995,12 @@ class Pipeline:
                         p = replace(p, source=f"{p.source}, {STILL_RETURNED}")
                     found += [] if p is None else [p]
         return found
+
+    def _refuse_rows(self, t: str, rows: pa.Table) -> None:
+        """Raise if `rows` of `t` differ from the schema that a view of it was verified for."""
+        for v in self._views:
+            if t in v.tables:
+                _refuse_schema(v.plan, {t: rows}, t)
 
     def _refuse_stored(self, t: str, c: Unique, inserts: pa.Table) -> None:
         """Raise if `inserts` has a key that a stored row has (`stored_keys`)."""
@@ -6009,11 +6091,13 @@ class Pipeline:
     def _refresh(self, audit: bool, until: Mapping[str, int] | None, retire: bool) -> BatchRefresh:
         """`refresh`, once."""
         self.seal()
+        self._settle()
         if audit:
             for v in self._views:
                 v._compare_resumed()
         changes: dict[str, pa.Table] = {}
         summed: set[str] = set()
+        compared: set[str] = set()
         """The tables whose change is consolidated already."""
         vacuumed: dict[str, _Since] = {}
         """The tables whose files of the version the pipeline holds are gone, each with
@@ -6071,7 +6155,7 @@ class Pipeline:
                     _audit_source(t, src, self._unlike(t, reread), start, start)
                 report.append(SourceRefresh(t, start, start, "unchanged"))
                 continue
-            schema = self.con.schema(t)
+            schema = self._stated(t)
             evolved = SchemaChange.of(
                 instants_schema(schema), instants_schema(batch.schema or schema)
             )
@@ -6135,11 +6219,17 @@ class Pipeline:
                     # unseen as deletes: how many the source expired is lost. A row
                     # of an open bucket is a delete, which the new snapshot shows (F464).
                     uncounted.update(
-                        v.name for v in self._retiring(t) if v._final_cutoff() is not None
+                        v.name
+                        for v in self._retiring(t)
+                        if v._final_cutoff(v._final_latest()) is not None
                     )
                     reason = f"{batch.fallback}; " if batch.fallback else ""
                     detail = f"{reason}the files of v{start} are gone; Δ = snapshot v{batch.end}"
                 else:
+                    if not self._quarantining(t):
+                        # The change has NULL in the columns that no view reads.
+                        self._refuse_rows(t, _in_order(arrow_of(new), schema.names))
+                        compared.add(t)
                     ch = self._diff(t, new)
                     if native is not None:
                         whole[t] = native.scan
@@ -6153,7 +6243,8 @@ class Pipeline:
                 if t in others and self._lateness(t):
                     detail += "; its watermark starts from the new table"
             else:
-                ch = self.store.consolidated(change_table(batch.changes, schema, batch.schema))
+                held = self.con.schema(t)
+                ch = self.store.consolidated(change_table(batch.changes, held, batch.schema))
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
@@ -6249,6 +6340,7 @@ class Pipeline:
                 gone=vacuumed,
                 moved=moved,
                 others=others,
+                compared=compared,
             )
         except PreconditionError as e:
             if (held := self._held(e)) is not None:
@@ -6513,6 +6605,7 @@ class Pipeline:
         gone: Mapping[str, _Since] | None = None,
         moved: Mapping[str, _quarantine.Moves] | None = None,
         others: Set[str] = frozenset(),
+        compared: Collection[str] = (),
     ) -> _Commit:
         """Compute the new state of every table and view after `changes`
         (weighted tables), without replacing anything. Views reading a table
@@ -6524,7 +6617,9 @@ class Pipeline:
         in `gone` the old rows can't be read, and every new one is an insert; its value is
         what the source says of the change. `moved` has what a quarantine did to
         the change of a table. One in `others` is another table than it was, so its
-        largest times are those of its rows. A view with
+        largest times are those of its rows. For one in `compared`, the caller checked the
+        rows that its change comes from (`_refuse_rows`): the change has NULL in the columns
+        that no view reads. A view with
         open ties over a table of `changes` is computed as a whole, also where no
         row changed: a compaction, or the store's own merge, gives the rows
         another order (ruling 559).
@@ -6623,7 +6718,7 @@ class Pipeline:
             arrived += first
             latest |= marks
         with audited(audit):
-            found = arrived + self._check_batch(changes, new_tables, facts or {})
+            found = arrived + self._check_batch(changes, new_tables, facts or {}, compared)
         assumed: dict[str, str] = {}
         for v in self._views:
             if v.assumed and set(v.tables) & set(changes):
@@ -6658,10 +6753,9 @@ class Pipeline:
                     # what `_diff` keeps, as `retire` trims only when the
                     # watermark moves (#4424).
                     spec = v.retention
-                    if spec is not None and v._retires():
-                        seen = self.latest.get((spec.table, spec.ts))
-                        if (cutoff := spec.cutoff(seen)) is not None:
-                            g = v._trimmed(g, cutoff)
+                    cutoff = None if spec is None else spec.cutoff(v._final_latest())
+                    if cutoff is not None:
+                        g = v._trimmed(g, cutoff)
                     groups[v.name] = g
             elif v.linear is not None:
                 delta, g = v._linear_change(deltas, new_tables)
@@ -6751,7 +6845,7 @@ class Pipeline:
         aside, ahead = dict(self.quarantined), dict(self.ahead)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         anew = {v.name for t in pending.others for v in self._retiring(t)}
-        retired = "expired_rows", "retired_through", "retired_rows"
+        retired = "expired_rows", "retired_through", "retired_rows", "committed_latest"
         parts = "state", "serial", "_log", "groups", *retired
         saved = {
             n: {part: getattr(views[n], part) for part in parts}
@@ -6793,6 +6887,7 @@ class Pipeline:
                 # The state has every bucket of the new table again.
                 v = views[name]
                 v.expired_rows, v.retired_through, v.retired_rows = 0, None, 0
+                v.committed_latest = None
             for name, state in pending.states.items():
                 views[name].state = state
                 put_table(self.con, name, pending.new_tables[name])

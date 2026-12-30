@@ -9051,7 +9051,9 @@
     "sverify_pair",
     "sverify_decimal_avg",
     "regexp_extract",
-    "regexp_replace"
+    "regexp_replace",
+    "octet_length",
+    "strlen"
    ],
    "guards": [
     "Overflow in a RANGE frame bound",
@@ -9089,7 +9091,9 @@
     "md5",
     "sha256",
     "regexp_extract",
-    "regexp_replace"
+    "regexp_replace",
+    "octet_length",
+    "strlen"
    ],
    "guards": [
     "Overflow in a RANGE frame bound",

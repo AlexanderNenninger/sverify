@@ -185,12 +185,12 @@ def sameCall (E : EngineProfile) (X : List String) : Expr → Bool :=
     | _ => true
 
 /-- **What the engine `E`'s own values of the columns of `r` may be** where the options `X` move
-them, `env` the reference's description. `sized` is `engineMeasure`'s: with it, a sum or mean keeps a
-size only where no addition can overflow (`smallSize`), so a value without `±∞` here is finite on
-the engine. -/
+them, `env` the reference's description. `sized` says what is read of its sums (`SumRead`): a sum
+or mean keeps a size only where no addition can overflow (`smallSize`), so a value without `±∞` here
+is finite on the engine. -/
 def ownValues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (X : List String) (r : Rel) (env : List AVal)
-    (sized : Bool) : List AVal :=
+    (sized : SumRead) : List AVal :=
   let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
   -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
   let t' := r.taint (TaintSources.ofReset E.table
@@ -219,8 +219,8 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
       let env := s.input.aeval cat A F T true
-      let eenv := ownValues es E cat A F T X s.input env false
-      let senv := ownValues es E cat A F T X s.input env true
+      let eenv := ownValues es E cat A F T X s.input env .sign
+      let senv := ownValues es E cat A F T X s.input env .size
       let own := ownCols es E.name cat A F T s.input
       -- A condition on what `agg_nulls` moves may narrow a column that it doesn't name.
       let byRule (y : Expr) : Bool := !exact y &&
@@ -273,7 +273,8 @@ argument with the reason and its position, by the engine's own description of th
   the guard, once DD-3 is fixed on every DuckDB version that sverify supports (#6362).
 * `"statistic of an infinity"`: a variance or covariance whose argument is finite in the reference and
   may be a NaN or an infinity on the engine, such as a mean whose sum overflows there (ruling 665,
-  C1). The engine's statistic is then NaN. -/
+  C1). The engine's statistic is then NaN. A sum over a table of any size has the size that
+  `ownRows` rows give it, where its values are within `ownSize` (`rowsOfAny`; ruling 665, H1). -/
 def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (X : List String)
     (root : Rel) : List (String × Expr × String) :=
@@ -285,7 +286,7 @@ def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
     if asked.isEmpty then [] else
       let t := s.input.taint S cat
       let env := s.input.aeval cat A F T true
-      let senv := ownValues es E cat A F T X s.input env true
+      let senv := ownValues es E cat A F T X s.input env .anyTable
       asked.filterMap fun m =>
         let own (x : Expr) : AVal :=
           if (t.rows && !x.cols.isEmpty) || x.tainted S t then x.ownAbs (sameCall E X) senv []
@@ -531,6 +532,30 @@ private def pairsOver (f : AggFn) (window : Bool) : Rel :=
     (ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver .corr w)).length == 1 &&
       [false, true].all fun sample =>
         ownCorrelations E (fun _ => ⟨2, []⟩) (pairsOver (.cov sample) w) == []
+-- A sum over a table of any size has the size of `ownRows` rows where its values are small (ruling
+-- 665, H), also of a whole table, in arithmetic and in a sum of such sums. Refused: large values, an
+-- inner sum past `ownSize` and a window's sum. (A factor like `1e300` is the plan's own overflow.)
+private def sumsOf (r : Rel) : Rel := .aggregate r [.field 0] [{ fn := .fsum, arg := .field 1 }]
+private def finiteOver (r : Rel) (e : Expr := .field 1) (most : Float := 10) : Bool :=
+  let x := upTo (FloatCode.ofFloat most) (FloatCode.ofFloat (-most))
+  (variancesOn (varOver r true false e) x ["sum_order"]).isEmpty
+private def tableSum : Rel :=
+  .aggregate (.read "t") [] [{ fn := .count, arg := .lit .null }, { fn := .fsum, arg := .field 1 }]
+private def windowSum : Rel :=
+  .emit (.window (.read "t") [0] [] [.agg { fn := .fsum, arg := .field 1 } [] .all]) [0, 2]
+#guard [sumsOf (.read "t"), tableSum, sumsOf (sumsOf (.read "t"))].all fun r => finiteOver r
+#guard finiteOver (sumsOf (.read "t")) (.bin .fadd (.field 1) (.field 1))
+#guard finiteOver (sumsOf (.read "t")) (most := 1e30)
+#guard !finiteOver (sumsOf (.read "t")) (most := 1e150)
+#guard !finiteOver (sumsOf (sumsOf (.read "t"))) (most := 1e30)
+#guard !finiteOver windowSum
+-- Only a statistic reads that size: without a row cap, a cast's check has none (H3).
+#guard [(SumRead.size, false), (.anyTable, true)].all fun (read, sized) =>
+  letI := Boxes.Ambient.none
+  let x := upTo (FloatCode.ofInt 10) (FloatCode.ofInt (-10))
+  ((engineEnv builtinEngines "duckdb" (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+    WindowKeys.none (sumsOf (.read "t")) read (some fun _ => true)).getLast?.bind (·.int)).any
+      fun b => b.hi.isSome == sized
 -- Nothing moves the values: the report's issues are the plan's.
 #guard raisesOn (.project means [.un (.fmath .sqrt) overMean]) [] == []
 -- `FIRST` keeps a NULL on DuckDB, and is one of the values or NULL (#6545). A list's elements are too.

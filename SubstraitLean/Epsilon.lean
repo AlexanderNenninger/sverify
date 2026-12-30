@@ -915,18 +915,38 @@ def sizeBound (a : AVal) (m : Measure) (rows : Option Nat) : Option Bound := do
   let most : Int := (meanSize * n * size + 1 : Nat)
   return ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
 
+/-- The most values a sum is taken to add up, where no row cap says so (ruling 536, R4). -/
+def ownRows : Nat := 2 ^ 64
+
 /-- The size of a sum or mean that is read where no check stops an overflow of the sum itself: no
-sum of up to `2⁶⁴` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
+sum of up to `ownRows` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
 `three_mul_two_pow_le`; ruling 536, R4). Every integer and decimal type fits. -/
 def ownSize : Nat := 2 ^ 128
 
 #guard ownSize > 10 ^ 38
+-- `three_mul_two_pow_le` in the core's codes: `ownRows` such values add up to a finite double.
+#guard ((meanSize * ownRows * (ownSize * 2 ^ 1074) : Nat) : Int) <
+  FloatCode.scaled (FloatCode.posInf - 1)
 
 /-- Does the size stay within `ownSize`? -/
 def smallSize (b : Bound) : Bool :=
   let small (x : Option Int) : Bool :=
     x.any fun c => (FloatCode.scaled c).natAbs ≤ ownSize * 2 ^ 1074
   small b.lo && small b.hi
+
+/-- What a description reads of an engine's own sums and means of doubles beside their sign:
+nothing, their size where the plan caps the rows, or the size of a sum over any table
+(`rowsOfAny`). -/
+inductive SumRead where
+  | sign | size | anyTable
+  deriving DecidableEq
+
+/-- The rows that a double `SUM` of the values `a` describes, over at most `cap` rows, is taken to
+add up: the cap, or `ownRows` without one (ruling 665, H1).
+Only where the values are within `ownSize`, so that no such sum overflows. -/
+def rowsOfAny (a : AVal) (m : Measure) (cap : Option Nat) : Option Nat :=
+  if m.fn == .fsum && a.intsOnly && a.int.any smallSize then some (min ownRows (cap.getD ownRows))
+  else none
 
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
@@ -1055,10 +1075,11 @@ def _root_.Substrait.Expr.onEngine (recip : Bool) (same : Option (Expr → Bool)
 /-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
-`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` is
-`engineMeasure`'s, `same` `Expr.onEngine`'s. -/
+`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` says
+what is read of its sums (`rowsOfAny` of a group's or a whole table's alone), `same`
+`Expr.onEngine`'s. -/
 def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (sized : Bool) (same : Option (Expr → Bool)) :
+    (F : String → List Fact) (T : WindowKeys) (sized : SumRead) (same : Option (Expr → Bool)) :
     Rel → Option (List AVal)
   | .read _ | .values _ _ => none
   | .filter r c =>
@@ -1108,7 +1129,11 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
         else x.onEngine (divRecip es engine) same env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
-        else measure (arg own fs env m.arg) m ne r.maxRows
+        else
+          let a := arg own fs env m.arg
+          match (if sized == .anyTable && sizes then rowsOfAny a m r.maxRows else none) with
+          | some n => engineMeasure true trees a m ne (some n)
+          | none => measure a m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T sized same r
     let env := d.getD (ref r)
@@ -1127,8 +1152,8 @@ where
   /-- The engine's own value of a measure. Natively no check stops a sum that overflows, so a size
   is read only where none can (`smallSize`). -/
   measure (a : AVal) (m : Measure) (ne : Bool) (rows : Option Nat) : AVal :=
-    engineMeasure (sized && sizes && (same.isNone || (sizeBound a m rows).any smallSize)) trees a m
-      ne rows
+    engineMeasure (sized != .sign && sizes &&
+      (same.isNone || (sizeBound a m rows).any smallSize)) trees a m ne rows
   /-- The reference's description, natively with the size of a table, as `Rel.mayIssues`. -/
   ref (r : Rel) : List AVal := r.aeval cat A F T same.isSome
   /-- Natively, is every call the reference's? A translated route writes them so. -/
@@ -1158,7 +1183,7 @@ where
 
 /-- `engineDesc`, by the reference's description where the values are the reference's. -/
 def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : Bool := false)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : SumRead := .sign)
     (same : Option (Expr → Bool) := none) : List AVal :=
   (engineDesc es engine cat A F T sized same r).getD (r.aeval cat A F T same.isSome)
 
@@ -1772,13 +1797,42 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) :
     engineKept recip exact senv env l ++
       engineKept recip (fun _ => false) (AVal.top :: senv) (AVal.top :: env) b
 
+/-- Does `e` hold an operation that can make an infinity, also in the body of a lambda? Only such
+an operation keeps a check (`engineKept_nil`), so an expression without one needs no description
+of its rows (`keptInput`), which costs a walk of the plan below for each engine (#6558). -/
+def _root_.Substrait.Expr.mayKeep : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un f a => f == .fmath .exp || a.mayKeep
+  | .bin f a b => f.makesInf || a.mayKeep || b.mayKeep
+  | .ifThen c t e => c.mayKeep || t.mayKeep || e.mayKeep
+  | .hof _ l b => l.mayKeep || b.mayKeep
+
+theorem engineKept_nil (recip : Bool) : ∀ (e : Expr) (exact : Expr → Bool) (senv env : List AVal),
+    e.mayKeep = false → engineKept recip exact senv env e = []
+  | .lit _, _, _, _, _ | .field _, _, _, _, _ => rfl
+  | .un f a, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp [engineKept, engineKept_nil recip a exact senv env h.2, h.1]
+  | .bin f a b, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp [engineKept, engineKept_nil recip a exact senv env h.1.2,
+      engineKept_nil recip b exact senv env h.2, h.1.1]
+  | .ifThen c t e, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [engineKept, engineKept_nil recip c _ _ _ h.1.1, engineKept_nil recip t _ _ _ h.1.2,
+      engineKept_nil recip e _ _ _ h.2, List.append_nil]
+  | .hof _ l b, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [engineKept, engineKept_nil recip l _ _ _ h.1, engineKept_nil recip b _ _ _ h.2,
+      List.append_nil]
+
 /-- What `engineKeptOver` reads of the rows of `i`, bound once for every expression of its node: the
 reference's description, `inputEps` and the engine's description with the size of its sums and
 means (`engineEnv`, `sized`). -/
 def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (i : Rel) :
     List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal :=
-  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := true))
+  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := .size))
 
 /-- The operations of an expression over the rows `input` tells of (`keptInput`) that keep their
 check on `engine` (`engineKept`). -/
@@ -1854,6 +1908,31 @@ def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls :
   | .hof _ l b =>
     subnormalDivisors own calls senv env l ++
       subnormalDivisors own calls (AVal.top :: senv) (AVal.top :: env) b
+
+omit [Boxes.Ambient] in
+/-- A division can make an infinity, so an expression without such an operation has no divisor
+listed either. -/
+theorem subnormalDivisors_nil (own : List AVal → List AVal → Expr → AVal) (calls : Expr → Bool) :
+    ∀ (e : Expr) (senv env : List AVal), e.mayKeep = false →
+      subnormalDivisors own calls senv env e = []
+  | .lit _, _, _, _ | .field _, _, _, _ => rfl
+  | .un _ a, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls a senv env h.2]
+  | .bin f a b, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls a senv env h.1.2,
+      subnormalDivisors_nil own calls b senv env h.2, List.nil_append]
+    split <;> first | rfl | (exact absurd h.1.1 (by simp [BinFn.makesInf]))
+  | .ifThen c t e, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls c _ _ h.1.1,
+      subnormalDivisors_nil own calls t _ _ h.1.2, subnormalDivisors_nil own calls e _ _ h.2,
+      List.append_nil]
+  | .hof _ l b, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [subnormalDivisors, subnormalDivisors_nil own calls l _ _ h.1,
+      subnormalDivisors_nil own calls b _ _ h.2, List.append_nil]
 
 /-- What stops the measure `m` over the rows of `r` on the engine `e`, where the reference has a
 value (ruling 578):
@@ -1968,11 +2047,10 @@ where
     xs.flatMap (listStops env cols)
   /-- The stops of their operations on doubles. -/
   doubles (r : Rel) (xs : List Expr) : List Stop :=
-    -- Most expressions hold no operation on doubles, and their rows need no description.
-    if xs.all fun x => (subExprs x).all fun
-      | .bin f _ _ => !f.makesInf
-      | .un f _ => f != .fmath .exp
-      | _ => true then [] else
+    -- Most expressions hold no operation on doubles, and their rows need no description
+    -- (`engineKept_nil`, `subnormalDivisors_nil`).
+    let xs := xs.filter (·.mayKeep)
+    if xs.isEmpty then [] else
     let input := keptInput es engine cat A F T r
     let recip := divRecip es engine
     let (env, own, senv) := input
@@ -2017,7 +2095,7 @@ def keepsMarked (es : List EngineProfile) (engine : String) (cat : Catalog) (A :
 where
   /-- Whether one of the expressions `xs` over the rows of `r`, each at its slot, does. -/
   slots (r : Rel) (m : Marks) (xs : List (Nat × Expr)) : Bool :=
-    let marked := xs.filter fun (i, _) => m.slots.contains i
+    let marked := xs.filter fun (i, x) => x.mayKeep && m.slots.contains i
     if marked.isEmpty then false else
       let input := keptInput es engine cat A F T r
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
@@ -2041,8 +2119,8 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
     let listed (q : Issue × Expr) : Bool := issues.get.contains q
     let stops := (engineStops es engine schemas cat A F T caps listed r ++ ownStops r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
-      let input := keptInput es engine cat A F T i
-      fun x => (engineKeptOver es engine input x).isEmpty
+      let input := Thunk.mk fun _ => keptInput es engine cat A F T i
+      fun x => !x.mayKeep || (engineKeptOver es engine input.get x).isEmpty
     let marks := if reads && keepsMarked es engine cat A F T r base
       then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
     if stops.isEmpty && marks.isEmpty then none else
@@ -2072,7 +2150,17 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
         if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
     ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
     stops [v 0 1, v 1 2] none quotient == every [] &&
-    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"]
+    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"] &&
+    -- In a lambda over a list of doubles, each alone and beside a product that can't overflow.
+    [[], [.bin .fmul (.field 1) (.field 1)]].all fun (beside : List Expr) =>
+      let mapped (body : Expr) := stops [AVal.top, v 0 1] none
+        (.project (.read "t") (.hof .transform (.field 0) body :: beside))
+      let infinite (op : String) := ("overflow to infinity", op)
+      mapped (.bin .fmul (.field 0) (flt 2)) == every [infinite "multiply"] &&
+        mapped (.un (.fmath .exp) (.field 0)) == every [infinite "exp"] &&
+        mapped (.bin .fdiv (flt 1) (.field 0)) == builtinEngines.map (fun ep =>
+          (ep.name, infinite "divide" :: if ep.name == "polars" then [tiny] else [])) &&
+        mapped (.un .isNull (.field 0)) == every []
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
 `engine` nor a measure's own column (`ownCols`)? What `engineIssues` says of such an argument

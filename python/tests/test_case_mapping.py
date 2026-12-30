@@ -93,7 +93,7 @@ def test_the_run_check_finds_every_member_of_the_set_and_no_agreed_scalar(which,
     from one scalar) and none the engines agree on."""
     import pyarrow as pa
 
-    from sverify.contracts import _text_condition
+    from sverify._text_conditions import text_condition
     from sverify.engine import connect, put_table
     from sverify.report import violation_counts
 
@@ -101,7 +101,7 @@ def test_the_run_check_finds_every_member_of_the_set_and_no_agreed_scalar(which,
         from spark_session import needs_jvm
 
         needs_jvm()
-    cond = _text_condition("s", "upper_agreed" if which == "upper" else "lower_agreed")
+    cond = text_condition("s", "upper_agreed" if which == "upper" else "lower_agreed")
     con = connect()
     for name, scalars, flagged in (
         ("raised", _members(which), True),
