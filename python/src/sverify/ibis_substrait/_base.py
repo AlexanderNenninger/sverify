@@ -571,8 +571,7 @@ def exact(op: Any) -> Any:
         case ops.Clip() if t.is_floating() and exact(op.arg).is_decimal():
             bounds = [b for b in (op.lower, op.upper) if b is not None]
             return _common_exact([op.arg, *bounds], t)
-        case ops.Clip() if t.is_decimal():
-            a = exact(op.arg)
+        case ops.Clip() if t.is_decimal() and (a := exact(op.arg)).is_decimal():
             # The column's scale, and the integer digits of the widest bound.
             bounds = [_digits(exact(b), b) for b in (op.lower, op.upper) if b is not None]
             ints = max([a.precision - a.scale] + [p - s for p, s in bounds])

@@ -44,6 +44,16 @@ CASES = [
     ),
     ("#4344", SCALES, (D("1.00"), D("2.0")), lambda t: t.select(r=t.a.clip(upper=t.a + t.a))),
     ("#4344", SCALES, (D("1.00"), D("2.0")), lambda t: t.select(r=t.a.clip(lower=t.b))),
+    # #6747: Ibis types a decimal plus a double a decimal, and its SQL's value is a double.
+    *(
+        ("#6747", NUMBERS, (d, f, 1.0), use)
+        for d, f in ((D("1.25"), 0.1), (D("-3.10"), 0.5), (None, 1.0), (D("9.00"), None))
+        for use in (
+            lambda t: t.select(r=(t.d + t.f).clip(lower=0, upper=t.f) + 1),
+            lambda t: t.select(r=(t.d * t.f).clip(upper=0.5) / 2 > 0.1),
+            lambda t: t.agg(r=(t.f + t.d).clip(lower=0).sum()),
+        )
+    ),
     ("#4340", STAMPS, ([NOON.replace(hour=0)],), lambda t: t.select(r=t.xs.contains(NOON.date()))),
 ]
 
