@@ -19,7 +19,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
 from sverify import _quarantine
 from sverify.errors import PostconditionError, PreconditionError, SinkKept, UnsupportedError
 from sverify.io import (
@@ -505,12 +505,14 @@ def test_the_table_between_the_two_writes(tmp_path, monkeypatch, forgets) -> Non
     }
 
 
-def test_a_row_deleted_in_the_gap_leaves_by_hand(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_row_deleted_in_the_gap_leaves_by_hand(tmp_path, monkeypatch, engine) -> None:
     """The limit in how-to-quarantine.md: the lost batch had row 3, and the source's next one
-    names neither it nor its delete. Both entries are deleted by hand, and the row that the
-    source still returns goes to the node at the next restart (ruling 672)."""
+    names neither it nor its delete. Its entry is deleted by hand, and the row that clashed
+    with it goes to the node once the source has deleted it and added it again (ruling 672)."""
     from deltalake import DeltaTable
 
+    monkeypatch.setenv("SVERIFY_ENGINE", engine)
     lake = Lake(tmp_path)
     log: list[tuple[bool, Row]] = [(True, (1, 1, 1))]
     lake.source = lambda: Log(log, set())  # type: ignore[method-assign]
@@ -522,7 +524,13 @@ def test_a_row_deleted_in_the_gap_leaves_by_hand(tmp_path, monkeypatch) -> None:
         said = str(lake.job().refresh())
         assert ("kept 1 row(s) that a refresh which stopped" in said) == (not again)
         assert (lake.out(), lake.aside()) == ([1], {2: 1, 3: 1})
-    DeltaTable(str(tmp_path / "out_quarantine")).delete()
+    DeltaTable(str(tmp_path / "out_quarantine")).delete("row like '%\"n\": 3,%'")
+    lake.job().refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1})
+    log.append((False, (2, 2, 2)))
+    lake.job().refresh()
+    assert (lake.out(), lake.aside()) == ([1], {})
+    log.append((True, (2, 2, 2)))
     for _again in range(2):
         lake.job().refresh()
         assert (lake.out(), lake.aside()) == ([1, 2], {})

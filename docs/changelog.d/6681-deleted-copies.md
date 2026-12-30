@@ -11,10 +11,10 @@ that stopped around the sink's write, and each could leave a wrong row in the si
 - The job stopped twice in a row, and the source deleted a row before the second stop
   ([#6699](https://github.com/AlexanderNenninger/sverify/issues/6699)).
 
-One case that 0.13.0 got right can now keep a row too many, since the job can't tell it from a purged row, which 0.13.0
-lost: a refresh stops between its writes after it read more copies of a row, the source deletes them all before the
-restart, and its next batch names only the copies from before. The row then stays in the sink or in quarantine, and the
-refresh says how many rows it kept.
+In one case the job now keeps a row that 0.13.0 dropped. A refresh stops between its writes after it read another copy of
+a row that the sink has, and the source's next batch names one delete. If the source deleted both copies, no row should
+be left, and 0.13.0 got that right. If it had purged the other copy, one should be left, and 0.13.0 lost it. The job can't
+tell the two apart, so it keeps the row, and the refresh says how many it kept.
 
 Until the sink is written, the quarantine table now lists what a refresh changed in rows of their own, and a restarted
 job counts from them ([how to](how-to-quarantine.md#storing-set-aside-rows)). The table has the same columns, and 0.13

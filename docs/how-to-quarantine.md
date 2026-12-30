@@ -162,15 +162,19 @@ it: a query over a table that is purged, or a folder whose old files are
 removed. A restarted job keeps such a row in quarantine, as a running job
 does. If you change the rules, it's judged by the new ones like any other row,
 and goes to the node if it passes. To remove a row for good, delete it from
-the quarantine table while the job isn't running.
+the quarantine table while the job isn't running. That also holds for a row that
+the source still returns and that passes now: a restarted job doesn't look for it.
 
 One case needs that. A job stops between its two writes, and a source of your
 own deletes a row that this refresh had just read, before the restart. If the
 source's next batch doesn't mention the row, the job can't tell it from a
-purged one, and keeps it. It stays in quarantine, and so does a row that
-clashes with it. Delete the entries of both: if the source still returns the
-clashing row, it goes to the node at the next restart. If the sink had a copy
-of the deleted row as well, the row can also stay in the sink. Delete it there.
+purged one. It keeps the row, and the refresh says how many it kept. If the
+source did delete the row, remove it:
+
+- If the row is in the sink, delete it there.
+- If it's in quarantine, delete its entry, and no other. A row that clashed with
+  it stays in quarantine. To move that one to the node, have the source delete
+  it in one refresh and add it again in the next.
 
 After a restart, a new row can have the [key of a stored
 row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no
