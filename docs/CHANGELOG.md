@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.13.2 (2026-12-30)
+
+0.13.2 fixes wrong results of 0.13.1 and adds no feature. Under `semantics="duckdb"`, and for a sum in a list or a group key under every semantics, a stated tolerance on doubles was reported as proved without a check. A stored table could lose a final time bucket, keep a deleted row or hold a count of 0. Upgrade if you state `floats="exact"` or a tolerance for doubles, change `arrives_within` on a node with a quarantine, have a struct or map column named `s` on DuckDB, or count tables on Polars that have only struct, map or binary columns. [Upgrading](upgrading.md#from-0131-to-0132) says what to expect.
+
+The sinks of 0.13.0 and 0.13.1 resume without being computed again. The [release page](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.13.2) lists the known issues.
+
+### A NOT NULL column that no node reads
+
+A running job could stop at its next refresh if its source had a `NOT NULL` column that the node doesn't read
+([#5891](https://github.com/AlexanderNenninger/sverify/issues/5891)). On Polars and Spark, it did so if the node
+filtered or the source had a `where`, with `Casting field … with null values to non-nullable`. After a column was added
+to the source, DuckDB stopped too. Such a job now goes on. A `NULL` that the source really has in a `NOT NULL` column
+is still refused, also where no node reads the column, except at the refresh after a column was added
+([#6661](https://github.com/AlexanderNenninger/sverify/issues/6661)). No release stored wrong rows here.
+
+### Deletes over a table with a struct or map column named `s`, `t` or `z`
+
+A struct or map column with one of these names, in upper or lower case, could be taken for a table
+that sverify's own DuckDB statements call by that name
+([#6604](https://github.com/AlexanderNenninger/sverify/issues/6604)). 0.13.1 has this bug too:
+
+- On DuckDB, with a column named `s`, a delete in the source could remove nothing, with no error. The
+  node's stored table then kept the deleted row, and its counts included it. This happened with a
+  quarantine (`on_violation="quarantine"`), and over a table that DuckDB doesn't read itself, such as
+  a Delta table with column mapping. Without either, a node that reads a map column kept the row only
+  in `to_arrow()`, until the process ended.
+- With a column named `t` or `z`, a refresh or `StaticSource.apply` stopped with "no such row", on
+  every engine. Nothing wrong was stored, and the refresh works again.
+
+sverify now chooses names that no column of the table has.
+
+A stored table isn't computed again by the upgrade. If a node on DuckDB has such a column named `s`
+and its source has had deletes, its table can hold deleted rows until a source of the node next
+changes; the first refresh of the restarted job after that removes them. To have it right at once,
+write the node to a new sink. Don't delete the old table: it can hold final time buckets that its
+source no longer has, and its quarantine table can hold the only copy of a row.
+
+### Counts of a table with only struct, map or binary columns on Polars
+
+On Polars, a proved query that used no column of a table lost the table's rows if every column of the
+table was a struct, a map or binary ([#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)).
+In SQL, `SELECT count(*) FROM t` gave 0 and `EXISTS (SELECT 1 FROM t)` was false. In Ibis, `t.count()`
+gave 0 and `t.select(k=ibis.literal(1))` gave no rows. A join with such a table gave none either. In our
+tests, SQL queries were wrong in `Report.run` and right in a node's refresh. Tables with a column of
+another type were right, and DuckDB gave no wrong rows. 0.13.1 has this bug too. Now the rows are kept.
+
+A stored table isn't computed again by the upgrade. If Polars stored a wrong count, it stays until a
+source of the node next changes; the refresh after that corrects the table. Rows that are missing from
+a query without an aggregate, such as `t.select(k=ibis.literal(1))`, can stay missing if the source has
+a change feed. `refresh(audit=True)` stops with an `AuditError` if the table is wrong. To have it right,
+write the node to a new sink. Don't delete the old table: it can hold final time buckets that its
+source no longer has, and its quarantine table can hold the only copy of a row.
+
+### A stated tolerance on doubles is checked under `semantics="duckdb"` too
+
+Under an engine's own semantics, `sv.equivalent(floats="exact")` or a tolerance
+was reported as proved without a check. A `SUM` of doubles, which DuckDB rounds
+in the order it adds them, was `PROVED` within `1e-6` although a run could
+return `0.0` for an exact sum of `1.0`. The report is now proved only where the
+engine's own bound on each double column is within what you state.
+
+Reports that state `floats="exact"` or a tolerance can go from proved to
+unproved, and their runs are then refused:
+
+- under `semantics="duckdb"`: a sum, a mean or a variance of doubles whose bound
+  is larger than what you state, or that has none, such as twice a `SUM`;
+- under every semantics: such a sum used as a group key (`GROUP BY s`) or held
+  in a list.
+
+The report names the column, and its bound and a tolerance that holds where
+there is one. Where there is none, state `floats="plan"`, which claims nothing
+about that column. A list of the source's own doubles and a key such as
+`max(x)` are exact and stay proved. A stated tolerance says nothing of which
+rows a sum keeps, in a filter or a `LIMIT`
+([#6654](https://github.com/AlexanderNenninger/sverify/issues/6654),
+[#6668](https://github.com/AlexanderNenninger/sverify/issues/6668)).
+
+### A final time bucket stays in the sink when you change `arrives_within`
+
+With `on_violation="quarantine"`, a changed `arrives_within` has the node computed again. If the bound was
+wider than before or removed, and the source had deleted rows of a final bucket that the job hadn't read yet, the
+bucket left the sink without an error ([#6666](https://github.com/AlexanderNenninger/sverify/issues/6666)). Now a
+node that is computed again takes over from the sink's record which buckets are final, as a resumed one does:
+
+- With a wider or narrower bound, those buckets stay, and rows that the source deletes from them count as expired.
+- Without `arrives_within`, a refresh that would change such a bucket stops with `SinkKept`.
+- If you rename or drop the bucket column, the refresh now stops with `SinkKept` once a bucket is final, also without
+  `arrives_within`. The record can't tell a new name from other buckets, and without the column sverify can't tell
+  which rows are final.
+
+sverify doesn't look for buckets that left a sink under an earlier release.
+
 ## 0.13.1 (2026-12-29)
 
 0.13.1 fixes wrong results of 0.13.0 and adds no feature. sverify-dbt listed tests as safe to skip that can fail in the same `dbt build`, and a stored table could end up with wrong or too many rows after a restart or with two jobs. Upgrade if you use sverify-dbt's `sverify_proved` selector, run more than one job on a sink, or restart jobs with a row limit or a unique key over `from_query` or `from_files`. [Upgrading](upgrading.md#from-0130-to-0131) says what to expect.
