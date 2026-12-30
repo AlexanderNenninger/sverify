@@ -245,6 +245,9 @@ class DuckDBDialect(Dialect):
     def int_product(self, a: str, n: str) -> str:
         return f"list_reduce(list_transform(range({n}), lambda i: {a}), lambda x, y: x * y)"
 
+    def float_abs(self, a: str) -> str:
+        return f"ABS({a})"  # duckdb-float-signs
+
     def float_to_int(self, x: str) -> str:
         # DuckDB's cast rounds half to even (duckdb-R9): the generated, proved
         # template truncates first (`Lowering.ftoi_agree`, ruling 284). The cast
