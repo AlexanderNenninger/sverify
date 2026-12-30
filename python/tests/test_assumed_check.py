@@ -179,7 +179,7 @@ GUARDED = {
     "greater": lambda top: _quotient(top),
     "differs": lambda top: _quotient(top, guard=lambda d: d != 0),
     "else": lambda top: ibis.ifelse(D.d == 0, 0.0, top / D.d),
-    "nested": lambda top: ibis.ifelse(D.id > 0, _quotient(top), 1.0),
+    "nested": lambda top: ibis.ifelse(D.id >= 0, _quotient(top), 1.0),
     "operand": lambda top: 0.5 * _quotient(top),
     "sum": lambda top: _quotient(top).sum(),
     "and": lambda top: (D.d > 0) & (top / D.d < 5.0),
