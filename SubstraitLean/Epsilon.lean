@@ -1529,24 +1529,69 @@ def jumps (cols : List Kind) : Expr → Bool
     (BinFn.onDouble f == .jumps || e.kind cols != .float)
   | _ => false
 
+/-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
+def elemKind : Kind → Kind
+  | .list k => k
+  | _ => .other
+
+/-- Does a function of `e` jump in its double argument (`jumps`), also in the body of a lambda? -/
+def anyJump (cols : List Kind) : Expr → Bool
+  | .lit _ | .field _ => false
+  | e@(.un _ a) => jumps cols e || anyJump cols a
+  | e@(.bin _ a b) => jumps cols e || anyJump cols a || anyJump cols b
+  | .ifThen c t f => anyJump cols c || anyJump cols t || anyJump cols f
+  | .hof _ l b => anyJump cols l || anyJump (elemKind (l.kind cols) :: cols) b
+
 /-- Does every function of `e` that jumps (`jumps`) read a double that is exact on
 `engine`, or one a precondition keeps away from the threshold (`rule_threshold`:
-`exprEps` gives it no error)? A function that gives a double needs exact arguments. A
-lambda's body reads its list's elements: one that holds a function that jumps needs an exact list. -/
-def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (env : List AVal)
-    (cs : List (Option (Rat × Bool))) (e : Expr) (held : List Bool := []) : Bool :=
-  (subExprs e).all fun x =>
-    let exact (y : Expr) := (exprEps es engine env cs y held).any (·.1 == 0)
+`exprEps` gives it no error)? A function that gives a double needs exact arguments. The rule
+holds wherever the function sits (ruling 275), so also in a lambda's body, which reads the elements:
+they are exact where the list is, and of any size. A body that holds a function of one argument or a
+comparison needs an exact list whatever the kind of its elements. -/
+def jumpsExact (es : List EngineProfile) (engine : String) : List Kind → List AVal →
+    List (Option (Rat × Bool)) → Expr → (held : List Bool := []) → Bool
+  | _, _, _, .lit _, _ | _, _, _, .field _, _ => true
+  | cols, env, cs, x@(.un _ a), held =>
+    (!jumps cols x || (x.kind cols == .float && exact env cs held a) || exact env cs held x) &&
+      jumpsExact es engine cols env cs a held
+  | cols, env, cs, x@(.bin _ a b), held =>
     -- An engine's own `atan2` or black box may err in its value, not in where it jumps.
-    let argsExact : Bool := x.kind cols == .float && match x with
-      | .un _ a => exact a
-      | .bin _ a b => exact a && exact b
-      | _ => false
-    match x with
-    | .hof _ l body => exact l || !(subExprs body).any fun
+    (!jumps cols x || (x.kind cols == .float && exact env cs held a && exact env cs held b) ||
+        exact env cs held x) &&
+      jumpsExact es engine cols env cs a held && jumpsExact es engine cols env cs b held
+  | cols, env, cs, .ifThen c t f, held =>
+    jumpsExact es engine cols env cs c held && jumpsExact es engine cols env cs t held &&
+      jumpsExact es engine cols env cs f held
+  | cols, env, cs, .hof _ l body, held =>
+    let elem := exact env cs held l
+    (elem || !(subExprs body).any fun
         | .un _ _ | .bin .lt _ _ | .bin .eq _ _ => true
-        | _ => false
-    | _ => !jumps cols x || argsExact || exact x
+        | _ => false) &&
+      jumpsExact es engine cols env cs l held &&
+      jumpsExact es engine (elemKind (l.kind cols) :: cols) (AVal.top :: env)
+        ((if elem then some (0, false) else none) :: cs) body (false :: held)
+where
+  exact (env : List AVal) (cs : List (Option (Rat × Bool))) (held : List Bool) (y : Expr) : Bool :=
+    (exprEps es engine env cs y held).any (·.1 == 0)
+
+-- A comparison of a quotient on a column, in a lambda over an exact list and in one within another:
+-- only Polars, which may divide by the reciprocal, computes the quotient within a bound. The answer
+-- is the same wherever the comparison sits (#6669). One of the element itself is exact on each.
+#guard letI := Boxes.Ambient.none
+  let at' (cs : Option (Rat × Bool)) (k : Kind) (e : Expr) : List String :=
+    (builtinEngines.filter fun ep =>
+      !jumpsExact builtinEngines ep.name [k] [AVal.top] [cs] e).map (·.name)
+  let ok : Option (Rat × Bool) := some (0, true)
+  let one : Expr := .lit (.float FloatCode.one)
+  let quotient : Expr := .bin .lt (.bin .fdiv (.field 0) (.lit (.float (FloatCode.ofInt 49)))) one
+  let plain : Expr := .bin .lt (.field 0) one
+  let over (e : Expr) : Expr := .hof .filter (.field 0) e
+  at' ok .float quotient == ["polars"] && at' ok (.list .float) (over quotient) == ["polars"] &&
+    at' ok (.list (.list .float)) (.hof .transform (.field 0) (over quotient)) == ["polars"] &&
+    at' ok .float plain == [] && at' ok (.list .float) (over plain) == [] &&
+    at' none (.list .float) (over plain) == builtinEngines.map (·.name) &&
+    anyJump [.list .float] (over quotient) &&
+    !anyJump [.list .int] (over (.bin .lt (.field 0) (.lit (.int 1))))
 
 /-- Does the description say that a double lies between two finite ones? -/
 def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
@@ -1721,7 +1766,7 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
     xs.all fun x =>
       (match cs with
         | some cs => jumpsExact es engine kinds env cs x held
-        | none => !(subExprs x).any (jumps kinds)) &&
+        | none => !anyJump kinds x) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
       match engineIssues (divRecip es engine) exact eenv eenv env none [] x with
       | [] => true
@@ -2297,7 +2342,7 @@ the reference's (#4171); its integers are another matter. -/
 def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .read _ | .values _ _ => false
   | .filter r c => onDouble r c || rowDoubles schemas cat r
-  | .project r es => es.any (fun e => (subExprs e).any (jumps (kinds r))) ||
+  | .project r es => es.any (anyJump (kinds r)) ||
       rowDoubles schemas cat r
   | .orderBy r keys => keys.any (fun k => ((kinds r).getD k.col .other).mayDouble) ||
       rowDoubles schemas cat r
@@ -2311,7 +2356,7 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
     (subExprs on).any (holdsDouble (kinds a ++ kinds b)) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
   | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
-      ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
+      ms.any (fun m => anyJump (kinds r) m.arg) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
@@ -2750,11 +2795,6 @@ def aggNodes : Rel → List (Rel × List Expr × List Measure)
     (r, [], fns.filterMap fun | .agg m _ _ => some m | _ => none) :: aggNodes r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => aggNodes a ++ aggNodes b
   | .aggregate r gs ms => (r, gs, ms) :: aggNodes r
-
-/-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
-def elemKind : Kind → Kind
-  | .list k => k
-  | _ => .other
 
 /-- Does an expression compare values that may hold a double (`Kind.mayDouble`), on their own or
 within a list or a struct (`cmp`)? It follows a lambda's body too, whose column 0 is the
