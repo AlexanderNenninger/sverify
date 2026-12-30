@@ -13,7 +13,8 @@ final time ends, and it stays final whatever the buckets are:
 - If sverify 0.13 or earlier wrote the sink, the first refresh stores the end. A node without `arrives_within` whose
   plan changed stops with `SinkKept` there if a bucket is final.
 
-Over a sink that 0.13 or earlier wrote, a query that makes the bucket narrower under the same column name and widens
-`arrives_within` in the same step can open a finished bucket. Refresh once on the new release before such a change.
+Over a sink that 0.13 or earlier wrote, refresh once on the new release before you change the bucket's width in either
+direction or widen `arrives_within`. Otherwise a narrower bucket and a wider `arrives_within` in one step can open a
+finished bucket.
 
 sverify doesn't look for rows that left a sink under an earlier release.
