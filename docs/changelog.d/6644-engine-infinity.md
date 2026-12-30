@@ -7,4 +7,4 @@ value is a number. The run stopped with an error in the case we tried. The
 report now refuses such a plan and says which bounds help. A population
 variance of averages whose columns are bounded well below that limit is no
 longer refused
-([#6362](https://github.com/AlexanderNenninger/sverify/issues/6362)).
+([#6644](https://github.com/AlexanderNenninger/sverify/issues/6644)).
