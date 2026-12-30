@@ -1574,9 +1574,9 @@ where
   exact (env : List AVal) (cs : List (Option (Rat × Bool))) (held : List Bool) (y : Expr) : Bool :=
     (exprEps es engine env cs y held).any (·.1 == 0)
 
--- A comparison of a quotient, of the element itself and a remainder, on a column and in a lambda
--- over an exact list, once within another: only Polars, which may divide by the reciprocal, computes
--- the quotient within a bound. The answer is the same wherever the expression sits (#6669).
+-- A comparison of a quotient on a column, in a lambda over an exact list and in one within another:
+-- only Polars, which may divide by the reciprocal, computes the quotient within a bound. The answer
+-- is the same wherever the comparison sits (#6669). One of the element itself is exact on each.
 #guard letI := Boxes.Ambient.none
   let at' (cs : Option (Rat × Bool)) (k : Kind) (e : Expr) : List String :=
     (builtinEngines.filter fun ep =>
