@@ -78,10 +78,9 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from sverify._plan_read import capture_groups
-from sverify.black_box import BlackBox
 from sverify.engines.plan import quantile_fraction
 from sverify.sql.core import (
     I64_MAX,
@@ -95,6 +94,9 @@ from sverify.sql.core import (
     raised_issue,
     render,
 )
+
+if TYPE_CHECKING:
+    from sverify.black_box import BlackBox
 
 #: The end of a refusal of what only DuckDB runs: its exit (the core's
 #: `DUCKDB_ONLY`, written here as the engine's own text).
