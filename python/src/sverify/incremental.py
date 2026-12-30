@@ -3024,10 +3024,13 @@ class IncrementalView:
         return self.store.consolidated(rows, negated(final))
 
     def _may_lack_final(self) -> bool:
-        """Whether the sources may lack rows of the record's final buckets: some expired, or
-        a source forgets rows, which no record counts."""
+        """Whether this view keeps the record's final buckets, and the sources may lack rows of
+        them: some expired, or a source forgets rows, which no record counts. A record that
+        doesn't name those buckets leaves nothing out."""
         past = self.past_retention
-        return past is not None and (past["expired"] != 0 or bool(self._forgetful()))
+        if past is None or past["final_through"] is None or self._retires():
+            return False
+        return past["expired"] != 0 or bool(self._forgetful())
 
     def _difference(self, want: pa.Table, state: State) -> pa.Table:
         """The rows by which `state` differs from the view's rows `want`, over

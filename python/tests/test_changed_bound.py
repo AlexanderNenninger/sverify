@@ -274,18 +274,30 @@ def test_an_audit_compares_the_final_buckets_where_no_row_expired(tmp_path):
     assert str(job.refresh(None, audit=True).started).endswith("audit: matches recomputation")
 
 
-def test_an_audit_still_finds_a_wrong_open_bucket(tmp_path, monkeypatch):
+@pytest.mark.parametrize("unnamed", [False, True])
+@pytest.mark.parametrize("late", ["PT1H", None])
+def test_an_audit_still_finds_a_wrong_open_bucket(tmp_path, monkeypatch, late, unnamed):
+    """Also over a record that can't say which buckets are final (`unnamed`), as one can after
+    a sink of 0.11: the audit doesn't leave out every row there."""
     from sverify.incremental import IncrementalView
 
     job = Job(tmp_path, policy="error")
     job.delete(6)
     job.refresh()
+    if unnamed:
+        take = IncrementalView._take_retention
+
+        def unsaid(self: Any, record: Any, location: str) -> None:
+            take(self, {**record, "expired": None, "final_through": None}, location)
+
+        monkeypatch.setattr(IncrementalView, "_take_retention", unsaid)
     finished = IncrementalView._finished_on
 
     def wrong(self: Any, new: Any) -> pa.Table:
         rows = finished(self, new)
-        return rows.set_column(1, "n", pa.array([7] * rows.num_rows, rows.schema.field("n").type))
+        n = [7 if h.hour == 4 else n for h, n in zip(*rows.to_pydict().values(), strict=True)]
+        return rows.set_column(1, "n", pa.array(n, rows.schema.field("n").type))
 
     monkeypatch.setattr(IncrementalView, "_finished_on", wrong)
     with pytest.raises(AuditError):
-        job.refresh(None, audit=True)
+        job.refresh(late, audit=True)
