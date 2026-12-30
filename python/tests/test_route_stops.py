@@ -368,6 +368,21 @@ def test_a_correlation_says_what_its_run_needs():
     assert STOPS[INFINITE, "corr"] in str(report)
 
 
+@pytest.mark.parametrize("semantics", ["portable", "polars"])
+def test_a_subnormal_divisor_is_no_stop_on_polars(semantics):
+    """Ruling 673, amendment A: the run has no guard for one, so no route names it, also under
+    Polars's own semantics, which keeps the reciprocal's bound."""
+    pytest.importorskip("sverify_polars")
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"d": [1e-300, 0.0, 5e-324]}))
+    query = con.table("t").select(q=_.d / 1e-310)
+    report = sv.verify(query, requires={"t": [_.d.between(0.0, 1e-5)]}, semantics=semantics)
+    route = report.route("polars")
+    assert not route.refused and route.kept_checks == (), route
+    got = report.run(con, "polars").column("q").to_pylist()
+    assert sorted(got) == [0.0, 5e-324 / 1e-310, 1e-300 / 1e-310]
+
+
 def test_a_stored_node_lists_the_check_of_its_query(tmp_path):
     source = StaticSource(pa.table({"d": [1.0, 3.0]}), name="t")
     means = sv.transform(requires={"t": [_.d.between(-BIG, BIG)]})(means_of)
