@@ -212,6 +212,7 @@ from sverify.report import (
     Issue,
     PostconditionError,
     Report,
+    VerificationError,
     _assumption,
     _not_true,
     proved_not_null,
@@ -2221,6 +2222,7 @@ class IncrementalView:
         *,
         pipeline: Pipeline | None = None,
         resume: Stored | None = None,
+        looser: bool = False,
     ):
         self.con, self.name = con, name
         if con.has(name):  # publishing the view would replace it (#5696, G35)
@@ -2268,6 +2270,9 @@ class IncrementalView:
         """Postconditions that were not proved, checked on every state
         instead (`on_unproved="check"`): on the first in full, then on the
         rows each batch inserts (`unique` keys against the new state)."""
+        # The proofs may have taken a column for NOT NULL that may be NULL now (#6695).
+        fell, again = self._prove_again(query) if looser else ([], None)
+        self.checked = [*self.checked, *fell]
         self.resting: list[Condition] = []
         """The postconditions whose proof needs a precondition that the stored rows
         may break (`_resting`): each batch checks them, as `checked` ones. The
@@ -2309,6 +2314,10 @@ class IncrementalView:
             # a retired state would drop the final buckets (#4302).
             self.retention = None
             self.retention_off = "it reads the context, so every run replaces its sink"
+        if self.retention is not None and again is not None and any(map(_on_state, fell)):
+            # Or the view would lose its retention unasked. No known query gets here: of 485
+            # tried, none had such a guarantee that held only with NOT NULL.
+            raise VerificationError(again)
         if self.retention is not None and (whole := [c for c in self.checked if _on_state(c)]):
             # Checked against the stored rows, it must see the ones a retired
             # bucket keeps only in the sink (#4304).
@@ -3861,6 +3870,34 @@ class IncrementalView:
                         ", ".join(dict.fromkeys(_assumption(i) for i in broken)),
                     )
 
+    def _prove_again(self, query: ir.Table | str) -> tuple[list[Condition], Report | None]:
+        """Prove `not_null` and the guarantees again for `query`: the contract's report was
+        proved of the schemas that the node was made over, and a source column may be NULL now
+        (#6662, #6695). Returns the guarantees that no longer hold, and the report on all."""
+        if not isinstance(query, ir.Table) or not (self.not_null or self.guarantees):
+            return [], None
+        # A precondition on a table that the query doesn't read says nothing about its rows.
+        reads = {op.name for op in query.op().find(ops.DatabaseTable)}  # type: ignore[attr-defined]
+        requires = {t: cs for t, cs in self.requires.items() if t in reads}
+        prove = functools.partial(
+            verify,
+            query,
+            requires=requires,
+            semantics=self.semantics,  # type: ignore[arg-type]
+            counterexamples=0,
+            on_inferred="off",
+        )
+        report = of_held = prove(ensures=self.guarantees)
+        held = [report._holds(e) for e in report.ensures]
+        kept, fell = (
+            [g for g, ok in zip(self.guarantees, held, strict=True) if ok is want]
+            for want in (True, False)
+        )
+        if fell:
+            of_held = prove(ensures=kept)
+        self.not_null = proved_not_null(of_held) if of_held._proved else []
+        return fell, report
+
     def _replan(self, changed: set[str]) -> None:
         """Plan the view again over the current schemas of the `changed`
         tables it reads, and recompute it. Refused where that takes a final
@@ -3877,10 +3914,7 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
-        if self.not_null and isinstance(query, ir.Table):
-            # Proved of the earlier schemas: a source column may be NULL now (#6662).
-            report = verify(query, semantics=self.semantics, counterexamples=0)
-            self.not_null = proved_not_null(report) if report._proved else []
+        self._prove_again(query)
         self._joined = None
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
@@ -5354,6 +5388,7 @@ class Pipeline:
         *,
         resume: Stored | None = None,
         engine: Engine | None = None,
+        looser: bool = False,
     ) -> IncrementalView:
         """Add a view. With `resume` (what a sink stored, e.g.
         `DeltaSource(uri).stored()`), its first state is the stored one
@@ -5361,11 +5396,15 @@ class Pipeline:
         holds the view's sources at the stored versions (`pipe.source(...,
         version=stored.sources[name])`); `view.resumed` says which. With
         `engine`, the view's plans run there and its state is kept in that
-        engine's store (`store_for`), else on the pipeline's engine."""
+        engine's store (`store_for`), else on the pipeline's engine.
+        `looser`: a source column may be NULL that was NOT NULL when `query`
+        was proved."""
         if name in self.views or name in self.sources:
             raise ValueError(f"the pipeline already has a view {name!r}")
         on = self.engine if engine is None else engine
-        return IncrementalView(self.con, query, name, on, pipeline=self, resume=resume)
+        return IncrementalView(
+            self.con, query, name, on, pipeline=self, resume=resume, looser=looser
+        )
 
     @property
     def views(self) -> dict[str, IncrementalView]:

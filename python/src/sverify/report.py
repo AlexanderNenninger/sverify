@@ -557,7 +557,7 @@ def _assumption(issue: Issue) -> str:
 
 def _cause(issue: Issue) -> str:
     """What makes an issue happen, where its kind does not say: a domain
-    error of a double SUM or addition is NaN from +inf plus -inf."""
+    error of a double SUM or of arithmetic is NaN from an infinity."""
     if issue.kind != "domain error" or issue.shown is None:
         return ""
     m = re.fullmatch(r"(?:sum|avg|mean)\((\w+)\)(?: or \w+\(\1\))*", issue.shown)
@@ -566,11 +566,32 @@ def _cause(issue: Issue) -> str:
             f" (NaN where {m[1]} holds both +inf and -inf: bound it in requires, "
             f"e.g. `_.{m[1]}.between(-1e300, 1e300)`)"
         )
-    if re.fullmatch(r"\w+ [-+] \w+", issue.shown):
-        return " (NaN from +inf minus +inf: bound the columns in requires)"
-    if re.fullmatch(r"\w+ \* \w+", issue.shown):
-        return " (NaN from 0 times ±inf: bound the columns in requires)"
-    return ""
+    nan = _NAN_FROM.get(_operator(issue.expr) or "")
+    return f" (NaN from {nan}: bound the columns in requires)" if nan else ""
+
+
+#: The infinite operands of which each operator of doubles makes a NaN, a domain error.
+_NAN_FROM = {
+    "+": "+inf minus +inf",
+    "-": "+inf minus +inf",
+    "*": "0 times ±inf",
+    "/": "±inf divided by ±inf",
+    "%": "the remainder of ±inf",
+}
+
+
+def _operator(expr: str) -> str | None:
+    """The operator on doubles that `Issue.expr` applies last, None where that is something
+    else. `expr` has columns by position, each operation in parentheses of its own and a dot
+    after an operator on doubles: `(LN($1) /. $1)`."""
+    bare = re.sub(r'"(?:[^"\\]|\\.)*"', "q", expr)
+    if not bare.startswith("("):
+        return None
+    bare = bare[1:-1]
+    while (inner := re.sub(r"[(\[][^()\[\]]*[)\]]", "f", bare)) != bare:
+        bare = inner
+    m = re.search(r" ([-+*/%])\. ", bare)
+    return m and m[1]
 
 
 def _sum_assumed(issue: Issue) -> str:
