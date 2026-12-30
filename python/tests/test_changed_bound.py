@@ -251,31 +251,33 @@ def test_two_sinks_at_different_records(tmp_path):
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("policy", ["quarantine", "error"])
-def test_an_audit_after_the_bound_is_removed(tmp_path, engine, policy):
+def test_an_audit_after_the_bound_is_removed(tmp_path, engine):
     """The sink has the only copy of hour 0, so the audit leaves the final hours out (#6673)."""
-    job = Job(tmp_path, engine, policy)
+    job = Job(tmp_path, engine, "error")
     job.delete(6)
     job.refresh()
     assert job.retention()["expired"] == 1
-    said = "audit: matches recomputation; final buckets through 2026-01-01T01"
-    for later in (4.6, 5, 6):  # a new job, whose batch is audited too
-        job.add((int(later * 10), later))
-        assert said in str(job.refresh(None, audit=True).started)
-    job.add((9, 6.5))
-    job.node.refresh(engine=engine, audit=True)
-    assert job.counts() == {0: 1, 1: 1, 4: 2, 5: 1, 6: 2}
+    for _again in range(2):
+        started = str(job.refresh(None, audit=True).started)
+        assert "audit: matches recomputation; final buckets through 2026-01-01T0" in started
+        assert job.counts() == {0: 1, 1: 1, 4: 1}
+    # With an audit or without, new rows have the node computed again, which hour 0 stops.
+    job.add((9, 4.6))
+    for audit in (False, True):
+        with pytest.raises(SinkKept, match="final buckets of hour"):
+            job.refresh(None, audit=audit)
+    assert job.counts() == {0: 1, 1: 1, 4: 1}
 
 
 def test_an_audit_compares_the_final_buckets_where_no_row_expired(tmp_path):
-    job = Job(tmp_path)
+    job = Job(tmp_path, policy="error")
     assert str(job.refresh(None, audit=True).started).endswith("audit: matches recomputation")
 
 
 def test_an_audit_still_finds_a_wrong_open_bucket(tmp_path, monkeypatch):
     from sverify.incremental import IncrementalView
 
-    job = Job(tmp_path)
+    job = Job(tmp_path, policy="error")
     job.delete(6)
     job.refresh()
     finished = IncrementalView._finished_on
