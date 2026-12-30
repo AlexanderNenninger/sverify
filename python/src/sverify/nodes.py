@@ -881,11 +881,11 @@ class Node:
             out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
-            before = stage.pipe.seed if stage.aside_held is None else stage.aside_held
-            _write_quarantine(self, stage, target, stage.pipe.with_let_go(before))
+            _write_quarantine(self, stage, target, stage.pipe.aside_since_sink())
         if sink is not None:
             out.write = sink._commit()
             _log.info("%s: committed %s", self.name, _write_text(out.write))
+        stage.pipe.aside_stored()
         if target is not None and stage.aside_held is not None:
             _write_quarantine(self, stage, target, held)
         # Durable now: a rebuild starts from these versions, so the sources
@@ -2910,8 +2910,11 @@ def _seed(
         q = pipe.seed.setdefault(src, Quarantined(pipe.con.schema(src)))
         row = _quarantine.decode_row(r["row"])
         state, now = at.get(src, r["source_version"]), pipe.versions[src]
+        fresh = 0
         if resume is not None and state > now:
             # Written before the sink, and the job stopped between the two.
+            if r["conditions"] and r["source_version"] > now:
+                fresh = r["copies"]  # set aside by the batch that the sink lacks
             pipe.ahead[src] = now = state
         deleted = r["copies"] if r["reason"] == _quarantine.DELETED else 0
         if deleted and state <= now and src not in pipe.ahead:
@@ -2921,15 +2924,16 @@ def _seed(
         e = _quarantine.Entry(
             row, r["copies"], r["conditions"], r["reason"], version, r["quarantined_at"]
         )
-        e.let_go, e.deleted = 0 if e.conditions else e.copies, deleted
+        e.let_go, e.deleted, e.fresh = 0 if e.conditions else e.copies, deleted, fresh
         k = _quarantine._key(row)
-        if (other := q.entries.get(k)) is not None:  # some of its copies are let go
-            why = e if e.conditions else other
+        if (other := q.entries.get(k)) is not None:  # some copies are let go, or fresh
+            why = e if e.conditions and (other.fresh or not other.conditions) else other
             e = replace(
                 why,
                 copies=e.copies + other.copies,
                 let_go=e.let_go + other.let_go,
                 deleted=e.deleted + other.deleted,
+                fresh=e.fresh + other.fresh,
             )
         q.entries[k] = e
     return read

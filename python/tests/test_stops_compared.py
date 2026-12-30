@@ -53,14 +53,20 @@ KEYS = {
     "two keys": [(0, 1), (0, 2), (1, 1)],  # the last has the v of the first
 }
 ENDS = {
-    # Each sink's stop, and what goes on after it.
-    "a": ("before the quarantine", "a new job"),
-    "b": ("between", "the same job"),
-    "c": ("between", "a new job"),
-    "d": ("between", "two stops"),
-    "e": ("after the sink", "the same job"),
-    "f": ("after the sink", "a new job"),
-    "g": ("after both", "a new job"),
+    # Each sink's stop, what goes on after it, and where that stops in turn, if it does.
+    "a": ("before the quarantine", "a new job", None),
+    "b": ("between", "the same job", None),
+    "c": ("between", "a new job", None),
+    "d": ("between", "a new job", "between"),
+    "e": ("between", "a new job", "after the sink"),
+    "f": ("between", "the same job", "between"),
+    "g": ("between", "the same job", "after the sink"),
+    "h": ("after the sink", "the same job", None),
+    "i": ("after the sink", "a new job", None),
+    "j": ("after the sink", "the same job", "between"),
+    "k": ("after the sink", "a new job", "between"),
+    "l": ("after the sink", "the same job", "after the sink"),
+    "m": ("after both", "a new job", None),
 }
 
 
@@ -101,9 +107,9 @@ class Log(Source):
     """`t` from a log of batches with their deletes. It may forget rows, so its records say
     nothing of those set aside."""
 
-    def __init__(self, log: list[tuple[list[Row], list[Row]]]) -> None:
+    def __init__(self, log: list[tuple[list[Row], list[Row]]], purged: int = 0) -> None:
         super().__init__("t", schema=SCHEMA, assumes="the log keeps its deletes")
-        self.log = log
+        self.log, self.purged = log, purged
 
     def read(self, since: Any) -> Batch | None:
         if not (new := self.log[since or 0 :]):
@@ -126,7 +132,8 @@ class Log(Source):
         return rows
 
     def restore(self, cursor: Any) -> pa.Table:
-        return table(self.held(cursor).elements())
+        """The rows at `cursor`, without as many copies of each as were purged since."""
+        return table(r for r, n in self.held(cursor).items() for _i in range(n - self.purged))
 
 
 class World:
@@ -243,7 +250,7 @@ def test_a_job_that_stops_ends_like_one_that_never_did(
     tmp_path, monkeypatch, kind, keys, engine
 ) -> None:
     """Each stop is a sink of its own over the same source. After it the same job goes on, or a
-    new one, which may stop there once more."""
+    new one, and either may stop once more, there or at another write (#6699)."""
     every = list(cases(deletes=kind in ("log", "delta", "frame")))
     world = World(tmp_path, kind, keys)
     first, lost, down, later = zip(*every, strict=True)
@@ -262,7 +269,7 @@ def test_a_job_that_stops_ends_like_one_that_never_did(
         for out, how in ENDS.items():
             got = world.held(out)
             wrong = {r[1] // 10 for a, b in zip(want, got, strict=True) for r in (a - b) + (b - a)}
-            if how[0] == "between" and how[1] != "the same job":
+            if how[:2] == ("between", "a new job"):
                 lacks = {r[1] // 10 for r in rows - (got[0] + got[1])}
                 wrong -= unsaid - lacks
             shown = [(c, *map(tuple, every[c])) for c in sorted(wrong)[:3]]
@@ -270,15 +277,15 @@ def test_a_job_that_stops_ends_like_one_that_never_did(
 
     world.change(lost)
     jobs["never"].refresh(engine=engine)
-    for out, (stop, how) in ENDS.items():
+    for out, (stop, how, _again) in ENDS.items():
         stopped(monkeypatch, jobs[out], stop, engine)
         if how != "the same job":
             jobs[out] = world.job(out)
     world.change(down)
     jobs["never"].refresh(engine=engine)
-    for out, (stop, how) in ENDS.items():
-        if how == "two stops":
-            stopped(monkeypatch, jobs[out], stop, engine)
+    for out, (_stop, _how, again) in ENDS.items():
+        if again is not None:
+            stopped(monkeypatch, jobs[out], again, engine)
             jobs[out] = world.job(out)
         jobs[out].refresh(engine=engine)
     compare("after the restart")
@@ -301,3 +308,47 @@ def _left(case: Iterable[Step]) -> Iterator[int]:
         have.update(step.adds)
         have.subtract(step.deletes)
     return have.elements()
+
+
+ROW, OTHER = (1, 1, 1), (1, 2, 2)
+AFTER, BETWEEN = "after the sink", "between"
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize(
+    "steps",
+    [
+        # What a refresh reads, where it stops, and the copies purged while the job is down.
+        [(([ROW], [ROW]), BETWEEN, 1)],
+        [(([OTHER], []), BETWEEN, 1)],
+        [(([], [ROW]), BETWEEN, 1)],
+        [(([], [ROW]), AFTER, 1)],
+        [(([], [ROW]), BETWEEN, 1), (([OTHER], []), AFTER, 1)],
+        [(([], [ROW]), AFTER, 0), (([ROW], []), BETWEEN, 1)],
+    ],
+)
+def test_a_copy_purged_around_a_stop_stays_aside(tmp_path, monkeypatch, steps, engine) -> None:
+    """The source has three copies of a row, of which the sink has one. A copy that it
+    deletes leaves the quarantine, and one that it forgets stays."""
+    log: list[tuple[list[Row], list[Row]]] = [([ROW] * 3, [])]
+    purged = 0
+
+    def job() -> Any:
+        @sv.transform(requires={"t": [sv.unique("id")]}, on_violation="quarantine")
+        def good(t: Any) -> Any:
+            return t
+
+        return good(Log(log, purged)).write(DeltaSink(str(tmp_path / "o")))
+
+    going = job()
+    going.refresh(engine=engine)
+    for step, stop, gone in steps:
+        log.append(step)
+        stopped(monkeypatch, going, stop, engine)
+        purged += gone
+        going = job()
+    going.refresh(engine=engine)
+    world = World(tmp_path / "w", "log", "one key")
+    world.root = tmp_path
+    have = Counter(r for step in log for r in step[0]) - Counter(r for step in log for r in step[1])
+    assert world.held("o") == (Counter(have.keys()), have - Counter(have.keys()))

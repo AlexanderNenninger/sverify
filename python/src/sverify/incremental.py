@@ -5061,8 +5061,10 @@ class Pipeline:
         """The sources for which the quarantine table is of a later state than the
         one resumed, with that state's version, until a batch brings them further
         (`_brought_again`)."""
-        self.waiting: dict[str, set[str]] = {}
-        """The rows of `beyond` that only the next batch judges."""
+        self.waiting: dict[str, dict[str, int]] = {}
+        """The copies of `beyond` that a lost batch set aside: only the next batch judges them."""
+        self.sunk: dict[str, Quarantined] = {}
+        """The rows of each source set aside in the state that the sinks have (`aside_stored`)."""
         self.stored_keys: dict[str, dict[str, pa.Table]] = {}
         """By source and label of a required key, the keys of stored rows that a
         source which forgets rows no longer returns (`_claim_keys`)."""
@@ -5405,43 +5407,60 @@ class Pipeline:
         The rules as they are now judge them like the source's own rows."""
         rows = _as_arrow(self.con.get(t))
         seed = self.seed[t] = self.seed[t].fitted(rows.schema)
-        more = self.beyond[t] = _quarantine.lacking(rows, seed, self.store)
         if t in self.ahead:
-            # The refresh that set these aside never reached the sink. Beside a row
+            # The refresh that set the fresh ones aside never reached the sink. Beside a row
             # that the sink has, one may break a key, and only a batch takes it out.
-            policies, at = self.policies.get(t, {}), self.versions[t]
-            self.waiting[t] = {
-                k
-                for k in more
-                if (e := seed.entries[k]).version > at
-                and all(policies.get(c) == "quarantine" for c in e.conditions)
-            }
-        now = [k for k in more if k not in self.waiting.get(t, ())]
-        if now:
-            back = expanded(seed.weighted(now, [more[k] for k in now]))
+            policies, gone = self.policies.get(t, {}), _quarantine.lacking(rows, seed, self.store)
+            waiting = self.waiting[t] = {}
+            for k, e in seed.entries.items():
+                if e.fresh and all(policies.get(c) == "quarantine" for c in e.conditions):
+                    waiting[k] = e.fresh
+                elif k in gone:
+                    seed.entries[k] = replace(e, fresh=0)  # judged now
+            seed = self.sunk[t] = self._seeded(t)
+        more = self.beyond[t] = _quarantine.lacking(rows, seed, self.store)
+        if more:
+            back = expanded(seed.weighted(list(more), list(more.values())))
             put_table(self.con, t, concat([rows, to_schema(back, rows.schema)]))
             register_facts(self.con, t, None)  # they are about the source's rows
 
-    def _hold_forgotten(self, t: str, q: Quarantined, keys: Sequence[Unique]) -> None:
+    def _seeded(self, t: str) -> Quarantined:
+        """The rows of `t` that the state resumed from had set aside."""
+        if t in self.ahead:
+            return self.seed[t].at_sink([label(k) for k in self._rules(t)[1]])
+        return self.seed[t].settled()  # the sink has the others
+
+    def _hold_forgotten(
+        self, t: str, q: Quarantined, kept: pa.Table, keys: Sequence[Unique]
+    ) -> None:
         """Set aside in `q` what a split of the rows of `t` can't tell: the rows
         that wait for a batch, and the copies beside a kept row that the source
         forgot, of which the split has just kept one in its place."""
         if (beyond := self.beyond.get(t)) is None:
             return
-        seed, waiting = self.seed[t], self.waiting.get(t, ())
-        if t not in self.ahead:
-            seed = seed.settled()  # the sink has the others
+        seed = self._seeded(t)
         repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
-            if k in waiting:
-                q.entries[k] = replace(e, let_go=0, deleted=0)
-                beyond[k] = e.copies - have
-            elif have < e.copies and k in repeated:
-                if t in self.ahead and e.version > self.versions[t]:
-                    continue  # the sink still has it
-                q.entries[k] = replace(e, let_go=0, deleted=0)
+            if have < e.copies and k in repeated:
+                q.entries[k] = e
                 beyond[k] = beyond.get(k, 0) + e.copies - have
+        if not (waiting := self.waiting.get(t)):
+            return
+        # A row that the lost batch set aside for a clash left the sink's state for it.
+        beside = self.seed[t].settled().repeated({label(k): k.cols for k in keys})
+        rows = to_schema(rows_of(self.seed[t].weighted(list(waiting))), kept.schema)
+        base = self.store.weights_in(self.store.consolidated(weighted(kept, 1)), rows)
+        for k, b in zip(list(waiting), base.to_pylist(), strict=True):
+            if b and k not in beside:
+                waiting[k] = max(waiting[k] - b, 0)
+        for k, n in waiting.items():
+            if not n:
+                continue
+            have = q.entries[k].copies if k in q.entries else 0
+            e = replace(self.seed[t].entries[k], let_go=0, deleted=0, fresh=0)
+            q.entries[k] = replace(e, copies=have + n)
+            beyond[k] = beyond.get(k, 0) + n
 
     def _claim_keys(self, view: IncrementalView, query: ir.Table | str, stored: pa.Table) -> None:
         """Count the keys of the rows that `view` resumed from (`stored`) as present,
@@ -5484,14 +5503,12 @@ class Pipeline:
         """Set aside again the rows of `t` that an earlier run set aside, where the
         source forgot the stored row with the same `key` and so returns them alone.
         `stored` has the stored rows' keys, by label."""
-        if (seed := self.seed.get(t)) is None:
+        if t not in self.seed:
             return
+        seed, waiting = self._seeded(t), self.waiting.get(t, {})
         rows = _as_arrow(self.con.get(t))
         q, beyond = self.quarantined.get(t), self.beyond.get(t, {})
         cols = {label(c): c.cols for c in self._rules(t)[1]}
-        if t not in self.ahead:
-            seed = seed.settled()  # the sink has the others
-        alone = seed.repeated(cols)
         hits = {
             c: set(self.store.key_indices(rows, ks.column_names, ks).to_pylist())
             for c, ks in stored.items()
@@ -5505,22 +5522,14 @@ class Pipeline:
                 continue
             if not cols.keys() & set(e.conditions):
                 continue  # let go: it passes the row rules that set it aside
-            # After a lost batch the table can't say whether the row is the stored one,
-            # which has every key of its own stored.
-            itself = t in self.ahead and KEY_STORED not in e.reason
-            itself = itself and all(i in at for at in hits.values())
-            if itself and k not in alone:
-                # The batch set aside every copy, for a clash: also the stored one.
-                e = replace(e, copies=e.copies - 1)
             aside = q.entries[k].copies if q is not None and k in q.entries else 0
             returned = 1 + aside - beyond.get(k, 0)
             if returned > e.copies:
                 continue
-            if itself and returned > 0:
-                continue  # the lost batch may have brought the other copies
             if key not in e.conditions:
                 why = _quarantine.stored_reason(row, stored[key].column_names)
                 e = replace(e, conditions=[key], reason=why)
+            e = replace(e, copies=e.copies + waiting.get(k, 0))
             found[i] = k, e
             beyond[k] = e.copies - returned
             if not beyond[k]:
@@ -5533,49 +5542,49 @@ class Pipeline:
         mine = _is_in(_indices(rows.num_rows), pa.array(list(found), pa.int64()))
         put_table(self.con, t, rows.filter(_call("invert", mine)))
 
-    def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:
-        """The rows set aside, and those of `before`, the quarantine table's rows, that
-        no longer are, from sources that forget rows. The table keeps such a row until
-        the sink is written: a stop in between leaves it in both, not in neither."""
+    def aside_stored(self) -> None:
+        """The sinks have the state that the pipeline has."""
+        for t in {**self.seed, **self.quarantined}.keys() - self.ahead.keys():
+            q = self.sunk[t] = self.quarantined.get(t) or Quarantined(self.seed[t].schema)
+            q.deleted = {}
+
+    def aside_since_sink(self) -> dict[str, Quarantined]:
+        """The rows set aside, with what changed since the state that the sink has
+        (`Quarantined.since`), from sources that forget rows. The quarantine table keeps a row
+        that is let go until the sink is written: a stop in between leaves it in both, not in
+        neither."""
         out = dict(self.quarantined)
-        for t, old in before.items():
-            if t in self.sources and forgets(self.sources[t]):
+        for t in [t for t in {**self.seed, **self.sunk} if t in self.sources]:
+            if forgets(self.sources[t]):
+                old = self.sunk[t] if t in self.sunk else self.seed[t]
                 now = self.quarantined.get(t) or Quarantined(old.schema)
-                out[t] = now.with_more(old)
+                out[t] = now.since(old, self.ahead.get(t, self.versions[t]))
         return out
 
     def _brought_again(
         self, t: str, ch: pa.Table, given: pa.Table
     ) -> tuple[pa.Table, Quarantined | None]:
-        """The change `ch`, the first after a stop between the quarantine's
-        write and the sink's, and the rows set aside before it. It may bring rows
-        again that the quarantine table had: each counts once, by the larger number.
-        `given` is `ch` before its deletes took out copies that it adds: such a copy
-        may be one of the lost batch's (#6681)."""
-        q, more = self.quarantined.get(t), self.beyond.get(t)
-        if t not in self.ahead or not more:
+        """The change `ch`, the first after a stop between the quarantine's write and the
+        sink's, and the rows set aside before it. It may bring again the copies that the lost
+        batch set aside (`waiting`): each counts once. `given` is `ch` before its deletes took
+        out copies that it adds, as they may be the lost batch's (#6681). A copy that it
+        doesn't bring is forgotten, or was deleted and never named; it stays set aside."""
+        q, waiting = self.quarantined.get(t), self.waiting.get(t)
+        if t not in self.ahead or not waiting or q is None:
             return ch, q
-        keys, seed = list(more), self.seed[t]
-        rows = rows_of(seed.weighted(keys))
+        q, keys = q.copy(), list(waiting)
         added = self.store.consolidated(positive(given))
-        brought = self.store.weights_in(added, to_schema(rows, rows_of(ch).schema))
-        kept = self.store.consolidated(weighted(_as_arrow(self.con.get(t)), 1))
-        base = self.store.weights_in(kept, to_schema(rows, rows_of(kept).schema))
-        beside = seed.repeated({label(c): c.cols for c in self._rules(t)[1]})
-        q = None if q is None else q.copy()
-        add = []
-        for k, n, b in zip(keys, brought.to_pylist(), base.to_pylist(), strict=True):
-            e = None if q is None else q.entries.pop(k, None)
-            aside = 0 if e is None else e.copies
-            left = max(aside - more[k], 0)  # the split kept the others
-            if q is not None and e is not None and left:
+        rows = to_schema(rows_of(self.seed[t].weighted(keys)), rows_of(ch).schema)
+        brought = self.store.weights_in(added, rows).to_pylist()
+        for k in keys:
+            if not waiting[k]:
+                continue
+            e = q.entries.pop(k)
+            if left := e.copies - waiting[k]:
                 q.entries[k] = replace(e, copies=left)
-            returned = b + aside - more[k]
-            # A copy in the base table is one of those set aside, unless they were beside it.
-            had = aside + (b if k in beside and not seed.entries[k].let_go else 0)
-            add.append(max(returned + n, had) - b - left - n)
-        again = seed.weighted(keys, add)
-        return self.store.consolidated(ch, to_schema(again, ch.schema)), q
+        again = [max(waiting[k] - n, 0) for k, n in zip(keys, brought, strict=True)]
+        back = to_schema(self.seed[t].weighted(keys, again), ch.schema)
+        return self.store.consolidated(ch, back), q
 
     def _split_first(self, t: str) -> None:
         """Set aside the rows of `t` that break its preconditions, on the
@@ -5594,7 +5603,7 @@ class Pipeline:
             check=self._row_check(t),
         )
         self._judge(t, list(q.entries.values()))
-        self._hold_forgotten(t, q, keys)
+        self._hold_forgotten(t, q, kept, keys)
         put_table(self.con, t, kept)
         self.inputs.pop(t, None)  # sealed again at the next refresh
         self.kept.pop(t, None)
@@ -5987,6 +5996,9 @@ class Pipeline:
                 s._settle(v)
             if v._sinks and all(s._holds(v) for s in v._sinks):
                 v.committed_latest = v._latest_read()
+        at_sinks = [s._holds(v) for v in self._views for s in v._sinks]
+        if at_sinks and all(at_sinks):
+            self.aside_stored()
 
     def _check_batch(
         self,
