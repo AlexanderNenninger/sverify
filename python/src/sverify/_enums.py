@@ -76,13 +76,20 @@ def ibis_type(t: Any) -> Any:
 
 def holds_enum(t: Any) -> bool:
     """Whether `t` is marked text, or holds some."""
+    return holds(t, lambda x: isinstance(x, Enum))
+
+
+def holds(t: Any, leaf: Callable[[Any], bool]) -> bool:
+    """Whether `leaf` is true of the type `t`, or of one inside a list, map or struct."""
     if t.is_array():
-        return holds_enum(t.value_type)
-    if t.is_map():
-        return holds_enum(t.key_type) or holds_enum(t.value_type)
-    if t.is_struct():
-        return any(map(holds_enum, t.types))
-    return isinstance(t, Enum)
+        inner = [t.value_type]
+    elif t.is_map():
+        inner = [t.key_type, t.value_type]
+    elif t.is_struct():
+        inner = t.types
+    else:
+        return leaf(t)
+    return any(holds(x, leaf) for x in inner)
 
 
 def listed(t: Any) -> str | None:
