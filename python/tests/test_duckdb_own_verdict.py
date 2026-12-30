@@ -484,24 +484,83 @@ def test_a_variance_is_proved_unless_it_may_meet_a_nan(fn, window):
     assert refused.errors and bool(dd3) is fn.endswith("_pop")
 
 
-@pytest.mark.parametrize("fn", VARIANCES)
-def test_a_population_variance_of_means_is_refused(fn):
-    """DuckDB adds the doubles of a mean in an order of its own, so the checker doesn't take the
-    exact mean's range for its value."""
-    report = sv.verify(
-        f"SELECT {fn}(m) AS s FROM (SELECT g, avg(x) AS m FROM t GROUP BY g)",
-        tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
-        requires={"t": ["x IS NULL OR x BETWEEN -1000 AND 1000"]},
+#: Per case, an expression over the means `a` of `x` and `b` of `y`, `x`'s largest value, and the
+#: rows whose native statistic is NaN (ruling 665, C6). The last makes the infinity by rounding: the
+#: mean of three equal values is above them, and the product past the largest double.
+EDGE = 3.9001979951054198
+INFINITE = {
+    "a sum overflows": ("a", 1.7e308, [1.7e308, 1.7e308]),
+    "scaled back": ("a * 1e-300", 1.7e308, [1.7e308, 1.7e308]),
+    "a product rounds past the largest double": ("a * 4.609235575010149e307", EDGE, [EDGE] * 3),
+}
+
+
+def _of_means(call: str, most: float) -> sv.Report:
+    return sv.verify(
+        f"SELECT {call} AS s FROM (SELECT g, avg(x) AS a, avg(y) AS b FROM t GROUP BY g)",
+        tables={"t": {"g": "BIGINT", "x": "DOUBLE", "y": "DOUBLE"}},
+        requires={
+            "t": [
+                f"x IS NOT NULL AND x BETWEEN {-most!r} AND {most!r}",
+                "y IS NOT NULL AND y BETWEEN -10 AND 10",
+                sv.max_rows(1000),
+            ]
+        },
         semantics="duckdb",
         counterexamples=0,
     )
-    assert any("single NaN or infinity" in str(e) for e in report.errors) is fn.endswith("_pop")
+
+
+@pytest.mark.parametrize("case", INFINITE)
+@pytest.mark.parametrize("fn", [*VARIANCES, "covar_pop", "covar_samp"])
+def test_a_statistic_of_an_infinity_duckdb_makes_is_refused(fn, case):
+    """The reference's argument is finite, so the plan has no domain error."""
+    arg, most, xs = INFINITE[case]
+    call = f"{fn}({arg}, b)" if fn.startswith("covar") else f"{fn}({arg})"
+    con = duckdb.connect()
+    con.execute("CREATE TABLE t (g BIGINT, x DOUBLE, y DOUBLE)")
+    con.executemany("INSERT INTO t VALUES (?, ?, ?)", [(1, x, 1.0) for x in xs] + [(2, 1.0, 2.0)])
+    [(native,)] = con.execute(
+        f"SELECT {call} FROM (SELECT g, avg(x) AS a, avg(y) AS b FROM t GROUP BY g)"
+    ).fetchall()
+    assert math.isnan(native)
+    errors = [str(e) for e in _of_means(call, most).errors if e.kind == "own_raise"]
+    assert any("single NaN or infinity" in e or "overflow to infinity" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("fn", VARIANCES)
+def test_a_variance_of_small_means_is_proved(fn):
+    """No sum of them overflows, so DuckDB's own means are finite, and the run gives its value."""
+    report = _of_means(f"{fn}(a)", 1000.0)
+    assert not report.errors
+    data = pa.table({"g": [1, 1, 1, 2], "x": [0.1, 0.1, 0.1, 5.0], "y": [1.0, 1.0, 1.0, 2.0]})
+    own, con = duckdb.connect(), sv.connect()
+    own.register("t", data)
+    con.put("t", data)
+    [(native,)] = own.sql(
+        f"SELECT {fn}(a) FROM (SELECT g, avg(x) AS a FROM t GROUP BY g)"
+    ).fetchall()
+    [row] = report.run(con, "duckdb").to_pylist()
+    # DuckDB adds the two means up in either order.
+    assert math.isfinite(native) and math.isclose(row["s"], native, rel_tol=1e-12)
+
+
+@pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
+def test_a_population_variance_of_means_that_may_be_nan_is_refused(fn):
+    report = sv.verify(
+        f"SELECT {fn}(a) AS s FROM (SELECT g, avg(x) AS a FROM t GROUP BY g)",
+        tables={"t": {"g": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x IS NULL OR isnan(x) OR x BETWEEN -1000 AND 1000"]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert any("single NaN or infinity" in str(e) for e in report.errors), report.errors
 
 
 @pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
 def test_dd_3_a_population_variance_of_one_nan_is_zero_on_duckdb(fn):
-    """When DuckDB fixes DD-3 this fails: then take out `Epsilon.ownVariances` and the guard
-    `nan_through` (#6362)."""
+    """When DuckDB fixes DD-3 this fails: then take out DD-3's case of
+    `Epsilon.ownStatistics` and the guard `nan_through` (#6362)."""
     data = pa.table({"x": pa.array([math.nan])})
     own, con = duckdb.connect(), sv.connect()
     own.register("t", data)

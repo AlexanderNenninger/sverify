@@ -242,7 +242,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
     def merge(
         self, plan: str, schema: pa.Schema, a: State, b: State, *, keep: bool
     ) -> State | pa.Table:
-        from sverify.engines.parts import MERGE_A, MERGE_B
+        from sverify.engines.parts import MERGE_A, MERGE_B, to_schema
         from sverify.engines.plan import engine_plan
         from sverify_duckdb import engine as duckdb_engine
 
@@ -254,7 +254,7 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         if keep:
             return duckdb_engine.run(plan, tables, keep=True)
         out = duckdb_engine.run(plan, tables)
-        return out.rename_columns(schema.names).cast(schema)
+        return to_schema(out.rename_columns(schema.names), schema)
 
     def kept(self, table: pa.Table) -> State:
         return self.keep_table(table)

@@ -90,6 +90,7 @@ from sverify import _quarantine
 from sverify._duration import Duration, duration
 from sverify._lineage import same_table
 from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
+from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
 from sverify.contracts import Fact
@@ -310,7 +311,7 @@ def _version(s: IcebergSnapshot | None) -> int:
 def _read(t: Table, s: IcebergSnapshot | None) -> pa.Table:
     """The rows of snapshot `s` in `t`'s schema, by field id (pyiceberg's
     scan of a snapshot has the schema it was written under)."""
-    return _scan(t, list(_tasks(t, s).values())).cast(_arrow_schema(t))
+    return to_schema(_scan(t, list(_tasks(t, s).values())), _arrow_schema(t))
 
 
 def _live_entries(t: Table, s: IcebergSnapshot | None) -> list[dict[str, Any]]:
@@ -728,6 +729,8 @@ class IcebergSource(_TableSource):
             `"quarantine"`, `"hold"`, or None (`"error"`).
     """
 
+    _least_integer = pa.int32()
+
     _by_pyiceberg = True
     """Its rows may have come through pyiceberg's projection (`known_changes`, #5794, #6578)."""
 
@@ -849,7 +852,7 @@ class IcebergSource(_TableSource):
         keep = self._keep_entries(t, files)
         paths = {e["data_file"]["file_path"] for e in keep}
         tasks = [task for p, task in _tasks(t, s).items() if p in paths]
-        return self._filter(_scan(t, tasks).cast(_arrow_schema(t))), keep
+        return self._filter(to_schema(_scan(t, tasks), _arrow_schema(t))), keep
 
     def snapshot(self, version: int | None = None) -> Snapshot:
         """The table's rows at a snapshot, with what its metadata says about
@@ -1081,8 +1084,8 @@ class IcebergSource(_TableSource):
             ops = sorted({str(s.summary.operation.value) for s in between if s.summary})
             try:
                 gone, came = _changed_tasks(t, old, current)
-                before = self._filter(_scan(t, gone).cast(schema))
-                after = self._filter(_scan(t, came).cast(schema))
+                before = self._filter(to_schema(_scan(t, gone), schema))
+                after = self._filter(to_schema(_scan(t, came), schema))
             except Exception as e:
                 return self._full(
                     since,
@@ -1126,7 +1129,7 @@ class IcebergSource(_TableSource):
         return SourceBatch.from_changes(
             since,
             end,
-            inserts=self._filter(inserted.cast(schema)),
+            inserts=self._filter(to_schema(inserted, schema)),
             facts=self._facts(t, end, added, f"file stats @v{end} (new files)"),
             snapshot_facts=snapshot_facts,
             assumes=f"Δ trusted as the files Iceberg appends v{since}→v{end} added",

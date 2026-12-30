@@ -37,6 +37,8 @@ from urllib.parse import unquote, urlparse
 
 import pyarrow as pa
 
+from sverify._to_schema import _is_list
+
 if TYPE_CHECKING:
     import duckdb
     from pyarrow.fs import S3FileSystem
@@ -375,10 +377,6 @@ def _is_text(t: pa.DataType) -> bool:
 
 def _is_binary(t: pa.DataType) -> bool:
     return pa.types.is_binary(t) or pa.types.is_large_binary(t) or pa.types.is_binary_view(t)
-
-
-def _is_list(t: pa.DataType) -> bool:
-    return pa.types.is_list(t) or pa.types.is_large_list(t)
 
 
 def schema_mismatches(expected: pa.Schema, actual: pa.Schema) -> list[Mismatch]:

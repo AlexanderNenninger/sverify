@@ -31,6 +31,7 @@ import pyarrow.compute as pc
 from sverify._cursor import same_cursor
 from sverify._pipe import Pipeable
 from sverify._retention import SinkKept
+from sverify._to_schema import to_schema
 from sverify._weighted import ChangeLog, split, weighted, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (
@@ -555,7 +556,7 @@ class Source(Pipeable, ABC):
         table = as_arrow(data)
         try:
             picked = table.select(schema.names)
-            fitted = picked.cast(schema)
+            fitted = to_schema(picked, schema)
             for col, back, f in zip(picked.columns, fitted.columns, schema, strict=True):
                 if pa.types.is_floating(col.type):  # text and decimals are cast as before
                     _check_fits(col, back, f)  # Arrow rounds a double to a float (#5747)

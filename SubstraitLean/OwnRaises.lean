@@ -132,6 +132,12 @@ def raisingArgs (doubles : Bool) : Expr → List Expr
     else []
   | _ => []
 
+/-- The expressions whose values the aggregate reads: both of a pair. -/
+def _root_.Substrait.Measure.sides (m : Measure) : List Expr :=
+  match m.arg with
+  | .bin .pair x y => [x, y]
+  | x => [x]
+
 /-- What an aggregate may raise over the engine's own values of its argument, described by `value`:
 an integer or decimal `SUM` past its type, on at most `rows` rows. -/
 def sumIssues (value : Expr → AVal) (exact : Expr → Bool) (rows : Nat) (m : Measure) :
@@ -168,6 +174,30 @@ structure OwnIssues where
 def movingOptions (cat : Catalog) (X : List String) (root : Rel) : List String :=
   X.filter fun o => !raiseOptions.contains o && !(o == "float_to_int" && castsWhole cat root)
 
+/-- Is the call the reference's function of the engine's own operands, where the options `X` move
+values? -/
+def sameCall (E : EngineProfile) (X : List String) : Expr → Bool :=
+  let S := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
+  fun
+    | .un f _ => !S.call (.un f)
+    | .bin f _ _ => !S.call (.bin f)
+    | .hof _ _ _ => false
+    | _ => true
+
+/-- **What the engine `E`'s own values of the columns of `r` may be** where the options `X` move
+them, `env` the reference's description. `sized` is `engineMeasure`'s: with it, a sum or mean keeps a
+size only where no addition can overflow (`smallSize`), so a value without `±∞` here is finite on
+the engine. -/
+def ownValues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (T : WindowKeys) (X : List String) (r : Rel) (env : List AVal)
+    (sized : Bool) : List AVal :=
+  let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
+  -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
+  let t' := r.taint (TaintSources.ofReset E.table
+    (X.filter fun o => !describedOptions.contains o && o != "float_to_int")) cat
+  (engineEnv es E.name cat A F T (describedRows S' cat r) sized (some (sameCall E X))).zipIdx.map
+    fun (a, k) => if t'.col k then anyOfKind (env.getD k AVal.top) else a
+
 /-- **What the plan may raise on the engine `E`'s own values** where the options `X` move them, beside
 the issues of its exact ones. An operation that overflows to `±∞` raises nothing itself: that is
 the engine's value there (ruling 200 A4 (2)), of a sum too: the size of a sum or mean is read only
@@ -178,33 +208,19 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
   if X.isEmpty then ⟨[], false⟩ else
   let X := movingOptions cat X root
   let S := TaintSources.ofReset E.table X
-  let S' := TaintSources.ofReset E.table (X.filter fun o => !describedOptions.contains o)
-  -- `Expr.ownAbs` describes a cast's value, but not which rows a condition on it keeps.
-  let S'' := TaintSources.ofReset E.table
-    (X.filter fun o => !describedOptions.contains o && o != "float_to_int")
   -- What `agg_nulls` moves is described by the engines' facts, where the profile allows any value
   -- (`MeasureExtra`): no theorem covers it (ruling 655).
   let N := TaintSources.ofReset E.table (X.filter (· == "agg_nulls"))
-  -- Every other call is the reference's function of the engine's own operands.
-  let same : Expr → Bool
-    | .un f _ => !S'.call (.un f)
-    | .bin f _ _ => !S'.call (.bin f)
-    | .hof _ _ _ => false
-    | _ => true
+  let same := sameCall E X
   let found : List SiteIssues := (raiseSites cat false root).map fun s =>
     let t := s.input.taint S cat
-    let t' := s.input.taint S'' cat
     let nulls := s.input.taint N cat
     -- Other rows give a value that reads a column of theirs other values, a constant none.
     let exact (y : Expr) : Bool := (!t.rows || y.cols.isEmpty) && !y.tainted S t
     if s.exprs.all exact && s.measures.all (exact ·.arg) then {} else
       let env := s.input.aeval cat A F T true
-      let rows := describedRows S' cat s.input
-      let described (sized : Bool) : List AVal :=
-        (engineEnv es E.name cat A F T rows sized (some same)).zipIdx.map fun (a, k) =>
-          if t'.col k then anyOfKind (env.getD k AVal.top) else a
-      let eenv := described false
-      let senv := described true
+      let eenv := ownValues es E cat A F T X s.input env false
+      let senv := ownValues es E cat A F T X s.input env true
       let own := ownCols es E.name cat A F T s.input
       -- A condition on what `agg_nulls` moves may narrow a column that it doesn't name.
       let byRule (y : Expr) : Bool := !exact y &&
@@ -222,22 +238,25 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
           (s.measures.flatMap (infIssues (·.ownAbs same eenv []) exact n)).map fun (i, e) => (i, e, s.what)
         reads := s.exprs.any fun x => !(moved true x).isEmpty
         byRule := s.exprs.any (fun x => (moved false x).any byRule) ||
-          s.measures.any fun m => m.fn = .sum && byRule m.arg }
+          s.measures.any fun m => (m.fn matches .sum | .var _ _ | .cov _) && m.sides.any byRule }
   -- Inner positions come first: an overflow counts where a later one reads.
   let rec kept : List SiteIssues → List (Issue × Expr × String)
     | [] => []
     | s :: rest => s.issues ++ (if rest.any fun r => r.reads then s.overflows else []) ++ kept rest
   ⟨(kept found).eraseDups, found.any (·.byRule)⟩
 
+/-- The doubles that are no number, of those `a` may hold. -/
+def _root_.Substrait.AVal.nonFinite (a : AVal) : List Int :=
+  if a.nk.isNone || a.nk == some .float then
+    [FloatCode.nan, FloatCode.posInf, FloatCode.negInf].filter a.has
+  else []
+
 /-- May the aggregate meet the one input of `stat_degenerate` where the reference has a value, not
 NULL (`AggFn.degenerate`): a `VAR_POP` or `STDDEV_POP` of one NaN or infinity? `a` describes its
 argument. -/
 def _root_.Substrait.AggFn.mayMeetOneNonFinite : AggFn → AVal → Bool
-  | .var sample sqrt, a =>
-    (a.nk.isNone || a.nk == some .float) &&
-      [FloatCode.nan, FloatCode.posInf, FloatCode.negInf].any fun c =>
-        a.has c && (AggFn.var sample sqrt).degenerate [.float c] &&
-          varOf sample sqrt [.float c] != Value.null
+  | .var sample sqrt, a => a.nonFinite.any fun c =>
+      (AggFn.var sample sqrt).degenerate [.float c] && varOf sample sqrt [.float c] != Value.null
   | _, _ => false
 
 /-- Does the engine's translation guard the group `g` at `stat_degenerate`? The user's own SQL has no
@@ -245,23 +264,37 @@ such guard, so the engine's value may differ there. -/
 def guardsDegenerate (E : EngineProfile) (g : String) : Bool :=
   E.obs.any fun (g', o, r) => g' == some g && o == "stat_degenerate" && r.shim.isSome
 
-/-- **The population variances whose value on the engine `E` may be 0 where the reference's is NaN**,
-each argument with its position (DD-3, duckdb-var-pop-one-value; ruling 662, R2). It asks an engine
-whose row at `stat_degenerate` names a guard: its translation writes the guard, the user's own SQL
-has none. One is cleared only where no option of `X` moves its argument or its rows, and the argument
-is neither NaN nor infinite there. Remove this check with the guard, once DD-3 is fixed on every
-DuckDB version that sverify supports (#6362). -/
-def ownVariances (E : EngineProfile) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (X : List String) (root : Rel) : List (Expr × String) :=
-  if !guardsDegenerate E "agg.var" then [] else
+/-- **The statistics whose value on the engine `E` may be none the reference allows**, each
+argument with the reason and its position, by the engine's own description of the argument
+(`ownValues`):
+* `"degenerate variance"`: a population's variance of one NaN or infinity, 0 there and NaN here
+  (DD-3, duckdb-var-pop-one-value; ruling 662, R2). It asks an engine whose row at `stat_degenerate`
+  names a guard: its translation writes the guard, the user's own SQL has none. Remove this case with
+  the guard, once DD-3 is fixed on every DuckDB version that sverify supports (#6362).
+* `"statistic of an infinity"`: a variance or covariance whose argument is finite in the reference and
+  may be a NaN or an infinity on the engine, such as a mean whose sum overflows there (ruling 665,
+  C1). The engine's statistic is then NaN. -/
+def ownStatistics (es : List EngineProfile) (E : EngineProfile) (cat : Catalog)
+    (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (X : List String)
+    (root : Rel) : List (String × Expr × String) :=
+  let guarded := guardsDegenerate E "agg.var"
+  let X := movingOptions cat X root
+  let S := TaintSources.ofReset E.table X
   (raiseSites cat false root).flatMap fun s =>
-    let asked := s.measures.filter (·.fn.mayMeetOneNonFinite AVal.top)
+    let asked := s.measures.filter (·.fn matches .var _ _ | .cov _)
     if asked.isEmpty then [] else
-      let S := TaintSources.ofReset E.table (movingOptions cat X root)
       let t := s.input.taint S cat
       let env := s.input.aeval cat A F T true
-      (asked.filter fun m => m.fn.mayMeetOneNonFinite
-        (if t.rows || m.arg.tainted S t then AVal.top else m.arg.absD env [])).map fun m => (m.arg, s.what)
+      let senv := ownValues es E cat A F T X s.input env true
+      asked.filterMap fun m =>
+        let own (x : Expr) : AVal :=
+          if (t.rows && !x.cols.isEmpty) || x.tainted S t then x.ownAbs (sameCall E X) senv []
+          else x.absD env []
+        if guarded && m.fn.mayMeetOneNonFinite (own m.arg) then
+          some ("degenerate variance", m.arg, s.what)
+        else if m.sides.any fun x => (own x).nonFinite.any fun c => !(x.absD env []).has c then
+          some ("statistic of an infinity", m.arg, s.what)
+        else none
 
 /-- **The correlations of the plan, where the engine `E`'s own value may differ from the reference's**
 (ruling 665, R3): DuckDB gives NaN for one pair, for a side whose values are all equal, where the
@@ -273,8 +306,8 @@ def ownCorrelations (E : EngineProfile) (cat : Catalog) (root : Rel) : List (Exp
     (s.measures.filter (·.fn == .corr)).map fun m => (m.arg, s.what)
 
 /-- `ownIssues` of a parsed request, as the report's `"raises"`: each issue the report doesn't
-list, by its kind, expression, function and position, and `"raises_tested"`. `ownVariances` and `ownCorrelations` are listed there too, as `"degenerate variance"` and
-`"degenerate correlation"`. -/
+list, by its kind, expression, function and position, and `"raises_tested"`. `ownStatistics` are
+listed there too, by their reason, and `ownCorrelations` as `"degenerate correlation"`. -/
 def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X : List String)
     (report : Json) : List (String × Json) :=
   match P.I? with
@@ -294,14 +327,12 @@ def ownIssuesJson (es : List EngineProfile) (E : EngineProfile) (P : Parsed) (X 
           | some r => toJson r.name
           | none => Json.null),
         ("at", toJson what)]
-    let degenerate (kind : String) (found : List (Expr × String)) : List Json :=
-      found.eraseDups.map fun (e, what) =>
-        Json.mkObj [("kind", toJson kind), ("expr", toJson e.render), ("function", Json.null),
-          ("at", toJson what)]
-    let statistics := degenerate "degenerate variance" (ownVariances E cat A F T X root) ++
-      degenerate "degenerate correlation" (ownCorrelations E cat root)
-    [("raises", Json.arr (rows ++ statistics).toArray),
-      ("raises_tested", toJson found.byRule)]
+    let statistics := ownStatistics es E cat A F T X root ++
+      (ownCorrelations E cat root).map fun (e, what) => ("degenerate correlation", e, what)
+    let statistics := statistics.eraseDups.map fun (kind, e, what) =>
+      Json.mkObj [("kind", toJson kind), ("expr", toJson e.render), ("function", Json.null),
+        ("at", toJson what)]
+    [("raises", Json.arr (rows ++ statistics).toArray), ("raises_tested", toJson found.byRule)]
 
 /-! ## The check of the assumed preconditions, over rows and values the engine chose (#5272, #5615)
 
@@ -465,8 +496,8 @@ private def raisesOn (r : Rel) (X : List String := ["sum_order"]) (most : Float 
 private def variancesOn (r : Rel) (x : AVal) (X : List String := []) : List Expr :=
   letI := Boxes.Ambient.none
   (builtinEngines.filter (·.name == "duckdb")).flatMap fun E =>
-    (ownVariances E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => []) WindowKeys.none X r).map
-      (·.1)
+    (ownStatistics builtinEngines E (fun _ => ⟨2, []⟩) (fun _ => [AVal.top, x]) (fun _ => [])
+      WindowKeys.none X r).map (·.2.1)
 private def varOver (r : Rel) (sample sqrt : Bool) (e : Expr) : Rel :=
   .aggregate r [.field 0] [{ fn := .var sample sqrt, arg := e }]
 private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
@@ -476,13 +507,20 @@ private def upTo (hi : Int) (lo : Int := FloatCode.ofInt 0) : AVal :=
     [upTo FloatCode.nan, upTo FloatCode.posInf, upTo (FloatCode.ofInt 9) FloatCode.negInf, AVal.top].all
       fun x => variancesOn (varOver (.read "t") false sqrt (.field 1)) x == [.field 1] &&
         variancesOn (varOver (.read "t") true sqrt (.field 1)) x == []
--- The same over a window. An argument that DuckDB adds up in its own order is refused, however
--- small the reference's is.
+-- The same over a window.
 #guard variancesOn (.window (.read "t") [0] [] [.agg { fn := .var false false, arg := .field 1 } [] .all])
   (upTo FloatCode.nan) == [.field 1]
-#guard variancesOn (varOver means false false (.field 1)) (upTo (FloatCode.ofInt 9)) ["sum_order"] ==
-  [.field 1]
-#guard variancesOn (varOver means false false (.field 1)) (upTo (FloatCode.ofInt 9)) == []
+-- An argument that DuckDB adds up in its own order is described by DuckDB's own values: finite where
+-- no sum can overflow, and maybe infinite where one can, for a sample and a covariance too (ruling
+-- 665, C1). The same with nothing moved is the reference's.
+#guard [false, true].all fun sample =>
+  let on (x : AVal) (X : List String) : List Expr :=
+    variancesOn (varOver means sample false (.field 1)) x X
+  let big := AVal.join (upTo (FloatCode.ofFloat 1.7e308)) (upTo 0 (FloatCode.ofFloat (-1.7e308)))
+  let cov : Rel := .aggregate means [] [{ fn := .cov sample, arg := .bin .pair (.field 1) (dbl 1) }]
+  on (upTo (FloatCode.ofInt 9)) ["sum_order"] == [] && on big ["sum_order"] == [.field 1] &&
+    on big [] == [] && (variancesOn cov big ["sum_order"]).length == 1 && variancesOn cov big == [] &&
+    variancesOn cov (upTo (FloatCode.ofInt 9)) ["sum_order"] == []
 -- A correlation is always listed on DuckDB, over a window too, and a covariance never (ruling 665).
 private def pairsOver (f : AggFn) (window : Bool) : Rel :=
   let pair : Expr := .bin .pair (.field 1) (.field 1)

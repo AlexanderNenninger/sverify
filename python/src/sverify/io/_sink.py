@@ -26,6 +26,7 @@ from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
 from sverify._scan import Native, Scan, widens
 from sverify._state import arrow_of
+from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning, UnsupportedError
 from sverify._weighted import (
     ChangeLog,
@@ -235,11 +236,13 @@ class SinkChange:
         assert self._change is not None
         return self._change
 
-    @property
+    @cached_property
     def _reported(self) -> Mapping[str, dt.DataType]:
         """The types the node's report gives its columns; none without a report, or once
         a table it reads holds a number column at a type the reports don't cover: the
-        reports are those of the schemas that the node was built over."""
+        reports are those of the schemas that the node was built over. An Iceberg table holds
+        a SMALLINT or TINYINT as INTEGER, its smallest integer, so INTEGER covers them there
+        (#6618); in another format it says that the column has been widened."""
         view = self._view
         if view._prov is None:
             return {}
@@ -250,10 +253,10 @@ class SinkChange:
                 if not view.con.has(table := p.inputs.get(name, name)):
                     continue  # another step's result
                 now = view.con.schema(table)
+                least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
                 for c, t in schema.items():
-                    if _number(t.to_pyarrow()) and not (
-                        c in now.names and widens(now.field(c).type, t.to_pyarrow())
-                    ):
+                    want = _at_least(t.to_pyarrow(), least)
+                    if _number(want) and not (c in now.names and widens(now.field(c).type, want)):
                         return {}
         return view._prov.report.output
 
@@ -1101,11 +1104,11 @@ class Sink:
     def _change_onto(self, view: IncrementalView, rows: pa.Table) -> pa.Table:
         """The change from the sink's `rows` in the view's open buckets to
         its state, as a weighted table."""
-        rows = rows.select(view.schema.names).cast(view.schema)
+        rows = to_schema(rows.select(view.schema.names), view.schema)
         if view.retired_through is not None:
             assert view.retention is not None
             rows = after(rows, view.retention.column, view.retired_through)
-        state = expanded(arrow_of(view.state)).cast(view.schema)
+        state = to_schema(expanded(arrow_of(view.state)), view.schema)
         return arrow_of(view._merge(weighted(state, 1), weighted(rows, -1)))
 
     def _onto_retired(
@@ -1144,7 +1147,7 @@ class Sink:
         try:
             version, own = source._recorded_rows()
             old, new = (
-                through(t.select(view.schema.names).cast(view.schema), column, last)
+                through(to_schema(t.select(view.schema.names), view.schema), column, last)
                 for t in (own, rows)
             )
         except Exception:  # noqa: BLE001 - its files were vacuumed, or a column is gone
@@ -1208,8 +1211,8 @@ class Sink:
             return
         if view.retired_through is not None:
             # The view's rows are its open buckets; the kept table has them all.
-            old = weighted(before.cast(table.schema), 1)
-            table = expanded(view.store.consolidated(old, since)).cast(table.schema)
+            old = weighted(to_schema(before, table.schema), 1)
+            table = to_schema(expanded(view.store.consolidated(old, since)), table.schema)
         kept.put(table, split(since), at)
 
 
@@ -1509,6 +1512,15 @@ def _number(t: pa.DataType) -> str | None:
     while pa.types.is_list(t) or pa.types.is_large_list(t):
         t = t.value_type
     return "int" if pa.types.is_signed_integer(t) else None
+
+
+def _at_least(t: pa.DataType, least: pa.DataType | None) -> pa.DataType:
+    """`t` as a format holds it whose smallest integer is `least`, also in a list."""
+    if least is None or _number(t) != "int":
+        return t
+    if pa.types.is_signed_integer(t):
+        return least if widens(t, least) else t
+    return pa.list_(_at_least(t.value_type, least))
 
 
 def sink_types(
@@ -1937,7 +1949,7 @@ class _Kept:
         empty = table.schema.empty_table()
 
         def rows(tables: list[pa.Table | None]) -> pa.Table:
-            kept = [t.cast(table.schema) for t in tables if t is not None]
+            kept = [to_schema(t, table.schema) for t in tables if t is not None]
             return pa.concat_tables([*kept, empty])
 
         return SourceBatch.from_changes(

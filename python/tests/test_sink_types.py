@@ -78,19 +78,19 @@ def _on(engine: str) -> Any:
     return session()  # skips without pyspark or a JVM
 
 
-def _sink(kind: str, tmp_path):
+def _sink(kind: str, tmp_path, name: str = "o"):
     """A sink over one table, and what reads the table."""
     if kind == "delta":
         from deltalake import DeltaTable
 
         from sverify.io import DeltaSink
 
-        uri = str(tmp_path / "o")
+        uri = str(tmp_path / name)
 
         def read() -> pa.Table:
             return pa.table(DeltaTable(uri).to_pyarrow_table())
 
-        return lambda: DeltaSink(uri, name="o"), read
+        return lambda: DeltaSink(uri, name=name), read
     pytest.importorskip("pyiceberg")
     from pyiceberg.catalog.sql import SqlCatalog
 
@@ -98,8 +98,9 @@ def _sink(kind: str, tmp_path):
 
     warnings.filterwarnings("ignore", module="pyiceberg")
     cat = SqlCatalog("test", uri=f"sqlite:///{tmp_path}/catalog.db", warehouse=f"file://{tmp_path}")
-    cat.create_namespace("db")
-    return lambda: IcebergSink(cat, "db.o"), lambda: cat.load_table("db.o").scan().to_arrow()
+    cat.create_namespace_if_not_exists("db")
+    table = f"db.{name}"
+    return lambda: IcebergSink(cat, table), lambda: cat.load_table(table).scan().to_arrow()
 
 
 def _plain(t: pa.DataType, kind: str = "delta") -> pa.DataType:
@@ -108,7 +109,7 @@ def _plain(t: pa.DataType, kind: str = "delta") -> pa.DataType:
         return pa.list_(pa.field("item", _plain(t.value_type, kind)))
     if pa.types.is_large_string(t):
         return pa.string()
-    return pa.int32() if kind == "iceberg" and t == pa.int16() else t
+    return pa.int32() if kind == "iceberg" and t in (pa.int8(), pa.int16()) else t
 
 
 def _types(table: pa.Table) -> dict[str, pa.DataType]:
@@ -267,3 +268,113 @@ def test_a_sink_of_ones_own_gets_the_reports_types(engine):
     for table in got:
         assert _types(table) == {c: _plain(t) for c, t in TYPES.items()}
         assert table.num_rows == 2
+
+
+def _stored_twice(kind: str, tmp_path):
+    """Two stored nodes, `o` and `second` over it, as a job builds them; and what reads the
+    second's table."""
+    first, _ = _sink(kind, tmp_path)
+    second, read = _sink(kind, tmp_path, "second")
+
+    def job(src: Any, one: str, two: str) -> Any:
+        node = src.pipe(sv.sql(one, name="t")).write(first())
+        return node.pipe(sv.sql(two, name="o")).write(second())
+
+    return job, read
+
+
+SMALL = pa.schema({"id": pa.int64(), "a": pa.int16(), "b": pa.int8(), "l": pa.list_(pa.int16())})
+
+
+def _small(*ids: int) -> pa.Table:
+    rows = [{"id": i, "a": i % 3, "b": i % 2, "l": [i, None]} if i % 4 else {"id": i} for i in ids]
+    return pa.Table.from_pylist(rows, schema=SMALL)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+@pytest.mark.parametrize(
+    "query, types",
+    [
+        ("SELECT id, a, b FROM o", [pa.int64(), pa.int16(), pa.int8()]),
+        ("SELECT id, COALESCE(a, 0) AS a, b FROM o", [pa.int64(), pa.int64(), pa.int8()]),
+        ("SELECT a, b, count(*) AS n FROM o GROUP BY a, b", [pa.int16(), pa.int8(), pa.int64()]),
+        ("SELECT id, l FROM o", [pa.int64(), pa.list_(pa.int16())]),
+    ],
+    ids=["columns", "coalesce", "group", "list"],
+)
+def test_a_node_reads_a_stored_small_integer_after_a_restart(query, types, kind, engine, tmp_path):
+    """#6618: Iceberg holds a SMALLINT and a TINYINT as INTEGER, which the reports of a node
+    over the table cover: the second node's new table has the reports' types, and keeps them."""
+    on = _on(engine)
+    job, read = _stored_twice(kind, tmp_path)
+    src = StaticSource(_small(1, 2, 3, 4), name="t")
+    # A change replaces an Iceberg table that has a list, and hides how a batch is merged.
+    one = f"SELECT id, {'l' if ' l ' in query else 'a, b'} FROM t"
+    job(src, one, query).refresh(engine=on)
+    want = [_plain(t, kind) for t in types]
+    assert list(_types(read()).values()) == want
+    for ids in ((5, 6), (7, 8)):
+        src.apply(Changes(inserts=_small(*ids)))
+        job(src, one, query).refresh(engine=on, audit=True)  # built over the stored tables
+        assert list(_types(read()).values()) == want
+    fresh = src.pipe(sv.sql(one, name="t")).pipe(sv.sql(query, name="o"))
+    fresh.refresh(engine=on)
+    key = {"a", "b"} if "GROUP" in query else {"id"}
+
+    def rows(table: pa.Table) -> list[dict[str, Any]]:
+        return sorted(table.to_pylist(), key=lambda r: [str(r[k]) for k in sorted(key)])
+
+    assert rows(read()) == rows(fresh.to_arrow().cast(read().schema))
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_small_integer_added_later_is_read_after_a_restart(engine, tmp_path):
+    on = _on(engine)
+    job, read = _stored_twice("iceberg", tmp_path)
+    src = StaticSource(_small(1, 2, 3), name="t")
+    job(src, "SELECT id FROM t", "SELECT id FROM o").refresh(engine=on)
+    later = "SELECT id, a, b FROM t", "SELECT id, a, b FROM o"
+    job(src, *later).refresh(engine=on)
+    src.apply(Changes(inserts=_small(5)))
+    job(src, *later).refresh(engine=on, audit=True)
+    assert _types(read()) == {"id": pa.int64(), "a": pa.int32(), "b": pa.int32()}
+    assert [r["a"] for r in _sorted(read())] == [1, 2, 0, 2]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_value_beyond_the_stored_type_stops_a_restarted_job(engine, tmp_path, monkeypatch):
+    """No report should state INTEGER for such a value. Were one to, the write still checks it."""
+    on = _on(engine)
+    job, read = _stored_twice("iceberg", tmp_path)
+    src = StaticSource(_small(1, 2, 3).select(["id", "a"]), name="t")
+    big = pa.table({"id": [2**40 + 1], "a": [1]}, schema=src.schema())
+    queries = "SELECT id, a FROM t", "SELECT id, a, id AS c FROM o"
+    with monkeypatch.context() as before:
+        before.setattr(sinks, "sink_types", _narrow_c)
+        job(src, *queries).refresh(engine=on)
+        src.apply(Changes(inserts=big))
+        node = job(src, *queries)
+        with pytest.raises(Exception, match="(?i)not (fit|in range)|out of range|overflow|conver"):
+            node.refresh(engine=on)
+    assert _types(read())["c"] == pa.int32()
+    assert [r["id"] for r in _sorted(read())] == [1, 2, 3]
+
+
+def _narrow_c(stored: Any, engine: pa.Schema, reported: Any) -> pa.Schema:
+    return pa.schema([f.with_type(pa.int32()) if f.name == "c" else f for f in engine])
+
+
+@pytest.mark.parametrize("least", [None, pa.int32()], ids=["delta", "iceberg"])
+def test_integer_covers_a_small_one_only_where_the_format_has_none(least):
+    """A SMALLINT column that Delta gives as INTEGER has been widened: the report, of the
+    narrow one, says nothing of its values."""
+    small = [pa.int8(), pa.int16(), pa.list_(pa.int16()), pa.list_(pa.list_(pa.int8()))]
+    for t in small:
+        assert sinks._at_least(t, least) == (t if least is None else _as(t, least))
+    for t in (pa.int32(), pa.int64(), pa.list_(pa.int64()), pa.float32(), pa.string()):
+        assert sinks._at_least(t, least) == t
+
+
+def _as(t: pa.DataType, leaf: pa.DataType) -> pa.DataType:
+    return pa.list_(_as(t.value_type, leaf)) if pa.types.is_list(t) else leaf
