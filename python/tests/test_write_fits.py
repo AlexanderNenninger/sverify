@@ -32,6 +32,8 @@ def _shape(name: str, x: pa.DataType) -> pa.DataType:
         "map": pa.map_(text, x),
         "list of maps": pa.list_(pa.map_(text, x)),
         "struct of a map": pa.struct({"m": pa.map_(text, x)}),
+        "struct of a struct": pa.struct({"a": pa.struct({"x": x})}),
+        "map of lists": pa.map_(text, pa.list_(x)),
     }[name]
 
 
@@ -47,23 +49,29 @@ def _holding(name: str, x: float | None) -> Any:
         "map": [("a", 0.5), ("b", x)],
         "list of maps": [[("a", 0.5)], None, [("b", x)]],
         "struct of a map": {"m": [("a", x)]},
+        "struct of a struct": {"a": {"x": x}},
+        "map of lists": [("a", [x])],
     }[name]
 
 
 SHAPES = [
     *("number", "list", "list of lists", "struct", "struct of a list", "list of structs"),
-    *("map", "list of maps", "struct of a map"),
+    *("map", "list of maps", "struct of a map", "struct of a struct", "map of lists"),
 ]
-FITS = [0.5, -0.0, None, float("nan"), float("inf"), float("-inf"), FLOAT_MAX, 2.0**-149]
+FITS = [0.5, 0.0, -0.0, None, float("nan"), float("inf"), float("-inf"), FLOAT_MAX, 2.0**-149]
 #: Rounded, rounded to zero, and past the largest FLOAT.
-LOST = [0.1, 16_777_217.0, 1e-60, FLOAT_MAX * (1 + 1e-9), 1e300, -1e300]
+LOST = [0.1, 16_777_217.0, 1e-50, FLOAT_MAX * (1 + 1e-9), 1e300, -1e300]
 
 
 def _refused(path: str, shape: str) -> str | None:
     """Why the engine stores no such column at all, in sverify's own words."""
     if path != "spark" or shape in ("number", "list", "list of lists"):
         return None
-    return "compares no map values" if shape in ("map", "list of maps") else "has no type for it"
+    return (
+        "compares no map values"
+        if shape in ("map", "list of maps", "map of lists")
+        else "has no type for it"
+    )
 
 
 def _store(path: str, table: pa.Table, schema: pa.Schema, directory: Any) -> pa.Table:
