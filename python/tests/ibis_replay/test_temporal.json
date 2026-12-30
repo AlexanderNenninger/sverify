@@ -293,7 +293,7 @@
     },
     "test_temporal_binop[duckdb-date-subtract-date]": {
       "outcome": "refused",
-      "construct": "Unsupported: an output column that holds an interval, tmp, is not supported unless it is the time between two timestamps",
+      "construct": "ProducerUnsupported: an output column that holds an interval, tmp, is not supported unless it is the time between two timestamps; select a number of one unit in",
       "design": "the plan computes such an interval as its microseconds, and a run would return that integer (#6739); the message says which number to return instead"
     },
     "test_temporal_binop[duckdb-date-subtract-interval]": {

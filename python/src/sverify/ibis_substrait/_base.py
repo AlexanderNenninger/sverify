@@ -905,10 +905,10 @@ def _refuse_integer_intervals(op: Any) -> None:
         if t.is_interval() and _returned_as_interval(ops.Field(op, name)):
             continue
         if _enums.holds(t, lambda x: x.is_interval()):
-            raise Unsupported(
+            raise ProducerUnsupported(
                 f"an output column that holds an interval, {name}, is not supported unless it is "
                 "the time between two timestamps",
-                hint="return a number of one unit, such as the days in n.as_interval('D') as n, "
+                hint="select a number of one unit in its place, such as n for n.as_interval('D'), "
                 'or b.delta(a, unit="day") for the days between two dates',
                 construct="INTERVAL",
             )

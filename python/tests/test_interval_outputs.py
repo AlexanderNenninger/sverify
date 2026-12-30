@@ -22,7 +22,9 @@ THREE = ibis.interval(days=3)
 GAP = T.b - T.a
 STEP = T.select("id", z=GAP)
 WITH = T.mutate(z=THREE)
-REFUSED = "an output column that holds an interval, z, is not supported"
+REFUSED = (
+    "an output column that holds an interval, z, is not supported .*; select a number of one unit"
+)
 
 INTEGERS = {
     "a constant": T.select(z=THREE),
