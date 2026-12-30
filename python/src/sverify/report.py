@@ -3135,7 +3135,10 @@ class Report:
             reasons.append(f"{self._transfer_text} (see report.details())")
         reasons += [f"needs {n}" for n in self._needs_lines()]
         if self.floats_unmet:
-            reasons.append(f"no engine meets the lenses' doubles: {self.floats_unmet}")
+            from sverify import routes as _routes
+
+            who = _routes.floats_unmet_by(self)
+            reasons.append(f"{who} the lenses' doubles: {self.floats_unmet}")
         if self._profile is None:
             reasons.append("the checker's answer names no profile its verdict is under")
         return reasons
@@ -3196,7 +3199,7 @@ class Report:
         if not missed:
             line += f"; {', '.join(met)} meet {want}"
         elif not met:
-            line += f"; NOT met: no engine meets {want}"
+            line += f"; NOT met: {_routes.floats_unmet_by(self)} {want}"
             if cap := _routes.max_rows_fix(self, "", obs):
                 line += cap.text
         else:
