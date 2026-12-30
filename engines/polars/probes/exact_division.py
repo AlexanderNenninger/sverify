@@ -14,7 +14,9 @@ import sys
 import tempfile
 
 BIG = 49 * 2.0**1018  # by 49/64: infinity, and the largest double through the reciprocal
-DIVISORS = [49.0, 3.0, 0.1, 49 / 64, 1e-300, 7e200, -13.7, math.inf, math.nan, 0.0, -0.0, 1e-310]
+SUBNORMALS = [5e-324, -5e-324, 2.225073858507201e-308, 1e-310, -1e-310]  # least and greatest too
+DIVISORS = [49.0, 3.0, 0.1, 49 / 64, 1e-300, 7e200, -13.7, math.inf, math.nan, 0.0, -0.0]
+DIVISORS += SUBNORMALS
 
 
 def ieee(a, b):
@@ -83,7 +85,7 @@ def main():
     }
     rng = random.Random(5996)
     n = 20_000
-    full = [BIG, -BIG, math.inf, -math.inf, 0.0, -0.0, math.nan, 5e-324]
+    full = [BIG, -BIG, math.inf, -math.inf, 0.0, -0.0, math.nan, *SUBNORMALS]
     full += [rng.uniform(-1, 1) * 10.0 ** rng.randint(-290, 290) for _ in range(n - len(full))]
     holes = [None if i % 11 == 3 else v for i, v in enumerate(full)]
     root = tempfile.mkdtemp()

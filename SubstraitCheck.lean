@@ -719,6 +719,8 @@ structure EnginePass where
 /-- The pass over `es`: sverify's own engines and the loaded one `name`, if any. -/
 def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.Parsed)
     (report : ContractCheck.Report) (claimsOf : String → EngineClaims) : EnginePass :=
+  let written := es
+  let es := P.ownDivision es
   -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
   let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
   -- Per engine, whether filters, keys and sorts keep the same rows under ε.
@@ -731,7 +733,7 @@ def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.
     -- The margin checks of threshold filters on double sums (#929).
     margins := (Epsilon.marginChecksJson es P).toOption.getD (Lean.Json.arr #[])
     -- Per engine, the plan's class, evidence and what refuses it (#1166).
-    engines := (Realize.enginesJson es P rowsExact report robust epsilon claimsOf).toOption.getD []
+    engines := (Realize.enginesJson written P rowsExact report robust epsilon claimsOf).toOption.getD []
     -- A decision on a marked value (D52, ruling 104): an error issue.
     source := (EngineRobust.sourceIssues es P name).toOption.getD [] }
 

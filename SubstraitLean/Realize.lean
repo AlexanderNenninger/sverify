@@ -1043,7 +1043,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   let ds := deps reads
   -- Without the threshold analysis's answer, the rows may differ.
   let exact (e : String) : Bool := (rowsExact.getObjValAs? Bool e).toOption.getD false
-  let floors (e : String) : Bool := (Epsilon.floorsReciprocalOn es P e).getD false
+  let floors (e : String) : Bool := (Epsilon.floorsReciprocalOn (P.ownDivision es) P e).getD false
   -- What the postcondition observes (#1071): `seen`, the double columns it holds to the
   -- reference's exact value, and each engine's rows met against both.
   let obs := (input.getObjVal? "observation").toOption

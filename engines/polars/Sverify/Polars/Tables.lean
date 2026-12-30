@@ -311,7 +311,7 @@ def Profile.polars.obs : ObsTable := [
     "Rel.polars_sound"),
   (some "fp.div", "rounding", ({ ObsRow.shimmed "exact_division"
       "a division of doubles written with a divisor of the dividend's length, which Polars divides by exactly" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-exact-division", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
-    note := "By a length-1 divisor against a longer dividend Polars's `/` computes fl(x · fl(1 / y)): two roundings, and an overflow below the smallest normal. The writer's one division, `sverify_polars.expr.fdiv`, gives every divisor the dividend's length, so Polars divides row by row, as IEEE does, by a subnormal divisor too (polars-exact-division, rulings 574 and 670)." }).tracking 2544),
+    note := "By a length-1 divisor against a longer dividend Polars's `/` computes fl(x · fl(1 / y)): two roundings, and an overflow below the smallest normal. The writer's one division, `sverify_polars.expr.fdiv`, gives every divisor the dividend's length, so Polars divides row by row, as IEEE does, by a subnormal divisor too (polars-exact-division, rulings 574 and 673)." }).tracking 2544),
   -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).

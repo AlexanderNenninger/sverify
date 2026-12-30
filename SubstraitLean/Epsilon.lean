@@ -601,9 +601,11 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let ef ← exprEps es engine env cols f held
     -- A condition that may differ between engines may pick the other branch.
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
-  | .hof _ l b, held => do
-    -- An exact body over the elements of an exact list gives the reference's value, by no rule
-    -- of `Propagate.lean`. A body that rounds has no bound: a list has no distance here.
+  | .hof f l b, held => do
+    -- The body decides each of these element by element, so an exact body over the elements of an
+    -- exact list gives the reference's value, by no rule of `Propagate.lean` (ruling 673, R5). A
+    -- body that rounds has no bound: a list has no distance here.
+    guard (f matches .anyMatch | .allMatch | .transform | .filter)
     let (el, _) ← exprEps es engine env cols l held
     let (eb, _) ← exprEps es engine (AVal.top :: env) (some (0, false) :: cols) b (false :: held)
     guard (el == 0 && eb == 0)
@@ -2339,6 +2341,27 @@ structure Parsed where
 
 def Parsed.of (R : Request) : Parsed :=
   ⟨R, R.transform.map fun plan => Inputs.of R.input plan R.requires⟩
+
+/-- `es`, with `own` dividing doubles by its own operator: its row of `fp.div` `rounding` loses the
+shim. -/
+def ownDivisionOf (own : String) (es : List EngineProfile) : List EngineProfile :=
+  es.map fun ep => if ep.name != own then ep else
+    { ep with obs := ep.obs.map fun (g, o, row) =>
+        (g, o, if g == some "fp.div" && o == "rounding" then { row with shim := none } else row) }
+
+#guard !divRecip builtinEngines "polars" && divRecip (ownDivisionOf "polars" builtinEngines) "polars"
+#guard ["duckdb", "spark"].all fun own =>
+  ["duckdb", "polars", "spark"].all fun e => !divRecip (ownDivisionOf own builtinEngines) e
+
+/-- `es`, read as the request asks. Where it names an engine's own semantics (`"profile"`), the
+report speaks of the engine's own `%` and `//` too, whose floor of a quotient by one value may be one
+lower than the written form's (polars-double-modulus), so they keep the reciprocal's bound and their
+refusal (ruling 673, R3). `//` is a floor of a quotient in the plan, so a plain quotient keeps the
+bound with it. -/
+def Parsed.ownDivision (P : Parsed) (es : List EngineProfile) : List EngineProfile :=
+  match (P.R.input.getObjValAs? String "profile").toOption with
+  | some own => ownDivisionOf own es
+  | none => es
 
 /-- `"epsilon_by_engine"` of a `--contract` request: per engine and double
 output column, how far the engine's value may be from one the reference
