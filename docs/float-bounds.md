@@ -517,7 +517,8 @@ per row, against the row's own value (`x > AVG(x) OVER (PARTITION BY k)`) or a
 constant (`SUM(x) OVER (PARTITION BY k) > 0.5`). The bound comes from the
 partition's count and `Σ|x|`. DuckDB's own semantics gives an infinite or NaN sum by a
 `CASE` on the partition's `MAX` and `MIN`. The check reads the sum inside it, as it does for a
-group's sum (`margin_finish`). The check plan computes `v − t` and the margin once
+group's sum (`margin_finish`). A group or partition whose sum or threshold is an
+infinity or a NaN is flagged too, also where the `CASE` alone would decide it. The check plan computes `v − t` and the margin once
 each in a projection, so that an engine's SQL does not repeat a window's
 aggregate.
 
