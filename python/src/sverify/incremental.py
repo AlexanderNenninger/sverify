@@ -5567,8 +5567,10 @@ class Pipeline:
             if forgets(self.sources[t]):
                 old = self.sunk[t] if t in self.sunk else self.seed[t]
                 now = self.quarantined.get(t) or Quarantined(old.schema)
-                out[t] = q = now.since(old, self.ahead.get(t, self.versions[t]))
+                q = now.since(old, self.ahead.get(t, self.versions[t]))
                 self._mark_deleted(t, q, old)
+                if q.entries or t in out:
+                    out[t] = q
         return out
 
     def _mark_deleted(self, t: str, q: Quarantined, old: Quarantined) -> None:
