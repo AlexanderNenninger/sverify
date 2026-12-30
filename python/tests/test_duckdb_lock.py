@@ -208,7 +208,7 @@ def test_an_interrupt_in_a_store_update_leaves_the_state_whole_and_the_store_usa
 
     def stopped_at(nth: int) -> bool:
         store = sverify_duckdb.DuckDBStore()
-        z = store._sql(f"SELECT * FROM (VALUES (1, 1), (2, 1)) t(a, {WEIGHT})")
+        z = store.kept(pa.table({"a": [1, 2], WEIGHT: [1, 1]}))
         if not interrupted(nth, lambda: store.apply([(z, change, merged)]), wanted):
             return False
         assert state(store, z) in (before, after), nth
@@ -264,7 +264,7 @@ def test_a_failed_store_update_raises_its_own_error(monkeypatch, statement, how)
             return db.execute(f"SELECT a, {WEIGHT} FROM {z.ref} ORDER BY a").fetchall()
 
     store = sverify_duckdb.DuckDBStore()
-    z = store._sql(f"SELECT * FROM (VALUES (1, 1), (2, 1)) t(a, {WEIGHT})")
+    z = store.kept(pa.table({"a": [1, 2], WEIGHT: [1, 1]}))
     update = (z, pa.table({"a": [1], WEIGHT: [1]}), pa.table({"a": [1], WEIGHT: [5]}))
     with monkeypatch.context() as m:
         m.setattr(database, "shared_cursor", shared)

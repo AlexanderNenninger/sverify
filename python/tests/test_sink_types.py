@@ -11,6 +11,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.engines import UnsupportedError
 from sverify.io import Changes, Sink, SinkChange, StaticSource, sink_from
 from sverify.io import _sink as sinks
 
@@ -105,6 +106,10 @@ def _sink(kind: str, tmp_path, name: str = "o"):
 
 def _plain(t: pa.DataType, kind: str = "delta") -> pa.DataType:
     """`t` without what a reader of Arrow may choose, as the table format holds it."""
+    if pa.types.is_struct(t):
+        return pa.struct([pa.field(f.name, _plain(f.type, kind)) for f in t])
+    if pa.types.is_map(t):
+        return pa.map_(_plain(t.key_type, kind), _plain(t.item_type, kind))
     if pa.types.is_list(t) or pa.types.is_large_list(t):
         return pa.list_(pa.field("item", _plain(t.value_type, kind)))
     if pa.types.is_large_string(t):
@@ -252,6 +257,175 @@ def test_a_value_that_the_type_does_not_hold_raises(
     assert contract is None or contract.epoch == 0
 
 
+FLOATS, SMALL_INTS = pa.list_(pa.float32()), pa.list_(pa.int16())
+PAIR = pa.struct({"x": pa.float32(), "n": pa.int16()})
+#: Nested columns and a value of each; the engines that store such a column (#94).
+NESTED: dict[str, tuple[pa.DataType, Any, tuple[str, ...]]] = {
+    "floats": (FLOATS, [0.1, None], ("duckdb", "polars", "spark")),
+    "lists of floats": (pa.list_(FLOATS), [[0.1], None, []], ("duckdb", "polars", "spark")),
+    "small integers": (SMALL_INTS, [1, None], ("duckdb", "polars", "spark")),
+    "pair": (PAIR, {"x": 0.1, "n": None}, ("polars",)),
+    "struct of floats": (pa.struct({"l": FLOATS}), {"l": [0.1, None]}, ("polars",)),
+    "pairs": (pa.list_(PAIR), [{"x": 0.1, "n": 1}, None], ("polars",)),
+    "map": (pa.map_(pa.string(), pa.float32()), [("a", 0.1)], ("duckdb", "polars")),
+}
+#: pyiceberg would change the values of a list of structs, and a delete finds no nested row.
+STORED = [
+    pytest.param(name, kind, engine, id=f"{name}-{kind}-{engine}")
+    for name, (_, _, engines) in NESTED.items()
+    for kind in ("delta", "iceberg")
+    for engine in PROFILED
+    if engine in engines and (name, kind) != ("pairs", "iceberg")
+]
+
+
+def _nested(name: str, *ids: int) -> pa.Table:
+    t, value, _ = NESTED[name]
+    return pa.table({"id": pa.array(ids, pa.int64()), "c": pa.array([value, None][: len(ids)], t)})
+
+
+@pytest.mark.parametrize("name, kind, engine", STORED)
+def test_numbers_inside_a_new_nested_column_have_the_reports_types(name, kind, engine, tmp_path):
+    """As a column of their own does (ruling 660, amendment A). An insert and a restart find
+    the stored rows, each audited, and a table with the engine's own types keeps those."""
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    src = StaticSource(_nested(name, 1, 2), name="t")
+
+    def job() -> Any:
+        return src.pipe(sv.sql("SELECT id, c FROM t", name="t")).write(sink())
+
+    job().refresh(engine=on)
+    want = {"id": pa.int64(), "c": _plain(NESTED[name][0], kind)}
+    assert _types(read()) == want
+    again = job()  # started again before the source changes, whose old rows it doesn't keep
+    assert "already committed" in str(again.refresh(engine=on))
+    src.apply(Changes(inserts=_nested(name, 3)))
+    assert "overwrite" not in str(again.refresh(engine=on, audit=True))
+    assert _types(read()) == want
+    value = _nested(name, 1)["c"].to_pylist()[0]
+    assert [r["c"] for r in _sorted(read())] == [value, None, value]
+
+
+@pytest.mark.parametrize("name, kind, engine", STORED)
+def test_a_nested_column_of_the_engines_types_keeps_them(name, kind, engine, tmp_path, monkeypatch):
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    src = StaticSource(_nested(name, 1, 2), name="t")
+
+    def job() -> Any:
+        return src.pipe(sv.sql("SELECT id, c FROM t", name="t")).write(sink())
+
+    with monkeypatch.context() as before:
+        before.setattr(sinks, "sink_types", lambda stored, engine, reported: engine)
+        job().refresh(engine=on)
+    types, plan = _types(read()), _plan(sink())
+    again = job()  # started again before the source changes, whose old rows it doesn't keep
+    assert "already committed" in str(again.refresh(engine=on))
+    src.apply(Changes(inserts=_nested(name, 3)))
+    assert "overwrite" not in str(again.refresh(engine=on, audit=True))
+    assert (_types(read()), _plan(sink())) == (types, plan)
+    assert read().num_rows == 3
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "t, narrow, value, fits, engines",
+    [
+        (pa.list_(pa.float64()), FLOATS, [None, 0.1], [0.5, float("nan")], PROFILED),
+        (pa.list_(pa.int64()), SMALL_INTS, [70_000], [7, None], PROFILED),
+        (
+            pa.struct({"x": pa.float64(), "n": pa.int64()}),
+            PAIR,
+            {"x": 0.1, "n": 1},
+            {"x": float("nan"), "n": None},
+            ["polars"],
+        ),
+        (
+            pa.struct({"x": pa.float64(), "n": pa.int64()}),
+            PAIR,
+            {"x": 0.5, "n": 70_000},
+            {"x": None, "n": 1},
+            ["polars"],
+        ),
+        (
+            pa.map_(pa.string(), pa.float64()),
+            pa.map_(pa.string(), pa.float32()),
+            [("a", 0.1)],
+            [("a", 0.5)],
+            ["duckdb", "polars"],
+        ),
+    ],
+    ids=["list-float", "list-int", "struct-float", "struct-int", "map-float"],
+)
+def test_a_value_that_a_nested_type_does_not_hold_raises(
+    t, narrow, value, fits, engines, engine, tmp_path, monkeypatch
+):
+    if engine not in engines:
+        pytest.skip(f"{engine} stores no such column")
+    on = _on(engine)
+
+    def wrong(stored, engine, reported):
+        return pa.schema([f.with_type(narrow) if f.name == "c" else f for f in engine])
+
+    monkeypatch.setattr(sinks, "sink_types", wrong)
+
+    def write(name: str, *values: Any) -> Any:
+        sink, read = _sink("delta", tmp_path, name)
+        rows = pa.table({"id": range(len(values)), "c": pa.array(values, t)})
+        node = StaticSource(rows, name="t").pipe(sv.sql("SELECT id, c FROM t", name="t"))
+        node.write(sink()).refresh(engine=on)
+        return read()
+
+    stored = write("held", fits, None)
+    assert _types(stored)["c"] == _plain(narrow)
+    assert repr([r["c"] for r in _sorted(stored)]) == repr([fits, None])  # NaN isn't itself
+    with pytest.raises(Exception, match="(?i)not fit|out of (range|bounds)|overflow|conver"):
+        write("lost", fits, None, value)
+
+
+@pytest.mark.backend("spark")
+@pytest.mark.parametrize("listed", [False, True], ids=["map", "list of maps"])
+def test_spark_refuses_a_map_before_it_writes(listed, tmp_path):
+    """In sverify's words, not by Spark's analysis error (ruling 660, amendment B)."""
+    on = _on("spark")
+    t = pa.map_(pa.string(), pa.float32())
+    t, value = (pa.list_(t), [[("a", 0.1)]]) if listed else (t, [("a", 0.1)])
+    rows = pa.table({"id": pa.array([1], pa.int64()), "c": pa.array([value], t)})
+    sink, _ = _sink("delta", tmp_path)
+    node = StaticSource(rows, name="t").pipe(sv.sql("SELECT id, c FROM t", name="t")).write(sink())
+    with pytest.raises(UnsupportedError, match="map"):
+        node.refresh(engine=on)
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_a_nested_type_follows_the_report_number_by_number():
+    """The rule on types alone: a new column, and one that the table holds."""
+    import ibis.expr.datatypes as ibis_types
+
+    def types(held: Any, given: pa.DataType, want: pa.DataType) -> pa.DataType:
+        reported = {"c": ibis_types.DataType.from_pyarrow(want)}
+        stored = None if held is None else pa.schema({"c": held})
+        return sinks.sink_types(stored, pa.schema({"c": given}), reported).field("c").type
+
+    def nest(x: pa.DataType, n: pa.DataType, s: pa.DataType | None = None) -> pa.DataType:
+        inner = pa.struct({"x": x, "n": n, "s": s or pa.string()})
+        return pa.map_(pa.string(), pa.list_(inner))
+
+    f, d, small, big = pa.float32(), pa.float64(), pa.int16(), pa.int64()
+    assert types(None, nest(d, big), nest(f, small)) == nest(f, small)
+    assert types(None, nest(f, small), nest(d, big)) == nest(d, big)
+    # Nothing but the width of a number is taken from the report.
+    dec, wide = pa.decimal128(5, 2), pa.decimal128(9, 2)
+    assert types(None, nest(d, big, dec), nest(f, small, wide)) == nest(f, small, dec)
+    assert types(None, nest(d, big), nest(d, d)) == nest(d, big)
+    # A held column stays where each of its numbers holds the report's or the engine's.
+    assert types(nest(f, small), nest(d, big), nest(f, small)) == nest(f, small)
+    assert types(nest(d, small), nest(d, big), nest(f, small)) == nest(d, small)
+    assert types(nest(f, small), nest(d, big), nest(f, big)) == nest(d, big)
+    assert types(nest(f, small, dec), nest(d, big, wide), nest(f, small, dec)) == nest(d, big, wide)
+
+
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_sink_of_ones_own_gets_the_reports_types(engine):
     on = _on(engine)
@@ -370,6 +544,7 @@ def test_integer_covers_a_small_one_only_where_the_format_has_none(least):
     """A SMALLINT column that Delta gives as INTEGER has been widened: the report, of the
     narrow one, says nothing of its values."""
     small = [pa.int8(), pa.int16(), pa.list_(pa.int16()), pa.list_(pa.list_(pa.int8()))]
+    small += [pa.struct({"n": pa.int8()}), pa.map_(pa.int16(), pa.list_(pa.int16()))]
     for t in small:
         assert sinks._at_least(t, least) == (t if least is None else _as(t, least))
     for t in (pa.int32(), pa.int64(), pa.list_(pa.int64()), pa.float32(), pa.string()):
@@ -377,4 +552,8 @@ def test_integer_covers_a_small_one_only_where_the_format_has_none(least):
 
 
 def _as(t: pa.DataType, leaf: pa.DataType) -> pa.DataType:
+    if pa.types.is_struct(t):
+        return pa.struct([f.with_type(_as(f.type, leaf)) for f in t])
+    if pa.types.is_map(t):
+        return pa.map_(_as(t.key_type, leaf), _as(t.item_type, leaf))
     return pa.list_(_as(t.value_type, leaf)) if pa.types.is_list(t) else leaf

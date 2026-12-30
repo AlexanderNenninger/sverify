@@ -24,7 +24,7 @@ import pyarrow.parquet as pq
 from sverify._cursor import cursor_json, same_cursor
 from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
-from sverify._scan import Native, Scan, widens
+from sverify._scan import Native, Scan, leafwise, widens
 from sverify._state import arrow_of
 from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning, UnsupportedError
@@ -40,6 +40,7 @@ from sverify._weighted import (
     weighted,
 )
 from sverify.incremental import (
+    ResumeRefused,
     Snapshot,
     SourceBatch,
     Stored,
@@ -256,7 +257,9 @@ class SinkChange:
                 least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
                 for c, t in schema.items():
                     want = _at_least(t.to_pyarrow(), least)
-                    if _number(want) and not (c in now.names and widens(now.field(c).type, want)):
+                    if not any(_number(x) for (x,) in _plain(want)):
+                        continue
+                    if c not in now.names or not widens(now.field(c).type, want):
                         return {}
         return view._prov.report.output
 
@@ -352,8 +355,7 @@ class SinkChange:
         return fitted(inserts, self.schema), fitted(deletes, self.schema)
 
     def _retype(self, schema: pa.Schema) -> None:
-        """Take `schema` for the change's rows, whose columns of another type in it hold
-        only NULLs, which Arrow doesn't cast to every type."""
+        """Take `schema` for the change's rows. Raises on a value that doesn't fit it."""
         inserts, deletes = self._split
         self.schema, self._split = schema, (fitted(inserts, schema), fitted(deletes, schema))
 
@@ -495,6 +497,9 @@ class Sink:
     """The view's serial (`IncrementalView.serial`) at the state written
     last; None: the sink's contents are replaced on the next write."""
     _last: Contract | None = None
+    _anew = False
+    """The view was computed again over the state that the sink stored, and the sink hasn't
+    taken its rows yet: they replace the stored ones, final buckets too."""
     _marks_commits = False
     """Whether a write stores `_drawn` with its commit, and `contract()` reads
     it back as `_read_id`."""
@@ -633,6 +638,9 @@ class Sink:
         self._moved = view.engine_moved
         if view.stored is not None and view.stored[0] == self.location and stored is not None:
             self._written = view.serial
+        if stored is not None:  # the view is at its versions; a `base`'s rows are all replaced
+            view.committed_latest = view._latest_read()
+        self._anew = stored is not None and view.computed_for is not None
 
     def _foreign(self) -> bool:
         """Whether another writer changed rows after the commit `contract()`
@@ -752,6 +760,36 @@ class Sink:
         """The rows and the record of the last quarantine write, or None."""
         return None
 
+    def _landed(self, view: IncrementalView, done: Contract | None) -> None:
+        """Write on from the last write if it raised after its commit landed: the sink's
+        record, `done`, names that state, as a restarted job finds it."""
+        pending = self._pending
+        if (
+            pending is None
+            or done is None
+            or (done.plan, done.epoch, done.digests)
+            != (pending[1].plan, pending[1].epoch, pending[1].digests)
+            or not same_cursor(done.cursors, pending[1].cursors)
+        ):
+            return
+        if self._same_rows(view, done, *pending[1:]):
+            self._wrote(*pending, done.cursors)
+        else:
+            self._written, self._seen = None, done.cursors
+        self._pending = None
+
+    def _settle(self, view: IncrementalView) -> None:
+        """`_landed`, before a batch is read; without a write that stopped, nothing is read."""
+        if self._pending is not None:
+            done = self.contract()
+            self._landed(view, None if done is None else view._as_now(done, self.keeps_retired))
+
+    def _holds(self, view: IncrementalView) -> bool:
+        """Whether this job's last commit of the sink is of the state that the view has, at
+        the versions it has read."""
+        base = self._base
+        return self._written == view.serial and base is not None and base.sources == view.versions
+
     def _commit(self) -> SinkWrite:
         """Write the attached view's state, unless the sink has it."""
         view = self._view
@@ -762,20 +800,7 @@ class Sink:
         if done is not None:
             done = view._as_now(done, self.keeps_retired)
             check_same_sources(self.location, done, contract)
-        pending = self._pending
-        if (
-            pending is not None
-            and done is not None
-            and (done.plan, done.epoch, done.digests)
-            == (pending[1].plan, pending[1].epoch, pending[1].digests)
-            and same_cursor(done.cursors, pending[1].cursors)
-        ):
-            # The last write raised after its commit landed: the sink holds
-            # that state, as a restarted job finds it. Write on from there.
-            if self._same_rows(view, done, *pending[1:]):
-                self._wrote(*pending, done.cursors)
-            else:
-                self._written, self._seen = None, done.cursors
+        self._landed(view, done)
         self._pending = None
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
@@ -889,6 +914,10 @@ class Sink:
         # Rows of another table are replaced whole: they may be in a bucket that closed for
         # this view without a row, and `_onto_retired` leaves such buckets alone.
         whole = other and not view.retired_rows
+        if since is None and not whole and not self._anew and self.source() is not None:
+            # The state has buckets that the record names final, since the job resumed or a
+            # refresh stopped: the sink's rows of them stay (#6626).
+            view.pipeline._drop_final(view)
         if since is None and view.retired_through is not None and not whole:
             since, erased = self._onto_retired(view, foreign)
             cause = erased or cause
@@ -970,6 +999,7 @@ class Sink:
         `KeyboardInterrupt` can come between two (#6089)."""
         written = serial, contract, contract, drawn if self._marks_commits else None, seen, None
         self._written, self._last, self._base, self._base_id, self._seen, self._moved = written
+        self._anew = False
 
     def _read_apart(self, done: Contract, plan: str, cursors: Mapping[str, Any]) -> bool:
         """Whether `done` is another job's record of `plan`, from another read
@@ -1463,6 +1493,7 @@ class _TableSink[T](Sink, ABC):
             change.schema = sink_types(stored, change._engine, change._reported)
             if not change.replace:
                 _fit_kinds(self.location, stored, change)
+                _fit_values(self.location, stored, change)
         table = self._opened(table, created, change)
         if created or change.replace:
             out = self._replace_native(table, created, change)
@@ -1505,22 +1536,30 @@ def _readable(reader: Any, version: int) -> bool:
 
 
 def _number(t: pa.DataType) -> str | None:
-    """`int` for a signed integer or a list of one at any depth, `float` for a float32 or
-    a float64: the kinds whose width an engine may give otherwise than the report."""
+    """`int` for a signed integer, `float` for a float32 or a float64: the kinds whose width
+    an engine may give otherwise than the report."""
     if pa.types.is_floating(t):
         return "float"
-    while pa.types.is_list(t) or pa.types.is_large_list(t):
-        t = t.value_type
     return "int" if pa.types.is_signed_integer(t) else None
 
 
+def _plain(*types: pa.DataType) -> list[tuple[pa.DataType, ...]]:
+    """The plain types in `types`, side by side, at any depth (`leafwise`)."""
+    out: list[tuple[pa.DataType, ...]] = []
+
+    def leaf(*ts: pa.DataType) -> pa.DataType:
+        out.append(ts)
+        return ts[0]
+
+    leafwise(leaf, *types)
+    return out
+
+
 def _at_least(t: pa.DataType, least: pa.DataType | None) -> pa.DataType:
-    """`t` as a format holds it whose smallest integer is `least`, also in a list."""
-    if least is None or _number(t) != "int":
+    """`t` as a format holds it whose smallest integer is `least`, at any depth."""
+    if least is None:
         return t
-    if pa.types.is_signed_integer(t):
-        return least if widens(t, least) else t
-    return pa.list_(_at_least(t.value_type, least))
+    return leafwise(lambda x: least if _number(x) == "int" and widens(x, least) else x, t)
 
 
 def sink_types(
@@ -1530,24 +1569,34 @@ def sink_types(
     that creates a table or adds to one.
 
     A column the table doesn't hold yet takes the type the node's report gives, for integers
-    and floats: the same on every engine (ruling 660). One it holds (`stored`) keeps its type
-    where that holds every value of the node: where it widens the engine's type
-    (`_scan.widens`: a decimal of greater precision at the same scale), or is a number that
-    widens the `reported` one. sverify's typing changed, not the data (rulings 339 and 644 C).
-    Else it takes the engine's. The write casts the values, raising on one that doesn't fit."""
+    and floats, also inside lists, structs and maps: the same on every engine (ruling 660).
+    One it holds (`stored`) keeps its type where that holds every value of the node: where
+    it widens the engine's type (`_scan.widens`: a decimal of greater precision at the same
+    scale), or its numbers widen the `reported` ones. sverify's typing changed, not the data
+    (rulings 339 and 644 C). Else it takes the engine's. The write casts the values, raising
+    on one that doesn't fit."""
     have = {} if stored is None else {f.name: f.type for f in stored}
 
     def of(name: str, given: pa.DataType) -> pa.DataType:
         held = have.get(name)
         if held is not None and widens(given, held):
             return held
-        kind = _number(given) if name in reported else None
-        want = reported[name].to_pyarrow() if kind else None
-        if want is None or _number(want) != kind:
+        if name not in reported:
+            return given
+        want = reported[name].to_pyarrow()
+        if not any(_number(x) for (x,) in _plain(want)):
             return given
         if held is None:
-            return want
-        return held if _number(held) == kind and widens(want, held) else given
+            return leafwise(follow, given, want)
+        return held if all(keeps(*ts) for ts in _plain(given, want, held)) else given
+
+    def follow(given: pa.DataType, want: pa.DataType) -> pa.DataType:
+        return want if (kind := _number(given)) and _number(want) == kind else given
+
+    def keeps(given: pa.DataType, want: pa.DataType, held: pa.DataType) -> bool:
+        kind = _number(given)
+        same = kind is not None and kind == _number(want) == _number(held)
+        return widens(given, held) or (same and widens(want, held))
 
     return pa.schema([f.with_type(of(f.name, f.type)) for f in engine], engine.metadata)
 
@@ -1570,6 +1619,27 @@ def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:
         nulls[f.name] = held
     if nulls:
         change._retype(pa.schema([f.with_type(nulls.get(f.name, f.type)) for f in change.schema]))
+
+
+def _fit_values(where: str, stored: pa.Schema, change: SinkChange) -> None:
+    """Take the types of the table, `stored`, for a change that keeps them, and refuse one
+    with a value that doesn't fit. A Delta table of `DECIMAL(9, 2)` took 1.2345 as 1.23,
+    and an Iceberg one took a file that nobody could read (#6581, ruling 654). The kinds
+    are the same (`_fit_kinds`), and `change.schema` has the table's type already where that
+    is the wider one (`sink_types`)."""
+    have = {f.name: f.type for f in stored}
+    for i, f in enumerate(change.schema):
+        held = have.get(f.name, f.type)
+        if held == f.type:
+            continue
+        try:
+            change._retype(change.schema.set(i, f.with_type(held)))
+        except ValueError as e:  # Arrow's own too
+            raise ResumeRefused(
+                f"{where}: the table holds column {f.name!r} as {held}, and the node now gives "
+                f"{f.type}, with a value that doesn't fit ({first_line(e)}). Nothing was "
+                "written; write the node to a new sink"
+            ) from e
 
 
 def _state_key(record: Contract | Stored) -> tuple:

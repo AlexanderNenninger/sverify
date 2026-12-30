@@ -455,7 +455,7 @@ def _micros(change: SinkChange, location: str) -> pa.Schema:
         rows = arrow_of(change._view.state) if change.replace else change.change
         for n in fine:
             try:
-                rows.column(n).cast(schema.field(n).type)
+                to_schema(rows.select([n]), pa.schema([schema.field(n)]))
             except pa.ArrowInvalid as e:
                 raise ValueError(
                     f"{location}: column {n!r} has timestamps finer than a microsecond, and a "

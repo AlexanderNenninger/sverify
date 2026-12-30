@@ -230,13 +230,16 @@ class DuckDBStore(WeightedSQL, Store[Any]):
 
         return ibis_tables()
 
-    def _sql(self, sql: str, *, kind: str = "TABLE", reads: tuple[Resident, ...] = ()) -> Resident:
+    def _sql(
+        self, sql: str, schema: pa.Schema, *, kind: str = "TABLE", reads: tuple[Resident, ...] = ()
+    ) -> Resident:
         """A new resident holding the result of `sql` (or with `kind`
-        "VIEW", a view of it)."""
+        "VIEW", a view of it). `schema` is the rows' own: DuckDB's types don't
+        say what is NOT NULL, and the next refresh would take the source's
+        type for a changed one (#6627)."""
         with database.shared_cursor("sverify_duckdb.store", sweep=True) as db:
             name = Resident.new_name()
             db.execute(f"CREATE {kind} main.{_q(name)} AS {sql}")
-            schema = db.sql(f"SELECT * FROM main.{_q(name)} LIMIT 0").to_arrow_table().schema
         return Resident(name, schema, kind, reads)
 
     def merge(
@@ -252,7 +255,9 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         plan = engine_plan(plan, "duckdb")
         tables = {MERGE_A: a, MERGE_B: b}
         if keep:
-            return duckdb_engine.run(plan, tables, keep=True)
+            held = duckdb_engine.run(plan, tables, keep=True)
+            held.schema = schema  # see `_sql`
+            return held
         out = duckdb_engine.run(plan, tables)
         return to_schema(out.rename_columns(schema.names), schema)
 
@@ -274,20 +279,22 @@ class DuckDBStore(WeightedSQL, Store[Any]):
         if not isinstance(rows, Resident):
             return super().weighted(rows, weight)
         w = f"CAST({weight} AS BIGINT) AS {_q(WEIGHT)}"
-        return self._sql(f"SELECT *, {w} FROM {rows.ref}")
+        schema = rows.schema.append(pa.field(WEIGHT, pa.int64()))
+        return self._sql(f"SELECT *, {w} FROM {rows.ref}", schema)
 
     def negated(self, z: State) -> State:
         if not isinstance(z, Resident):
             return super().negated(z)
-        cols = ", ".join(_q(c) for c in z.schema.names if c != WEIGHT)
-        return self._sql(f"SELECT {cols}, -{_q(WEIGHT)} AS {_q(WEIGHT)} FROM {z.ref}")
+        cols = ", ".join(f"-{_q(c)} AS {_q(c)}" if c == WEIGHT else _q(c) for c in z.schema.names)
+        return self._sql(f"SELECT {cols} FROM {z.ref}", z.schema)
 
     def expanded(self, z: State) -> pa.Table | Resident:
         if not isinstance(z, Resident):
             return super().expanded(z)
         cols = ", ".join(f"s.{_q(c)}" for c in z.schema.names if c != WEIGHT)
         sql = f"SELECT {cols} FROM {z.ref} s, range(s.{_q(WEIGHT)})"
-        return self._sql(sql, kind="VIEW", reads=(z,))
+        schema = z.schema.remove(z.schema.get_field_index(WEIGHT))
+        return self._sql(sql, schema, kind="VIEW", reads=(z,))
 
     def prune(self, rows: pa.Table, keep: frozenset[str]) -> pa.Table:
         """`rows` with only the columns `keep` (and `WEIGHT`): a NULL column
@@ -305,11 +312,11 @@ class DuckDBStore(WeightedSQL, Store[Any]):
             f"s.{_q(f.name)}" if f.name in have else f"CAST(NULL AS {t}) AS {_q(f.name)}"
             for f, t in zip(schema, types, strict=True)
         )
-        return self._sql(f"SELECT {cols} FROM {rows.ref} s", kind="VIEW", reads=(rows,))
+        return self._sql(f"SELECT {cols} FROM {rows.ref} s", schema, kind="VIEW", reads=(rows,))
 
     def copy(self, z: Resident) -> Resident:
         """A new table with the rows of `z`."""
-        return self._sql(f"SELECT * FROM {z.ref}")
+        return self._sql(f"SELECT * FROM {z.ref}", z.schema)
 
     def apply(self, updates: list[tuple[Resident, pa.Table, pa.Table]]) -> None:
         """For each `(state, change, merged)`, in one transaction: delete

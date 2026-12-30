@@ -664,6 +664,8 @@ class Late:
     """Deleted rows before the watermark whose bucket a view still holds."""
     nulls: int
     watermark: Any
+    final: Any = None
+    """The watermark that the deleted rows were judged by."""
 
 
 def _copies(z: pa.Table, where: pa.ChunkedArray) -> int:
@@ -697,25 +699,36 @@ def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Tabl
 
 
 def check_batch(
-    change: pa.Table, cond: ArrivesWithin, latest: Any, final_before: Any = None
-) -> tuple[Late | None, int, Any]:
+    change: pa.Table,
+    cond: ArrivesWithin,
+    latest: Any,
+    finals: Sequence[tuple[Retention, Any]] = (),
+) -> tuple[Late | None, list[int], Any]:
     """Check a batch (a weighted table, inserts and deletes) against the
-    watermark of `latest`. A row it inserts before the watermark is late. A
-    row it deletes before the watermark is an expiry, the source's own
-    retention, if its time is before `final_before` (None: the watermark):
-    every view that retires buckets of the column holds it in a final
-    bucket. Returns the rows that break the condition, if any; how many
-    rows expired; and the largest `ts` seen after the batch."""
+    watermark of `latest`. A row it inserts before the watermark is late.
+    `finals` has each view that retires buckets of the column, with the largest
+    `ts` that decides which are final (`IncrementalView._final_latest`). A row
+    deleted from one of those is an expiry, the source's own retention; one
+    before that `ts` less the lateness whose bucket is open breaks the
+    condition. Without such a view, each delete before the watermark is an
+    expiry. Returns the rows that break the condition, if any; how many rows
+    expired for each view (one number without a view); and the largest `ts`
+    seen after the batch."""
     inserted, deleted = positive(change), positive(negated(change))
     nulls = sum(_copies(z, _call("is_null", z.column(cond.col))) for z in (inserted, deleted))
     watermark = _back(latest, cond.lateness)
-    late = open_ = expired = 0
-    if watermark is not None:
-        late = _before(inserted, cond.col, watermark)
-        limit = watermark if final_before is None else min(final_before, watermark)
-        expired = _before(deleted, cond.col, limit)
-        open_ = _before(deleted, cond.col, watermark) - expired
-    found = Late(late, open_, nulls, watermark) if late or open_ or nulls else None
+    late = count_before(inserted, cond.col, watermark)
+    marks = [spec.watermark(at) for spec, at in finals] or [watermark]
+    expired = [
+        0 if mark is None else count_before(deleted, cond.col, min(mark, spec.final_before(at)))
+        for (spec, at), mark in zip(finals, marks, strict=False)
+    ] or [count_before(deleted, cond.col, watermark)]
+    # By the view for which most rows are in open buckets.
+    open_, final = 0, watermark
+    for mark, gone in zip(marks, expired, strict=True):
+        if (still := count_before(deleted, cond.col, mark) - gone) > open_:
+            open_, final = still, mark
+    found = Late(late, open_, nulls, watermark, final) if late or open_ or nulls else None
     batch_latest = latest_of(inserted.column(cond.col))
     if latest is None or (batch_latest is not None and batch_latest > latest):
         latest = batch_latest

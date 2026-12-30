@@ -285,7 +285,8 @@ def torn_after_the_write(path) -> tuple[Job, Any]:
         node.refresh()
         job.expire(1)
         job.put(9)  # 5:00 is final now, and leaves the state
-        assert lines_of({"retire"}, nth, node.refresh), "no line of `retire` leaves the state torn"
+        drops = lines_of({"_drop_final"}, nth, node.refresh)
+        assert drops, "no line of `_drop_final` leaves the state torn"
         if node._stage.pipe.torn:
             break
     assert job.stored() == [(0, 1), (1, 1), (5, 1), (9, 1)]
