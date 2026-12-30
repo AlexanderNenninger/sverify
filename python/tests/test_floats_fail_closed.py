@@ -75,7 +75,7 @@ def test_the_verdict_does_not_depend_on_the_installed_engines(monkeypatch, insta
 
 # -- under an engine's own semantics (#6654, ruling 667) -----------------------
 
-OWN = ("duckdb", "polars", "substrait")
+OWN = ("duckdb", "polars")
 
 
 def _own(semantics: str, column, floats) -> sv.Report:
@@ -118,25 +118,32 @@ def test_scalar_operations_on_exact_doubles_stay_exact(semantics) -> None:
     assert all(not ps for ps in report._floats_on.values())
 
 
-def test_a_transferred_run_asks_the_engine_it_runs_on() -> None:
-    """DuckDB divides a double exactly as the plan does and Polars rounds twice, so a plan
-    proved for DuckDB's doubles doesn't run on Polars (`_floats_on` has both)."""
-    report = _own("substrait", lambda t: t.select(y=t.x / 3.0), "exact")
-    assert report.verdict == sv.Verdict.PROVED, str(report)
-    assert report._floats_on["duckdb"] == [] and report._floats_on["polars"]
-    assert not report.route("duckdb").refused, str(report.route("duckdb").why)
-    route = report.route("polars")
-    assert route.refused and "the postcondition asks exact doubles" in str(route.why)
+def test_substraits_semantics_is_judged_like_the_portable_one() -> None:
+    """It belongs to no engine, so one that meets the doubles is enough."""
+    missed = _own("substrait", _sum, "exact")
+    assert set(missed._floats_on) == set(checker_engines()) and missed.floats_unmet is not None
+    assert "no engine meets the lenses' exact doubles" in str(missed.route("duckdb").why)
+    met = _own("substrait", lambda t: t.select(y=t.x / 3.0), "exact")
+    assert met._floats_on["duckdb"] == [] and met._floats_on["polars"]
+    assert met.floats_unmet is None
 
 
 def test_duckdbs_verdict_taken_to_spark_asks_sparks_doubles() -> None:
-    """The report judges DuckDB alone; the transferred run judges Spark."""
+    """The report judges DuckDB alone; the run on Spark, which its verdict transfers to, judges
+    Spark: refused where the checker's answer has Spark miss the tolerance, or says nothing."""
     pytest.importorskip("pyspark")
-    for floats in (sv.within(abs=1e-6), sv.within(abs=1e-15)):
-        report = _own("duckdb", _sum, floats)
-        assert "spark" not in report._floats_on
-        assert bool(routes._floats_missed(report, "spark")) == (floats.abs == 1e-15)
-        assert "gave no verdict" not in str(report.route("spark").why)
+    report = _own("duckdb", _sum, sv.within(abs=1e-6))
+    assert set(report._floats_on) == {"duckdb"} and report.verdict == sv.Verdict.PROVED
+    assert report.route("spark").taken == "transfer", str(report.route("spark").why)
+    engines = dict(report._engines or {})
+    spark = {k: v for k, v in engines["spark"].items() if k != "floats_added"}
+    for answer, why in (
+        ({**spark, "floats_added": [{"code": "missed"}]}, "missed on spark"),
+        (spark, "the checker gave no verdict on spark's doubles"),
+    ):
+        other = _with_engines(report, {**engines, "spark": answer})
+        assert other.verdict == sv.Verdict.PROVED and not other.route("duckdb").refused
+        assert other.route("spark").refused and why in str(other.route("spark").why)
 
 
 def test_an_own_verdict_is_judged_on_its_engine_alone() -> None:

@@ -69,7 +69,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from sverify import _plan_read, _reply
 from sverify._checker import checker_build, lean_table
 from sverify._engines import translations
-from sverify._lean_tables import checker_engines
+from sverify._lean_tables import checker_engines, semantics_engine
 from sverify._meta import release as _release
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.observation import Lenses, Within, rounded_up
@@ -1174,18 +1174,16 @@ def _judged(report: Report) -> tuple[str, ...]:
     """The engines whose doubles decide whether a stated `floats` is met: under an engine's own
     semantics that engine alone, else each one the checker's own tables profile, of which one
     is enough."""
-    if report.semantics in ("portable", "substrait"):
-        return tuple(checker_engines())
-    return (report.semantics,)
+    own = semantics_engine(report.semantics)
+    return checker_engines() if own is None else (own,)
 
 
 def floats_unmet_by(report: Report) -> str:
     """Who doesn't meet the stated `floats` of a report with `floats_unmet`, with its verb."""
-    if report.semantics in ("portable", "substrait"):
-        return "no engine meets"
     from sverify import _engines
 
-    return f"{_engines.title(report.semantics)} doesn't meet"
+    own = semantics_engine(report.semantics)
+    return "no engine meets" if own is None else f"{_engines.title(own)} doesn't meet"
 
 
 def floats_on(report: Report) -> dict[str, list[str]]:
