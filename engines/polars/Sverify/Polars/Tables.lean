@@ -427,7 +427,7 @@ def Profile.polars.shimCosts : List (String × ShimCost) :=
    ("substring from the slice", .expression),
    ("decimal_round_half_away", .expression), ("decimal_div_half_away", .expression),
    ("max_nan_greatest", .expression), ("corr_degenerate_null", .expression),
-   ("agg_nulls", .expression),
+   ("agg_nulls", .expression), ("exact_division", .expression),
    ("sort on the keys", .sort), ("quantile_guard", .sort)]
 
 theorem Profile.polars_leB : Profile.polars.table.leB Profile.core.table = true := by

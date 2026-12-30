@@ -777,7 +777,10 @@ end Example
     []
     -- C7: `+` and `-` of decimals are at `max(s₁, s₂)` on Polars and never rescale.
     [(.bin .dadd, "decimal_rescale", "polars-decimal-arith"),
-     (.bin .dsub, "decimal_rescale", "polars-decimal-arith")]
+     (.bin .dsub, "decimal_rescale", "polars-decimal-arith"),
+     -- C7: the writer gives every divisor the dividend's length, so Polars never multiplies by
+     -- its reciprocal (rulings 574 and 670).
+     (.bin .fdiv, "rounding", "polars-exact-division")]
     -- C8: `round(x, d)` asks for half away from zero (`Polars.asks`).
     Polars.asks
 
