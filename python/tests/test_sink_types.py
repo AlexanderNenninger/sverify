@@ -257,6 +257,26 @@ def test_a_value_that_the_type_does_not_hold_raises(
     assert contract is None or contract.epoch == 0
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_cast_list_is_stored_as_a_cast_number_is(kind, engine, tmp_path):
+    """Ruling 675 B5: an explicit cast gives the stored type, in a list as by itself. A cast
+    of a list to another narrow type is refused: its elements have no known range."""
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    table = pa.table({"id": pa.array([1, 2], pa.int64()), "b": pa.array([-128, None], pa.int8())})
+    query = (
+        "SELECT id, CAST(b AS TINYINT) AS n, CAST([b] AS TINYINT[]) AS l, "
+        "CAST(b AS BIGINT) AS m, CAST([b] AS BIGINT[]) AS k FROM t"
+    )
+    StaticSource(table, name="t").pipe(sv.sql(query, name="t")).write(sink()).refresh(engine=on)
+    tiny, big = _plain(pa.int8(), kind), pa.int64()
+    want = {"id": big, "n": tiny, "l": pa.list_(tiny), "m": big, "k": pa.list_(big)}
+    assert _types(read()) == {c: _plain(t) for c, t in want.items()}
+    got = [(r["n"], r["l"], r["m"], r["k"]) for r in _sorted(read())]
+    assert got == [(-128, [-128], -128, [-128]), (None, [None], None, [None])]
+
+
 FLOATS, SMALL_INTS = pa.list_(pa.float32()), pa.list_(pa.int16())
 PAIR = pa.struct({"x": pa.float32(), "n": pa.int16()})
 #: Nested columns and a value of each; the engines that store such a column (#94).
