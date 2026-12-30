@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 import sverify as sv
 from _sql_lift import SCHEMAS, TABLES
 from sverify.engine import run_checker
+from sverify.errors import UnsupportedError
 from sverify.plan_json import Unsupported as Refused
 from sverify_dev.lift import check
 from sverify_duckdb.sql import lift_duckdb as lift
@@ -358,8 +359,6 @@ OPEN_LISTS = [
     "[[NULL::DATE]]",
     "[NULL::VARCHAR, NULL][1]",
     "[[NULL::DATE]][1][1]",
-    "(NULL::INTEGER[])[1]",
-    "(NULL::SMALLINT[][])[1][1]",
 ]
 
 
@@ -377,10 +376,28 @@ def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
     assert got.fetchall() == want.fetchall()
 
 
+@pytest.mark.parametrize(
+    ("value", "want"),
+    [
+        ("(NULL::INTEGER[])[1]", pa.int32()),
+        ("(NULL::SMALLINT[][])[1][1]", pa.int16()),
+        ("(NULL::DATE[])[1]", pa.date32()),
+    ],
+)
+def test_a_run_gives_an_element_of_a_null_list_its_type(value, want):
+    """The report said `int32`, and the run gave text (#6591)."""
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1]}))
+    report = sv.verify(f"SELECT {value} AS o FROM t", tables={"t": {"id": "BIGINT"}})
+    out = report.run(con, "duckdb")
+    assert out.schema.field("o").type == want
+    assert out.to_pylist() == [{"o": None}]
+
+
 @pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])
 def test_a_maximum_over_an_element_of_a_null_list_is_refused(arg):
     """Not proved first and refused when it runs: a measure's argument states no type (#6591)."""
-    with pytest.raises(sv.UnsupportedError, match="max of this type"):
+    with pytest.raises(UnsupportedError, match="max of this type"):
         sv.verify(f"SELECT max({arg}) AS o FROM t", tables={"t": {"id": "BIGINT"}})
 
 
