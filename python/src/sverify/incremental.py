@@ -3936,7 +3936,9 @@ class IncrementalView:
         would replace a final row of the sink with what the sources still hold, or an expiry
         would delete one. So the view keeps the record's column, also where only its name is
         new (#5866, #6666). After a changed query, none of its buckets lies across the end of
-        the final time, which the record has to name (#6679, ruling 671)."""
+        the final time (#6679, ruling 671). A record of 0.13 or earlier names only the start of
+        the last one: a bucket of the view has to start there too, and with a bound its end is
+        taken (`_take_retention`). Without one nothing trims the view, so it stops."""
         record = stored.retention
         if record is None or (record["final_through"] is None and record["expired"] == 0):
             return  # no bucket was final
@@ -3951,17 +3953,23 @@ class IncrementalView:
             now = f"has no time column {column} now"
         elif through is None or self._unseen(stored) is not None:
             return  # it can't say which are final, or the query is the one it was
-        elif (end := _retention.final_end(record)) is None:
-            raise _retention.SinkKept(
-                f"{holds}, and the node's query changed. The record, which sverify "
-                f"{stored.sverify or '0.13 or earlier'} wrote, doesn't say where the last of "
-                "them ends, so a changed bucket could open a final one whose rows the source no "
-                "longer has. Nothing was written. Refresh once with the unchanged node on this "
-                "release, which stores it, and then change the query. Or write the node to a new "
-                "sink and keep this one as the record."
-            )
         elif (buckets := _retention.buckets_of(self.query, column)) is None:
             now = f"has no buckets of a fixed width in {column} now"
+        elif (end := _retention.final_end(record)) is None:
+            starts = not _retention.splits(buckets, datetime.fromisoformat(through))
+            if starts and spec is not None:
+                return
+            if starts:
+                raise _retention.SinkKept(
+                    f"{holds}, and the plan of the node changed: the query, or how sverify reads "
+                    f"it. The record, which sverify {stored.sverify or '0.13 or earlier'} wrote, "
+                    "doesn't say where the last of them ends, and the node has no arrives_within, "
+                    "so it could open a final bucket whose rows the source no longer has. "
+                    "Nothing was written. Write the node to a new sink and keep this one as the "
+                    "record, or go back to the earlier release. If you changed the query, refresh "
+                    "once with the unchanged query first, which stores the end."
+                )
+            now = f"has no bucket now that starts at {through}"
         elif _retention.splits(buckets, end):
             now = f"has a bucket now that is final before {end.isoformat()} and open after it"
         else:
@@ -3977,7 +3985,7 @@ class IncrementalView:
     def _take_retention(self, stored: Stored | Contract, location: str) -> None:
         """Go on from the final buckets and the count of expired rows that the record
         `stored`, of the sink at `location`, names. One of 0.13 or earlier doesn't say where
-        they end: the view's own buckets do, as its query is the one it was."""
+        they end: the view's own bucket that starts there does (ruling 671, amendment A)."""
         self._refuse_other_buckets(stored, location)
         if (record := stored.retention) is not None:
             buckets = _retention.buckets_of(self.query, record["column"])

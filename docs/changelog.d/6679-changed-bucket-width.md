@@ -10,7 +10,10 @@ final time ends, and it stays final whatever the buckets are:
   `arrives_within`, the deletion stops the refresh with `SinkKept`.
 - If one of the new buckets would be final in part, such as a day of which only the first hours are final, the refresh
   stops with `SinkKept`.
-- If sverify 0.13 or earlier wrote the sink and a bucket is final, a changed query stops with `SinkKept` until you have
-  refreshed the unchanged node once.
+- If sverify 0.13 or earlier wrote the sink, the first refresh stores the end. A node without `arrives_within` whose
+  plan changed stops with `SinkKept` there if a bucket is final.
+
+Over a sink that 0.13 or earlier wrote, a query that makes the bucket narrower under the same column name and widens
+`arrives_within` in the same step can open a finished bucket. Refresh once on the new release before such a change.
 
 sverify doesn't look for rows that left a sink under an earlier release.

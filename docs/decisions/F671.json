@@ -4,7 +4,7 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#6679: the sink's record stores where the final time ends (`retention.final_before`), so a changed bucket width can't open it. A bucket is final where it ends at or before that end, and open where it starts at or after it; a new bucketing with a bucket across the end stops with `SinkKept`. A changed query over a record that names a final bucket and lacks the end stops too, with or without a bound, until the unchanged node has been refreshed once.",
+  "summary": "#6679: the sink's record stores where the final time ends (`retention.final_before`), so a changed bucket width can't open it. A bucket is final where it ends at or before that end, and open where it starts at or after it; a new bucketing with a bucket across the end stops with `SinkKept`. Over a record that names a final bucket and lacks the end, a node whose plan's digest doesn't fit goes on with `arrives_within`, by the end of its own bucket that starts there, and stops without it.",
   "issues": [
     6679
   ],
@@ -12,5 +12,5 @@
     "F668"
   ],
   "source": "fable-ruling-671-6679-the-sinks-record-stores-where-the-final-time-ends-so-a-changed-bucket-width-cannot-open-it.md",
-  "note": "Applies F664 and F464. The end is an optional key that earlier releases ignore, so `CONTRACT_FORMAT` stays; `final_through` is still written. Declined: a stop without new stored state, which covers one of the three ways to the loss, or in its wider forms stops ordinary changes of the query for good; and letting a changed query with a bound go on over an earlier record, which leaves a loss without an error. No entry in `MEANING_CHANGES`."
+  "note": "Applies F664 and F464. The end is an optional key that earlier releases ignore, so `CONTRACT_FORMAT` stays; `final_through` is still written. Declined: a stop without new stored state, which covers one of the three ways to the loss, or in its wider forms stops ordinary changes of the query for good. Amended the same day (amendment A): at first every changed query over an earlier record stopped, but F648 and F651 move the digest of some 0.13.0 sinks, which would have stopped for good. The gap that stays is in the changelog: narrower buckets and a wider bound in one step, before the first refresh on the new release. Buckets without a fixed width stop. No entry in `MEANING_CHANGES`."
 }

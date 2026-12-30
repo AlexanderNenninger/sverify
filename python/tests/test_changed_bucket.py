@@ -3,6 +3,8 @@ ruling 671)."""
 
 from __future__ import annotations
 
+import json
+import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,7 @@ from _engines import DUCKDB_POLARS
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
+from _upgrade import DATA, load_nodes  # noqa: E402
 from sverify.io import DeltaSink, DeltaSource  # noqa: E402
 from sverify.nodes import SinkKept  # noqa: E402
 
@@ -233,32 +236,40 @@ def test_another_measure_equals_a_new_node(tmp_path):
     assert old.equals(new.select(old.schema.names)) and old["last"].to_pylist() == [2, 3]
 
 
-@pytest.mark.parametrize("unread", [False, True])
-@pytest.mark.parametrize("bound", [False, True])
-def test_a_record_without_the_end(tmp_path, unread, bound):
-    """Released 0.13.0 wrote the sink, and the source has a deletion it hasn't read, or none.
-    A changed query stops, until the unchanged node has stored the end."""
-    formats = pytest.importorskip("sverify_dev.formats")
+def _fixture(tmp_path: Path) -> Any:
+    """The sink `hourly` that the released 0.13.0 wrote, whose source has a deletion of final
+    rows that the sink's record hasn't read."""
     from test_formats import _restart
 
     folder, job, stored = _restart("0.13.0", "hourly", tmp_path)
     (folder / "stored/_delta_log/00000000000000000003.json").unlink()
+    kept = stored()[1].retention
+    assert "final_before" not in kept and kept["expired"] == 0
+    return folder, job, stored
+
+
+def _samples(unit: str, late: str | None) -> Any:
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", late)] if late else []})
+    def changed(samples: Any) -> Any:
+        bucket = samples.ts.truncate(unit).name("bucket")
+        return samples.group_by(bucket).aggregate(n=samples.count(), cpu=samples.cpu.sum())
+
+    return changed
+
+
+@pytest.mark.parametrize("unread", [False, True])
+def test_an_old_record_without_a_bound_stops_a_changed_query(tmp_path, unread):
+    """Until the unchanged node has stored the end, with or without a row to write."""
+    formats = pytest.importorskip("sverify_dev.formats")
+    folder, job, stored = _fixture(tmp_path)
     if not unread:
         (folder / "samples/_delta_log/00000000000000000002.json").unlink()
-    before = stored()
-    assert "final_before" not in before[1].retention and before[1].retention["expired"] == 0
-
-    @sv.transform(requires={"samples": [sv.arrives_within("ts", "P9D")] if bound else []})
-    def changed(samples: Any) -> Any:
-        return samples.group_by(samples.ts.truncate("m").name("bucket")).aggregate(
-            n=samples.count(), cpu=samples.cpu.sum()
-        )
-
+    before, changed = stored(), _samples("m", None)
     for _again in range(2):
-        with pytest.raises(SinkKept, match="Refresh once with the unchanged node"):
+        with pytest.raises(SinkKept, match="new sink.* or go back to the earlier release"):
             job(changed).refresh()
         assert stored() == before
-    job(formats.RESTART["hourly"]).refresh()  # with or without a row to write
+    job(formats.RESTART["hourly"]).refresh()
     rows, record = stored()
     assert rows == before[0]
     assert record.retention["final_before"] == "2026-11-03T03:00:00"
@@ -272,3 +283,59 @@ def test_a_record_without_the_end(tmp_path, unread, bound):
         version = DeltaTable(str(folder / "stored")).version()
         job(changed).refresh()  # nothing to store: no commit
         assert DeltaTable(str(folder / "stored")).version() == version
+
+
+def test_an_old_record_with_a_bound_goes_on(tmp_path):
+    """The node's own bucket that starts where the last final one does gives the end."""
+    folder, job, stored = _fixture(tmp_path)
+    (folder / "samples/_delta_log/00000000000000000002.json").unlink()
+    job(_samples("h", "PT2H")).refresh()  # another query, with the same buckets
+    assert stored()[1].retention["final_before"] == "2026-11-03T03:00:00"
+
+
+@pytest.mark.parametrize("late", [None, "PT2H", "P9D"])
+def test_an_old_record_whose_last_bucket_starts_inside_a_new_one(tmp_path, late):
+    _folder, job, stored = _fixture(tmp_path)
+    before = stored()
+    for _again in range(2):
+        with pytest.raises(SinkKept, match="no bucket now that starts at 2026-11-03T02:00:00"):
+            job(_samples("D", late)).refresh()
+        assert stored() == before
+
+
+@pytest.mark.parametrize("bound", [True, False])
+@pytest.mark.parametrize("folder, engine", [("unread_columns", "polars"), ("wide_keys", "duckdb")])
+def test_a_plan_that_sverify_reads_otherwise(tmp_path, monkeypatch, folder, engine, bound):
+    """The released 0.13.0 wrote the sink, and gave the node's plan another digest (rulings
+    648, 651). With a bound it is computed again once; without one it stops."""
+    pytest.importorskip(engine)
+    nodes = load_nodes(folder)
+    of = DATA / folder / "tables-0.13.0" / (engine if folder == "wide_keys" else "")
+    root, name = tmp_path / "t", "feed-hourly"
+    shutil.copytree(of, root)
+    (root / "feed.json").write_text(json.dumps([*range(1, 12)]))  # one row is new
+    sink = DeltaSink(str(root / name))
+    before = sink.contract()
+    assert before is not None and before.retention is not None
+    assert "final_before" not in before.retention
+    through = before.retention["final_through"]
+    if bound:
+        assert "the plan changed" in str(nodes.node(name, root).refresh(engine=engine))
+        record = sink.contract()
+        assert record is not None and record.retention is not None
+        end = datetime.fromisoformat(through) + timedelta(hours=1)
+        assert datetime.fromisoformat(record.retention["final_before"]) >= end
+        assert "resumed from" in str(nodes.node(name, root).refresh(engine=engine))  # once
+    else:
+
+        @sv.transform(requires={})
+        def unbound(w: Any) -> Any:
+            wide = {"o": w.a.cast("int64")} if folder == "wide_keys" else {}
+            return w.group_by(h=w.ts.truncate("h"), **wide).aggregate(n=w.count())
+
+        monkeypatch.setattr(nodes, "_hourly", unbound)
+        stored = DeltaTable(str(root / name)).version()
+        for _again in range(2):
+            with pytest.raises(SinkKept, match="or how sverify reads it.*no arrives_within"):
+                nodes.node(name, root).refresh(engine=engine)
+        assert DeltaTable(str(root / name)).version() == stored
