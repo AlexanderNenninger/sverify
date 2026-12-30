@@ -52,6 +52,9 @@ PROTOCOL = 31
 #: `Store.refuse_plan` is additive: a store without it refuses no plan, as
 #: before, and a view it should have refused stops at a refresh and stores
 #: nothing wrong (#6045).
+#: `Store.refuse_uncompared` is additive: a store without it refuses no column
+#: at the first refresh, as before, and one that its engine can't compare stops
+#: a later refresh and stores nothing wrong (#6663).
 #: `EnginePlugin.functions`, `window_functions` and `guards`, and `Profile.settings`,
 #: `context_fact` and `context_refused`, are gone: the engine's checker or
 #: manifest states them (`EngineEntry` in Lean, #5011).
