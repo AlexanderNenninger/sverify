@@ -866,7 +866,10 @@ def summedExact (es : List EngineProfile) (engine : String) (cat : Catalog)
     if j < n then summedExact es engine cat A F T r j
     else (match xs[j - n]? with
       | some (.field k) => summedExact es engine cat A F T r k
-      | _ => false)
+      -- The finish of a window's sum: the sum and the extremes it reads.
+      | some e => (e.winCol cat (r.traceWin cat true)).isSome &&
+        e.cols.eraseDups.all fun k => summedExact es engine cat A F T r k
+      | none => false)
   | .filter r _, j | .orderBy r _, j => summedExact es engine cat A F T r j
   | _, _ => false
 

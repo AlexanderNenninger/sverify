@@ -235,25 +235,45 @@ def Expr.cmpSides : Expr → Option (Expr × Expr)
   | .un .not c => c.cmpSides
   | _ => none
 
+/-- Is the output column a window's `MAX` or `MIN` over the whole partition, over every value? -/
+def Rel.wholeExtreme (cat : Catalog) : Rel × Nat → Bool
+  | (.window r _ _ fns, a) => r.arity cat ≤ a && match fns[a - r.arity cat]? with
+    | some (.agg m _ frame) => (m.fn == .max || m.fn == .min) && !m.distinct && m.filter.isNone &&
+        frame.lo == .unboundedPreceding && frame.hi == .unboundedFollowing
+    | _ => false
+  | _ => false
+
+/-- The window column that `e` passes (`Expr.sumCol`), where `trace` says which one each column it
+reads is: a bare column's, or the sum's of a finishing `CASE` whose conditions read only the
+extremes of the same window's whole partition. -/
+def Expr.winCol (cat : Catalog) (trace : Nat → Option (Rel × Nat)) (e : Expr) :
+    Option (Rel × Nat) := do
+  let j ← e.sumCol fun k => (trace k).any (Rel.wholeExtreme cat)
+  let (w, a) ← trace j
+  guard (e.cols.all fun k => (trace k).any (·.1 == w))
+  some (w, a)
+
 /-- Where column `j` of `r` comes from through emits, projections of
-fields, filters and sorts: a window node and its output column. -/
-def Rel.traceWin (cat : Catalog) : Rel → Nat → Option (Rel × Nat)
+fields, filters and sorts: a window node and its output column. With `finish`, also through the
+finishing `CASE` of a sum (`Expr.winCol`): the column may then be a constant in its place. -/
+def Rel.traceWin (cat : Catalog) (finish : Bool := false) : Rel → Nat → Option (Rel × Nat)
   | w@(.window ..), j => some (w, j)
-  | .emit r m, j => m[j]?.bind (r.traceWin cat)
+  | .emit r m, j => m[j]?.bind (r.traceWin cat finish)
   | .project r es, j =>
-    if j < r.arity cat then r.traceWin cat j
+    if j < r.arity cat then r.traceWin cat finish j
     else match es[j - r.arity cat]? with
-      | some (.field k) => r.traceWin cat k
-      | _ => none
-  | .filter r _, j | .orderBy r _, j => r.traceWin cat j
+      | some (.field k) => r.traceWin cat finish k
+      | some e => if finish then e.winCol cat (r.traceWin cat finish) else none
+      | none => none
+  | .filter r _, j | .orderBy r _, j => r.traceWin cat finish j
   | _, _ => none
 
 /-- The check of `x` against `y` in a filter over `i`: `x` a window's `SUM` or
-`AVG` of a column over the whole partition, `y` a constant or a column of the window's
+`AVG` of a column over the whole partition, finished by a `CASE` or not, `y` a constant or a column of the window's
 input. Per row, the partition's sum or mean against the row's `y`. -/
 def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   let jx ← match x with | .field j => some j | _ => none
-  let (w, a) ← i.traceWin cat jx
+  let (w, a) ← i.traceWin cat true jx
   -- `y` over the window's own columns.
   let t ← match y with
     | .field j => do
@@ -383,6 +403,25 @@ private def winSum (hi : FrameBound) (distinct : Bool := false) (c : Expr) : Rel
   ((winSum .unboundedFollowing false c).marginSite exCat).any fun s => s.win && s.thr.cols.isEmpty
 #guard ((winSum .unboundedFollowing false (.bin .lt (.field 2) (.field 2))).marginCheck exCat).isNone
 #guard ((winSum .unboundedFollowing true (.bin .lt (.field 2) (Expr.dlit 0.5))).marginCheck exCat).isNone
+-- The finish of a window's sum (`finishSum`'s shape, #341) is read as a grouped sum's is, against a
+-- constant and a column. Its condition may read that window's extremes over the whole partition
+-- alone, and a column a `CASE` passes is no threshold: the check would read another value there.
+private def winFinish (cond : Expr) (c : Expr) (f : AggFn := .max)
+    (hi : FrameBound := .unboundedFollowing) : Option MarginSite :=
+  let all : Frame := ⟨false, .unboundedPreceding, .unboundedFollowing⟩
+  (Rel.filter (.project (.window (.read "r") [0] []
+      [.agg { fn := .fsum, arg := .field 1 } [] all,
+       .agg { fn := f, arg := .field 1 } [] ⟨false, .unboundedPreceding, hi⟩])
+    [.ifThen cond (.lit (.float FloatCode.posInf)) (.field 2),
+     .ifThen cond (Expr.dlit 0.0) (.field 1)]) c).marginSite exCat
+private def isInf (j : Nat) : Expr := .bin .eq (.field j) (.lit (.float FloatCode.posInf))
+#guard [.bin .lt (Expr.dlit 0.5) (.field 4), .bin .lt (.field 4) (.field 1)].all fun c =>
+  (winFinish (isInf 3) c).any fun s => s.win && s.col == 4
+#guard (winFinish (isInf 1) (.bin .lt (Expr.dlit 0.5) (.field 4))).isNone
+#guard (winFinish (isInf 2) (.bin .lt (Expr.dlit 0.5) (.field 4))).isNone
+#guard (winFinish (isInf 3) (.bin .lt (Expr.dlit 0.5) (.field 4)) .avg).isNone
+#guard (winFinish (isInf 3) (.bin .lt (Expr.dlit 0.5) (.field 4)) .max (.preceding 0)).isNone
+#guard (winFinish (isInf 3) (.bin .lt (.field 5) (.field 4))).isNone
 -- A running mean or sum (a frame that ends at the row) has none.
 #guard (Rel.filter (.window (.read "r") [0] []
   [.agg { fn := .avg, arg := .field 1 } [] ⟨false, .unboundedPreceding, .preceding 0⟩])
