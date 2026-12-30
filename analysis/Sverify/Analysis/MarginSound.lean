@@ -1172,6 +1172,139 @@ theorem margin_row {row : Row} {k s : Nat} {t : Expr} {v a tc : Int} {n : Nat} {
   rw [← hcx, ← canon_negI_neg]
   exact hp
 
+/-- **The same of the row `marginCount` projects** (ruling 667 H): the flag of an infinity or a NaN
+beside `marginFlag`, and `0.0` for `v − t` where it holds. -/
+theorem margin_row_cols {row : Row} {k s : Nat} {t : Expr} {v a tc : Int} {n : Nat} {avg : Bool}
+    (hk : row.length = k) (hs : s + 2 < k) (hv : row.getD s .null = .float v)
+    (hn : row.getD (s + 1) .null = .int n) (ha : row.getD (s + 2) .null = .float a)
+    (ht : t.eval row = .float tc) (hn1 : 1 ≤ n)
+    (h : ((Expr.bin .or (.field (k + 2)) (marginFlag k s)).eval
+      (row ++ (marginCols s t avg).map (·.eval row))).isTrue = false) :
+    marginPass avg n a v tc ∧ n ≤ 2 ^ 32 := by
+  have hlast : (row ++ (marginCols s t avg).map (·.eval row)).getD (k + 2) .null =
+      (marginInf s t).eval row := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega)]
+    simp [hk, marginCols]
+  have hor : ∀ x y : Value, (or3 x y).isTrue = false → x.isTrue = false ∧ y.isTrue = false := by
+    intro x y hxy
+    have key : ∀ z : Value, z.isTrue = true → z = .bool true := by
+      intro z hz
+      cases z with
+      | bool b => cases b <;> simp_all [Value.isTrue]
+      | _ => simp [Value.isTrue] at hz
+    constructor <;> refine Bool.eq_false_iff.mpr fun hz => ?_
+    · rw [key x hz] at hxy
+      simp [or3, Value.isTrue] at hxy
+    · rw [key y hz] at hxy
+      cases x with
+      | bool b => cases b <;> simp [or3, Value.isTrue] at hxy
+      | _ => simp [or3, Value.isTrue] at hxy
+  obtain ⟨h1, h2⟩ := hor _ _ (show (or3 _ ((marginFlag k s).eval _)).isTrue = false from h)
+  rw [show (Expr.field (k + 2)).eval (row ++ (marginCols s t avg).map (·.eval row)) = _ from hlast] at h1
+  refine margin_row (avg := avg) hk hs hv hn ha ht hn1 ?_
+  rw [← h2]
+  congr 1
+  refine Expr.eval_congr_cols _ fun i hi => ?_
+  have hi' : i < k + 2 := by
+    simp [marginFlag, Expr.cols] at hi; omega
+  simp only [marginCols, List.map_cons, List.map_nil, Expr.eval, h1, Bool.false_eq_true, ite_false]
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
+  rcases Nat.lt_or_ge i k with hik | hik
+  · rw [List.getElem?_append_left (by omega), List.getElem?_append_left (by omega)]
+  · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega)]
+    have : i = k ∨ i = k + 1 := by omega
+    rcases this with rfl | rfl <;> simp [hk]
+
+/-! ### The finish of a sum (#341, #6684)
+
+A threshold may read a double sum through a `CASE` (`Expr.passes`), over a grouped sum or a
+window's. The check bounds the sum itself, so the filter is decided as on the reference where the
+`CASE` takes the same branch there: its conditions compare exact columns with constants. -/
+
+/-- `=` and `<` of a scalar and any value read the scalar's canonical value. -/
+theorem cmp_canonV_scalar {f : BinFn} (hf : f = .eq ∨ f = .lt) {w : Value} (hw : w.scalar = true)
+    (v : Value) : BinFn.apply f w.canonV v = BinFn.apply f w v ∧
+      BinFn.apply f v w.canonV = BinFn.apply f v w := by
+  constructor <;> rcases hf with rfl | rfl <;> cases w <;> cases v <;>
+    simp_all [Value.scalar, Value.canonV, BinFn.apply, FloatCode.canon_idem, Value.numPair]
+
+/-- Two rows whose columns in `ex` are the same scalars, but for a zero's sign: a partition's or a
+group's row on the reference and on an engine, with its extremes. -/
+def SameExact (ex : Nat → Bool) (r₁ r₂ : Row) : Prop :=
+  ∀ j, ex j = true → (r₁.getD j .null).scalar = true ∧ (r₂.getD j .null).scalar = true ∧
+    (r₁.getD j .null).canonV = (r₂.getD j .null).canonV
+
+theorem SameExact.cmp {ex : Nat → Bool} {r₁ r₂ : Row} (h : SameExact ex r₁ r₂) {f : BinFn}
+    (hf : f = .eq ∨ f = .lt) {j : Nat} (hj : ex j = true) (v : Value) :
+    BinFn.apply f (r₁.getD j .null) v = BinFn.apply f (r₂.getD j .null) v ∧
+      BinFn.apply f v (r₁.getD j .null) = BinFn.apply f v (r₂.getD j .null) := by
+  obtain ⟨h1, h2, h3⟩ := h j hj
+  have a := cmp_canonV_scalar hf h1 v
+  have b := cmp_canonV_scalar hf h2 v
+  rw [h3] at a
+  exact ⟨a.1.symm.trans b.1, a.2.symm.trans b.2⟩
+
+/-- A condition of the finish's shape has one value on both rows. -/
+theorem Expr.exactCond_eval {ex : Nat → Bool} {r₁ r₂ : Row} (h : SameExact ex r₁ r₂) (c : Expr)
+    (hc : c.exactCond ex = true) : c.eval r₁ = c.eval r₂ := by
+  fun_induction Expr.exactCond ex c <;> first
+    | exact (h.cmp (.inr rfl) hc _).1
+    | exact (h.cmp (.inr rfl) hc _).2
+    | exact (h.cmp (.inl rfl) hc _).1
+    | exact (h.cmp (.inl rfl) hc _).2
+    | simp_all [Expr.eval]
+
+/-- **What an expression passes it gives on both rows** (`Expr.passes`): the same constant, or the
+column it passes. -/
+theorem Expr.passes_eval {ex : Nat → Bool} {r₁ r₂ : Row} (h : SameExact ex r₁ r₂) (e : Expr) :
+    ∀ {o : Option Nat}, e.passes ex = some o → e.eval r₁ = e.eval r₂ ∨
+      ∃ j, o = some j ∧ e.eval r₁ = r₁.getD j .null ∧ e.eval r₂ = r₂.getD j .null := by
+  induction e with
+  | lit v => intro _ _; exact .inl rfl
+  | field j =>
+    intro o ho
+    simp only [Expr.passes, Option.some.injEq] at ho
+    exact .inr ⟨j, ho.symm, rfl, rfl⟩
+  | ifThen c t e _ iht ihe =>
+    intro o ho
+    simp only [Expr.passes] at ho
+    split at ho
+    · rename_i hc
+      have hce := Expr.exactCond_eval h c hc
+      split at ho
+      · rename_i a b ha hb
+        have key : (∀ j, a = some j → o = some j) ∧ (∀ j, b = some j → o = some j) := by
+          cases a <;> cases b <;> simp_all <;> grind
+        simp only [Expr.eval, hce]
+        split
+        · rcases iht ha with h1 | ⟨j, hj, h1⟩
+          · exact .inl h1
+          · exact .inr ⟨j, key.1 j hj, h1⟩
+        · rcases ihe hb with h1 | ⟨j, hj, h1⟩
+          · exact .inl h1
+          · exact .inr ⟨j, key.2 j hj, h1⟩
+      · cases ho
+    · cases ho
+  | _ => intro o ho; simp [Expr.passes] at ho
+
+/-- **A threshold on a finished sum is decided as the sum's** (#6684): where a comparison with the
+sum in column `j` gives the same on both rows, as `margin_sum` and `margin_avg` show of a row the
+check passes, so does the comparison with the expression that passes `j`. -/
+theorem margin_finish {ex : Nat → Bool} {r₁ r₂ : Row} (h : SameExact ex r₁ r₂) {e : Expr} {j : Nat}
+    (he : e.sumCol ex = some j) (cmp : Value → Value)
+    (hs : cmp (r₁.getD j .null) = cmp (r₂.getD j .null)) : cmp (e.eval r₁) = cmp (e.eval r₂) := by
+  unfold Expr.sumCol at he
+  split at he
+  · rename_i k hk
+    simp only [Option.some.injEq] at he
+    subst he
+    rcases e.passes_eval h hk with h1 | ⟨i, hi, h1, h2⟩
+    · rw [h1]
+    · simp only [Option.some.injEq] at hi
+      subst hi
+      rw [h1, h2, hs]
+  · cases he
+
 /-! ### Exact on small integers (#1608 12b-1, D35 amended 2026-11-19)
 
 Doubles that are integers, with `Σ |xᵢ| ≤ 2⁵³`: every partial sum is an

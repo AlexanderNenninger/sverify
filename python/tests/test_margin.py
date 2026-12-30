@@ -207,6 +207,137 @@ def test_a_row_against_its_partitions_mean(engine):
         r.run(near, engine)
 
 
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("fn", ["sum", "avg"])
+@pytest.mark.parametrize("over", ["PARTITION BY k", ""])
+def test_a_partitions_sum_against_a_constant(over, fn, semantics):
+    """`w > 0.5` keeps a partition by the engine's sum, as `x > w` does (#6684)."""
+    r = sv.verify(
+        f"SELECT k, x FROM (SELECT k, x, {fn}(x) OVER ({over}) AS w FROM t) WHERE w > 0.5",
+        tables={"t": {"k": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x IS NULL OR x BETWEEN -100 AND 100"]},
+        semantics=semantics,
+    )
+    assert r.verdict != sv.Verdict.UNPROVED and len(r._margin_checks) == 1
+
+    def run(xs: list[float | None]) -> list[dict]:
+        return r.run(_k_x(xs), "duckdb").to_pylist()
+
+    assert len(run([2.0, 3.0, None])) == 3
+    assert run([0.125, 0.25]) == run([None, None]) == run([]) == []
+    # The mean and the sum of these are above 0.5, by less than their bound.
+    n = 1 if fn == "sum" else 3
+    with pytest.raises(PreconditionError, match="within its bound of the threshold 0.5"):
+        run([0.5 * n, 2.0**-54, 2.0**-54])
+
+
+def _k_x_table(xs: list[float | None]) -> pa.Table:
+    return pa.table({"k": pa.array([1] * len(xs), pa.int64()), "x": pa.array(xs, "f8")})
+
+
+def _k_x(xs: list[float | None]) -> sv.engine.Connection:
+    con = sv.connect("duckdb")
+    con.put("t", _k_x_table(xs))
+    return con
+
+
+INF, NAN = float("inf"), float("nan")
+K_X = {"t": {"k": "BIGINT", "x": "DOUBLE"}}
+GROUPED = "SELECT k, {fn}(x) AS w FROM t GROUP BY k HAVING {fn}(x) > 0.5"
+WINDOWED = "SELECT k, x FROM (SELECT k, x, {fn}(x) OVER (PARTITION BY k) AS w FROM t) WHERE {cond}"
+
+
+def _native_or_stop(q: str, xs: list[float | None]) -> str:
+    """What a run under DuckDB's semantics does on one partition of `xs`: it returns DuckDB's own
+    rows, or stops at the check."""
+    con = duckdb.connect()
+    con.register("t", _k_x_table(xs))
+    r = sv.verify(q, tables=K_X, semantics="duckdb")
+    assert len(r._margin_checks) == 1
+    try:
+        got = [tuple(row.values()) for row in r.run(_k_x(xs), "duckdb").to_pylist()]
+    except PreconditionError as e:
+        assert "or hold an infinity or a NaN in the" in str(e)
+        return "stops"
+    assert sorted(map(repr, got)) == sorted(map(repr, con.execute(q).fetchall()))
+    return "runs"
+
+
+@pytest.mark.parametrize("fn", ["sum", "avg"])
+@pytest.mark.parametrize(
+    ("xs", "const", "col"),
+    [
+        ([1.0, 3.0], "runs", {"sum": "runs", "avg": "runs"}),
+        (
+            [0.5, 2.0**-54, 2.0**-54],
+            {"sum": "stops", "avg": "runs"},
+            {"sum": "stops", "avg": "runs"},
+        ),
+        ([1.0, 1.0], "runs", {"sum": "runs", "avg": "stops"}),
+        ([INF, 1.0], "runs", "stops"),
+        ([-INF, 1.0], "stops", "stops"),
+        ([INF, -INF], "stops", "stops"),
+        ([NAN, 1.0], "runs", "stops"),
+        ([NAN, INF], "runs", "runs"),
+        ([None, None], "runs", "runs"),
+        ([], "runs", "runs"),
+    ],
+)
+def test_a_partitions_sum_under_duckdbs_semantics_reads_through_its_finish(fn, xs, const, col):
+    """DuckDB's sum ends in a `CASE` on the partition's extremes (#341), and the check reads the sum
+    inside it. A partition that holds an infinity or a NaN may stop, never by an error of DuckDB's
+    own and never with other rows, and a window's sum does as a group's (ruling 667 H)."""
+
+    def of(want):
+        return want[fn] if isinstance(want, dict) else want
+
+    assert _native_or_stop(GROUPED.format(fn=fn), xs) == of(const)
+    assert _native_or_stop(WINDOWED.format(fn=fn, cond="w > 0.5"), xs) == of(const)
+    assert _native_or_stop(WINDOWED.format(fn=fn, cond="x > w"), xs) == of(col)
+
+
+def test_warn_keeps_a_partition_with_an_infinity():
+    q = WINDOWED.format(fn="sum", cond="x > w")
+    r = sv.verify(q, tables=K_X, semantics="duckdb", on_inferred="warn")
+    with pytest.warns(InferredWarning, match="hold an infinity or a NaN"):
+        got = r.run(_k_x([INF, 1.0]), "duckdb").to_pylist()
+    con = duckdb.connect()
+    con.register("t", _k_x_table([INF, 1.0]))
+    assert [tuple(row.values()) for row in got] == con.execute(q).fetchall()
+
+
+def test_a_case_on_another_column_is_no_finish():
+    """The reader takes a `CASE` whose conditions read that window's extremes alone: on the row's
+    own `x` it gives another value per row."""
+    q = (
+        "SELECT k, x FROM (SELECT k, x, CASE WHEN {} = 7.0 THEN 0.0 ELSE s END AS w FROM "
+        "(SELECT k, x, sum(x) OVER (PARTITION BY k) AS s, max(x) OVER ({}) AS m FROM t)) "
+        "WHERE w > 0.5"
+    )
+
+    def checks(cond: str, over: str = "PARTITION BY k") -> int:
+        r = sv.verify(
+            q.format(cond, over),
+            tables={"t": {"k": "BIGINT", "x": "DOUBLE"}},
+            requires={"t": ["x BETWEEN -100 AND 100"]},
+        )
+        return len(r._margin_checks)
+
+    assert checks("m") == 1
+    assert checks("x") == checks("s") == checks("m", "") == 0
+
+
+def test_a_running_sum_against_a_constant_has_no_check():
+    """Its frame isn't the partition, so nothing bounds each row's sum (ruling 667 F)."""
+    r = sv.verify(
+        "SELECT k, x FROM (SELECT k, x, sum(x) OVER (PARTITION BY k ORDER BY i) AS w FROM t) "
+        "WHERE w > 0.5",
+        tables={"t": {"k": "BIGINT", "i": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x BETWEEN -100 AND 100", "i IS NOT NULL", sv.unique("i")]},
+    )
+    assert not r._margin_checks and r.route("duckdb").refused
+
+
 def test_an_input_not_pinned_to_a_version_warns_or_refuses(having, tmp_path):
     """The check and the plan read their inputs twice: an Arrow table, a
     resident table or a Delta/Iceberg scan at one version reads the same rows;
