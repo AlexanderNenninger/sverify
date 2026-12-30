@@ -91,7 +91,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   remove its `arrives_within`. Its sink may still have the only copy of the
   final buckets from before. A change of the source that would add, delete or
   replace a row of theirs raises a `ValueError`, and nothing is written.
-  Go back to the node that drops buckets, or write the changed node to a new
+  Once the source has deleted rows of a final bucket, a node without
+  `arrives_within` can't go on in that sink: its first refresh with new rows
+  after a restart raises the same error, also where they are all in open
+  buckets. Put `arrives_within` back, or write the changed node to a new
   sink and keep the old one as the record. Where the sink's record can't say
   which buckets are final, a row that is only added passes. That is so on a
   sink that 0.11 wrote, and until its next write on one that 0.12 wrote for a
