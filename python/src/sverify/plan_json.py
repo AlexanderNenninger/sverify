@@ -591,6 +591,19 @@ def cast_json(e: Json, to: Any, or_null: bool = False) -> Json:
     }
 
 
+def refuse_interval_cast(source: Any, to: Any) -> None:
+    """Refuse a cast of an interval to another type (#6055). The plan holds the interval as its
+    microseconds, so the cast would be an integer's: DuckDB gives text such as `3 days`, and has
+    no cast to a number or a timestamp. The checker can't tell such a column from an integer."""
+    if source.is_interval() and not to.is_interval():
+        raise Unsupported(
+            f"a cast of an interval to {to} is not supported",
+            hint="for the time between two timestamps as a number, use date_diff in SQL, or "
+            'b.delta(a, unit="second") in Ibis',
+            construct="CAST",
+        )
+
+
 def _i64(k: int) -> Json:
     return literal(k, dt.int64)
 
