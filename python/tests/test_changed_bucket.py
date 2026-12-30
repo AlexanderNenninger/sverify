@@ -122,7 +122,7 @@ def test_narrower_buckets_without_a_bound(tmp_path, engine, policy, before):
         assert job.end() == end
     stored = job.counts()
     job.delete(1)
-    for _ in range(2):
+    for _again in range(2):
         with pytest.raises(SinkKept, match="final buckets"):
             job.refresh("hour", None)
         assert job.counts() == stored == {0: 2, 24: 1}
@@ -154,7 +154,7 @@ def test_narrower_buckets_without_a_bound_go_on_where_nothing_goes(tmp_path):
 def test_a_bucket_across_the_end_stops(tmp_path, engine, late, old, new, says):
     job = Job(tmp_path, old, 30 if old == "day" else 9.5, engine)
     stored, kept = job.counts(), job.retention()
-    for _ in range(2):
+    for _again in range(2):
         with pytest.raises(SinkKept, match=says):
             job.refresh(new, late)
         assert job.counts() == stored and job.retention() == kept
@@ -254,7 +254,7 @@ def test_a_record_without_the_end(tmp_path, unread, bound):
             n=samples.count(), cpu=samples.cpu.sum()
         )
 
-    for _ in range(2):
+    for _again in range(2):
         with pytest.raises(SinkKept, match="Refresh once with the unchanged node"):
             job(changed).refresh()
         assert stored() == before
