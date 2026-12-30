@@ -147,7 +147,7 @@ def collect(x: Exprs, op: Any) -> Json:
         # another type than the engine's list of intervals (#6744).
         raise ProducerUnsupported(
             "collect of the time between two timestamps is not supported",
-            hint='collect a number in its place, such as b.delta(a, unit="second")',
+            hint='select a number in its place, such as b.delta(a, unit="second")',
             construct="function collect",
         )
     arg = x(op.arg)
