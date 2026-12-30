@@ -1182,11 +1182,9 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
+      "NULL"
      ],
-     "kind": "loose"
+     "kind": "oneOf"
     },
     "group": null,
     "option": "stat_degenerate"
@@ -1194,23 +1192,24 @@
    {
     "choice": {
      "behaviours": [
-      "NULL"
+      "NULL",
+      "NAN"
      ],
      "kind": "oneOf"
     },
     "class": "shim",
-    "evidence": "proved",
+    "evidence": "tested",
     "facts": [
-     "duckdb-var-distribution",
-     "duckdb-var-pop-one-value",
+     "duckdb-corr",
+     "duckdb-stat-degenerate-pairs",
      "duckdb-stat-arg-types"
     ],
-    "group": "agg.var",
-    "note": "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN.",
+    "group": "agg.stat",
+    "issue": 1985,
+    "note": "COVAR_* of too few pairs is NULL, as in the portable semantics. DuckDB's CORR of one pair or a constant side is NaN, where the written plan's guard gives NULL. `Stat.corrGuard_corrStat` proves the guard's value. What runs on the engine is tested.",
     "option": "stat_degenerate",
     "q": {},
-    "shim": "nan_through",
-    "theorem": "Stat.nanGuard_varStat",
+    "shim": "corr_degenerate_null",
     "version": "2.0.0"
    },
    {
@@ -2522,6 +2521,28 @@
    {
     "choice": {
      "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "evidence": "proved",
+    "facts": [
+     "duckdb-var-distribution",
+     "duckdb-var-pop-one-value",
+     "duckdb-stat-arg-types"
+    ],
+    "group": "agg.var",
+    "note": "NULL for no values and for a sample of one, as in the portable semantics. DuckDB's VAR_POP and STDDEV_POP of one NaN or infinity are 0 (DD-3, duckdb-var-pop-one-value), where the written plan's guard gives NaN.",
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": "nan_through",
+    "theorem": "Stat.nanGuard_varStat",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "WELFORD_CHAN"
      ],
      "kind": "oneOf"
@@ -3100,7 +3121,7 @@
      ],
      "kind": "oneOf"
     },
-    "class": "approx",
+    "class": "shim",
     "deterministic": true,
     "evidence": "tested",
     "facts": [
@@ -3115,7 +3136,7 @@
     ],
     "group": "fp.div",
     "issue": 2544,
-    "note": "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. The writer gives every divisor the dividend's length, so its divisions are IEEE's (polars-exact-division, ruling 574); the bound and the precondition stay as overestimates. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`).",
+    "note": "By a length-1 divisor against a longer dividend Polars's `/` computes fl(x · fl(1 / y)): two roundings, and an overflow below the smallest normal. The writer's one division, `sverify_polars.expr.fdiv`, gives every divisor the dividend's length, so Polars divides row by row, as IEEE does, by a subnormal divisor too (polars-exact-division, rulings 574 and 673).",
     "open_scope": {
      "groups": [
       "fp.div"
@@ -3123,12 +3144,7 @@
      "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
     },
     "option": "rounding",
-    "precondition": "every divisor of a double division Polars may hold as one value is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
-    "q": {
-     "floats": {
-      "bound": "plan"
-     }
-    },
+    "q": {},
     "rerun": {},
     "rerun_evidence": "tested",
     "rerun_facts": [
@@ -3142,7 +3158,7 @@
      "polars-ulp-arith"
     ],
     "rerun_issue": 2544,
-    "shim": null,
+    "shim": "exact_division",
     "version": "2.2.0"
    },
    {
@@ -4779,6 +4795,30 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.agg_makes_infinite",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL",
+      "NAN",
+      "ERROR"
+     ],
+     "kind": "loose"
+    },
+    "class": "shim",
+    "evidence": "tested",
+    "facts": [
+     "polars-corr-2",
+     "polars-corr-degenerate-ungrouped",
+     "polars-stat-degenerate-pairs"
+    ],
+    "group": "agg.stat",
+    "issue": 2544,
+    "note": "The run decides the NULL cases of CORR and COVAR_* itself, from counts, min and max. `Polars.corr_degenerate_null` proves the guard's value. What runs on the engine is tested.",
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": "corr_degenerate_null",
     "version": "2.2.0"
    },
    {
@@ -6454,34 +6494,12 @@
    {
     "choice": {
      "behaviours": [
-      "NULL",
-      "NAN",
-      "ERROR"
-     ],
-     "kind": "loose"
-    },
-    "group": null,
-    "option": "stat_degenerate"
-   },
-   {
-    "choice": {
-     "behaviours": [
       "NULL"
      ],
      "kind": "oneOf"
     },
-    "class": "refines",
-    "evidence": "tested",
-    "facts": [
-     "spark-var-stddev",
-     "spark-var-pop-one-nan"
-    ],
-    "group": "agg.var",
-    "issue": 2544,
-    "option": "stat_degenerate",
-    "q": {},
-    "shim": null,
-    "version": "4.3.0"
+    "group": null,
+    "option": "stat_degenerate"
    },
    {
     "choice": {
@@ -8048,6 +8066,47 @@
     ],
     "rerun_issue": 2544,
     "shim": "writer_sort",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-var-stddev",
+     "spark-var-pop-one-nan"
+    ],
+    "group": "agg.var",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "tested",
+    "facts": [
+     "spark-corr",
+     "spark-stat-degenerate-pairs",
+     "spark-corr-underflow"
+    ],
+    "group": "agg.stat",
+    "issue": 2544,
+    "option": "stat_degenerate",
+    "q": {},
+    "shim": null,
     "version": "4.3.0"
    },
    {
@@ -10845,6 +10904,32 @@
     }
    },
    {
+    "group": "agg.stat",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-corr",
+       "duckdb-stat-degenerate-pairs",
+       "duckdb-stat-arg-types"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "corr_degenerate_null"
+    }
+   },
+   {
     "group": null,
     "option": "case_sensitivity",
     "row": {
@@ -12179,7 +12264,7 @@
     "group": "fp.div",
     "option": "rounding",
     "row": {
-     "class": "approx",
+     "class": "refines",
      "evidence": {
       "issue": 2544,
       "tested": [
@@ -12197,15 +12282,13 @@
       "decimals": "exact",
       "elements": "sequence",
       "errors": "exact",
-      "floats": {
-       "bound": "plan"
-      },
+      "floats": "exact",
       "rows": "sequence",
       "strings": "exact",
       "timestamps": "exact",
       "zeros": "exact"
      },
-     "shim": null
+     "shim": "exact_division"
     }
    },
    {
@@ -12585,6 +12668,32 @@
       "zeros": "exact"
      },
      "shim": null
+    }
+   },
+   {
+    "group": "agg.stat",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "polars-corr-2",
+       "polars-corr-degenerate-ungrouped",
+       "polars-stat-degenerate-pairs"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "corr_degenerate_null"
     }
    },
    {
@@ -15210,6 +15319,32 @@
     }
    },
    {
+    "group": "agg.stat",
+    "option": "stat_degenerate",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-corr",
+       "spark-stat-degenerate-pairs",
+       "spark-corr-underflow"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": null,
     "option": "case_sensitivity",
     "row": {
@@ -16632,7 +16767,7 @@
    "precondition": "",
    "shims": {
     "duckdb": 0,
-    "polars": 1,
+    "polars": 2,
     "spark": 0
    },
    "tool": "choose"
@@ -16861,8 +16996,8 @@
    "option": "stat_degenerate",
    "precondition": "",
    "shims": {
-    "duckdb": 1,
-    "polars": 0,
+    "duckdb": 2,
+    "polars": 1,
     "spark": 0
    },
    "tool": "choose"

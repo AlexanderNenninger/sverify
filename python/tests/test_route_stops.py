@@ -51,7 +51,7 @@ def decimal_mean(schema: pa.Schema = SCHEMA) -> ibis.Table:
 #: The checks that one engine alone writes, by kind.
 ONLY = {
     NAN: ["polars"],
-    "subnormal divisor": ["polars"],
+    "subnormal divisor": [],  # an engine from outside that divides by the reciprocal (#6687)
     "quantile count beyond 10^14": ["duckdb"],
     WIDE_PRODUCT: ["polars"],
     POSITION: ["duckdb"],
@@ -368,6 +368,21 @@ def test_a_correlation_says_what_its_run_needs():
     assert STOPS[INFINITE, "corr"] in str(report)
 
 
+@pytest.mark.parametrize("semantics", ["portable", "polars"])
+def test_a_subnormal_divisor_is_no_stop_on_polars(semantics):
+    """Ruling 673, amendment A: the run has no guard for one, so no route names it, also under
+    Polars's own semantics, which keeps the reciprocal's bound."""
+    pytest.importorskip("sverify_polars")
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"d": [1e-300, 0.0, 5e-324]}))
+    query = con.table("t").select(q=_.d / 1e-310)
+    report = sv.verify(query, requires={"t": [_.d.between(0.0, 1e-5)]}, semantics=semantics)
+    route = report.route("polars")
+    assert not route.refused and route.kept_checks == (), route
+    got = report.run(con, "polars").column("q").to_pylist()
+    assert sorted(got) == [0.0, 5e-324 / 1e-310, 1e-300 / 1e-310]
+
+
 def test_a_stored_node_lists_the_check_of_its_query(tmp_path):
     source = StaticSource(pa.table({"d": [1.0, 3.0]}), name="t")
     means = sv.transform(requires={"t": [_.d.between(-BIG, BIG)]})(means_of)
@@ -383,18 +398,19 @@ def means_of(t):
 
 @pytest.mark.parametrize("beside", [False, True], ids=["alone", "beside a product"])
 def test_a_route_lists_a_check_inside_a_lambda(beside):
-    """#6655: a check inside a lambda was listed only where another column kept one too."""
+    """#6655: a check inside a lambda was listed only where another column kept one too. A
+    division stops where the portable semantics does, since it is exact (#6687)."""
     pytest.importorskip("sverify_polars")
     t = ibis.table({"l": "array<float64>", "d": "float64"}, name="t")
     exp = t.l.map(lambda e: ibis.least(e, 709.782712893384).exp() * 1.0)  # pyrefly: ignore
-    quotient = t.l.map(lambda e: ibis.ifelse(e > 0, ibis.literal(1e-300) / e, 0.0))
+    inverse = t.l.map(lambda e: ibis.ifelse(e > 0, 1.0 / e, 0.0))  # pyrefly: ignore
     more = {"p": t.d * 2.0} if beside else {}
-    for x, stop in ((exp, (INFINITE, "multiply")), (quotient, ("subnormal divisor", "divide"))):
+    for x, stops in ((exp, (route_line(INFINITE, "multiply"),)), (inverse, ())):
         report = sv.verify(t.select(x=x, **more), counterexamples=0)
         route = routes.choose(report, "polars")
         assert not route.refused, route.why
-        assert route_line(*stop) in route.kept_checks
+        assert tuple(s for s in route.kept_checks if "infinity" in s) == stops
     con = sv.connect("duckdb")
     con.put("t", pa.table({"l": pa.array([[1e-310, 1.0]], pa.list_(pa.float64())), "d": [1.0]}))
-    with pytest.raises(Exception, match=STOPS["subnormal divisor", "divide"]):
+    with pytest.raises(sv.errors.PreconditionError, match="stays finite"):
         report.run(con, "polars")

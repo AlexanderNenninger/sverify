@@ -23,7 +23,13 @@ import pyarrow.parquet as pq
 
 from sverify._cursor import cursor_json, same_cursor
 from sverify._plugins import SQL_DIALECT
-from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
+from sverify._retention import (
+    READ_BACK,
+    SinkKept,
+    final_end,
+    may_have_dropped,
+    refuse_unread_final,
+)
 from sverify._scan import Native, Scan, leafwise, widens
 from sverify._state import arrow_of
 from sverify._to_schema import to_schema
@@ -854,9 +860,13 @@ class Sink:
             # The view was computed again as these rows may have other doubles than this
             # engine gives. A skip would leave them, and each restart would compute it again.
             self._written, cause = None, self._moved
-        elif done is not None and (
-            _at_or_after(done, contract, at_cursor)
-            or _same_contents(view, done, contract, at_cursor)
+        elif (
+            done is not None
+            and (
+                _at_or_after(done, contract, at_cursor)
+                or _same_contents(view, done, contract, at_cursor)
+            )
+            and not self._owes_end(view, done, contract)
         ):
             check_same_state(self.location, done, contract)
             # The sink holds this view's state only if it was computed from
@@ -912,8 +922,11 @@ class Sink:
             record = Stored.of(self.location, self.location, done, pa.table({}))
             _refuse_over_final(view, self, record, cause or "")
         # Rows of another table are replaced whole: they may be in a bucket that closed for
-        # this view without a row, and `_onto_retired` leaves such buckets alone.
-        whole = other and not view.retired_rows
+        # this view without a row, and `_onto_retired` leaves such buckets alone. So are those
+        # of another plan where no bucket was final: their columns may be others (#6704).
+        replanned = done is not None and done.plan != contract.plan and not foreign
+        none_final = done is not None and _last_final(done, False) is None
+        whole = (other or replanned and none_final) and not view.retired_rows
         if since is None and not whole and not self._anew and self.source() is not None:
             # The state has buckets that the record names final, since the job resumed or a
             # refresh stopped: the sink's rows of them stay (#6626).
@@ -979,6 +992,18 @@ class Sink:
         if cause is not None:
             out = replace(out, cause=cause)
         return out
+
+    def _owes_end(self, view: IncrementalView, done: Contract, contract: Contract) -> bool:
+        """Whether the record `done` of this very state, which the job goes on from, lacks the
+        end of its final time, and `contract` has it. A skip would leave a source without new
+        rows no way to store it, and a changed query needs it (ruling 671, C3)."""
+        return (
+            not _names_end(done)
+            and _names_end(contract)
+            and done.sources == contract.sources
+            and self._written is not None
+            and self._same_rows(view, done, self._base, self._base_id)
+        )
 
     def _of_other_engine(
         self, view: IncrementalView, done: Contract, contract: Contract, at_cursor: Any
@@ -1084,7 +1109,8 @@ class Sink:
             and done.conditions == base.conditions
         ):
             return False
-        last, known = _last_final(done), None if base is None else _last_final(base)
+        ends = base is None or _names_end(done) and _names_end(base)
+        last, known = _last_final(done, ends), None if base is None else _last_final(base, ends)
         ids = None if base is None else base.table_ids
         mine = view_contract_record(view)
         if (
@@ -1122,7 +1148,7 @@ class Sink:
             # A sink that reads back gives none where another writer changed rows.
             if not self.keeps_retired or self._reads_back():
                 return False
-            view._take_retention(done.retention, self.location)
+            view._take_retention(done, self.location)
             if may_have_dropped(view, self, done):
                 view.expired_rows = None  # the record can't say
             return True
@@ -1649,15 +1675,22 @@ def _state_key(record: Contract | Stored) -> tuple:
     return record.plan, sorted(record.sources.items()), sorted(record.digests.items())
 
 
-def _last_final(record: Contract | Stored) -> datetime | None:
-    """The start of the last final bucket that `record` names, the latest there
-    is where it may hold some and can't say which; None if it holds none."""
+def _names_end(record: Contract | Stored) -> bool:
+    """Whether `record` says where its final time ends, if it has any."""
+    kept = record.retention
+    return kept is None or kept["final_through"] is None or final_end(kept) is not None
+
+
+def _last_final(record: Contract | Stored, end: bool) -> datetime | None:
+    """The end of the final time that `record` names, or without `end` the start of its last
+    final bucket. The latest there is where it may hold some and can't say which; None if it
+    holds none."""
     kept = record.retention
     if kept is None or (kept["final_through"] is None and kept["expired"] == 0):
         return None
     if kept["final_through"] is None:
         return datetime.max.replace(tzinfo=UTC)
-    last = datetime.fromisoformat(kept["final_through"])
+    last = (final_end(kept) if end else None) or datetime.fromisoformat(kept["final_through"])
     return last.replace(tzinfo=UTC) if last.tzinfo is None else last
 
 

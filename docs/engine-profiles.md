@@ -1090,12 +1090,13 @@ semantics and takes no Polars defaults:
   ([polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json),
   [PL-3](upstream/bugs/PL-3.json)). sverify writes every divisor at the
   dividend's length, so that Polars divides exactly
-  ([polars-exact-division](../engines/polars/facts/polars-exact-division.json)).
-  The bound counts only a divisor Polars holds at the frame's
-  height by itself (a grouping key, arithmetic over one, any divisor over at
+  ([polars-exact-division](../engines/polars/facts/polars-exact-division.json)),
+  also by a subnormal divisor, and a quotient adds no bound of its own.
+  Under `semantics="polars"` the bound counts only a divisor Polars holds at the
+  frame's height by itself (a grouping key, arithmetic over one, any divisor over at
   most one row: `Rel.polarsHeld`) as exact; every other division takes the
-  reciprocal's bound. A table's column is not one: a caller's frame or a
-  partition can hold it as one value.
+  reciprocal's bound, since `%` and `//` there mean Polars's own. A table's column
+  is not one: a caller's frame or a partition can hold it as one value.
 
 `engines/polars/tests/test_polars.py` runs every golden fixture (among them
 sorts, `DISTINCT`, semi, anti and outer joins, and the string and time

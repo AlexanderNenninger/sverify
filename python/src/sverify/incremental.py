@@ -113,7 +113,7 @@ from sverify._plan_read import (
 )
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
-from sverify._run_schema import table_problems
+from sverify._run_schema import null_message, table_problems
 from sverify._scan import Native, Scan, ScanSnapshot, misfit
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
@@ -181,6 +181,7 @@ from sverify.contracts import (
     register_facts,
     register_view,
     table_facts,
+    verify,
     view_contract,
 )
 from sverify.contracts import (
@@ -215,6 +216,7 @@ from sverify.report import (
     Report,
     _assumption,
     _not_true,
+    proved_not_null,
     refuse_schema,
     table_holds,
     violating_rows,
@@ -805,7 +807,19 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
     """Refuse rows of `tables` that differ from the schema `plan` was verified
     for (`sverify._run_schema`): a NULL in a non-null column, a changed type, an
     integer outside its declared width (D46)."""
-    if bad := table_problems(json.loads(plan), tables):
+    _refuse_unlike(table_problems(json.loads(plan), tables), source)
+
+
+def _refuse_nulls(t: str, rows: pa.Table, stated: pa.Schema) -> None:
+    """Refuse `rows` of source `t` with a NULL in a column that the source itself, by its
+    schema `stated`, calls NOT NULL (#6661), as a new node over them does."""
+    counts = [(f.name, rows.column(f.name).null_count) for f in stated if not f.nullable]
+    if bad := "; ".join(null_message(c, n) for c, n in counts if n):
+        _refuse_unlike([f"table {t} differs from the schema the source states: {bad}"], t)
+
+
+def _refuse_unlike(bad: Sequence[str], source: str | None) -> None:
+    if bad:
         raise PreconditionError(
             "; ".join(bad)
             + ": refused before the run. Declare the column as it is in the transform "
@@ -2619,14 +2633,22 @@ class IncrementalView:
         if not rows.num_rows:
             return
         through = past["final_through"]
+        way = "Go back to a node that drops its final buckets"
+        if past["expired"]:
+            why = f"so the sink has the only copy of the {past['expired']} row(s) that the sources "
+            why += "deleted of them since. "
+            if self.lateness_on is None:
+                why += "A node without an `arrives_within` can't go on in this sink. "
+                way = "Put the `arrives_within` back"
+        else:
+            why = "so the sources may have expired their rows and the sink may have the only copy. "
         raise _retention.SinkKept(
-            f"{self.name}: a change of its sources would {how} {rows.num_rows} row(s) "
+            f"{self.name}: the refresh would {how} {rows.num_rows} row(s) "
             f"of final buckets of {past['column']}"
             + ("" if through is None else f" (through {through})")
             + " in the sink. An earlier version of the node dropped those buckets from its state, "
-            "so the sources may have expired their rows and the sink may have the only copy. "
-            "Nothing was written. Go back to a node that drops its final buckets, or write this "
-            "one to a new sink and keep the old one as the record.",
+            f"{why}Nothing was written. {way}, or write this node to a new sink and keep the old "
+            "one as the record.",
             rows.slice(0, ROWS_SHOWN),
         )
 
@@ -3020,7 +3042,27 @@ class IncrementalView:
         """Whether `state` differs from the view's recomputation on `new_tables`,
         over the buckets the view maintains (`_kept`): a sink keeps the final
         buckets the state drops, whose rows the source may have expired."""
-        return bool(self._difference(self._finished_on(new_tables), state).num_rows)
+        return bool(self._audited(state, new_tables).num_rows)
+
+    def _audited(self, state: State, new_tables: Mapping[str, pa.Table | Native]) -> pa.Table:
+        """`_difference` to the view's recomputation on `new_tables`, for an audit: without
+        the final buckets of the record where rows of them expired. A view that keeps every
+        bucket holds those too, and its sources can't say what they were (#6673)."""
+        rows = self._difference(self._finished_on(new_tables), state)
+        if not rows.num_rows or not self._may_lack_final():
+            return rows
+        assert self.past_retention is not None
+        final = _retention.held_final(rows, self.past_retention)
+        return self.store.consolidated(rows, negated(final))
+
+    def _may_lack_final(self) -> bool:
+        """Whether this view keeps the record's final buckets, and the sources may lack rows of
+        them: some expired, or a source forgets rows, which no record counts. A record that
+        doesn't name those buckets leaves nothing out."""
+        past = self.past_retention
+        if past is None or past["final_through"] is None or self._retires():
+            return False
+        return past["expired"] != 0 or bool(self._forgetful())
 
     def _difference(self, want: pa.Table, state: State) -> pa.Table:
         """The rows by which `state` differs from the view's rows `want`, over
@@ -3141,16 +3183,16 @@ class IncrementalView:
             at = ", ".join(f"{t}@v{self.pipeline.versions[t]}" for t in gone)
             return f"audit: the stored rows are not compared, the files of {at} are gone"
         self._check_margins({})
-        if (rows := self._difference(self._finished_on({}), self.state)).num_rows:
+        if (rows := self._audited(self.state, {})).num_rows:
             raise AuditError(self._unmatched(at) + self.rounded_apart(rows))
         self._uncompared = None
         return "audit: matches recomputation" + self._audit_leaves_out()
 
     def _audit_leaves_out(self) -> str:
         """What an audit of the stored rows says it didn't compare: the final
-        buckets, which only the sink holds (`_differs`)."""
+        buckets, which only the sink holds (`_kept`, `_audited`)."""
         past = self.past_retention
-        if past is None or not self._retires():
+        if past is None or not (self._retires() or self._may_lack_final()):
             return ""
         if past["final_through"] is not None:
             return f"; final buckets through {past['final_through']} not compared"
@@ -3845,6 +3887,10 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
+        if self.not_null and isinstance(query, ir.Table):
+            # Proved of the earlier schemas: a source column may be NULL now (#6662).
+            report = verify(query, semantics=self.semantics, counterexamples=0)
+            self.not_null = proved_not_null(report) if report._proved else []
         self._joined = None
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
@@ -3935,47 +3981,71 @@ class IncrementalView:
         if spec is None or record is None or record.get("final_through") is None:
             return
         key = (spec.table, spec.ts)
-        floor = spec.floor(record["final_through"])
+        floor = spec.floor(record)
         now: Any = self.pipeline.latest.get(key)
         if now is None or now < floor:
             self.pipeline.latest[key] = floor
 
-    def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
-        """Refuse to go on from the sink at `location` where the final buckets of its
-        `record` (`Contract.retention`) are of another column than the one this view
-        drops buckets by, also where only its name is new (#5866, #6666). The watermark of
-        the one says nothing of the other, so a late row would replace a final row of the
-        sink with what the sources still hold, and the next record would name only the new
-        column. A view that drops none needs the column to know the final rows
-        (`_refuse_final`)."""
+    def _refuse_other_buckets(self, stored: Stored | Contract, location: str) -> None:
+        """Refuse to go on from the sink at `location` where this view can't tell the final
+        buckets of its record `stored` (`Contract.retention`) among its own. A late row
+        would replace a final row of the sink with what the sources still hold, or an expiry
+        would delete one. So the view keeps the record's column, also where only its name is
+        new (#5866, #6666). After a changed query, none of its buckets lies across the end of
+        the final time (#6679, ruling 671). A record of 0.13 or earlier names only the start of
+        the last one: a bucket of the view has to start there too, and with a bound its end is
+        taken (`_take_retention`). Without one nothing trims the view, so it stops."""
+        record = stored.retention
         if record is None or (record["final_through"] is None and record["expired"] == 0):
             return  # no bucket was final
         column, through, spec = record["column"], record["final_through"], self.retention
-        if spec is not None:
-            if column == spec.column:
-                return
+        holds = f"{self.name}: the sink {location} holds final buckets of {column}" + (
+            "" if through is None else f", through {through}"
+        )
+        i = self.schema.get_field_index(column)
+        if spec is not None and column != spec.column:
             now = f"now drops its final buckets by {spec.column}"
-        else:
-            i = self.schema.get_field_index(column)
-            if i >= 0 and pa.types.is_temporal(self.schema.field(i).type):
-                return
+        elif i < 0 or not pa.types.is_temporal(self.schema.field(i).type):
             now = f"has no time column {column} now"
+        elif through is None or self._unseen(stored) is not None:
+            return  # it can't say which are final, or the query is the one it was
+        elif (buckets := _retention.buckets_of(self.query, column)) is None:
+            now = f"has no buckets of a fixed width in {column} now"
+        elif (end := _retention.final_end(record)) is None:
+            starts = not _retention.splits(buckets, datetime.fromisoformat(through))
+            if starts and spec is not None:
+                return
+            if starts:
+                raise _retention.SinkKept(
+                    f"{holds}, and the plan of the node changed: the query, or how sverify reads "
+                    f"it. The record, which sverify {stored.sverify or '0.13 or earlier'} wrote, "
+                    "doesn't say where the last of them ends, and the node has no arrives_within, "
+                    "so it could open a final bucket whose rows the source no longer has. "
+                    "Nothing was written. Write the node to a new sink and keep this one as the "
+                    "record, or go back to the earlier release. If you changed the query, refresh "
+                    "once with the unchanged query first, which stores the end."
+                )
+            now = f"has no bucket now that starts at {through}"
+        elif _retention.splits(buckets, end):
+            now = f"has a bucket now that is final before {end.isoformat()} and open after it"
+        else:
+            return
         raise _retention.SinkKept(
-            f"{self.name}: the sink {location} holds final buckets of {column}"
-            + ("" if through is None else f", through {through}")
-            + f", and the node {now}. The record can't tell a new name for the same buckets "
+            f"{holds}, and the node {now}. The record can't tell a new name for the same buckets "
             "from other buckets, as of an arrives_within on another time column, where a "
             "refresh could replace a final bucket whose rows the source no longer has. "
             f"Nothing was written. Keep the buckets in {column}, by the arrives_within they "
             "had, or write the node to a new sink and keep this one as the record."
         )
 
-    def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
-        """Go on from the final buckets and the count of expired rows that
-        `record`, of the sink at `location`, names."""
-        self._refuse_other_buckets(record, location)
-        if record is not None:
-            self.past_retention = dict(record)
+    def _take_retention(self, stored: Stored | Contract, location: str) -> None:
+        """Go on from the final buckets and the count of expired rows that the record
+        `stored`, of the sink at `location`, names. One of 0.13 or earlier doesn't say where
+        they end: the view's own bucket that starts there does (ruling 671, amendment A)."""
+        self._refuse_other_buckets(stored, location)
+        if (record := stored.retention) is not None:
+            buckets = _retention.buckets_of(self.query, record["column"])
+            self.past_retention = record = _retention.with_end(record, buckets)
             self.expired_rows = record.get("expired")
             self._floor_watermark(record)
 
@@ -3998,7 +4068,7 @@ class IncrementalView:
                 self._publish()
 
         with _Changing(pipe, back):
-            self._take_retention(stored.retention, stored.location)
+            self._take_retention(stored, stored.location)
             if not change.num_rows:
                 return
             self.state = self._merge(self.state, theirs, keep=self.store.keep)
@@ -4538,12 +4608,15 @@ class IncrementalView:
 
         Until some are retired, the state holds every bucket, and one is final only if it
         starts at or before the cutoff. A filter over the groups may have left a final
-        bucket out, so there the cutoff alone names it (#5172)."""
+        bucket out, so there the cutoff alone names it (#5172), and so it does where the
+        sink's record named one: no later record takes that back (#6679)."""
         spec = self.retention
         if spec is None or not self._retires():
             return None
         cutoff = spec.cutoff(latest)
-        if cutoff is None or spec.filtered or self.retired_rows:
+        past = self.past_retention
+        named = past is not None and past["final_through"] is not None
+        if cutoff is None or spec.filtered or self.retired_rows or named:
             return cutoff
         return cutoff if through(arrow_of(self.state), spec.column, cutoff).num_rows else None
 
@@ -5071,8 +5144,10 @@ class Pipeline:
         """The sources for which the quarantine table is of a later state than the
         one resumed, with that state's version, until a batch brings them further
         (`_brought_again`)."""
-        self.waiting: dict[str, set[str]] = {}
-        """The rows of `beyond` that only the next batch judges."""
+        self.waiting: dict[str, dict[str, int]] = {}
+        """The copies of `beyond` that a lost batch set aside: only the next batch judges them."""
+        self.sunk: dict[str, Quarantined] = {}
+        """The rows of each source set aside in the state that the sinks have (`aside_stored`)."""
         self.stored_keys: dict[str, dict[str, pa.Table]] = {}
         """By source and label of a required key, the keys of stored rows that a
         source which forgets rows no longer returns (`_claim_keys`)."""
@@ -5130,6 +5205,16 @@ class Pipeline:
             return
         store = self.store
         for t, src in self.sources.items():
+            static = isinstance(src, StaticSource) and _in_place(src)
+            if self._quarantining(t) and not static:
+                # Told apart by every column at its first delete, so asked now (ruling 669).
+                try:
+                    store.refuse_uncompared(self.con.schema(t))
+                except UnsupportedError as e:
+                    raise UnsupportedError(
+                        f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
+                        'on_violation="error", which leaves out a column that nothing reads'
+                    ) from e
             table = self.con.get(t)
             if isinstance(table, Scan) and t not in self.inputs and not self._engines_read(table):
                 # Held as files the views' engine cannot read (#2907): sealed as rows.
@@ -5146,15 +5231,7 @@ class Pipeline:
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
-            try:
-                state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
-            except UnsupportedError as e:
-                if not self._quarantining(t):
-                    raise
-                raise UnsupportedError(
-                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
-                    'on_violation="error", which leaves out a column that nothing reads'
-                ) from e
+            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 
@@ -5415,43 +5492,70 @@ class Pipeline:
         The rules as they are now judge them like the source's own rows."""
         rows = _as_arrow(self.con.get(t))
         seed = self.seed[t] = self.seed[t].fitted(rows.schema)
-        more = self.beyond[t] = _quarantine.lacking(rows, seed, self.store)
         if t in self.ahead:
-            # The refresh that set these aside never reached the sink. Beside a row
+            # The refresh that set the fresh ones aside never reached the sink. Beside a row
             # that the sink has, one may break a key, and only a batch takes it out.
-            policies, at = self.policies.get(t, {}), self.versions[t]
-            self.waiting[t] = {
-                k
-                for k in more
-                if (e := seed.entries[k]).version > at
-                and all(policies.get(c) == "quarantine" for c in e.conditions)
-            }
-        now = [k for k in more if k not in self.waiting.get(t, ())]
-        if now:
-            back = expanded(seed.weighted(now, [more[k] for k in now]))
+            policies, gone = self.policies.get(t, {}), _quarantine.lacking(rows, seed, self.store)
+            waiting = self.waiting[t] = {}
+            for k, e in seed.entries.items():
+                if e.fresh and all(policies.get(c) == "quarantine" for c in e.conditions):
+                    waiting[k] = e.fresh
+                elif k in gone:
+                    seed.entries[k] = replace(e, fresh=0)  # judged now
+            seed = self.sunk[t] = self._seeded(t)
+        more = self.beyond[t] = _quarantine.lacking(rows, seed, self.store)
+        if more:
+            back = expanded(seed.weighted(list(more), list(more.values())))
             put_table(self.con, t, concat([rows, to_schema(back, rows.schema)]))
             register_facts(self.con, t, None)  # they are about the source's rows
 
-    def _hold_forgotten(self, t: str, q: Quarantined, keys: Sequence[Unique]) -> None:
+    def _seeded(self, t: str) -> Quarantined:
+        """The rows of `t` that the state resumed from had set aside."""
+        if t in self.ahead:
+            return self.seed[t].at_sink([label(k) for k in self._rules(t)[1]])
+        return self.seed[t].settled()  # the sink has the others
+
+    def _hold_forgotten(
+        self, t: str, q: Quarantined, kept: pa.Table, keys: Sequence[Unique]
+    ) -> None:
         """Set aside in `q` what a split of the rows of `t` can't tell: the rows
         that wait for a batch, and the copies beside a kept row that the source
         forgot, of which the split has just kept one in its place."""
         if (beyond := self.beyond.get(t)) is None:
             return
-        seed, waiting = self.seed[t], self.waiting.get(t, ())
-        if t not in self.ahead:
-            seed = seed.settled()  # the sink has the others
+        seed = self._seeded(t)
+        self._count_waiting(t, q, kept, seed, keys)
         repeated = seed.repeated({label(k): k.cols for k in keys})
         for k, e in seed.entries.items():
             have = q.entries[k].copies if k in q.entries else 0
-            if k in waiting:
-                q.entries[k] = replace(e, let_go=0)
-                beyond[k] = e.copies - have
-            elif have < e.copies and k in repeated:
-                if t in self.ahead and e.version > self.versions[t]:
-                    continue  # the sink still has it
-                q.entries[k] = replace(e, let_go=0)
+            if have < e.copies and k in repeated:
+                q.entries[k] = e
                 beyond[k] = beyond.get(k, 0) + e.copies - have
+        if not (waiting := self.waiting.get(t)):
+            return
+        for k, n in waiting.items():
+            if not n:
+                continue
+            have = q.entries[k].copies if k in q.entries else 0
+            e = replace(self.seed[t].entries[k], let_go=0, deleted=0, fresh=0)
+            q.entries[k] = replace(e, copies=have + n)
+            beyond[k] = beyond.get(k, 0) + n
+
+    def _count_waiting(
+        self, t: str, q: Quarantined, kept: pa.Table, seed: Quarantined, keys: Sequence[Unique]
+    ) -> None:
+        """Take from the copies that a lost batch set aside (`waiting`) those that the source had
+        in the state resumed from. Such a one left the sink's rows for a clash, or came by a
+        batch of another job, which has moved the sink since."""
+        if not (waiting := self.waiting.get(t)):
+            return
+        beside = self.seed[t].settled().repeated({label(k): k.cols for k in keys})
+        base = self._copies_in(kept, self.seed[t], list(waiting), keys)
+        for k, had in zip(list(waiting), base, strict=True):
+            for held, sign in ((q, 1), (seed, -1)):
+                had += sign * held.entries[k].copies if k in held.entries else 0
+            # Beside a set-aside copy the sink has one, which isn't among them.
+            waiting[k] = max(waiting[k] - max(had - (k in beside), 0), 0)
 
     def _claim_keys(self, view: IncrementalView, query: ir.Table | str, stored: pa.Table) -> None:
         """Count the keys of the rows that `view` resumed from (`stored`) as present,
@@ -5494,14 +5598,12 @@ class Pipeline:
         """Set aside again the rows of `t` that an earlier run set aside, where the
         source forgot the stored row with the same `key` and so returns them alone.
         `stored` has the stored rows' keys, by label."""
-        if (seed := self.seed.get(t)) is None:
+        if t not in self.seed:
             return
+        seed, waiting = self._seeded(t), self.waiting.get(t, {})
         rows = _as_arrow(self.con.get(t))
         q, beyond = self.quarantined.get(t), self.beyond.get(t, {})
         cols = {label(c): c.cols for c in self._rules(t)[1]}
-        if t not in self.ahead:
-            seed = seed.settled()  # the sink has the others
-        alone = seed.repeated(cols)
         hits = {
             c: set(self.store.key_indices(rows, ks.column_names, ks).to_pylist())
             for c, ks in stored.items()
@@ -5515,22 +5617,14 @@ class Pipeline:
                 continue
             if not cols.keys() & set(e.conditions):
                 continue  # let go: it passes the row rules that set it aside
-            # After a lost batch the table can't say whether the row is the stored one,
-            # which has every key of its own stored.
-            itself = t in self.ahead and KEY_STORED not in e.reason
-            itself = itself and all(i in at for at in hits.values())
-            if itself and k not in alone:
-                # The batch set aside every copy, for a clash: also the stored one.
-                e = replace(e, copies=e.copies - 1)
             aside = q.entries[k].copies if q is not None and k in q.entries else 0
             returned = 1 + aside - beyond.get(k, 0)
             if returned > e.copies:
                 continue
-            if itself and returned > 0:
-                continue  # the lost batch may have brought the other copies
             if key not in e.conditions:
                 why = _quarantine.stored_reason(row, stored[key].column_names)
                 e = replace(e, conditions=[key], reason=why)
+            e = replace(e, copies=e.copies + waiting.get(k, 0))
             found[i] = k, e
             beyond[k] = e.copies - returned
             if not beyond[k]:
@@ -5543,17 +5637,27 @@ class Pipeline:
         mine = _is_in(_indices(rows.num_rows), pa.array(list(found), pa.int64()))
         put_table(self.con, t, rows.filter(_call("invert", mine)))
 
-    def with_let_go(self, before: Mapping[str, Quarantined]) -> dict[str, Quarantined]:
-        """The rows set aside, and those of `before`, the quarantine table's rows, that
-        no longer are, from sources that forget rows. The table keeps such a row until
-        the sink is written: a stop in between leaves it in both, not in neither."""
+    def aside_stored(self) -> None:
+        """The sinks have the state that the pipeline has."""
+        for t in {**self.seed, **self.quarantined}.keys() - self.ahead.keys():
+            self.sunk[t] = self.quarantined.get(t) or Quarantined(self.seed[t].schema)
+
+    def aside_since_sink(self) -> dict[str, Quarantined]:
+        """The rows set aside, with what changed since the state that the sink has
+        (`Quarantined.since`), from sources that forget rows. The quarantine table keeps a row
+        that is let go until the sink is written: a stop in between leaves it in both, not in
+        neither."""
         out = dict(self.quarantined)
-        for t, old in before.items():
-            if t in self.sources and forgets(self.sources[t]):
+        for t in [t for t in {**self.seed, **self.sunk} if t in self.sources]:
+            if forgets(self.sources[t]):
+                old = self.sunk[t] if t in self.sunk else self.seed[t]
                 now = self.quarantined.get(t) or Quarantined(old.schema)
                 if old.schema.names != now.schema.names:
                     old = old.fitted(now.schema)  # written before the source gained a column
-                out[t] = now.with_more(old)
+                q = now.since(old, self.ahead.get(t, self.versions[t]))
+                self._mark_deleted(t, q, old)
+                if q.entries or t in out:
+                    out[t] = q
         return out
 
     def _held_rows(self, t: str) -> _Rows:
@@ -5566,35 +5670,59 @@ class Pipeline:
             self.waiting.get(t),
         )
 
+    def _mark_deleted(self, t: str, q: Quarantined, old: Quarantined) -> None:
+        """Say of the copies that `q` lets go which ones the source deleted: those that the
+        rows kept didn't get since the sink's state, which had set `old` aside."""
+        if not (gone := [k for k, e in q.entries.items() if e.let_go]):
+            return
+        keys = self._rules(t)[1]
+        beside = old.repeated({label(k): k.cols for k in keys})
+        have = self._copies_in(_as_arrow(self.con.get(t)), q, gone, keys)
+        for k, n in zip(gone, have, strict=True):
+            e = q.entries[k]
+            q.entries[k] = replace(e, deleted=e.let_go - min(max(n - (k in beside), 0), e.let_go))
+
+    def _copies_in(
+        self, kept: pa.Table, q: Quarantined, only: Sequence[str], keys: Sequence[Unique]
+    ) -> list[int]:
+        """How many copies of each row `only` of `q` the rows `kept` have."""
+        rows = to_schema(rows_of(q.weighted(only)), kept.schema)
+        plain = pa.types.is_integer, pa.types.is_string, pa.types.is_large_string
+        for c in [*(c for k in keys for c in k.cols), *kept.schema.names]:
+            if any(is_type(kept.schema.field(c).type) for is_type in plain):
+                kept = kept.filter(_is_in(kept[c], rows[c]))  # few rows to compare as a whole
+                break
+        return self.store.weights_in(self.store.consolidated(weighted(kept, 1)), rows).to_pylist()
+
     def _brought_again(
-        self, t: str, ch: pa.Table, held: _Rows
-    ) -> tuple[pa.Table, Quarantined | None]:
-        """The change `ch`, the first after a stop between the quarantine's
-        write and the sink's, and the rows set aside before it. It may bring rows
-        again that the quarantine table had: each counts once, by the larger number."""
-        q, more, seed = held.quarantined, held.beyond, held.seed
-        if t not in self.ahead or not more or seed is None:
-            return ch, q
-        keys = list(more)
-        rows = rows_of(seed.weighted(keys))
-        brought = self.store.weights_in(positive(ch), to_schema(rows, rows_of(ch).schema))
-        kept = self.store.consolidated(weighted(_as_arrow(held.kept), 1))
-        base = self.store.weights_in(kept, to_schema(rows, rows_of(kept).schema))
-        beside = seed.repeated({label(c): c.cols for c in self._rules(t)[1]})
-        q = None if q is None else q.copy()
-        add = []
-        for k, n, b in zip(keys, brought.to_pylist(), base.to_pylist(), strict=True):
-            e = None if q is None else q.entries.pop(k, None)
-            aside = 0 if e is None else e.copies
-            left = max(aside - more[k], 0)  # the split kept the others
-            if q is not None and e is not None and left:
+        self, t: str, ch: pa.Table, given: pa.Table, held: _Rows
+    ) -> tuple[pa.Table, Quarantined | None, str]:
+        """The change `ch`, the first after a stop between the quarantine's write and the
+        sink's, and the rows set aside before it. It may bring again the copies that the lost
+        batch set aside (`waiting`): each counts once. `given` is `ch` before its deletes took
+        out copies that it adds, as they may be the lost batch's (#6681). A copy that it
+        doesn't bring is forgotten, or was deleted and never named; it is kept, and the text
+        returned says so (ruling 672, amendment A)."""
+        q, waiting, seed = held.quarantined, held.waiting, held.seed
+        if t not in self.ahead or not waiting or q is None or seed is None:
+            return ch, q, ""
+        q, keys = q.copy(), list(waiting)
+        added = self.store.consolidated(positive(given))
+        rows = to_schema(rows_of(seed.weighted(keys)), rows_of(ch).schema)
+        brought = self.store.weights_in(added, rows).to_pylist()
+        for k in keys:
+            if not waiting[k]:
+                continue
+            e = q.entries.pop(k)
+            if left := e.copies - waiting[k]:
                 q.entries[k] = replace(e, copies=left)
-            returned = b + aside - more[k]
-            # A copy in the base table is one of those set aside, unless they were beside it.
-            had = aside + (b if k in beside and not seed.entries[k].let_go else 0)
-            add.append(max(returned + n, had) - b - left - n)
-        again = seed.weighted(keys, add)
-        return self.store.consolidated(ch, to_schema(again, ch.schema)), q
+        again = [max(waiting[k] - n, 0) for k, n in zip(keys, brought, strict=True)]
+        back = to_schema(seed.weighted(keys, again), ch.schema)
+        said = (
+            f"; kept {sum(again)} row(s) that a refresh which stopped between its writes had "
+            "set aside, and that the source no longer returns"
+        )
+        return self.store.consolidated(ch, back), q, said if any(again) else ""
 
     def _split_first(self, t: str) -> None:
         """Set aside the rows of `t` that break its preconditions, on the
@@ -5613,7 +5741,7 @@ class Pipeline:
             check=self._row_check(t),
         )
         self._judge(t, list(q.entries.values()))
-        self._hold_forgotten(t, q, keys)
+        self._hold_forgotten(t, q, kept, keys)
         put_table(self.con, t, kept)
         self.inputs.pop(t, None)  # sealed again at the next refresh
         self.kept.pop(t, None)
@@ -6006,6 +6134,9 @@ class Pipeline:
                 s._settle(v)
             if v._sinks and all(s._holds(v) for s in v._sinks):
                 v.committed_latest = v._latest_read()
+        at_sinks = [s._holds(v) for v in self._views for s in v._sinks]
+        if at_sinks and all(at_sinks):
+            self.aside_stored()
 
     def _check_batch(
         self,
@@ -6225,6 +6356,7 @@ class Pipeline:
                     snap = batch.snapshot
                     if snap is None or batch.changes is not None:
                         snap = read(src.snapshot, batch.end).table
+                    _refuse_nulls(t, arrow_of(snap), batch.schema or snap.schema)
                     entry = SourceRefresh(
                         t,
                         start,
@@ -6301,9 +6433,11 @@ class Pipeline:
                     recompute.add(t)
                 if t in others and self._lateness(t):
                     detail += "; its watermark starts from the new table"
+                given = ch
             else:
                 into = schema if t in grown else self.con.schema(t)
-                ch = self.store.consolidated(change_table(batch.changes, into, batch.schema))
+                given = change_table(batch.changes, into, batch.schema)
+                ch = self.store.consolidated(given)
                 summed.add(t)
                 facts[t] = batch.facts
                 mode, detail = batch.mode, batch.assumes
@@ -6338,7 +6472,7 @@ class Pipeline:
                 # source's own table at `end`, never its table read later; no copy here.
                 whole[t] = read(src.snapshot, batch.end).table
             counts = inserted_count(ch), deleted_count(ch)
-            ch, aside = self._brought_again(t, ch, held)
+            ch, aside, kept = self._brought_again(t, ch, given, held)
             if self._quarantining(t):
                 moves = self._split_batch(t, ch, batch.end, aside, held)
                 if t in grown:
@@ -6357,7 +6491,7 @@ class Pipeline:
                     start,
                     batch.end,
                     mode,
-                    detail + note,
+                    detail + note + kept,
                     *counts,
                     schema_note,
                     self._holding(t, src, whole.get(t), start, batch.end, mode),
@@ -7042,7 +7176,7 @@ class _Rows:
     quarantined: Quarantined | None
     seed: Quarantined | None
     beyond: dict[str, int] | None
-    waiting: set[str] | None
+    waiting: dict[str, int] | None
 
     def every(self) -> pa.Table:
         """The source's rows: those kept, and those set aside."""
@@ -7068,7 +7202,7 @@ class _Rows:
             None if self.quarantined is None else self.quarantined.fitted(schema),
             seed,
             None if self.beyond is None else {renamed[k]: n for k, n in self.beyond.items()},
-            None if self.waiting is None else {renamed[k] for k in self.waiting},
+            None if self.waiting is None else {renamed[k]: n for k, n in self.waiting.items()},
         )
 
 

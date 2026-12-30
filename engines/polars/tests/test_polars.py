@@ -837,7 +837,7 @@ def test_variance_of_finite_values_that_polars_makes_nan_is_refused(grouped):
     """polars-var-bound: over 100000 values of 1e308 the streaming kernel
     returns NaN (the reference: 0.0, and no NaN from finite values). The
     ungrouped plan raises `VarianceNaN`, the engine's limit, with or without
-    guards, as `SubnormalDivisor` does for a division; grouped by a constant key
+    guards; grouped by a constant key
     the kernel gives the reference's 0.0 at every size. At 100,000 values the
     ungrouped kernel gives NaN on the default thread count and on one thread
     (`POLARS_MAX_THREADS=1`, read when Polars is imported), so the test holds on both;

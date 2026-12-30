@@ -191,21 +191,12 @@ class InfiniteAggregate(InfiniteResult):
     issue = "aggregate overflow to infinity"
 
 
-class SubnormalDivisor(RuntimeIssue):
-    """A double divided by a subnormal: the translation's precondition for
-    Polars's division, which goes through the divisor's reciprocal (PL-3,
-    polars-double-scalar-divisor) and is within 2 ulps of IEEE's otherwise;
-    the reciprocal of a subnormal overflows."""
-
-    issue = "subnormal divisor"
-
-
 class VarianceNaN(RuntimeIssue):
     """A variance or deviation of finite values that Polars computes as NaN:
     its algorithm overflows on the way (`[1e308] * 100000` ungrouped, streaming).
     The portable semantics gives a value (D30) and no NaN without a NaN or an infinity
-    in the inputs, so this is the engine's limit (D16: sound, incomplete),
-    as `SubnormalDivisor` is for division. Checked with or without guards."""
+    in the inputs, so this is the engine's limit (D16: sound, incomplete). Checked with
+    or without guards."""
 
     issue = "variance computed as NaN"
 
@@ -222,7 +213,6 @@ class WideProduct(RuntimeIssue):
 ALL_GUARDS = frozenset(i["name"] for i in export("issues")) | {
     WideProduct.issue,
     "aggregate overflow to infinity",
-    "subnormal divisor",
     "variance computed as NaN",
 }
 #: `guards=False`: the checks of the preconditions a `guard_free` report
@@ -233,7 +223,6 @@ NO_GUARDS = frozenset(
         issue_name("sumWraps"),
         issue_name("infinite"),
         "aggregate overflow to infinity",
-        "subnormal divisor",
         "variance computed as NaN",
     }
 )
@@ -705,10 +694,6 @@ def decimal_mod(a: Val, b: Val, p: int, s: int, floor: bool = False) -> Val:
     return Val(out.expr, out.dtype, (*out.issues, by_zero))
 
 
-#: The smallest normal double, 2⁻¹⁰²².
-MIN_NORMAL = 2.0**-1022
-
-
 def fdiv(x: pl.Expr, y: pl.Expr) -> pl.Expr:
     """`x / y` of doubles, as IEEE divides. By a divisor held as one value (a
     literal, a column made from one, or the size of a window's only
@@ -721,11 +706,6 @@ def fdiv(x: pl.Expr, y: pl.Expr) -> pl.Expr:
     (polars-exact-division). Read a check of the divisor from `y` itself: the
     product is `0.0 * y` where `x` is NULL."""
     return x / (y * (1.0 - x.is_null().cast(pl.Float64)))
-
-
-def subnormal_divisor(y: pl.Expr) -> pl.Expr:
-    """Is `y` a subnormal double (not zero), whose reciprocal overflows?"""
-    return (y != 0.0) & (y.abs() < MIN_NORMAL)
 
 
 def _ipow(a: pl.Expr, b: pl.Expr) -> pl.Expr:
@@ -2035,17 +2015,12 @@ class Exprs:
                 issue(shims.makes_infinite(ops[name], x, y) & y.ne(0.0), InfiniteResult,
                       f"{name} overflows to infinity"),
             )  # fmt: skip
-            tiny = (
-                (issue(x.is_not_null() & subnormal_divisor(y), SubnormalDivisor,
-                       stop_message(SubnormalDivisor.issue, "divide")),)
-                if name == "divide" else ()
-            )  # fmt: skip
             if name != "divide":
                 return Val(ops[name], pl.Float64, (*issues(a, b), nan, *inf))
             # `on_division_by_zero` = ERROR (`BinFn.issue`), for `fdiv`;
             # `NULL / 0.0` is NULL.
             zero = issue(x.is_not_null() & y.eq(0.0), DivisionByZero, f"{name} by zero")
-            return Val(ops[name], pl.Float64, (*issues(a, b), zero, *tiny, nan, *inf))
+            return Val(ops[name], pl.Float64, (*issues(a, b), zero, nan, *inf))
         if name in ("add", "subtract") and ta == pl.Time and tb in (INTERVAL, pl.Null):
             # `Time.addTod`: microseconds since midnight, wrapping past it;
             # Polars's times are nanoseconds.

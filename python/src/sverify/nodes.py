@@ -881,11 +881,11 @@ class Node:
             out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
-            before = stage.pipe.seed if stage.aside_held is None else stage.aside_held
-            _write_quarantine(self, stage, target, stage.pipe.with_let_go(before))
+            _write_quarantine(self, stage, target, stage.pipe.aside_since_sink())
         if sink is not None:
             out.write = sink._commit()
             _log.info("%s: committed %s", self.name, _write_text(out.write))
+        stage.pipe.aside_stored()
         if target is not None and stage.aside_held is not None:
             _write_quarantine(self, stage, target, held)
         # Durable now: a rebuild starts from these versions, so the sources
@@ -1395,9 +1395,8 @@ def _first_line(e: Exception) -> str:
 def _carry_expired(view: IncrementalView, sink: Sink, stored: Stored) -> None:
     """`view` resumed from `stored`, and carries on the record's final buckets and its count
     of expired rows."""
-    record = stored.retention
-    view._take_retention(record, stored.location)
-    if record is not None:
+    view._take_retention(stored, stored.location)
+    if stored.retention is not None:
         return
     # A record of 0.11 or earlier: its rows show some final buckets.
     view.expired_rows = None if _may_hold_final(sink, stored) else 0
@@ -1937,7 +1936,7 @@ class _Stage:
                 else:
                     _may_replace(node, leaves, engine, sink, stored, target, stage.view, again)
                     # A bucket that the record names is final, whatever the bound is now (#6666).
-                    stage.view._take_retention(stored.retention, stored.location)
+                    stage.view._take_retention(stored, stored.location)
                 sink._attach(stage.view, found)
                 if audit and (line := stage.view._compare_resumed()):
                     stage.view.resumed = f"{stage.view.resumed}; {line}"
@@ -2910,19 +2909,32 @@ def _seed(
         q = pipe.seed.setdefault(src, Quarantined(pipe.con.schema(src)))
         row = _quarantine.decode_row(r["row"])
         state, now = at.get(src, r["source_version"]), pipe.versions[src]
+        fresh = 0
         if resume is not None and state > now:
             # Written before the sink, and the job stopped between the two.
+            if r["conditions"] and r["source_version"] > now:
+                fresh = r["copies"]  # set aside by the batch that the sink lacks
             pipe.ahead[src] = now = state
+        gone = r["reason"] == _quarantine.DELETED and not r["conditions"]
+        deleted = r["copies"] if gone else 0
+        if deleted and state <= now and src not in pipe.ahead:
+            continue  # this job's state is past the delete
         # A job that stopped may have counted further than this one.
         version = min(r["source_version"], state, now)
         e = _quarantine.Entry(
             row, r["copies"], r["conditions"], r["reason"], version, r["quarantined_at"]
         )
-        e.let_go = 0 if e.conditions else e.copies
+        e.let_go, e.deleted, e.fresh = 0 if e.conditions else e.copies, deleted, fresh
         k = _quarantine._key(row)
-        if (other := q.entries.get(k)) is not None:  # some of its copies are let go
-            why = e if e.conditions else other
-            e = replace(why, copies=e.copies + other.copies, let_go=e.let_go + other.let_go)
+        if (other := q.entries.get(k)) is not None:  # some copies are let go, or fresh
+            why = e if e.conditions and (other.fresh or not other.conditions) else other
+            e = replace(
+                why,
+                copies=e.copies + other.copies,
+                let_go=e.let_go + other.let_go,
+                deleted=e.deleted + other.deleted,
+                fresh=e.fresh + other.fresh,
+            )
         q.entries[k] = e
     return read
 
@@ -3459,7 +3471,7 @@ def _with_chain(
     for name, r in fused:
         if r.taken is not None and r.taken != own.taken:
             notes.append(f"{name} takes the route {r.taken}")
-        if r.lenses is not None:
+        if r.lenses is not None and r.lenses.floats != "exact":
             notes.append(
                 f"{name} is within its own plan's bound of the portable value; "
                 "the steps after it read that value"

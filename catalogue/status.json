@@ -1183,7 +1183,8 @@
     "evidence": "proved",
     "shims": [
      "agg.fsum's empty_group_aggregates: sum_empty_null",
-     "agg.isum's empty_group_aggregates: sum_empty_null"
+     "agg.isum's empty_group_aggregates: sum_empty_null",
+     "fp.div's rounding: exact_division"
     ],
     "rerun": {
      "multiset": "refused",
@@ -2140,7 +2141,7 @@
     "route": {
      "outcome": "translated",
      "evidence": "tested",
-     "class": "observed"
+     "class": "shim"
     }
    },
    "duckdb": {
@@ -2162,9 +2163,11 @@
   },
   "routes": {
    "duckdb": {
-    "class": "observed",
+    "class": "shim",
     "evidence": "tested",
-    "shims": [],
+    "shims": [
+     "agg.stat's stat_degenerate: corr_degenerate_null"
+    ],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",
@@ -2172,9 +2175,11 @@
     }
    },
    "polars": {
-    "class": "observed",
+    "class": "shim",
     "evidence": "tested",
-    "shims": [],
+    "shims": [
+     "agg.stat's stat_degenerate: corr_degenerate_null"
+    ],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",
@@ -4492,9 +4497,11 @@
     }
    },
    "polars": {
-    "class": "observed",
+    "class": "shim",
     "evidence": "proved",
-    "shims": [],
+    "shims": [
+     "fp.div's rounding: exact_division"
+    ],
     "rerun": {
      "multiset": "proved",
      "sequence": "proved",
@@ -6661,7 +6668,8 @@
     "class": "shim",
     "evidence": "proved",
     "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null"
+     "agg.isum's empty_group_aggregates: sum_empty_null",
+     "fp.div's rounding: exact_division"
     ],
     "rerun": {
      "multiset": "refused",
@@ -6730,11 +6738,11 @@
     }
    },
    "polars": {
-    "class": "refused",
-    "evidence": null,
-    "shims": [],
-    "refused": [
-     "a filter"
+    "class": "shim",
+    "evidence": "proved",
+    "shims": [
+     "agg.isum's empty_group_aggregates: sum_empty_null",
+     "fp.div's rounding: exact_division"
     ],
     "rerun": {
      "multiset": "refused",
@@ -7046,16 +7054,17 @@
     }
    },
    "polars": {
-    "class": "refused",
-    "evidence": null,
-    "shims": [],
-    "refused": [
-     "a filter"
+    "class": "shim",
+    "evidence": "tested",
+    "shims": [
+     "agg.isum's empty_group_aggregates: sum_empty_null",
+     "fp.div's rounding: exact_division",
+     "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
     "rerun": {
-     "multiset": "refused",
-     "sequence": "refused",
-     "within": "refused"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {
@@ -7626,9 +7635,10 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
-     "dec.arith's decimal_rescale: decimal_round_half_away"
+     "dec.arith's decimal_rescale: decimal_round_half_away",
+     "fp.div's rounding: exact_division"
     ],
     "rerun": {
      "multiset": "proved",
@@ -8058,10 +8068,11 @@
    },
    "polars": {
     "class": "shim",
-    "evidence": "tested",
+    "evidence": "proved",
     "shims": [
      "dec.arith's decimal_rescale: decimal_round_half_away",
-     "agg.isum's empty_group_aggregates: sum_empty_null"
+     "agg.isum's empty_group_aggregates: sum_empty_null",
+     "fp.div's rounding: exact_division"
     ],
     "rerun": {
      "multiset": "proved",
@@ -8275,16 +8286,17 @@
     }
    },
    "polars": {
-    "class": "refused",
-    "evidence": null,
-    "shims": [],
-    "refused": [
-     "a filter"
+    "class": "shim",
+    "evidence": "proved",
+    "shims": [
+     "agg.isum's empty_group_aggregates: sum_empty_null",
+     "dec.arith's decimal_rescale: decimal_round_half_away",
+     "fp.div's rounding: exact_division"
     ],
     "rerun": {
-     "multiset": "refused",
-     "sequence": "refused",
-     "within": "refused"
+     "multiset": "proved",
+     "sequence": "proved",
+     "within": "proved"
     }
    },
    "spark": {

@@ -225,9 +225,11 @@ rules of `float-bounds/FloatBounds/Propagate.lean`:
   reciprocal (`fl(x · fl(1/y))`, polars-scalar-divisor): `(εa / lb)(1 + u)² +
   (3u + u²)(ma / lb) + (u (1 + u)(ma + εa) + 2u) t` (`rule_div_recip`), stated only where
   `lb ≥ t`, so `1 / y` is finite. It is at least `rule_div`'s term by term
-  (`rule_div_le_recip`). A divisor Polars holds at the frame's height divides exactly
-  (`Rel.polarsHeld`, ruling 441); every other Polars division takes it, IEEE division
-  too (#3691);
+  (`rule_div_le_recip`). An engine takes it whose table allows `RECIPROCAL` and whose row names no
+  shim (`divRecip`), IEEE division too (#3691). sverify writes Polars's divisions to be exact, so it
+  takes `rule_div` (ruling 673), except where the request names Polars's own semantics
+  (`Parsed.ownDivision`): there only a divisor held at the frame's height is exact
+  (`Rel.polarsHeld`, ruling 441);
 * `abs`, negation: `εa` (`rule_abs`); `FLOOR`, `CEIL`, `ROUND`: `εa + 1`
   (`rule_floor`, `rule_ceil`, `rule_round`); a cast to an integer: `εa + 2`
   (`rule_trunc`); `sqrt` of `a ≥ εa`: `Δ (1 + u) + 2u (√ha + t)`,
@@ -398,13 +400,21 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     | some v => some (2 * v)
     | none => if ep.sameLibm.isEmpty then none else some 0
 
-/-- Does `engine`'s table allow `RECIPROCAL` at `fp.div` `rounding`: may it divide by
-multiplying with the divisor's reciprocal (polars-scalar-divisor)? -/
+/-- May `engine` divide a plan's doubles by multiplying with the divisor's reciprocal? Where its
+table allows `RECIPROCAL` at `fp.div` `rounding`, and its row there names no shim: Polars's `/` does
+so by one value (polars-scalar-divisor), and sverify writes each division with a divisor of the
+dividend's length, which Polars divides as IEEE does (polars-exact-division). -/
 def divRecip (es : List EngineProfile) (engine : String) : Bool :=
   (engineNamed? es engine).any fun ep =>
-    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL"
+    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL" &&
+      !(ep.obs.row? "fp.div" "rounding").any (·.shim.isSome)
 
-#guard (builtinEngines.filter fun ep => divRecip builtinEngines ep.name).map (·.name) == ["polars"]
+/-- Sverify's engines, and one whose `/` is Polars's and which no shim writes otherwise. -/
+private def withOutside : List EngineProfile :=
+  builtinEngines ++ (builtinEngines.filter (·.name == "polars")).map fun ep =>
+    { ep with table := { ep.table with name := "outside" }, obs := [] }
+
+#guard (withOutside.filter fun ep => divRecip withOutside ep.name).map (·.name) == ["outside"]
 
 /-- `rule_elem`: the bound on an engine's own error at one call: `extra` times `u` per unit of the
 result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
@@ -457,6 +467,11 @@ other such division, IEEE division included (#3691), takes the reciprocal's boun
 name (#3572). -/
 def reciprocal (es : List EngineProfile) (engine : String) (held : List Bool) (b : Expr) : Bool :=
   divRecip es engine && !Polars.Expr.held held b
+
+/-- Does the lambda's body decide the result element by element, so that a body and a list that are
+exact give an exact result (ruling 673, R5)? A new kind has to say so. -/
+def _root_.Substrait.HoFn.byElement : HoFn → Bool
+  | .anyMatch | .allMatch | .transform | .filter => true
 
 /-- How far an engine's value of `e` may be from the reference's, from the
 columns' errors `cols` (`none`: not bounded), and whether a rule of
@@ -593,39 +608,46 @@ def exprEps (es : List EngineProfile) (engine : String) (env : List AVal) (cols 
     let ef ← exprEps es engine env cols f held
     -- A condition that may differ between engines may pick the other branch.
     return (max et.1 ef.1, et.2 && ef.2 && exactP ec)
-  | .hof _ _ _, _ => none
+  | .hof f l b, held => do
+    -- The body decides each of these element by element, so an exact body over the elements of an
+    -- exact list gives the reference's value, by no rule of `Propagate.lean` (ruling 673, R5). A
+    -- body that rounds has no bound: a list has no distance here.
+    guard f.byElement
+    let (el, _) ← exprEps es engine env cols l held
+    let (eb, _) ← exprEps es engine (AVal.top :: env) (some (0, false) :: cols) b (false :: held)
+    guard (el == 0 && eb == 0)
+    return (0, false)
 
-/-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as Polars and DuckDB divide them. -/
+/-- `x / 49` and `x` IEEE-divided by `49`, for `x = 98`, as `engine` divides them. -/
 private def divBy49 (engine : String) (f : BinFn) (env : List AVal) (divisor : Expr) : Option Rat :=
   letI := Boxes.Ambient.none
-  (exprEps builtinEngines engine env [some (0, true)]
+  (exprEps withOutside engine env [some (0, true)]
     (.bin f (.lit (.float (FloatCode.ofInt 98))) divisor)).map (·.1)
 
--- Polars divides by a literal through the reciprocal, by IEEE division too (#3691), and by a
--- projected constant, which reaches the division as a column (#3690), `0.1` included, whose
--- range the analysis does not know: never exactly; DuckDB divides once.
+-- Sverify's engines divide once (#6687). An engine from outside whose table allows `RECIPROCAL`
+-- takes the reciprocal's bound (#3572), by IEEE division too (#3691) and by a projected constant,
+-- which reaches the division as a column (#3690), `0.1` included, whose range the analysis does not
+-- know.
 #guard letI := Boxes.Ambient.none
   [BinFn.fdiv, .fdivIeee].all fun f =>
   let lit : Expr := .lit (.float (FloatCode.ofInt 49))
   let tenth : Expr := .lit (.float (FloatCode.ofFloat 0.1))
   let env := [lit.absD [] []]
-  divBy49 "duckdb" f [] lit == some 0 && divBy49 "duckdb" f env (.field 0) == some 0 &&
-    (divBy49 "polars" f [] lit).any (0 < ·) &&
-    divBy49 "polars" f env (.field 0) == divBy49 "polars" f [] lit &&
-    divBy49 "polars" f [tenth.absD [] []] (.field 0) != some 0
+  (builtinEngines.all fun ep =>
+    divBy49 ep.name f [] lit == some 0 && divBy49 ep.name f env (.field 0) == some 0) &&
+    (divBy49 "outside" f [] lit).any (0 < ·) &&
+    divBy49 "outside" f env (.field 0) == divBy49 "outside" f [] lit &&
+    divBy49 "outside" f [tenth.absD [] []] (.field 0) != some 0
 
--- An engine from outside whose table allows `RECIPROCAL` takes the reciprocal's bound too:
--- Polars's table under another name divides `98 / 49` as Polars does (#3572).
+-- Each kind of lambda over an exact list: a body that divides is exact where the division is, and one
+-- that rounds has no bound (ruling 673, R5).
 #guard letI := Boxes.Ambient.none
-  let outside := builtinEngines.filterMap fun ep =>
-    if ep.name == "polars" then some { ep with table := { ep.table with name := "outside" } }
-    else none
-  let lit : Expr := .lit (.float (FloatCode.ofInt 49))
-  let q (es : List EngineProfile) (engine : String) :=
-    (exprEps es engine [] [some (0, true)]
-      (.bin .fdiv (.lit (.float (FloatCode.ofInt 98))) lit)).map (·.1)
-  q (builtinEngines ++ outside) "outside" == q builtinEngines "polars" &&
-    (q builtinEngines "polars").any (0 < ·)
+  [HoFn.anyMatch, .allMatch, .transform, .filter].all fun f =>
+  let quotient : Expr := .bin .fdiv (.field 0) (.lit (.float (FloatCode.ofInt 49)))
+  let eps (engine : String) (body : Expr) :=
+    exprEps withOutside engine [AVal.top] [some (0, true)] (.hof f (.field 0) body)
+  eps "polars" quotient == some (0, false) && eps "outside" quotient == none &&
+    eps "polars" (.un (.fmath .log10) (.field 0)) == none
 
 -- An engine's extra error keeps its absolute term where the result's bound is 0 (#3958):
 -- `elemErr` at magnitude 0 is the entry's ulps at subnormal spacing, not 0. No call reaches
@@ -646,18 +668,18 @@ private def markedQuotient (engine : String) : Option (Rat × Bool) :=
   letI := Boxes.Ambient.none
   let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
     (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
-  exprEps builtinEngines engine env [some (0, true), some (0, true)]
+  exprEps withOutside engine env [some (0, true), some (0, true)]
     (.un (.approx 17) (.bin .fdiv (.field 0) (.field 1)))
 
--- `rule_mark` (ruling 432): DuckDB divides exactly, so its bound is the band alone,
--- `k u m + 2⁻¹⁰⁷⁴`; Polars's reciprocal adds its own, and both stay proved.
+-- `rule_mark` (ruling 432): sverify's engines divide exactly, so their bound is the band alone,
+-- `k u m + 2⁻¹⁰⁷⁴`; a reciprocal adds its own, and both stay proved.
 #guard letI := Boxes.Ambient.none
   let env := [(Expr.lit (.float (FloatCode.ofInt 98))).absD [] [],
     (Expr.lit (.float (FloatCode.ofInt 49))).absD [] []]
   let band := (doubleMag env (.bin .fdiv (.field 0) (.field 1))).map fun m =>
     17 * unitRound * m + pow2 (-1074)
-  markedQuotient "duckdb" == band.map (·, true) &&
-    match markedQuotient "polars", band with
+  (builtinEngines.all fun ep => markedQuotient ep.name == band.map (·, true)) &&
+    match markedQuotient "outside", band with
     | some (e, true), some b => b < e
     | _, _ => false
 
@@ -803,8 +825,9 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
   | .aggregate r gs ms => (colEps es engine cat A F T r).map fun cs =>
       let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
-      let keys := gs.all fun g => exactP (exprEps es engine env cs g held)
-      keepIf keys <| gs.map (fun _ => some (0, true)) ++ ms.map fun m => do
+      -- A key keeps its own error: one that is not exact may give other groups as well.
+      let keys := gs.map fun g => exprEps es engine env cs g held
+      keepIf (keys.all exactP) <| keys ++ ms.map fun m => do
         -- An order or a `DISTINCT` by values that are not the reference's: other rows count,
         -- or come first, and no bound holds of the result.
         guard <| (Measure.decides { m with filter := none }).all fun e =>
@@ -915,18 +938,38 @@ def sizeBound (a : AVal) (m : Measure) (rows : Option Nat) : Option Bound := do
   let most : Int := (meanSize * n * size + 1 : Nat)
   return ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
 
+/-- The most values a sum is taken to add up, where no row cap says so (ruling 536, R4). -/
+def ownRows : Nat := 2 ^ 64
+
 /-- The size of a sum or mean that is read where no check stops an overflow of the sum itself: no
-sum of up to `2⁶⁴` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
+sum of up to `ownRows` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
 `three_mul_two_pow_le`; ruling 536, R4). Every integer and decimal type fits. -/
 def ownSize : Nat := 2 ^ 128
 
 #guard ownSize > 10 ^ 38
+-- `three_mul_two_pow_le` in the core's codes: `ownRows` such values add up to a finite double.
+#guard ((meanSize * ownRows * (ownSize * 2 ^ 1074) : Nat) : Int) <
+  FloatCode.scaled (FloatCode.posInf - 1)
 
 /-- Does the size stay within `ownSize`? -/
 def smallSize (b : Bound) : Bool :=
   let small (x : Option Int) : Bool :=
     x.any fun c => (FloatCode.scaled c).natAbs ≤ ownSize * 2 ^ 1074
   small b.lo && small b.hi
+
+/-- What a description reads of an engine's own sums and means of doubles beside their sign:
+nothing, their size where the plan caps the rows, or the size of a sum over any table
+(`rowsOfAny`). -/
+inductive SumRead where
+  | sign | size | anyTable
+  deriving DecidableEq
+
+/-- The rows that a double `SUM` of the values `a` describes, over at most `cap` rows, is taken to
+add up: the cap, or `ownRows` without one (ruling 665, H1).
+Only where the values are within `ownSize`, so that no such sum overflows. -/
+def rowsOfAny (a : AVal) (m : Measure) (cap : Option Nat) : Option Nat :=
+  if m.fn == .fsum && a.intsOnly && a.int.any smallSize then some (min ownRows (cap.getD ownRows))
+  else none
 
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
@@ -1055,10 +1098,11 @@ def _root_.Substrait.Expr.onEngine (recip : Bool) (same : Option (Expr → Bool)
 /-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
-`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` is
-`engineMeasure`'s, `same` `Expr.onEngine`'s. -/
+`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` says
+what is read of its sums (`rowsOfAny` of a group's or a whole table's alone), `same`
+`Expr.onEngine`'s. -/
 def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (sized : Bool) (same : Option (Expr → Bool)) :
+    (F : String → List Fact) (T : WindowKeys) (sized : SumRead) (same : Option (Expr → Bool)) :
     Rel → Option (List AVal)
   | .read _ | .values _ _ => none
   | .filter r c =>
@@ -1108,7 +1152,11 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
         else x.onEngine (divRecip es engine) same env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
-        else measure (arg own fs env m.arg) m ne r.maxRows
+        else
+          let a := arg own fs env m.arg
+          match (if sized == .anyTable && sizes then rowsOfAny a m r.maxRows else none) with
+          | some n => engineMeasure true trees a m ne (some n)
+          | none => measure a m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T sized same r
     let env := d.getD (ref r)
@@ -1127,8 +1175,8 @@ where
   /-- The engine's own value of a measure. Natively no check stops a sum that overflows, so a size
   is read only where none can (`smallSize`). -/
   measure (a : AVal) (m : Measure) (ne : Bool) (rows : Option Nat) : AVal :=
-    engineMeasure (sized && sizes && (same.isNone || (sizeBound a m rows).any smallSize)) trees a m
-      ne rows
+    engineMeasure (sized != .sign && sizes &&
+      (same.isNone || (sizeBound a m rows).any smallSize)) trees a m ne rows
   /-- The reference's description, natively with the size of a table, as `Rel.mayIssues`. -/
   ref (r : Rel) : List AVal := r.aeval cat A F T same.isSome
   /-- Natively, is every call the reference's? A translated route writes them so. -/
@@ -1158,7 +1206,7 @@ where
 
 /-- `engineDesc`, by the reference's description where the values are the reference's. -/
 def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : Bool := false)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : SumRead := .sign)
     (same : Option (Expr → Bool) := none) : List AVal :=
   (engineDesc es engine cat A F T sized same r).getD (r.aeval cat A F T same.isSome)
 
@@ -1294,14 +1342,14 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
       ([AggFn.fsum, .avg, .var true false].map fun f => { fn := f, arg := .field 1 })))) ==
   [("duckdb", [true, true, true, true]), ("polars", [true, true, true, true]),
     ("spark", [true, true, true, true])]
--- A quotient is exact by proof where the engine divides as IEEE 754 does, not where it may take
--- the reciprocal, and nowhere over a black box, whose error of `0` is not proved (#5233).
+-- A quotient is exact by proof, and nowhere over a black box, whose error of `0` is not proved
+-- (#5233).
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
   let owns (e : Expr) := builtinEngines.map fun ep =>
     ((ownCols builtinEngines ep.name (fun _ => ⟨1, []⟩) (fun _ => [x]) (fun _ => []) WindowKeys.none
       (.project (.read "t") [.bin .fdiv e (.lit (.float (FloatCode.ofFloat 3)))])).getLastD false)
-  owns (.field 0) == [true, false, true] &&
+  owns (.field 0) == [true, true, true] &&
     owns (.un (.bbox "entropy") (.field 0)) == [false, false, false]
 -- Nor is the sum of a black box, or of a decimal cast to a double, a measure's own by proof.
 #guard letI := Boxes.Ambient.none
@@ -1316,7 +1364,7 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
 -- column stays a measure's own, and so does the sum of such sums, but not the sum of a product
 -- (#5255), also where the condition compares the column with a constant. A condition that takes a
 -- column's range from another's (`x = z`) keeps it only where the engine's `z` is its own: a stored
--- column, and a quotient but not on Polars. One that narrows it otherwise (`abs(x) < 1`) doesn't.
+-- column, and a quotient. One that narrows it otherwise (`abs(x) < 1`) doesn't.
 #guard letI := Boxes.Ambient.none
   let x : AVal := { int := some ⟨some 0, some FloatCode.one⟩, nk := some .float }
   let owns (r : Rel) := builtinEngines.map fun ep =>
@@ -1337,7 +1385,7 @@ private def positive (e : Expr) (rows : Option Nat := none) : Bool :=
     owns (sumOf (.filter (.window (.read "t") [0] [] [.rowNumber]) (.bin .and (.bin .eq (.field 2)
       (.lit (.int 1))) (.bin .lt (Expr.absOf (.field 1)) (flt 0.5)))) (.field 1)) == [false, false, false] &&
     owns (sumOf (equal (.field 1)) (.field 0)) == [true, true, true] &&
-    owns (sumOf (equal (.bin .fdiv (.field 1) (flt 3))) (.field 0)) == [true, false, true]
+    owns (sumOf (equal (.bin .fdiv (.field 1) (flt 3))) (.field 0)) == [true, true, true]
 -- A quotient under the `CASE` that keeps its divisor from `0`, also inside another call, where
 -- Polars may divide by the reciprocal; and a lifted mean, which carries a mark (D52).
 private def perCount (f : Expr → Expr := id) : Expr :=
@@ -1520,33 +1568,90 @@ def BinFn.onDouble : BinFn → DoubleUse
 /-- Does `e` jump in its double argument: a function `UnFn.onDouble` or `BinFn.onDouble` says
 jumps, and every function from a double to another kind (a comparison, a cast to an
 integer, a decimal or text) but `IS NULL`, which has the same outcome on every
-double of an ε-neighbourhood? -/
+double of an ε-neighbourhood? A comparison of lists or structs that may hold a double jumps too
+(#6686). -/
 def jumps (cols : List Kind) : Expr → Bool
   | .un .isNull _ => false
   | e@(.un f a) =>
     a.kind cols == .float && (UnFn.onDouble f == .jumps || e.kind cols != .float)
-  | e@(.bin f a b) => (a.kind cols == .float || b.kind cols == .float) &&
-    (BinFn.onDouble f == .jumps || e.kind cols != .float)
+  | e@(.bin f a b) =>
+    ((a.kind cols == .float || b.kind cols == .float) &&
+      (BinFn.onDouble f == .jumps || e.kind cols != .float)) ||
+      (f.compared != .no && (nested (a.kind cols) || nested (b.kind cols)))
   | _ => false
+where
+  nested (k : Kind) : Bool := k != .float && k.mayDouble
+
+/-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
+def elemKind : Kind → Kind
+  | .list k => k
+  | _ => .other
+
+/-- Does a function of `e` jump in its double argument (`jumps`), also in the body of a lambda? -/
+def anyJump (cols : List Kind) : Expr → Bool
+  | .lit _ | .field _ => false
+  | e@(.un _ a) => jumps cols e || anyJump cols a
+  | e@(.bin _ a b) => jumps cols e || anyJump cols a || anyJump cols b
+  | .ifThen c t f => anyJump cols c || anyJump cols t || anyJump cols f
+  | .hof _ l b => anyJump cols l || anyJump (elemKind (l.kind cols) :: cols) b
 
 /-- Does every function of `e` that jumps (`jumps`) read a double that is exact on
 `engine`, or one a precondition keeps away from the threshold (`rule_threshold`:
-`exprEps` gives it no error)? A function that gives a double needs exact arguments. A
-lambda's body reads its list's elements: one that holds a function that jumps needs an exact list. -/
-def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (env : List AVal)
-    (cs : List (Option (Rat × Bool))) (e : Expr) (held : List Bool := []) : Bool :=
-  (subExprs e).all fun x =>
-    let exact (y : Expr) := (exprEps es engine env cs y held).any (·.1 == 0)
+`exprEps` gives it no error)? A function that gives a double needs exact arguments. The rule
+holds wherever the function sits (ruling 275), so also in a lambda's body, which reads the elements:
+they are exact where the list is, and of any size. A body that holds a function of one argument or a
+comparison needs an exact list whatever the kind of its elements. -/
+def jumpsExact (es : List EngineProfile) (engine : String) : List Kind → List AVal →
+    List (Option (Rat × Bool)) → Expr → (held : List Bool := []) → Bool
+  | _, _, _, .lit _, _ | _, _, _, .field _, _ => true
+  | cols, env, cs, x@(.un _ a), held =>
+    (!jumps cols x || (x.kind cols == .float && exact env cs held a) || exact env cs held x) &&
+      jumpsExact es engine cols env cs a held
+  | cols, env, cs, x@(.bin _ a b), held =>
     -- An engine's own `atan2` or black box may err in its value, not in where it jumps.
-    let argsExact : Bool := x.kind cols == .float && match x with
-      | .un _ a => exact a
-      | .bin _ a b => exact a && exact b
-      | _ => false
-    match x with
-    | .hof _ l body => exact l || !(subExprs body).any fun
+    (!jumps cols x || (x.kind cols == .float && exact env cs held a && exact env cs held b) ||
+        exact env cs held x) &&
+      jumpsExact es engine cols env cs a held && jumpsExact es engine cols env cs b held
+  | cols, env, cs, .ifThen c t f, held =>
+    jumpsExact es engine cols env cs c held && jumpsExact es engine cols env cs t held &&
+      jumpsExact es engine cols env cs f held
+  | cols, env, cs, .hof _ l body, held =>
+    let elem := exact env cs held l
+    (elem || !(subExprs body).any fun
         | .un _ _ | .bin .lt _ _ | .bin .eq _ _ => true
-        | _ => false
-    | _ => !jumps cols x || argsExact || exact x
+        | _ => false) &&
+      jumpsExact es engine cols env cs l held &&
+      jumpsExact es engine (elemKind (l.kind cols) :: cols) (AVal.top :: env)
+        ((if elem then some (0, false) else none) :: cs) body (false :: held)
+where
+  exact (env : List AVal) (cs : List (Option (Rat × Bool))) (held : List Bool) (y : Expr) : Bool :=
+    (exprEps es engine env cs y held).any (·.1 == 0)
+
+-- A comparison of a quotient on a column, in a lambda over an exact list and in one within another:
+-- only an engine that divides by the reciprocal computes the quotient within a bound (#6687). The
+-- answer is the same wherever the comparison sits (#6669), and for two lists too, one mapped to
+-- quotients (#6686). One of the element itself, and one with a list mapped exactly, is exact on each.
+#guard letI := Boxes.Ambient.none
+  let at' (cs : Option (Rat × Bool)) (k : Kind) (e : Expr) : List String :=
+    (withOutside.filter fun ep =>
+      !jumpsExact withOutside ep.name [k] [AVal.top] [cs] e).map (·.name)
+  let ok : Option (Rat × Bool) := some (0, true)
+  let one : Expr := .lit (.float FloatCode.one)
+  let by49 : Expr := .bin .fdiv (.field 0) (.lit (.float (FloatCode.ofInt 49)))
+  let quotient : Expr := .bin .lt by49 one
+  let plain : Expr := .bin .lt (.field 0) one
+  let over (e : Expr) : Expr := .hof .filter (.field 0) e
+  let mapped (f : BinFn) (e : Expr) : Expr := .bin f (.hof .transform (.field 0) e) (.field 0)
+  at' ok .float quotient == ["outside"] && at' ok (.list .float) (over quotient) == ["outside"] &&
+    at' ok (.list (.list .float)) (.hof .transform (.field 0) (over quotient)) == ["outside"] &&
+    ([.eq, .lt, .greatest].all fun f => at' ok (.list .float) (mapped f by49) == ["outside"] &&
+      at' ok (.list .float) (mapped f (.bin .fmul (.field 0) one)) == [] &&
+      at' none (.list .float) (mapped f (.field 0)) == withOutside.map (·.name)) &&
+    at' ok .float plain == [] && at' ok (.list .float) (over plain) == [] &&
+    at' none (.list .float) (over plain) == withOutside.map (·.name) &&
+    anyJump [.list .float] (over quotient) &&
+    !anyJump [.list .int] (over (.bin .lt (.field 0) (.lit (.int 1)))) &&
+    !anyJump [.list .int] (mapped .eq (.field 0))
 
 /-- Does the description say that a double lies between two finite ones? -/
 def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
@@ -1721,7 +1826,7 @@ def valuesExact (es : List EngineProfile) (engine : String) (schemas : Write.Sch
     xs.all fun x =>
       (match cs with
         | some cs => jumpsExact es engine kinds env cs x held
-        | none => !(subExprs x).any (jumps kinds)) &&
+        | none => !anyJump kinds x) &&
       -- An issue the engine's own operands add to those the report lists (#5204).
       match engineIssues (divRecip es engine) exact eenv eenv env none [] x with
       | [] => true
@@ -1807,7 +1912,7 @@ means (`engineEnv`, `sized`). -/
 def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (i : Rel) :
     List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal :=
-  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := true))
+  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := .size))
 
 /-- The operations of an expression over the rows `input` tells of (`keptInput`) that keep their
 check on `engine` (`engineKept`). -/
@@ -2109,10 +2214,10 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
     { int := some ⟨some (FloatCode.ofFloat lo), some (FloatCode.ofFloat hi)⟩, nk := some .float }
   let schemas : Write.Schemas := { lookup := fun _ _ => .null }
   let stops (cols : List AVal) (caps : Option Nat) (r : Rel) : List (String × List Stop) :=
-    builtinEngines.map fun ep => (ep.name, engineStops builtinEngines ep.name schemas
+    withOutside.map fun ep => (ep.name, engineStops withOutside ep.name schemas
       (fun _ => ⟨2, []⟩) (fun _ => cols) (fun _ => []) WindowKeys.none (fun _ => caps)
       (fun _ => false) r)
-  let every (ss : List Stop) := builtinEngines.map fun ep => (ep.name, ss)
+  let every (ss : List Stop) := withOutside.map fun ep => (ep.name, ss)
   let mean : Rel := .aggregate (.read "t") [] [{ fn := .avg, arg := .field 0 }]
   let variance : Rel := .aggregate (.read "t") [] [{ fn := .var false true, arg := .field 0 }]
   let median : Rel := .aggregate (.read "t") [] [{ fn := .quantile true 3 1, arg := .field 0 }]
@@ -2120,12 +2225,12 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
   let tiny := ("subnormal divisor", "divide")
   stops [v 0 1e300, v 0 1] none mean == every [("overflow to infinity", "avg")] &&
     stops [v 0 1e300, v 0 1] (some 1000) mean == every [] &&
-    stops [v 0 1e150, v 0 1] none variance == builtinEngines.map (fun ep =>
+    stops [v 0 1e150, v 0 1] none variance == withOutside.map (fun ep =>
       (ep.name, ("overflow to infinity", "variance") ::
-        if ep.name == "polars" then [("variance computed as NaN", "variance")] else [])) &&
+        if ep.name == "polars" || ep.name == "outside" then [("variance computed as NaN", "variance")] else [])) &&
     ((stops [v 0 1, v 0 1] none median).filter (!·.2.isEmpty)).map (·.1) == ["duckdb"] &&
     stops [v 0 1, v 1 2] none quotient == every [] &&
-    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["polars"] &&
+    ((stops [v 0 1, v 0 2] none quotient).filter (·.2.contains tiny)).map (·.1) == ["outside"] &&
     -- In a lambda over a list of doubles, each alone and beside a product that can't overflow.
     [[], [.bin .fmul (.field 1) (.field 1)]].all fun (beside : List Expr) =>
       let mapped (body : Expr) := stops [AVal.top, v 0 1] none
@@ -2133,8 +2238,8 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
       let infinite (op : String) := ("overflow to infinity", op)
       mapped (.bin .fmul (.field 0) (flt 2)) == every [infinite "multiply"] &&
         mapped (.un (.fmath .exp) (.field 0)) == every [infinite "exp"] &&
-        mapped (.bin .fdiv (flt 1) (.field 0)) == builtinEngines.map (fun ep =>
-          (ep.name, infinite "divide" :: if ep.name == "polars" then [tiny] else [])) &&
+        mapped (.bin .fdiv (flt 1) (.field 0)) == withOutside.map (fun ep =>
+          (ep.name, infinite "divide" :: if ep.name == "outside" then [tiny] else [])) &&
         mapped (.un .isNull (.field 0)) == every []
 
 /-- Does the plan call a function with a domain whose argument is neither the reference's on
@@ -2254,6 +2359,32 @@ structure Parsed where
 def Parsed.of (R : Request) : Parsed :=
   ⟨R, R.transform.map fun plan => Inputs.of R.input plan R.requires⟩
 
+/-- `es`, with `own` dividing doubles by its own operator: where its row of `fp.div` `rounding` has a
+shim, the row says instead that a quotient is within the plan's bound. -/
+def ownDivisionOf (own : String) (es : List EngineProfile) : List EngineProfile :=
+  es.map fun ep => if ep.name != own then ep else
+    { ep with obs := ep.obs.map fun (g, o, row) =>
+        (g, o, if g == some "fp.div" && o == "rounding" && row.shim.isSome
+          then { row with cls := .approx, q := { floats := .within "plan" }, shim := none, shimText := "" }
+          else row) }
+
+#guard !divRecip builtinEngines "polars" && divRecip (ownDivisionOf "polars" builtinEngines) "polars"
+#guard ((ownDivisionOf "polars" builtinEngines).filterMap fun ep =>
+  (ep.obs.row? "fp.div" "rounding").bind fun r =>
+    if r.cls == .approx && r.wf && r.rerun.isSome then some ep.name else none) == ["polars"]
+#guard ["duckdb", "spark"].all fun own =>
+  ["duckdb", "polars", "spark"].all fun e => !divRecip (ownDivisionOf own builtinEngines) e
+
+/-- `es`, read as the request asks. Where it names an engine's own semantics (`"profile"`), the
+report speaks of the engine's own `%` and `//` too, whose floor of a quotient by one value may be one
+lower than the written form's (polars-double-modulus), so they keep the reciprocal's bound and their
+refusal (ruling 673, R3). `//` is a floor of a quotient in the plan, so a plain quotient keeps the
+bound with it. -/
+def Parsed.ownDivision (P : Parsed) (es : List EngineProfile) : List EngineProfile :=
+  match (P.R.input.getObjValAs? String "profile").toOption with
+  | some own => ownDivisionOf own es
+  | none => es
+
 /-- `"epsilon_by_engine"` of a `--contract` request: per engine and double
 output column, how far the engine's value may be from one the reference
 allows, `{"abs": …, "rel"?: …, "proved": {"abs": …, "rel"?: …}}` (`null`:
@@ -2297,7 +2428,7 @@ the reference's (#4171); its integers are another matter. -/
 def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
   | .read _ | .values _ _ => false
   | .filter r c => onDouble r c || rowDoubles schemas cat r
-  | .project r es => es.any (fun e => (subExprs e).any (jumps (kinds r))) ||
+  | .project r es => es.any (anyJump (kinds r)) ||
       rowDoubles schemas cat r
   | .orderBy r keys => keys.any (fun k => ((kinds r).getD k.col .other).mayDouble) ||
       rowDoubles schemas cat r
@@ -2311,7 +2442,7 @@ def rowDoubles (schemas : Write.Schemas) (cat : Catalog) : Rel → Bool
     (subExprs on).any (holdsDouble (kinds a ++ kinds b)) ||
       rowDoubles schemas cat a || rowDoubles schemas cat b
   | .aggregate r gs ms => (gs ++ ms.flatMap Measure.decides).any (onDouble r) ||
-      ms.any (fun m => (subExprs m.arg).any (jumps (kinds r))) ||
+      ms.any (fun m => anyJump (kinds r) m.arg) ||
       rowDoubles schemas cat r
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
@@ -2685,6 +2816,26 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   return Json.mkObj (known.filter (fun (n, _) => !winCols.any (·.1 == n)) ++ winCols ++
     marked.filter fun (n, _) => !known.any (·.1 == n) && !winCols.any (·.1 == n))
 
+/-- The output columns of the plan as the user names them, each with its kind. -/
+def outputCols (plan : Plan) (cat : Catalog) : List (String × Kind) :=
+  let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
+  (if plan.names.length == kinds.length then plan.names
+    else (List.range kinds.length).map (s!"#{·}")).zip kinds
+
+/-- The output columns that hold a double inside a list or a struct and may differ from the
+reference's on `engine`: their error is not zero, or not known (`colEps`). No bound is
+stated for such a column as a whole, so none of them meets a stated tolerance (#6668). -/
+def openNested (es : List EngineProfile) (P : Parsed) (engine : String) : List String :=
+  match P.I? with
+  | none => []
+  | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    let nested := (outputCols plan cat).zipIdx.filter fun ((_, k), _) =>
+      (k matches .list _ | .struct _) && k.mayDouble
+    if nested.isEmpty then [] else
+      let cs? := colEps es engine cat A F T root
+      nested.filterMap fun ((name, _), i) =>
+        if (cs?.bind (·.getD i none)).any (·.1 == 0) then none else some name
+
 /-- `epsilonCore`'s answer, with an entry for every double output column it leaves out
 (#2573, ruling 283 E1): the column's error as `colEps` gives it, the largest over the engines
 (zero where every engine computes it exactly: a maximum, a passed-through input), and no bound
@@ -2692,14 +2843,11 @@ where an engine's `colEps` gives none. An unhandled shape means no bound, never 
 def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let core ← epsilonCore es P
   let some ⟨fp32, plan, cat, A, F, _, root, T⟩ := P.I? | return core
-  let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
-  let names := if plan.names.length == kinds.length then plan.names
-    else (List.range kinds.length).map (s!"#{·}")
   let present : List String := match core with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
   let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
-  let extra := ((names.zip kinds).zipIdx).filterMap fun ((name, k), i) =>
+  let extra := (outputCols plan cat).zipIdx.filterMap fun ((name, k), i) =>
     if k != .float || present.contains name then none
     else some (name, columnJson fp32
       (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none))))
@@ -2750,11 +2898,6 @@ def aggNodes : Rel → List (Rel × List Expr × List Measure)
     (r, [], fns.filterMap fun | .agg m _ _ => some m | _ => none) :: aggNodes r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => aggNodes a ++ aggNodes b
   | .aggregate r gs ms => (r, gs, ms) :: aggNodes r
-
-/-- The kind of a list's elements, which a lambda's body reads as its column 0. -/
-def elemKind : Kind → Kind
-  | .list k => k
-  | _ => .other
 
 /-- Does an expression compare values that may hold a double (`Kind.mayDouble`), on their own or
 within a list or a struct (`cmp`)? It follows a lambda's body too, whose column 0 is the

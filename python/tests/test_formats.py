@@ -17,6 +17,7 @@ import json
 import re
 import shutil
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import pyarrow as pa
@@ -1329,7 +1330,17 @@ def test_a_node_resumes_on_a_sink_whose_record_names_its_final_buckets(version, 
     assert (before[1].retention is not None) == drops
     entry = _entry(job(nodes[name]))
     assert str(entry.started).startswith("resumed from"), entry.started
-    assert stored() == before
+    now = stored()
+    if drops and before[1].retention["final_through"] is not None:
+        # The first refresh adds where the final time ends, and nothing else (ruling 671).
+        end = now[1].retention["final_before"]
+        assert end > before[1].retention["final_through"]
+        kept = {**before[1].retention, "final_before": end}
+        wrote = {"sverify": now[1].sverify, "package": now[1].package}
+        before = before[0], replace(before[1], retention=kept, **wrote)
+        job(nodes[name]).refresh()
+        assert stored() == now
+    assert now == before
     later = formats.samples([1000], name in formats.LOADED)
     write_deltalake(str(folder / "samples"), later, mode="append")
     entry = _entry(job(nodes[name]))

@@ -147,16 +147,43 @@ source version that set it aside, when, and the node. Each write records the
 node's epoch and source versions. Sverify writes the table before the node's
 sink, so the table never lags the data it explains. A row that passes again
 leaves the table after the sink's write; if a job stops in between, the row is
-in both, with no conditions here, until the next refresh. If only some of its
-copies leave, they have a row of their own until then. The table's format is
+in both, with no conditions here, until the next refresh. The table's format is
 stable within 1.x ([1.x stability](stability.md)).
+
+If the source may purge rows, a row can have up to three more rows in the table
+between those two writes, so sum `copies` if you count them:
+
+- Copies that this refresh set aside, beside ones that were there already,
+  with the later source version.
+- Copies that pass now.
+- Copies that the source deleted, with a reason that says so.
+
+A job that restarts there tells by them what the sink has, and what this refresh
+had read. Once the sink is written, the table has one row for each again.
 
 The table may have the only copy of a row, if its source no longer returns
 it: a query over a table that is purged, or a folder whose old files are
 removed. A restarted job keeps such a row in quarantine, as a running job
 does. If you change the rules, it's judged by the new ones like any other row,
 and goes to the node if it passes. To remove a row for good, delete it from
-the quarantine table while the job isn't running.
+the quarantine table while the job isn't running. That also holds for a row that
+the source still returns and that passes now: a restarted job doesn't look for it.
+
+One case needs that. A job stops between its two writes, and a source of your
+own deletes a row that this refresh had just read, before the restart. If the
+source's next batch doesn't mention the row, the job can't tell it from a
+purged one. It keeps the row, and the refresh says how many it kept. If that
+refresh stops too, the next one doesn't say it again.
+
+If the source did delete the row, stop the job first, because a running job
+writes the row back. Then remove it, and start the job again:
+
+- If the row is in the sink, delete it there. If the node aggregates, delete
+  the row of its group, and the restarted job computes the group again. Or write
+  the node to a new sink, if the source still has all its rows.
+- If it's in quarantine, delete its entry, and no other. A row that clashed with
+  it stays in quarantine. To move that one to the node, have the source delete
+  it in one refresh and add it again in the next.
 
 After a restart, a new row can have the [key of a stored
 row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no

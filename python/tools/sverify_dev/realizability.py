@@ -180,6 +180,8 @@ SHIM_NOTES = {
     "sort on the keys": "sorts on the keys where the plan needs rows clustered",
     "writer_sort": "sorts on the keys, so that ties are picked by the portable profile's order",
     "quantile_guard": "guards a quantile's interpolation",
+    "exact_division": "divides doubles row by row, where Polars multiplies by the reciprocal of a "
+    "divisor held as one value",
     "agg_nulls": "writes `FIRST` over NULLs as the portable semantics states it",
     "collect_nulls_empty": "writes list aggregates over NULLs and empty groups as the portable "
     "semantics states them",
