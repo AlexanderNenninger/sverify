@@ -530,7 +530,7 @@ def test_a_statistic_of_an_infinity_duckdb_makes_is_refused(fn, case):
 
 @pytest.mark.parametrize("fn", VARIANCES)
 def test_a_variance_of_small_means_is_proved(fn):
-    """No sum of them overflows, so DuckDB's own means are finite. The run gives its own value."""
+    """No sum of them overflows, so DuckDB's own means are finite, and the run gives its value."""
     report = _of_means(f"{fn}(a)", 1000.0)
     assert not report.errors
     data = pa.table({"g": [1, 1, 1, 2], "x": [0.1, 0.1, 0.1, 5.0], "y": [1.0, 1.0, 1.0, 2.0]})
@@ -541,7 +541,8 @@ def test_a_variance_of_small_means_is_proved(fn):
         f"SELECT {fn}(a) FROM (SELECT g, avg(x) AS a FROM t GROUP BY g)"
     ).fetchall()
     [row] = report.run(con, "duckdb").to_pylist()
-    assert row["s"] == native and math.isfinite(native)
+    # DuckDB adds the two means up in either order.
+    assert math.isfinite(native) and math.isclose(row["s"], native, rel_tol=1e-12)
 
 
 @pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])
