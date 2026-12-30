@@ -372,10 +372,9 @@ def test_a_sum_and_a_mean_of_positive_values_stay_positive(engine):
     requires = {"t": bounds}
     out = sv.verify(SUMS.select("g", v=SUMS.s.ln()), requires=requires).run(con, engine)
     assert len(out) == len(groups) and all(map(math.isfinite, out.column("v").to_pylist()))
-    # Polars raises on a subnormal divisor, which only the fourth group has.
-    ratio = SUMS.filter(SUMS.g != 3).select("g", v=SUMS.s / SUMS.d)
+    ratio = SUMS.select("g", v=SUMS.s / SUMS.d)  # one group's divisor is subnormal
     out = sv.verify(ratio, requires=requires).run(con, engine)
-    assert out.column("v").to_pylist() == [pytest.approx(1.0)] * (len(groups) - 1)
+    assert out.column("v").to_pylist() == [pytest.approx(1.0)] * len(groups)
     least = con.table("t").filter(_.x >= 2.0**-900)
     query = least.group_by("g").aggregate(a=_.x.mean()).select("g", v=_.a.ln())
     out = sv.verify(query, requires={"t": [_.x.between(TINY, 1e6)]}).run(con, engine).to_pylist()

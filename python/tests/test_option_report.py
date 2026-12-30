@@ -380,8 +380,9 @@ def test_transfer_up_to_the_behaviour_order():
 
 def test_epsilon_per_engine(monkeypatch):
     """`epsilon_by_engine`: the summation order's share, and each engine's own
-    per-operation error, carried through the arithmetic. Polars divides by a
-    literal through the reciprocal (3u of the quotient), DuckDB as IEEE does."""
+    per-operation error, carried through the arithmetic. Each engine divides as IEEE
+    does; under Polars's own semantics a quotient takes the reciprocal's bound (3u of
+    it), which its `%` and `//` need (ruling 673, R3)."""
     import sverify as sv
     from sverify import contracts
 
@@ -396,11 +397,13 @@ def test_epsilon_per_engine(monkeypatch):
     monkeypatch.setattr(contracts, "run_checker", spy)
     t = ibis.table({"k": "int64", "x": "float64", "y": "float64"}, name="t")
     req = {"t": [ibis._.x.between(-1e6, 1e6), ibis._.y.between(1.0, 10.0), sv.max_rows(1_000_000)]}
-    sv.verify(t.select(q=t.x / 3.0, p=t.x * t.y), requires=req)
+    query = t.select(q=t.x / 3.0, p=t.x * t.y)
+    sv.verify(query, requires=req, semantics="polars")
+    own = json.loads(seen["out"])["epsilon_by_engine"]["polars"]
+    assert 1e-10 < own["q"]["abs"] < 1.2e-10 and own["p"]["abs"] == 0  # 3u · 10⁶ / 3
+    sv.verify(query, requires=req)
     eps = json.loads(seen["out"])["epsilon_by_engine"]
-    assert eps["duckdb"]["q"]["abs"] == 0 and eps["duckdb"]["p"]["abs"] == 0
-    assert 1e-10 < eps["polars"]["q"]["abs"] < 1.2e-10  # 3u · 10⁶ / 3
-    assert eps["polars"]["p"]["abs"] == 0
+    assert all(eps[e][c]["abs"] == 0 for e in ("duckdb", "polars") for c in ("q", "p"))
     # `+ - * /` are proved rules (`float-bounds/FloatBounds/Propagate.lean`).
     assert all(eps[e][c]["proved"] == {"abs": True} for e in eps for c in ("q", "p"))
     sv.verify(t.group_by("k").aggregate(s=t.x.sum()).mutate(h=ibis._.s / 2.0), requires=req)
@@ -411,14 +414,15 @@ def test_epsilon_per_engine(monkeypatch):
         assert eps[engine]["s"]["proved"] == {"abs": True}
         assert eps[engine]["h"]["proved"] == {"abs": True}
     # An elementary function is the platform's `libm`: bounded where probed, not proved.
-    # Polars divides by the reciprocal for every divisor, the plan not showing its length
-    # (polars-scalar-divisor, #3690); DuckDB as IEEE does.
-    sv.verify(t.select(c=t.x / (7.0 * 7.0), d=t.x / 49.0), requires=req)
+    # Under its own semantics Polars has the reciprocal's bound for every divisor, the plan not
+    # showing its length (polars-scalar-divisor, #3690).
+    query = t.select(c=t.x / (7.0 * 7.0), d=t.x / 49.0)
+    sv.verify(query, requires=req, semantics="polars")
     eps = json.loads(seen["out"])["epsilon_by_engine"]
-    assert eps["duckdb"]["c"]["abs"] == 0
     assert 0 < eps["polars"]["c"]["abs"] == eps["polars"]["d"]["abs"]  # the literal's bound
-    # Below the smallest normal `1 / y` overflows on Polars: the plan has no bound there.
-    sv.verify(t.select(s=t.x / 1e-300, d=t.x / 1e-310), requires=req, on_inferred="warn")
+    # Below the smallest normal `1 / y` overflows: the plan has no bound there.
+    query = t.select(s=t.x / 1e-300, d=t.x / 1e-310)
+    sv.verify(query, requires=req, on_inferred="warn", semantics="polars")
     eps = json.loads(seen["out"])["epsilon_by_engine"]["polars"]
     assert eps["s"]["proved"] == {"abs": True} and eps["d"]["abs"] is None
     sv.verify(t.select(r=t.y.ln()), requires=req)

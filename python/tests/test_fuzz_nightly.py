@@ -358,8 +358,6 @@ SUM_STOP = "sverify: integer overflow in SUM: -9223372036854775809"
 @pytest.mark.parametrize(
     ("oracle", "sql", "detail", "why"),
     [
-        ("rows:polars", "SELECT d / d FROM t", "polars raises SubnormalDivisor('…')", True),
-        ("rows:polars", "SELECT d / d FROM t", "polars raises ComputeError('…')", False),
         ("rows:spark", CROSSED_UNION, f"spark raises Py4JJavaError: {SP_14}", True),
         ("portable:spark", CROSSED_UNION, f"spark raises Py4JJavaError: {SP_14}", True),
         ("rows:spark", CROSSED_UNION, f"spark raises E: SparkException: failed: {SP_14}", True),

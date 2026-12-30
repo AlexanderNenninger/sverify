@@ -309,9 +309,9 @@ def Profile.polars.obs : ObsTable := [
   -- (polars-cast-double-to-int, ruling 273).
   (some "cast.num", "float_to_int", (ObsRow.native ["polars-cast-double-to-int"]).proved
     "Rel.polars_sound"),
-  (some "fp.div", "rounding", ({ ObsRow.approxWithin "plan" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-exact-division", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
-    precondition := "every divisor of a double division Polars may hold as one value is not subnormal: |y| ≥ 2⁻¹⁰²² (fp64), 2⁻¹²⁶ (fp32); the plan has no bound below it (`Epsilon.exprEps`)",
-    note := "By a length-1 divisor against a longer dividend Polars computes fl(x · fl(1 / y)): two roundings, a relative error of 2u per division where IEEE has u. Below the smallest normal, 1 / y overflows (0.0 / 1e-310 is NaN, 1e-300 / 1e-310 is inf), hence the precondition. The writer gives every divisor the dividend's length, so its divisions are IEEE's (polars-exact-division, ruling 574); the bound and the precondition stay as overestimates. A divisor Polars holds at the frame's height (a grouping key, a `values` relation's column, arithmetic over one, or any divisor over at most one row; never a table's column, which a caller's frame or a partition may hold as one value: `Rel.polarsHeld`, polars-materialized-divisor, ruling 441) divides exactly; every other double division takes the reciprocal's bound, `rule_div_recip`, IEEE division included (#3691), which is at least the exact quotient's (`rule_div_le_recip`)." }).tracking 2544),
+  (some "fp.div", "rounding", ({ ObsRow.shimmed "exact_division"
+      "a division of doubles written with a divisor of the dividend's length, which Polars divides by exactly" ["polars-scalar-divisor", "polars-double-scalar-divisor", "polars-materialized-divisor", "polars-exact-division", "polars-fp-ieee", "polars-ieee-arith-linux-x86-64", "polars-ieee-arith-macos-arm64", "polars-ulp-arith"] with
+    note := "By a length-1 divisor against a longer dividend Polars's `/` computes fl(x · fl(1 / y)): two roundings, and an overflow below the smallest normal. The writer's one division, `sverify_polars.expr.fdiv`, gives every divisor the dividend's length, so Polars divides row by row, as IEEE does, by a subnormal divisor too (polars-exact-division, rulings 574 and 673)." }).tracking 2544),
   -- `x ** n` with a literal `n` from 2 to 9 is `n - 1` chained products (polars-ulp-arith,
   -- polars-elem-rounding), where the reference takes the platform's `libm` `pow`: within
   -- `n - 1` ulp, which the plan's bound adds per call (`Epsilon.opExtra`, #3692).
@@ -431,7 +431,7 @@ def Profile.polars.shimCosts : List (String × ShimCost) :=
    ("substring from the slice", .expression),
    ("decimal_round_half_away", .expression), ("decimal_div_half_away", .expression),
    ("max_nan_greatest", .expression), ("corr_degenerate_null", .expression),
-   ("agg_nulls", .expression),
+   ("agg_nulls", .expression), ("exact_division", .expression),
    ("sort on the keys", .sort), ("quantile_guard", .sort)]
 
 theorem Profile.polars_leB : Profile.polars.table.leB Profile.core.table = true := by
