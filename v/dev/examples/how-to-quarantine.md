@@ -95,7 +95,7 @@ A node with [arrives_within](../reference/arrives_within.md#sverify.arrives_with
 - If a second copy of an `id` arrives after the first one's bucket is final, both rows are set aside, and the bucket still counts the first. The report lists it as already published and kept (`retracted_final`).
 - If you then delete one copy upstream, the other is released. If its bucket is final, the bucket stays as it is, whether or not it counts the row (`released_final`). That includes a row that arrived late: quarantine set it aside before its time was checked, so it doesn't hold the node.
 
-In both cases a recomputation over a complete source gives the other answer: it leaves out a row that is set aside, and counts one that was released.
+In both cases a recomputation over a complete source gives the other answer: it leaves out a row that is set aside, and counts one that was released. So the bucket in the sink changes that way if you change the query or a condition, since the node is then computed again.
 
 
 # Storing set-aside rows

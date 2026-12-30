@@ -18,7 +18,7 @@ main section.level2 {
 Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
 
 
-# After 0.12.2
+# From 0.12.2 to 0.13.0
 
 Most jobs need three things: the extra for their engine, a default engine if two are installed, and on Spark one more setting in a session of their own. Read [what the first refresh does](#what-the-first-refresh-does) before you upgrade a job that stores tables.
 
@@ -160,6 +160,8 @@ A node that is computed again reads its sources in full, and its sink is written
 
 Write such a node to a new sink, and keep the old table until you've compared the two ([Move a node to a new sink](../examples/how-to-time-buckets.md#move-a-node-to-a-new-sink)).
 
+If two jobs refresh the same node with final time buckets at the same moment, and its sink is new or another program has changed it, one of them can stop with [SinkKept](../reference/errors.SinkKept.md#sverify.errors.SinkKept) and advise a new sink, although the table is right. Run it again; no new sink is needed ([\#6469](https://github.com/AlexanderNenninger/sverify/issues/6469)). This is new in 0.13: 0.12.2 goes on in both cases.
+
 
 ### Nodes with final time buckets
 
@@ -181,7 +183,7 @@ A node that also reads a source that forgets rows, such as [from_query](../refer
 
 A node that 0.12.2 has refreshed resumes, unless its query is one of these. A condition that sets rows aside (`on_violation="quarantine"`) counts as part of the query. The stored rows were right, except where the entry says otherwise.
 
-- A query that divides, if its node runs on Polars and a `DOUBLE` occurs in the query: in a column of a table it reads, used or not, in a cast or in a constant. Dividing integers with `/` counts, since it casts them to `DOUBLE`. Polars rounded a quotient by a constant differently from DuckDB and Spark, in its last digit ([\#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). A query on Polars with `percent_rank` or `cume_dist` is touched too: over a single partition their last digit could be off, so that a filter such as `p <= 0.7` lost or kept a row wrongly ([\#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). On DuckDB and Spark such a node resumes. If Polars stored the table and you now refresh it on another engine, write to a new sink: a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
+- A query that divides, if its node runs on Polars and a `DOUBLE` occurs in the query: in a column of a table it reads, used or not, in a cast or in a constant. Dividing integers with `/` counts, since it casts them to `DOUBLE`. Polars rounded a quotient by a constant differently from DuckDB and Spark, in its last digit ([\#5996](https://github.com/AlexanderNenninger/sverify/issues/5996)). A query on Polars with `percent_rank` or `cume_dist` is touched too: over a single partition their last digit could be off, so that a filter such as `p <= 0.7` lost or kept a row wrongly ([\#6039](https://github.com/AlexanderNenninger/sverify/issues/6039)). On DuckDB and Spark such a node resumes. If Polars stored the table and you now refresh it on another engine, write to a new sink: in 0.13, a refresh of the old one can stop with `changes delete rows that are not in the inputs`.
 - A query that divides narrower integers at 64 bits, as in `a::BIGINT // b` over `INTEGER` columns, also where its rows were right ([\#5552](https://github.com/AlexanderNenninger/sverify/issues/5552)). A Substrait plan whose 64-bit integer arithmetic states `overflow` as `SILENT` or `SATURATE` over narrower operands counts too.
 - A query with a `CASE`, `if`, `nullif`, [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least) of a constant and an untyped `NULL`, as in `CASE WHEN a = 1 THEN NULL ELSE '007' END` next to a subquery, and an Ibis `nullif` with a `NULL` of another type than the column, such as `t.a.nullif(ibis.null("float64"))` over an integer column ([\#5504](https://github.com/AlexanderNenninger/sverify/issues/5504)).
 - A query with `x NOT IN (SELECT …)`, with `x IN (SELECT …)` as a column, or with a number beside an untyped `NULL` next to a subquery. Its rows were right and stay the same.
@@ -339,6 +341,8 @@ Change one of these:
 - Cast to a wider type that your bound fits: `INTEGER` for values up to 1000000, `BIGINT` for values up to 1e10.
 - Keep the rows outside the range and give them NULL: `CASE WHEN x BETWEEN -32768 AND 32767 THEN CAST(floor(x) AS SMALLINT) END`. The column is a `BIGINT` then, where 0.12.2 gave a `SMALLINT` ([\#6447](https://github.com/AlexanderNenninger/sverify/issues/6447)). To keep the narrow type, state a bound or clamp the value. A table that 0.12.2 stored has a `BIGINT` column already.
 - Clamp them: `CAST(floor(least(greatest(x, -32768), 32767)) AS SMALLINT)`. This changes the result without a message: 40000 becomes 32767, and so does NaN; NULL becomes -32768.
+
+A stored node with such a cast is computed again once, at its first refresh.
 
 
 ### Casts of doubles to a wide decimal
@@ -828,6 +832,11 @@ sverify-dbt check --format json > check.json || exit 1
 The [status](../reference/Node.status.md#sverify.Node.status) of `sverify explain --format json` is `ok`, and so is `sverify.cli.ExitCode.PROVED.status`. [Meaning.line()](../reference/types.Meaning.md#sverify.types.Meaning.line) takes no argument any more.
 
 
+### `Report.meaning` counts what a proof needs
+
+`Report.meaning` no longer says [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) for a report that needs a precondition, [max_rows](../reference/max_rows.md#sverify.max_rows) or [unique](../reference/unique.md#sverify.unique) you haven't stated, so a script or test that reads `report.meaning.verdict` may now see [unproved](../reference/Report.unproved.md#sverify.Report.unproved); add what the report names to [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) ([\#6326](https://github.com/AlexanderNenninger/sverify/issues/6326)).
+
+
 ### [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) and `sverify refresh` for a lambda or a struct column
 
 [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) raises [RouteError](../reference/errors.RouteError.md#sverify.errors.RouteError), where it raised [UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError), for a plan with a lambda over a list or a struct column on DuckDB and Spark. `sverify refresh` of such a node exits 4, where it exited 3 ([\#5607](https://github.com/AlexanderNenninger/sverify/issues/5607)). Polars runs plans with a lambda.
@@ -855,6 +864,11 @@ Three kinds of plan that [Report.to_substrait](../reference/Report.to_substrait.
 ### Substrait plans with fields that sverify doesn't read
 
 [Report.from_substrait](../reference/Report.from_substrait.md#sverify.Report.from_substrait) and `substrait-check` refuse a plan with a field that the checker doesn't read, such as an `offset_expr` in a window's frame, an aggregation phase other than `INITIAL_TO_RESULT`, an unknown option of a window function or an `enhancement` ([\#6406](https://github.com/AlexanderNenninger/sverify/issues/6406)). The field was ignored before. Have the producer leave it out. No plan that sverify writes has one.
+
+
+### Substrait plans with functions from other extensions
+
+[Report.from_substrait](../reference/Report.from_substrait.md#sverify.Report.from_substrait) refuses a plan whose function isn't declared under the extension URN that [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) writes for it, and the error names both ([\#6433](https://github.com/AlexanderNenninger/sverify/issues/6433)). Before, it read a function by its name alone, so another producer's `add` was taken for Substrait's. Import plans that [to_substrait](../reference/Node.to_substrait.md#sverify.Node.to_substrait) wrote, those of earlier releases included. For a plan from another producer, verify the query itself with `sv.verify` or `sv.sql`.
 
 
 ### [openlineage.Upstream.schema](../reference/openlineage.Upstream.md#sverify.openlineage.Upstream.schema) and a bare `NUMBER`
@@ -902,6 +916,11 @@ GROUP BY customer
 ### sverify-dbt: the selector `sverify_proved` names fewer tests
 
 `dbt build --exclude selector:sverify_proved` can run more tests than before. A test whose proof assumes that a `SUM` fits its type, or that a double stays finite, is no longer in the selector, since dbt doesn't check the assumption ([\#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)). On the [measured projects](../dbt/dbt-measurements.md) that takes out 6 of 177 tests. To have such a test skipped again, add an `accepted_range` test to the columns the model reads, and for a `SUM` a cap on the rows.
+
+
+### sverify-dbt: tests of models that read an incremental model
+
+The tests of a model that reads an incremental model, directly or through other models, now always run in `dbt build`, so `sverify_proved` skips fewer tests ([\#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)). The incremental model's table can keep older column types than its current SQL gives, and a proved test can fail on it. The same goes for models that read one whose materialization is overridden, or is one that sverify-dbt doesn't know. A few tests on later models can go from proved to not proved, where their proof rested on a test or constraint of such a model that doesn't stop the build. On DuckDB and Snowflake, an enforced contract on a model in between that is materialized as a table brings the skips back for the models after it ([materializations](../dbt/dbt-reference.md#materializations)).
 
 
 ### sverify-dbt: [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic) and two arguments

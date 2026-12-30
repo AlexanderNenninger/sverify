@@ -64,7 +64,7 @@ The profile stands beside the others; it refines neither DuckDB's nor the portab
 
 # Shims
 
-Polars gives the portable profile's value natively for 23 options. For the rest, the translation applies 16 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
+Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 16 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|
@@ -74,7 +74,8 @@ Polars gives the portable profile's value natively for 23 options. For the rest,
 | `decimal_div_half_away` | rounds a decimal division half away from zero | expression | dec.div: `decimal_rescale` |
 | `round_half_away` | rounds half away from zero | argument | fp.round: `rounding` |
 | `max_nan_greatest` | makes NaN the greatest value of an ordered aggregate | expression | agg.order: `nan_order` |
-| `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo` |
+| `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | `substring_range`, str.sub: `string_positions` |
+| `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo`, agg.stat: `stat_degenerate` |
 | `avg_int_declared` | writes an integer mean as the portable semantics states it | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |
@@ -82,7 +83,6 @@ Polars gives the portable profile's value natively for 23 options. For the rest,
 | `sum_empty_null` | writes a sum of no values as the portable semantics states it | expression | `empty_group_aggregates` |
 | `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the portable semantics states them | expression | agg.list: `agg_nulls`, agg.list: `empty_group_aggregates` |
 | `agg_nulls` | writes `FIRST` over NULLs as the portable semantics states it | expression | agg.first: `agg_nulls` |
-| `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | str.sub: `string_positions` |
 | `strpos from the split` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | str.match: `string_positions` |
 
 The counts and each option's class are in the [realizability table](../ledgers/realizability.md#polars-220).

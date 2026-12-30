@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -375,7 +375,7 @@ main section.level2 {
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>DuckDB gives the portable profile’s value natively for 35 options. For the rest, the translation applies 12 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
+<p>DuckDB gives the portable profile’s value natively for 38 options. For the rest, the translation applies 13 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -414,45 +414,51 @@ main section.level2 {
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">nan_through</a></td>
 <td>writes variances of doubles with NaN as the portable semantics states them</td>
 <td>expression</td>
-<td>agg.var: <code>stat_algo</code></td>
+<td>agg.var: <code>stat_algo</code>, agg.var: <code>stat_degenerate</code></td>
 </tr>
 <tr class="even">
+<td><code>corr_degenerate_null</code></td>
+<td>writes degenerate correlations as the portable semantics states them</td>
+<td>expression</td>
+<td>agg.stat: <code>stat_degenerate</code></td>
+</tr>
+<tr class="odd">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.int_avg" class="gdls-link gdls-code">int_avg</a></td>
 <td>computes an integer <code>AVG</code> as the exact <code>HUGEINT</code> sum divided by the count, truncated toward zero</td>
 <td>expression</td>
 <td><code>avg_int_result</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>quantile_guard</code></td>
 <td>guards a quantile’s interpolation</td>
 <td>expression</td>
 <td><code>quantile_interp</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>null_order</code></td>
 <td>writes the NULL placement of every sort key</td>
 <td>argument</td>
 <td><code>null_order</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ORDER BY the keys</code></td>
 <td>sorts on the keys where the plan needs rows clustered</td>
 <td>sort</td>
 <td><code>clustered</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>trunc before the cast</code></td>
 <td>truncates a double before a cast to an integer</td>
 <td>expression</td>
 <td>cast.num: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.float_to_int" class="gdls-link gdls-code">float_to_int</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>agg_nulls</code></td>
 <td>writes <code>FIRST</code> over NULLs as the portable semantics states it</td>
 <td>expression</td>
 <td>agg.first: <code>agg_nulls</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>collect_nulls_empty</code></td>
 <td>writes list aggregates over NULLs and empty groups as the portable semantics states them</td>
 <td>expression</td>

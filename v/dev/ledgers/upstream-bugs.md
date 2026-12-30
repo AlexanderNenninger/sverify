@@ -1053,11 +1053,11 @@ Reproduction:
 
 How sverify handles it:
 
-- The SQL writer returns NaN when an input is NaN (#54, [Dialect.var_nan](../reference/sql.Dialect.md#sverify.sql.Dialect.var_nan), [Dialect.nan_through](../reference/sql.Dialect.md#sverify.sql.Dialect.nan_through)) on every dialect, unless the engine's profile states its `agg.var` `stat_algo` row without the shim: Spark's, whose own `VAR_*` gives NaN (spark-var-pop-one-nan). Polars's own `var` and `std` give NaN from 2.2.0 (polars-var-pop-one-nan-2), so its row has no shim.
+- The SQL writer returns NaN when an input is NaN (#54, [Dialect.var_nan](../reference/sql.Dialect.md#sverify.sql.Dialect.var_nan), [Dialect.nan_through](../reference/sql.Dialect.md#sverify.sql.Dialect.nan_through)) on every dialect, unless the engine's profile states its `agg.var` `stat_algo` row without the shim: Spark's, whose own `VAR_*` gives NaN (spark-var-pop-one-nan). Polars's own `var` and `std` give NaN from 2.2.0 (polars-var-pop-one-nan-2), so its row has no shim. Under `semantics="duckdb"` DuckDB runs the user's own SQL, without that guard: the checker refuses a population variance whose argument may be NaN or infinite (`Epsilon.ownStatistics`, \#6362).
 
 Status: filed [\#28329](https://github.com/duckdb/duckdb/issues/28329), open (reproduced); fix [\#28344](https://github.com/duckdb/duckdb/pull/28344) open. Reproduces on 2.0.0 and the 2.0.1.dev2610291258 and 2.1.0.dev2610310630 nightlies.
 
-See: issues [\#54](https://github.com/AlexanderNenninger/sverify/issues/54); upstream <https://github.com/duckdb/duckdb/issues/28329>, <https://github.com/duckdb/duckdb/pull/28344>; files [`SubstraitLean/EngineTables.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean), [`engines/polars/src/sverify_polars/shims.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/shims.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql/core/_base.py).
+See: issues [\#54](https://github.com/AlexanderNenninger/sverify/issues/54), [\#6362](https://github.com/AlexanderNenninger/sverify/issues/6362); upstream <https://github.com/duckdb/duckdb/issues/28329>, <https://github.com/duckdb/duckdb/pull/28344>; files [`SubstraitLean/EngineTables.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean), [`SubstraitLean/OwnRaises.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/OwnRaises.lean), [`engines/polars/src/sverify_polars/shims.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/shims.py), [`python/src/sverify/sql/core/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql/core/_base.py).
 
 Found by \#54.
 
@@ -3641,6 +3641,56 @@ See: issues [\#183](https://github.com/AlexanderNenninger/sverify/issues/183); u
 Found by the upstream-bug sweep of 2026-11-29: the comment in python/tests/test_io_sink_readers.py (#183).
 
 - Checked 2026-11-29 against pyiceberg 0.12.0: not run (no Windows); the claim is from sverify's Windows CI and the test's comment
+
+
+## PI-3: pyiceberg passes the rows it reads and writes through `ArrowProjectionVisitor`
+
+
+<span class="lg-dot lg-dot-settled">fixed upstream</span> PyIceberg 0.12.0 bug fixed in unreleased (main after 0.12.0, apache/iceberg-python#4065 and \#4118)
+
+
+pyiceberg passes the rows it reads and writes through `ArrowProjectionVisitor`. Where a list's elements are structs it rebuilds the list from its offsets and elements, and where a map's values are structs it rebuilds the map; the rebuilt array has no NULLs, so a NULL list or map becomes an empty one, also inside a struct. Lists of lists, lists of maps and maps of lists keep theirs, whatever is inside.
+
+Reproduction:
+
+- Create a table with a column `list<struct<a: int64>>` in a `SqlCatalog`, append `[None, []]` and read the data file with pyarrow: it holds `[[], []]`. Add a file that holds `[None, []]` with `add_files` and scan the table: `[[], []]` again.
+
+How sverify handles it:
+
+- An [IcebergSink](../reference/io.IcebergSink.md#sverify.io.IcebergSink) refuses rows that the projection would change, before it writes. An [IcebergSource](../reference/io.IcebergSource.md#sverify.io.IcebergSource) refuses a node that reads such a column where a data file holds a NULL in it, or can't show that it holds none (`sverify.io._iceberg_files`, ruling 653). A compaction leaves such a file as it is (ruling 657). Both ask the installed pyiceberg with a sample, not its version, so a release with the fixes ends the refusal; `test_the_pinned_pyiceberg_loses_nulls` then fails, and the module goes.
+
+Status: Fixed on pyiceberg's main: lists by apache/iceberg-python#4065 (merged 2026-11-11, reported as \#3833), maps by \#4118 (merged 2026-10-18, reported as \#4114). The latest release, 0.12.0, has neither. Nothing is left to report. pyiceberg's main wasn't run.
+
+See: issues [\#5794](https://github.com/AlexanderNenninger/sverify/issues/5794); upstream <https://github.com/apache/iceberg-python/issues/3833>, <https://github.com/apache/iceberg-python/pull/4065>, <https://github.com/apache/iceberg-python/issues/4114>, <https://github.com/apache/iceberg-python/pull/4118>; files [`python/src/sverify/io/_iceberg_files.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_files.py), [`python/src/sverify/io/_iceberg_nulls.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_nulls.py), [`python/tests/test_iceberg_nulls.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_iceberg_nulls.py).
+
+Found by \#5794.
+
+- Checked 2026-12-29 against pyiceberg 0.12.0: run: each type of the tests, written and read
+
+
+## PI-4: `ArrowProjectionVisitor` finds the fields of a data file by id and rebuilds a list from its projected …
+
+
+<span class="lg-dot lg-dot-open">filed</span> PyIceberg 0.12.0 bug
+
+
+`ArrowProjectionVisitor` finds the fields of a data file by id and rebuilds a list from its projected elements only where they are structs, and a map only where its values are. A list of lists, a map of lists or a list of maps is cast as the file holds it, and Arrow casts structs by field name: what was projected inside is dropped. A field whose name changed after the file was written is then NULL, and one that has another field's old name has that field's values.
+
+Reproduction:
+
+- Create a table with a column `v` of type `list<list<struct<a: long, b: long>>>`, append `[[{a: 1, b: 2}]]`, rename `v.element.element.a` to `old_a` and `v.element.element.b` to `a`, and scan it: `[[{old_a: None, a: 1}]]`, where Polars's `scan_iceberg` gives `[[{old_a: 1, a: 2}]]`.
+
+How sverify handles it:
+
+- An [IcebergSource](../reference/io.IcebergSource.md#sverify.io.IcebergSource) refuses a node that reads such a column where a data file's fields have other names or ids than the table's, and a compaction leaves the file as it is (`sverify.io._iceberg_files`, ruling 657). It asks the installed pyiceberg with a sample, not its version, so a release with a fix ends the refusal; `test_the_pinned_pyiceberg_misreads_a_rename` then fails, and that module goes. A column that it reads right with fresh names inside, and with the names turned within each struct, opens no file: this assumes that going by name depends on the nesting, not on the file. An [IcebergSink](../reference/io.IcebergSink.md#sverify.io.IcebergSink) refuses a column with such a field whose name pyiceberg changes in the file (`miswritten`, ruling 659).
+
+Status: Reported by others as apache/iceberg-python#5129, with a fix open as \#5130 (both of 2026-12-29); \#4436, a similar fix, was closed unmerged. Nothing is left to report. The issue also names a loss on write, for a field whose name pyiceberg changes in the file. pyiceberg's main at 275a15f has the same lines, read and not run.
+
+See: issues [\#6578](https://github.com/AlexanderNenninger/sverify/issues/6578), [\#6595](https://github.com/AlexanderNenninger/sverify/issues/6595); upstream <https://github.com/apache/iceberg-python/issues/5129>, <https://github.com/apache/iceberg-python/pull/5130>; files [`python/src/sverify/io/_iceberg_files.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_files.py), [`python/src/sverify/io/_iceberg_renames.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_renames.py), [`python/tests/test_iceberg_renames.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_iceberg_renames.py), [`python/tests/test_iceberg_field_names.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_iceberg_field_names.py).
+
+Found by \#6578.
+
+- Checked 2026-12-29 against pyiceberg 0.12.0: run: eight nested types, each with a field renamed, swapped, added, dropped, moved and a name used again; and a write of four nested types with the names `first-name`, `first name` and `1st`
 
 
 # SQLGlot

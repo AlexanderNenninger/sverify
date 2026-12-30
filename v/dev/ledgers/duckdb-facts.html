@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="185 facts: what the engine does, with provenance">
+<meta name="description" content="189 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="185 facts: what the engine does, with provenance">
+  <meta property="og:description" content="189 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="185 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="189 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    185 facts: what the engine does, with provenance
+    189 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="185 facts: 120 settled, 38 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.86%"></span><span class="lg-g-handled" style="width: 20.54%"></span><span class="lg-g-open" style="width: 14.59%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>120</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>38</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="189 facts: 121 settled, 41 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.02%"></span><span class="lg-g-handled" style="width: 21.69%"></span><span class="lg-g-open" style="width: 14.29%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>121</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>41</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">18</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">32</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">19</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -960,7 +960,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-libm">duckdb-ulp-libm</a></th><td>Elementary functions and logarithms: the platform libm on doubles</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-round">duckdb-ulp-round</a></th><td>round(x, d): one rounding after the decimal pick</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 35 facts in doubles</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 18 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 19 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F4">duckdb-F4</a></th><td>Collations, macros and identifiers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R13">duckdb-R13</a></th><td>substring with a negative start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R15-digests">duckdb-R15-digests</a></th><td>md5, sha256 of VARCHAR</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -978,8 +978,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-string-order">duckdb-string-order</a></th><td>Strings compare by code point; FALSE before TRUE</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-string-split-edges">duckdb-string-split-edges</a></th><td>string_split of two empty strings: one empty piece at 2.0.0, none at 2.0.1</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-substring-range">duckdb-substring-range</a></th><td>substring raises for an offset or a length outside 32 bits</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-text-past-ascii">duckdb-text-past-ascii</a></th><td>reverse, levenshtein, ILIKE and the regular expressions' classes on text past ASCII</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-uuid-text-order">duckdb-uuid-text-order</a></th><td>UUID order equals the canonical text order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 18 facts in strings</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 19 facts in strings</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R10">duckdb-R10</a></th><td>Casts between date and timestamp literals</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-calendar-range">duckdb-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1033,7 +1034,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-struct-equality">duckdb-struct-equality</a></th><td>Structs: NULL fields equal in = and grouping; in order a NULL field is the greatest, also in &lt;</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-unnest">duckdb-unnest</a></th><td>UNNEST drops a NULL list and an empty one; parallel UNNESTs pad with NULL</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 11 facts in nested</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 32 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 33 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R6">duckdb-R6</a></th><td>Integer sum</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>deviation</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R7">duckdb-R7</a></th><td>sum/avg of a double constant</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-agg-keeps-nulls">duckdb-agg-keeps-nulls</a></th><td>first, last and list keep a NULL value</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1058,6 +1059,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-quantile-cont-interpolation">duckdb-quantile-cont-interpolation</a></th><td>QUANTILE_CONT: lo·(1−d) + hi·d in doubles, NaN between -inf and +inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-quantile-disc">duckdb-quantile-disc</a></th><td>QUANTILE_DISC: the value at position ⌈n·q⌉, exact for a decimal fraction</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-stat-arg-types">duckdb-stat-arg-types</a></th><td>Statistical aggregates of integers and decimals: cast to DOUBLE first</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-stat-degenerate-pairs">duckdb-stat-degenerate-pairs</a></th><td>corr and covar_* of too few pairs, a constant side, and one pair with a NaN or an infinity</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-statistical-aggregates">duckdb-statistical-aggregates</a></th><td>product, mad, histogram, weighted_avg and bit_count: types and edge cases</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-string-agg-empty">duckdb-string-agg-empty</a></th><td>string_agg of no values is NULL: over no rows, and over only NULLs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-sum-double">duckdb-sum-double</a></th><td>SUM of doubles: plain sequential</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1066,7 +1068,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-distribution">duckdb-var-distribution</a></th><td>variance and stddev are the sample's</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-pop-one-value">duckdb-var-pop-one-value</a></th><td>VAR_POP and STDDEV_POP of one value are 0, even for NaN or ±inf</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-var-stddev">duckdb-var-stddev</a></th><td>VAR_* and STDDEV_* of doubles: Welford, Chan merge</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 32 facts in aggregates</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 33 facts in aggregates</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 6 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ntile">duckdb-ntile</a></th><td>NTILE: the SQL standard's buckets, the larger first</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-range-offset-widens">duckdb-range-offset-widens</a></th><td>A RANGE frame's integer offset past the key's type widens the bound to the offset's type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1075,15 +1077,17 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-sum-order">duckdb-window-sum-order</a></th><td>Windowed SUM/AVG of doubles: a segment tree of fanout 16, or per-thread partials</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-window-unread-argument">duckdb-window-unread-argument</a></th><td>A window function's argument is evaluated on rows no frame reads</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 6 facts in windows</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 7 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 9 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F2">duckdb-F2</a></th><td>NULLs in ORDER BY</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-alias-hidden-by-column">duckdb-alias-hidden-by-column</a></th><td>In a correlated subquery, a column of the inner table that has fields or keys hides an outer table alias of its name</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-asof-join">duckdb-asof-join</a></th><td>ASOF [LEFT] JOIN ...</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-clustered">duckdb-clustered</a></th><td>No clustering-only sort: an ORDER BY on the keys</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-set-operations">duckdb-set-operations</a></th><td>Set operations: bag UNION ALL; INTERSECT, EXCEPT with NULLs and NaNs equal; ALL keeps min(m, n) and m − n</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-sort-ties">duckdb-sort-ties</a></th><td>Ties of a sort and the input order of aggregates are not guaranteed</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-table-before-struct-field">duckdb-table-before-struct-field</a></th><td>Within one scope, t.id is the column id of a table t before the field id of a column t</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-unpivot-names">duckdb-unpivot-names</a></th><td>UNPIVOT reads and labels columns by the source's declared names</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-using-key-type">duckdb-using-key-type</a></th><td>The key of a USING or NATURAL join: the left column for inner and LEFT joins, the right column for a RIGHT join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 7 facts in relations</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in relations</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-execution"><h2 id="overview-execution" class="anchored">execution <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-cte-shared">duckdb-exec-cte-shared</a></th><td>A CTE read twice in one statement is evaluated once</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-exec-filter-pushdown">duckdb-exec-filter-pushdown</a></th><td>Filter pushdown: a raising filter crosses a join or a set operation, and runs on rows that aren't in the result</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
@@ -5436,6 +5440,54 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-text-past-ascii" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-text-past-ascii">duckdb-text-past-ascii: <code>reverse</code>, <code>levenshtein</code>, <code>ILIKE</code> and the regular expressions’ classes on text past ASCII</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: computes past ASCII: <code>reverse</code> by grapheme cluster, <code>levenshtein</code> by code point, <code>ILIKE</code> with simple case mapping, ASCII classes; on ASCII text the reference’s values</p>
+<p>None of them raises past ASCII. <code>reverse</code> keeps a grapheme cluster together: <code>e</code> with a combining accent and a flag’s two regional indicators stay in order. <code>levenshtein</code> counts code points.</p>
+<p><code>ILIKE</code> compares after a simple lowercase mapping: <code>'é' ILIKE 'É'</code>, <code>'K' ILIKE 'k'</code> (the Kelvin sign) and <code>'İ' ILIKE 'i'</code> are true; <code>'ſ' ILIKE 's'</code>, <code>'ΣΑΣ' ILIKE 'σας'</code> and <code>'ß' ILIKE 'ss'</code> are false.</p>
+<p>The classes <code>\d</code>, <code>\w</code> and <code>\s</code> are ASCII, <code>\s</code> without the vertical tab: <code>regexp_matches('٣', '\d')</code> and <code>regexp_matches('é', '\w')</code> are false, and <code>\b</code> lies between <code>é</code> and <code>h</code> in <code>'éh'</code>.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Text with a character past ASCII raises <code>Issue.nonAscii</code> under <code>non_ascii_text: ERROR</code> (D43), where the engines can differ. The written query raises on the same predicate, or the plan is proved to have ASCII text.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>non_ascii_text</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>str.ascii</code> <code>non_ascii_text</code> (string)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>reverse</code>, <code>levenshtein</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>regexp_matches</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by claude/6362-ascii-round (#6362): 28 ASCII strings (NULL, the empty string, letters of both cases, digits, <code>_</code>, <code>%</code>, tab, newline, vertical tab and 0x7F among them) and 20 strings past ASCII, on homelab. On ASCII text <code>reverse</code> (28 inputs), <code>levenshtein</code> (784 pairs) and <code>ILIKE</code> (504 pairs of text and pattern) give the values of a plain model of the reference.
+<ul>
+<li><code>SELECT reverse('éx') = 'xé'</code> gives <code>true</code></li>
+<li><code>SELECT levenshtein('héllo', 'hello')</code> gives <code>1</code></li>
+<li><code>SELECT 'é' ILIKE 'É', 'İ' ILIKE 'i', 'ſ' ILIKE 's', 'ΣΑΣ' ILIKE 'σας'</code> gives <code>true, true, false, false</code></li>
+<li><code>SELECT regexp_matches('٣', '\d'), regexp_matches('é', '\w'), regexp_matches('éh', '\bh')</code> gives <code>false, false, true</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-uuid-text-order" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-uuid-text-order">duckdb-uuid-text-order: UUID order equals the canonical text order</h2>
 <div class="lg-meta">
@@ -9344,6 +9396,59 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-stat-degenerate-pairs" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-stat-degenerate-pairs">duckdb-stat-degenerate-pairs: <code>corr</code> and <code>covar_*</code> of too few pairs, a constant side, and one pair with a NaN or an infinity</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">aggregates</span></p>
+</div>
+<p>Verdict: <code>covar_*</code> as the reference; <code>corr</code> NaN for one pair or a constant side, NULL for no pairs</p>
+<p><code>covar_samp</code> is NULL for no pairs and for one, a NaN or an infinity in it included, and 0 for a constant side. <code>covar_pop</code> is NULL for no pairs, 0 for one pair or a constant side, and NaN for one pair with a NaN or an infinity. A pair with a NULL on either side doesn’t count.</p>
+<p><code>corr</code> is NULL for no pairs, and NaN for one pair, for a constant side, for a side of <code>0.0</code> and <code>-0.0</code>, and for the pairs (1e-200, -1e-200) and (-1e-200, 1e-200), whose squares underflow. The sign of a covariance’s zero there: duckdb-covar-zero-sign.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>corrOf</code> is NULL for fewer than two pairs or a side whose values are all equal; <code>covOf</code> is NULL for no pairs and, for a sample, for one; a NaN gives NaN otherwise. The table <code>degeneratePairFacts</code> (<code>engines/Sverify/Engines/Tables.lean</code>) compares these values with it.
+A pair with an infinity is <code>nan_creation</code>’s, not <code>stat_degenerate</code>’s: the reference raises a domain error there, whatever the number of pairs (<code>AggFn.nanCase</code>, #257).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>stat_degenerate</code>, <code>nan_creation</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>agg.stat</code> <code>stat_degenerate</code> (fp64)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>corr</code>, <code>covar_pop</code>, <code>covar_samp</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by claude/6362-corr (#6362): Each input ungrouped and as the one group of a <code>GROUP BY</code>: no pairs, a NULL on one side only, one pair, one pair beside half-NULL ones, a constant side, one pair with a NaN or an infinity on a side, a side of both zeros, and pairs whose squares underflow.
+<ul>
+<li><code>SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE)) t(x, y)</code> gives <code>nan, NULL, 0.0</code></li>
+<li><code>SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES (1.0::DOUBLE, 2.0::DOUBLE), (1.0, 3.0)) t(x, y)</code> gives <code>nan, 0.0, 0.0</code></li>
+<li><code>SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES ('nan'::DOUBLE, 2.0::DOUBLE)) t(x, y)</code> gives <code>nan, NULL, nan</code></li>
+<li><code>SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM (VALUES (NULL::DOUBLE, 1.0::DOUBLE), (2.0, NULL)) t(x, y)</code> gives <code>NULL, NULL, NULL</code></li>
+</ul></li>
+<li>2026-12-29, probe, by claude/6362-corr (#6362): 104 comparisons: both functions, SQL and Ibis, grouped and ungrouped, 13 inputs (ruling 665, amendments A and B).
+<ul>
+<li><code>covar_pop and covar_samp of no rows, half-NULL pairs only, one pair, constant x, constant y, one pair with a NaN on x, on y and on both, a NaN pair beside two others, a side of both zeros, and the underflow pairs</code> gives <code>native DuckDB, sverify's written plan on DuckDB and Lean's evaluation agree in all 88 comparisons, up to the zero's sign of the underflow pairs (native and written -0.0, Lean 0.0)</code></li>
+<li><code>covar_pop and covar_samp of (inf, 2) and of (2, -inf)</code> gives <code>nan_creation: native NaN and NULL; the written plan and Lean raise a domain error, in all 16 comparisons</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-statistical-aggregates" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-statistical-aggregates">duckdb-statistical-aggregates: product, mad, histogram, weighted_avg and bit_count: types and edge cases</h2>
 <div class="lg-meta">
@@ -10159,6 +10264,53 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-alias-hidden-by-column" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-alias-hidden-by-column">duckdb-alias-hidden-by-column: In a correlated subquery, a column of the inner table that has fields or keys hides an outer table alias of its name</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: <code>a.b</code> in a subquery is first the field or key <code>b</code> of an inner column <code>a</code>, and only then the column <code>b</code> of an outer table <code>a</code></p>
+<p>A qualified name <code>a.b</code> in a correlated <code>EXISTS</code> is looked up in the subquery’s own tables first, their columns included: where one of them has a STRUCT, MAP, JSON, UNION or VARIANT column <code>a</code>, or an untyped NULL, (compared without case), <code>a.b</code> reads that column, also where <code>a</code> is the alias of a table outside the subquery.</p>
+<p>A struct with a field <code>b</code> and a map with text keys give a value and no error, so <code>s.id = c.id</code> compares other values. A map without the key gives NULL. A struct without the field raises a BinderException, and a map with integer keys a ConversionException, since <code>b</code> is no integer.</p>
+<p>A column of another type (an integer, text, a list, a list of structs, a date, a timestamp, a blob, a UUID, an enum, an unnamed row) leaves the alias alone. Within one scope the alias of a table comes before a column of its name: joins, semi and anti joins, and <a href="../reference/engines.parts.PartsState.html#sverify.engines.parts.PartsState.range" class="gdls-link gdls-code">range</a> beside a table aren’t affected.</p>
+<p>The rule holds at every level: a table of any subquery between the name and the outer table hides it, and so do a CTE’s, a derived table’s and an UNNEST’s column, a column renamed by an alias list, and a LATERAL subquery’s tables. It holds in the WHERE, an ON, a SELECT list and the list of an IN. A bare name <code>b</code> and a name with its schema, <code>main.a.b</code>, read the outer table.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Not part of the reference, which has no names: a plan refers to columns by position. The SQL writer names its columns <code>c0</code>, <code>c1</code>, … and no writer gives a struct column a table’s alias. The store’s and the scans’ own statements over a user’s columns choose the outer alias against the inner table’s names (<code>sverify_duckdb.weighted.matched</code>, #6604). The lift refuses such a name in a user’s SQL (<code>sql_lift/scopes.py</code>, #6615).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>EXISTS</code>, <code>table alias</code>, <code>struct column</code>, <code>map column</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6604">#6604</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6615">#6615</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by store lane, #6604 (duckdb 2.0.1, Python 3.12, macOS arm64)
+<ul>
+<li><code>SELECT count(*) FROM (SELECT 1 AS id) s WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS id, {'id': 7} AS s) c WHERE s.id = c.id)</code> gives <code>0</code></li>
+<li><code>SELECT count(*) FROM (SELECT 1 AS id) s WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS id, MAP {'k': 7} AS s) c WHERE s.id = c.id)</code> gives <code>0</code></li>
+<li><code>SELECT count(*) FROM (SELECT 1 AS id) s WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS id, 7 AS s) c WHERE s.id = c.id)</code> gives <code>1</code></li>
+<li><code>SELECT count(*) FROM (SELECT 1 AS id) s SEMI JOIN (SELECT 1 AS id, {'id': 7} AS s) c ON s.id = c.id</code> gives <code>1</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/tests/test_hidden_aliases.py"><code>engines/duckdb/tests/test_hidden_aliases.py</code></a> every statement of the store and the scans, with a struct and a map column of each alias’s name</li>
+</ul></li>
+<li>2026-12-29, probe, by SQL lane, #6615 (duckdb 2.0.1, Python 3.12, macOS arm64)
+<ul>
+<li><code>SELECT t.k FROM (VALUES (1, 10), (2, 20)) t(id, k) WHERE EXISTS (SELECT 1 FROM (SELECT id, {} AS t FROM (VALUES (2), (3)) z(id)) u WHERE u.id = t.id)</code> gives <code>no row with '{"id":1}'::JSON, union_value(id := 1), {'id':1}::VARIANT, {'ID':1} and NULL; 20 with [{'id':1}], row(1), '101'::BIT, uuid(), 'x'::BLOB, 'id'::ENUM('id') and interval 1 day</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_hidden_tables.py"><code>python/tests/test_sql_lift_hidden_tables.py</code></a> the forms that hide the table (<code>HIDDEN</code>) and those that don’t (<code>READ</code>), checked against DuckDB</li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-asof-join" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-asof-join">duckdb-asof-join: <code>ASOF [LEFT] JOIN ... ON eqs AND l.t &gt;= r.t</code> matches the shape of sverify.asof_join</h2>
 <div class="lg-meta">
@@ -10382,6 +10534,46 @@ Provenance
 <li>2026-11-29, probe, by #2824’s DuckDB 2.0.1 sweep (duckdb 2.0.1, Python 3.12, macOS arm64): DuckDB 2.0.1: ties come in a different order run to run at 4 threads and repeat at 1 thread, as recorded; the top-N’s LIMIT 5 is no longer stable at 4 threads (2 of 5 runs differed), which the <code>tie_order</code> row’s rerun (<code>tiesPermuted</code>) already allows.
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_replay.py"><code>engines/duckdb/probes/facts_replay.py</code></a> python facts_replay.py duckdb-sort-ties, five runs at threads = 1 and threads = 4</li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="duckdb-table-before-struct-field" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-table-before-struct-field">duckdb-table-before-struct-field: Within one scope, <code>t.id</code> is the column <code>id</code> of a table <code>t</code> before the field <code>id</code> of a column <code>t</code></h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: over a table named <code>t</code>, <code>t.id</code> and <code>t.t.id</code> go by the table first; over a subquery without a name, <code>t.id</code> is the field of a struct or map column <code>t</code></p>
+<p>A qualified name is read as a table and its column first, without case and also in quotes. Only where the scope has no table of that name is the first part a column, and the rest a field of it.</p>
+<p><code>(t).id</code>, <code>t['id']</code> and <code>struct_extract(t, 'id')</code> are the field under any table name. <code>t.id</code> over an unnamed subquery without a column <code>t</code> raises a BinderException.</p>
+<p>The table also comes before the variable of a lambda or a comprehension: over a table <code>t</code>, <code>lambda t: t.id</code> gives the table’s <code>id</code> for each element.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Not part of the reference, which has no names. A source’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> is read over an unnamed subquery on every path, so a qualified name is a field of the row. A condition is read over a table <code>t</code>, and a name that begins with a struct or map column of the table is refused (#6612, ruling 663).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>table alias</code>, <code>struct column</code>, <code>map column</code>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by store lane, #6612 (duckdb 2.0.1, Python 3.12, macOS arm64)
+<ul>
+<li><code>SELECT t.id FROM (SELECT 1 AS id, {'id': 7} AS t) AS t</code> gives <code>1</code></li>
+<li><code>SELECT t.id FROM (SELECT 1 AS id, {'id': 7} AS t)</code> gives <code>7</code></li>
+<li><code>SELECT t.t.id FROM (SELECT 1 AS id, {'id': 7} AS t) AS t</code> gives <code>7</code></li>
+<li><code>SELECT (t).id FROM (SELECT 1 AS id, {'id': 7} AS t) AS t</code> gives <code>7</code></li>
+<li><code>SELECT list_transform(xs, lambda t: t.id) FROM (SELECT 1 AS id, [{'id': 7}] AS xs) AS t</code> gives <code>[1]</code></li>
+<li><code>SELECT list_transform(xs, lambda t: t.id) FROM (SELECT 1 AS id, [{'id': 7}] AS xs)</code> gives <code>[7]</code></li>
+<li><code>SELECT [t.id FOR t IN xs] FROM (SELECT 1 AS id, [{'id': 7}] AS xs) AS t</code> gives <code>[1]</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_text_over_a_struct.py"><code>python/tests/test_text_over_a_struct.py</code></a> a source’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> on DuckDB and Polars, over Delta and Iceberg tables</li>
 </ul></li>
 </ul>
 </details>

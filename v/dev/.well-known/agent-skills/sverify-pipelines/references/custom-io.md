@@ -45,7 +45,8 @@ print(node.refresh())
 Each read that changes something is a new version. The report repeats what
 the batches assume; `refresh(audit=True)` reads `fn(None)` up to the cursor
 and raises `sverify.errors.AuditError` where a row arrived late, below the
-cursor. Other helpers:
+cursor. The first audit after a restart finds such a row only if the rows
+that the sink stored would differ with it. Other helpers:
 
 * `from_frame(fn, name=...)`: `fn()` returns the whole table on every
   refresh; each read is diffed against the last, so the change is exact.
@@ -187,7 +188,8 @@ print(big(orders).write(JsonLines("big.jsonl")).refresh().writes[0])  # a restar
 * `sink_from(fn, name=...)` hands the whole table to `fn` whenever it
   changes: `node.write(sink_from(lambda t: t.to_pandas().to_csv("out.csv"),
   name="out"))`.
-* `change.schema` has the columns the node proves NOT NULL as not nullable.
+* `change.schema` has the columns the node proves NOT NULL as not nullable,
+  with the integer and float types in `report.output`.
   Store `change.contract.checks` as constraints where the target has them.
 * Nodes reading a stored node read what this process wrote, with its exact
   changes; override `source()` to have them read the sink instead.

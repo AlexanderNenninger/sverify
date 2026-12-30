@@ -1961,7 +1961,8 @@ Args:
         function returning one, called whenever the table is opened.
         Default: None, delta-rs's default chain (environment, profiles,
         roles).
-    where: A SQL condition on the columns. The source is the rows on
+    where: A SQL condition on the columns, which it names without the
+        table: `s.id` is a field of the column `s`. The source is the rows on
         which it is TRUE; files are skipped only where Lean proves from
         their statistics that it is TRUE on none of their rows. Default:
         None, every row.
@@ -2158,7 +2159,8 @@ not rule it out, and changes are filtered.
 Args:
     catalog: A pyiceberg catalog.
     identifier: The table's identifier in it, e.g. `"db.readings"`.
-    where: A SQL condition on the columns. The source is the rows on
+    where: A SQL condition on the columns, which it names without the
+        table: `s.id` is a field of the column `s`. The source is the rows on
         which it is TRUE; data files are skipped only where Lean proves
         from their statistics that it is TRUE on none of their rows
         (`Rel.eval_pruned` in `analysis/Sverify/Analysis/Pruning.lean`). Default:
@@ -2592,7 +2594,9 @@ it exactly the change between their version and the latest:
   first audited refresh also compares the rows its sink stored with the
   nodes' recomputation on the restored table, over the buckets a node
   still maintains: a row that changed at or below the cursor shows
-  there. A row that arrived late into a final bucket is not found.
+  there if the stored rows would differ with it. A late row that every
+  node filters out is not found, nor is one that arrived late into a
+  final bucket.
 - `kind="snapshot"` batches are the whole table. The source diffs each
   against the last, so the change is exact and nothing is assumed.
 - `kind="changes"` batches are rows added and removed, trusted as read.
@@ -2710,7 +2714,8 @@ and `refresh(audit=True)` catches it: it reads `fn(None)` up to the
 cursor and compares. After a restart, an audited refresh also compares
 the rows the sink stored with the recomputation over the buckets the
 node still maintains, which finds a row that arrived below the cursor
-while the job was down; a late row in a final bucket is not found. A
+while the job was down if the stored rows would differ with it. A late
+row that the node filters out, or one in a final bucket, is not found. A
 row with a NULL `cursor_on` is refused: no later read would return it.
 A sink records the cursor with its column, so a job restarted with
 another `cursor_on` reads the whole table.
@@ -2945,7 +2950,7 @@ Attributes:
         row. `contract.epoch` grows with every state; a sink that stores
         it can tell the state it holds (`Sink.contract`).
     schema: The table's schema: the node's columns, NOT NULL where the
-        node proves it.
+        node proves it, with the integer and float types that its report gives.
     replace: True if the sink's contents must be replaced by `table`:
         the first write, contents this process did not write, or
         contents another plan wrote. Then `inserts` is `table` and
@@ -4472,6 +4477,27 @@ The types the Parquet writer facts probe for footer bounds
 strings, booleans, dates, microsecond timestamps and decimals. A
 store's `footer_bounds` takes at most these.
 
+holding(lock: 'Callable[..., Lock]') -> 'Callable[[Callable[P, R]], Callable[P, R]]'
+
+A function that runs with a lock held.
+
+Use it for every lock that the main thread may take, in place of `with lock`: on
+Python 3.14, a Ctrl-C that arrives as `with` takes the lock can leave it held.
+
+`lock` is a function. It gets the arguments of the call and returns the lock.
+
+Don't put it on a generator function: the lock would be free again before the first
+value is computed.
+
+to_schema(table: 'pa.Table', schema: 'pa.Schema') -> 'pa.Table'
+
+`table` cast to `schema`: every cast of rows to a source's or a view's schema.
+
+An engine marks the fields of a NULL struct NULL too, and Arrow's cast then refuses a
+field that the schema says is NOT NULL (#6614). Such a field has no value, so it stays
+unmarked here, as pyarrow builds it. A NULL in a NOT NULL field of a struct that is
+there still raises `pa.ArrowInvalid`.
+
 PartsStore()
 
 A view's state as parts of Parquet files that the engine writes
@@ -4554,6 +4580,16 @@ Otherwise, returns the result of object.__str__() (if defined)
 or repr(object).
 encoding defaults to sys.getdefaultencoding().
 errors defaults to 'strict'.
+
+double_of(t: 'pa.DataType') -> 'pa.DataType'
+
+`t` with each FLOAT in it a DOUBLE, at any depth. A cast to a FLOAT rounds without a word:
+where this is another type, a writer casts the column to `t` and on to this, and raises
+unless that gives the column's own values as this (ruling 660, R3).
+
+misfit(f: 'pa.Field') -> 'str'
+
+What a write says that raises on a value the type of `f` doesn't hold, on every engine.
 
 fresh(base: str, taken: collections.abc.Iterable[str]) -> str
 

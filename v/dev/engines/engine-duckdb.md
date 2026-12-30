@@ -63,7 +63,7 @@ The engine profiles are siblings, and no engine profile refines another or the p
 
 # Shims
 
-DuckDB gives the portable profile's value natively for 35 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
+DuckDB gives the portable profile's value natively for 38 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|
@@ -71,7 +71,8 @@ DuckDB gives the portable profile's value natively for 35 options. For the rest,
 | `MIN % -1 written out` | writes the remainder of the smallest integer by -1 as the portable semantics states it | expression | `min_mod_neg_one` |
 | `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
 | [list_lt](../reference/sql.Dialect.md#sverify.sql.Dialect.list_lt) | writes list comparison as the portable semantics states it | expression | `list_null_order` |
-| [nan_through](../reference/sql.Dialect.md#sverify.sql.Dialect.nan_through) | writes variances of doubles with NaN as the portable semantics states them | expression | agg.var: `stat_algo` |
+| [nan_through](../reference/sql.Dialect.md#sverify.sql.Dialect.nan_through) | writes variances of doubles with NaN as the portable semantics states them | expression | agg.var: `stat_algo`, agg.var: `stat_degenerate` |
+| `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | agg.stat: `stat_degenerate` |
 | [int_avg](../reference/sql.Dialect.md#sverify.sql.Dialect.int_avg) | computes an integer `AVG` as the exact `HUGEINT` sum divided by the count, truncated toward zero | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | expression | `quantile_interp` |
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |

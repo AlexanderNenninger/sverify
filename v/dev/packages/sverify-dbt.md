@@ -324,7 +324,7 @@ The parts of a compiled dbt project the check reads.
 hooks
 ```
 
-The non-empty hooks of every node, whatever its kind or package, but an `operation`: that is an `on-run-start` or `on-run-end` hook itself, and dbt runs no hook of its config.
+The non-empty hooks of every node, whatever its kind or package, but an `operation`: that is an `on-run-start` or `on-run-end` hook itself, and dbt runs no hook of its config. The Python models are here too.
 
 
 ## `Project.run_hooks`
@@ -342,7 +342,7 @@ The `on-run-start` and `on-run-end` hooks, one operation each.
 materializations
 ```
 
-The materializations a project or an installed package overrides, each with the unique id of its macro ([view](../reference/engines.parts.PartsState.md#sverify.engines.parts.PartsState.view): `macro.proj.materialization_view_duckdb`): dbt builds a model so with that macro, not its own.
+The materializations a project or an installed package overrides, each with the unique id of its macro ([view](../reference/engines.parts.PartsState.md#sverify.engines.parts.PartsState.view): `macro.proj.materialization_view_duckdb`): dbt builds a model so with that macro, not its own. `seed` is also there where one overrides a macro that makes a seed's table.
 
 
 ## `Project.models`

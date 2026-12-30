@@ -85,7 +85,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -208,7 +208,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -1545,6 +1545,18 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.holding.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.holding</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.to_schema.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.to_schema</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/engines.parts.PartsStore.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.parts.PartsStore</span></a>
   </div>
@@ -1589,6 +1601,18 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/engines.parts.WEIGHT.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.parts.WEIGHT</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.double_of.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.double_of</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.parts.misfit.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.parts.misfit</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -2818,6 +2842,14 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>The types the Parquet writer facts probe for footer bounds</p>
 </dd>
+<dt><a href="../reference/engines.parts.holding.html#sverify.engines.parts.holding" class="doc-function doc-label doc-label-function">engines.parts.holding()</a></dt>
+<dd>
+<p>A function that runs with a lock held.</p>
+</dd>
+<dt><a href="../reference/engines.parts.to_schema.html#sverify.engines.parts.to_schema" class="doc-function doc-label doc-label-function">engines.parts.to_schema()</a></dt>
+<dd>
+<p><code>table</code> cast to <code>schema</code>: every cast of rows to a source’s or a view’s schema.</p>
+</dd>
 <dt><a href="../reference/engines.parts.PartsStore.html#sverify.engines.parts.PartsStore" class="doc-class doc-label doc-label-class">engines.parts.PartsStore</a></dt>
 <dd>
 <p>A view’s state as parts of Parquet files that the engine writes</p>
@@ -2849,6 +2881,14 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/engines.parts.WEIGHT.html#sverify.engines.parts.WEIGHT" class="doc-attribute doc-label doc-label-constant">engines.parts.WEIGHT</a></dt>
 <dd>
 
+</dd>
+<dt><a href="../reference/engines.parts.double_of.html#sverify.engines.parts.double_of" class="doc-function doc-label doc-label-function">engines.parts.double_of()</a></dt>
+<dd>
+<p><code>t</code> with each FLOAT in it a DOUBLE, at any depth. A cast to a FLOAT rounds without a word:</p>
+</dd>
+<dt><a href="../reference/engines.parts.misfit.html#sverify.engines.parts.misfit" class="doc-function doc-label doc-label-function">engines.parts.misfit()</a></dt>
+<dd>
+<p>What a write says that raises on a value the type of <code>f</code> doesn’t hold, on every engine.</p>
 </dd>
 <dt><a href="../reference/engines.parts.fresh.html#sverify.engines.parts.fresh" class="doc-function doc-label doc-label-function">engines.parts.fresh()</a></dt>
 <dd>

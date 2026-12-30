@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -229,7 +229,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -295,6 +295,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#nine-projects-with-real_projectspy" id="toc-nine-projects-with-real_projectspy" class="nav-link" data-scroll-target="#nine-projects-with-real_projectspy">Nine projects with <code>real_projects.py</code></a>
   <ul class="collapse">
   <li><a href="#counts-per-project" id="toc-counts-per-project" class="nav-link" data-scroll-target="#counts-per-project">Counts per project</a></li>
+  <li><a href="#skipped-tests-of-projects-that-build-their-own-sources" id="toc-skipped-tests-of-projects-that-build-their-own-sources" class="nav-link" data-scroll-target="#skipped-tests-of-projects-that-build-their-own-sources">Skipped tests of projects that build their own sources</a></li>
   <li><a href="#refusals-by-cause" id="toc-refusals-by-cause" class="nav-link" data-scroll-target="#refusals-by-cause">Refusals by cause</a></li>
   <li><a href="#reproducing-the-nine" id="toc-reproducing-the-nine" class="nav-link" data-scroll-target="#reproducing-the-nine">Reproducing the nine</a></li>
   </ul></li>
@@ -427,7 +428,7 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 </tr>
 </tbody>
 </table>
-<p>dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and <code>sverify_proved</code> skips them. They sit on <code>customers</code> and <code>orders</code>, whose sums of doubles are assumed to stay finite. dbt doesn’t check that, but the 5 tests read keys and a status, which hold whatever the sums give (<a href="https://github.com/AlexanderNenninger/sverify/issues/6353">#6353</a>).</p>
+<p>dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and <code>sverify_proved</code> skipped them. Now it does so only with <code>full_refresh: true</code> and a type for each column on the seeds (<a href="#skipped-tests-of-projects-that-build-their-own-sources">below</a>). They sit on <code>customers</code> and <code>orders</code>, whose sums of doubles are assumed to stay finite. dbt doesn’t check that, but the 5 tests read keys and a status, which hold whatever the sums give (<a href="https://github.com/AlexanderNenninger/sverify/issues/6353">#6353</a>).</p>
 <p>A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB’s seconds stand in for that cost.</p>
 </section>
 <section id="cal-itp" class="level2">
@@ -893,7 +894,7 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 </tbody>
 </table>
 <p>Of the 185 proved tests, <code>sverify_proved</code> skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn’t check (<a href="https://github.com/AlexanderNenninger/sverify/issues/6342">#6342</a>). None of the 177 is such a test: a model may sum integers or decimals past their type, and the tests that the sum doesn’t reach are proved without assuming that it stays in range (<a href="https://github.com/AlexanderNenninger/sverify/issues/6353">#6353</a>).</p>
-<p>Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run’s own. They leave out a later rule: a project with hooks skips no test (<a href="https://github.com/AlexanderNenninger/sverify/issues/3801">#3801</a>), and snowflake-demo and mitodl have hooks.</p>
+<p>Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run’s own. They leave out a later rule: a project with a hook on every model skips no test (<a href="https://github.com/AlexanderNenninger/sverify/issues/3801">#3801</a>), and snowflake-demo and mitodl have such hooks.</p>
 <p>None of the nine projects enforces a model contract, so the run checked no contract. Snowflake’s demo declares its keys with <code>dbt_constraints</code> tests, which sverify-dbt counts as tests.</p>
 <p>Four of the five DuckDB projects are read, and Tuva’s check timed out. On those four, sverify-dbt checks 230 tests and proves 56 (24%). A checked test is proved or not proved, so the 8 tests left to dbt are not among them. Hubspot alone proves 47 of 159 (30%). jaffle_shop’s 5 of 20 declared tests matches the <a href="#jaffle_shop">reading above</a>. The 965 tests not proved, by sverify’s code (<a href="../examples/how-to-command-line.html#command-line"><code>sverify explain</code></a> says what each means):</p>
 <ul>
@@ -903,6 +904,47 @@ uv run python scripts/measure.py calitp --types scripts/measure_types/calitp.yml
 </ul>
 <p>Each whole run (clone, <code>dbt deps</code>, <code>dbt build</code>, the check) took 24 s to 2 min 12 s and at most 510 MiB, with two exceptions. Mitodl took 14 min 39 s and 690 MiB: 526 s to prepare the project and 352 s to check it. Tuva took 1 h 24 min and 3.1 GiB, 80 min of it in the check’s four timeouts.</p>
 <p>The times come from one run each on a shared machine. Stripe’s check took 562 s in an earlier run while other jobs ran, and 10 s in this one.</p>
+</section>
+<section id="skipped-tests-of-projects-that-build-their-own-sources" class="level2">
+<h2 class="anchored" data-anchor-id="skipped-tests-of-projects-that-build-their-own-sources">Skipped tests of projects that build their own sources</h2>
+<p>Since <a href="https://github.com/AlexanderNenninger/sverify/issues/6491">#6491</a> and <a href="https://github.com/AlexanderNenninger/sverify/issues/6511">#6511</a>, sverify-dbt also runs every test of a model that reads a seed, or a source over a table that the project builds itself. On 2026-12-29 four of the nine projects were built, cagov on synthetic tables, and checked before and after that change:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Project</th>
+<th style="text-align: right;">Skipped before</th>
+<th style="text-align: right;">Skipped now</th>
+<th style="text-align: right;">With <code>full_refresh: true</code> and a type for each column on the seeds</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>jaffle_shop</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">5</td>
+</tr>
+<tr class="even">
+<td>hubspot</td>
+<td style="text-align: right;">47</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td>stripe</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="even">
+<td>cagov</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">7</td>
+</tr>
+</tbody>
+</table>
+<p>The tests are proved as before. jaffle_shop reads its seeds with <a href="../reference/io.Secret.html#sverify.io.Secret.ref" class="gdls-link gdls-code">ref</a>, and the setting brings its skips back. Hubspot and Stripe are the integration tests of dbt packages: their sources are tables that their own seeds write, where a real project’s come from a loader. The change doesn’t touch a source that is loaded from outside the project, such as cagov’s. Snowflake-demo and mitodl have hooks on every model, so sverify-dbt skips none of their tests, before or after.</p>
 </section>
 <section id="refusals-by-cause" class="level2">
 <h2 class="anchored" data-anchor-id="refusals-by-cause">Refusals by cause</h2>

@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="157 bugs found upstream, with how sverify handles each">
+<meta name="description" content="159 bugs found upstream, with how sverify handles each">
 
 <title>Upstream bugs – sverify (dev)</title>
 <style>
@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -131,13 +131,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <link rel="alternate" type="text/markdown" href="upstream-bugs.md">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Upstream bugs – sverify (dev)">
-  <meta property="og:description" content="157 bugs found upstream, with how sverify handles each">
+  <meta property="og:description" content="159 bugs found upstream, with how sverify handles each">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/upstream-bugs.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Upstream bugs – sverify (dev)">
-  <meta name="twitter:description" content="157 bugs found upstream, with how sverify handles each">
+  <meta name="twitter:description" content="159 bugs found upstream, with how sverify handles each">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -230,7 +230,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -449,6 +449,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#PI-1" id="toc-PI-1" class="nav-link" data-scroll-target="#PI-1">PI-1: <code>data_file_statistics_from_parquet_metadata</code> returns an empty <code>nan_value_counts</code> for every data file the …</a></li>
   <li><a href="#PI-2" id="toc-PI-2" class="nav-link" data-scroll-target="#PI-2">PI-2: On Windows pyiceberg cannot open a <code>file:///C:/...</code> location, so a table’s locations are written as …</a></li>
+  <li><a href="#PI-3" id="toc-PI-3" class="nav-link" data-scroll-target="#PI-3">PI-3: pyiceberg passes the rows it reads and writes through <code>ArrowProjectionVisitor</code></a></li>
+  <li><a href="#PI-4" id="toc-PI-4" class="nav-link" data-scroll-target="#PI-4">PI-4: <code>ArrowProjectionVisitor</code> finds the fields of a data file by id and rebuilds a list from its projected …</a></li>
   </ul></li>
   <li><a href="#sqlglot" id="toc-sqlglot" class="nav-link" data-scroll-target="#sqlglot">SQLGlot</a>
   <ul class="collapse">
@@ -521,7 +523,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div>
   <div class="description">
-    157 bugs found upstream, with how sverify handles each
+    159 bugs found upstream, with how sverify handles each
   </div>
 </div>
 
@@ -1809,10 +1811,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </ul>
 <p>How sverify handles it:</p>
 <ul>
-<li>The SQL writer returns NaN when an input is NaN (#54, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.var_nan" class="gdls-link gdls-code">Dialect.var_nan</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">Dialect.nan_through</a>) on every dialect, unless the engine’s profile states its <code>agg.var</code> <code>stat_algo</code> row without the shim: Spark’s, whose own <code>VAR_*</code> gives NaN (spark-var-pop-one-nan). Polars’s own <code>var</code> and <code>std</code> give NaN from 2.2.0 (polars-var-pop-one-nan-2), so its row has no shim.</li>
+<li>The SQL writer returns NaN when an input is NaN (#54, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.var_nan" class="gdls-link gdls-code">Dialect.var_nan</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.nan_through" class="gdls-link gdls-code">Dialect.nan_through</a>) on every dialect, unless the engine’s profile states its <code>agg.var</code> <code>stat_algo</code> row without the shim: Spark’s, whose own <code>VAR_*</code> gives NaN (spark-var-pop-one-nan). Polars’s own <code>var</code> and <code>std</code> give NaN from 2.2.0 (polars-var-pop-one-nan-2), so its row has no shim. Under <code>semantics="duckdb"</code> DuckDB runs the user’s own SQL, without that guard: the checker refuses a population variance whose argument may be NaN or infinite (<code>Epsilon.ownStatistics</code>, #6362).</li>
 </ul>
 <p>Status: filed <a href="https://github.com/duckdb/duckdb/issues/28329">#28329</a>, open (reproduced); fix <a href="https://github.com/duckdb/duckdb/pull/28344">#28344</a> open. Reproduces on 2.0.0 and the 2.0.1.dev2610291258 and 2.1.0.dev2610310630 nightlies.</p>
-<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/54">#54</a>; upstream <a href="https://github.com/duckdb/duckdb/issues/28329" class="uri">https://github.com/duckdb/duckdb/issues/28329</a>, <a href="https://github.com/duckdb/duckdb/pull/28344" class="uri">https://github.com/duckdb/duckdb/pull/28344</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean"><code>SubstraitLean/EngineTables.lean</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/shims.py"><code>engines/polars/src/sverify_polars/shims.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql/core/_base.py"><code>python/src/sverify/sql/core/_base.py</code></a>.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/54">#54</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>; upstream <a href="https://github.com/duckdb/duckdb/issues/28329" class="uri">https://github.com/duckdb/duckdb/issues/28329</a>, <a href="https://github.com/duckdb/duckdb/pull/28344" class="uri">https://github.com/duckdb/duckdb/pull/28344</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean"><code>SubstraitLean/EngineTables.lean</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/OwnRaises.lean"><code>SubstraitLean/OwnRaises.lean</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/shims.py"><code>engines/polars/src/sverify_polars/shims.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql/core/_base.py"><code>python/src/sverify/sql/core/_base.py</code></a>.</p>
 <p>Found by #54.</p>
 <ul>
 <li>Checked 2026-11-03 against duckdb 2.0.0: against the latest releases</li>
@@ -3930,6 +3932,48 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <p>Found by the upstream-bug sweep of 2026-11-29: the comment in python/tests/test_io_sink_readers.py (#183).</p>
 <ul>
 <li>Checked 2026-11-29 against pyiceberg 0.12.0: not run (no Windows); the claim is from sverify’s Windows CI and the test’s comment</li>
+</ul>
+</section>
+<section id="PI-3" class="level2">
+<h2 class="anchored" data-anchor-id="PI-3">PI-3: pyiceberg passes the rows it reads and writes through <code>ArrowProjectionVisitor</code></h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed upstream</span> <span class="lg-tag">PyIceberg 0.12.0</span> <span class="lg-tag">bug</span> <span class="lg-tag">fixed in unreleased (main after 0.12.0, apache/iceberg-python#4065 and #4118)</span></p>
+</div>
+<p>pyiceberg passes the rows it reads and writes through <code>ArrowProjectionVisitor</code>. Where a list’s elements are structs it rebuilds the list from its offsets and elements, and where a map’s values are structs it rebuilds the map; the rebuilt array has no NULLs, so a NULL list or map becomes an empty one, also inside a struct. Lists of lists, lists of maps and maps of lists keep theirs, whatever is inside.</p>
+<p>Reproduction:</p>
+<ul>
+<li>Create a table with a column <code>list&lt;struct&lt;a: int64&gt;&gt;</code> in a <code>SqlCatalog</code>, append <code>[None, []]</code> and read the data file with pyarrow: it holds <code>[[], []]</code>. Add a file that holds <code>[None, []]</code> with <code>add_files</code> and scan the table: <code>[[], []]</code> again.</li>
+</ul>
+<p>How sverify handles it:</p>
+<ul>
+<li>An <a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="gdls-link gdls-code">IcebergSink</a> refuses rows that the projection would change, before it writes. An <a href="../reference/io.IcebergSource.html#sverify.io.IcebergSource" class="gdls-link gdls-code">IcebergSource</a> refuses a node that reads such a column where a data file holds a NULL in it, or can’t show that it holds none (<code>sverify.io._iceberg_files</code>, ruling 653). A compaction leaves such a file as it is (ruling 657). Both ask the installed pyiceberg with a sample, not its version, so a release with the fixes ends the refusal; <code>test_the_pinned_pyiceberg_loses_nulls</code> then fails, and the module goes.</li>
+</ul>
+<p>Status: Fixed on pyiceberg’s main: lists by apache/iceberg-python#4065 (merged 2026-11-11, reported as #3833), maps by #4118 (merged 2026-10-18, reported as #4114). The latest release, 0.12.0, has neither. Nothing is left to report. pyiceberg’s main wasn’t run.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5794">#5794</a>; upstream <a href="https://github.com/apache/iceberg-python/issues/3833" class="uri">https://github.com/apache/iceberg-python/issues/3833</a>, <a href="https://github.com/apache/iceberg-python/pull/4065" class="uri">https://github.com/apache/iceberg-python/pull/4065</a>, <a href="https://github.com/apache/iceberg-python/issues/4114" class="uri">https://github.com/apache/iceberg-python/issues/4114</a>, <a href="https://github.com/apache/iceberg-python/pull/4118" class="uri">https://github.com/apache/iceberg-python/pull/4118</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_files.py"><code>python/src/sverify/io/_iceberg_files.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_nulls.py"><code>python/src/sverify/io/_iceberg_nulls.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_iceberg_nulls.py"><code>python/tests/test_iceberg_nulls.py</code></a>.</p>
+<p>Found by #5794.</p>
+<ul>
+<li>Checked 2026-12-29 against pyiceberg 0.12.0: run: each type of the tests, written and read</li>
+</ul>
+</section>
+<section id="PI-4" class="level2">
+<h2 class="anchored" data-anchor-id="PI-4">PI-4: <code>ArrowProjectionVisitor</code> finds the fields of a data file by id and rebuilds a list from its projected …</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>filed</span> <span class="lg-tag">PyIceberg 0.12.0</span> <span class="lg-tag">bug</span></p>
+</div>
+<p><code>ArrowProjectionVisitor</code> finds the fields of a data file by id and rebuilds a list from its projected elements only where they are structs, and a map only where its values are. A list of lists, a map of lists or a list of maps is cast as the file holds it, and Arrow casts structs by field name: what was projected inside is dropped. A field whose name changed after the file was written is then NULL, and one that has another field’s old name has that field’s values.</p>
+<p>Reproduction:</p>
+<ul>
+<li>Create a table with a column <code>v</code> of type <code>list&lt;list&lt;struct&lt;a: long, b: long&gt;&gt;&gt;</code>, append <code>[[{a: 1, b: 2}]]</code>, rename <code>v.element.element.a</code> to <code>old_a</code> and <code>v.element.element.b</code> to <code>a</code>, and scan it: <code>[[{old_a: None, a: 1}]]</code>, where Polars’s <code>scan_iceberg</code> gives <code>[[{old_a: 1, a: 2}]]</code>.</li>
+</ul>
+<p>How sverify handles it:</p>
+<ul>
+<li>An <a href="../reference/io.IcebergSource.html#sverify.io.IcebergSource" class="gdls-link gdls-code">IcebergSource</a> refuses a node that reads such a column where a data file’s fields have other names or ids than the table’s, and a compaction leaves the file as it is (<code>sverify.io._iceberg_files</code>, ruling 657). It asks the installed pyiceberg with a sample, not its version, so a release with a fix ends the refusal; <code>test_the_pinned_pyiceberg_misreads_a_rename</code> then fails, and that module goes. A column that it reads right with fresh names inside, and with the names turned within each struct, opens no file: this assumes that going by name depends on the nesting, not on the file. An <a href="../reference/io.IcebergSink.html#sverify.io.IcebergSink" class="gdls-link gdls-code">IcebergSink</a> refuses a column with such a field whose name pyiceberg changes in the file (<code>miswritten</code>, ruling 659).</li>
+</ul>
+<p>Status: Reported by others as apache/iceberg-python#5129, with a fix open as #5130 (both of 2026-12-29); #4436, a similar fix, was closed unmerged. Nothing is left to report. The issue also names a loss on write, for a field whose name pyiceberg changes in the file. pyiceberg’s main at 275a15f has the same lines, read and not run.</p>
+<p>See: issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6578">#6578</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6595">#6595</a>; upstream <a href="https://github.com/apache/iceberg-python/issues/5129" class="uri">https://github.com/apache/iceberg-python/issues/5129</a>, <a href="https://github.com/apache/iceberg-python/pull/5130" class="uri">https://github.com/apache/iceberg-python/pull/5130</a>; files <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_files.py"><code>python/src/sverify/io/_iceberg_files.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/_iceberg_renames.py"><code>python/src/sverify/io/_iceberg_renames.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_iceberg_renames.py"><code>python/tests/test_iceberg_renames.py</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_iceberg_field_names.py"><code>python/tests/test_iceberg_field_names.py</code></a>.</p>
+<p>Found by #6578.</p>
+<ul>
+<li>Checked 2026-12-29 against pyiceberg 0.12.0: run: eight nested types, each with a field renamed, swapped, added, dropped, moved and a name used again; and a write of four nested types with the names <code>first-name</code>, <code>first name</code> and <code>1st</code></li>
 </ul>
 </section>
 </section>

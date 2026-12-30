@@ -36,7 +36,7 @@ A pyiceberg catalog.
 The table's identifier in it, e.g. `"db.readings"`.
 
 `where: str | None = None`  
-A SQL condition on the columns. The source is the rows on which it is TRUE; data files are skipped only where Lean proves from their statistics that it is TRUE on none of their rows (`Rel.eval_pruned` in `analysis/Sverify/Analysis/Pruning.lean`). Default: None, every row.
+A SQL condition on the columns, which it names without the table: `s.id` is a field of the column `s`. The source is the rows on which it is TRUE; data files are skipped only where Lean proves from their statistics that it is TRUE on none of their rows (`Rel.eval_pruned` in `analysis/Sverify/Analysis/Pruning.lean`). Default: None, every row.
 
 `name: str | None = None`  
 The table's name in the plans that read it. Default: the last part of `identifier`.

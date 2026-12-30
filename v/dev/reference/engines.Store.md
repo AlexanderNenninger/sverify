@@ -65,6 +65,7 @@ Whether merges leave their result where the engine holds it.
 | [read()](#read) | The rows of `scan` ([sverify._scan.Scan](engines.Scan.md#sverify.engines.Scan), a table format's version |
 | [reads()](#reads) | Whether [engine](io.Stored.md#sverify.io.Stored.engine) (a name, or a session the plugin recognises) reads |
 | [refuse_plan()](#refuse_plan) | Raises [sverify.errors.UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a plan that this engine |
+| [refuse_uncompared()](#refuse_uncompared) | Raise [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError), naming the column, where the engine can't tell rows of |
 | [retire()](#retire) | Drop the rows of `view.state` whose bucket [column](types.Issue.md#sverify.types.Issue.column) starts at or |
 | [row_count()](#row_count) | How many rows [table](Node.table.md#sverify.Node.table) has: an Arrow table's here, an engine |
 | [sink_writer()](#sink_writer) | The engine's writer of a Delta or Iceberg sink's Parquet files from |
@@ -550,6 +551,25 @@ The answer depends on the plan alone, never on the installed engine's version, a
 ------------------------------------------------------------------------
 
 
+#### refuse_uncompared()
+
+
+Raise [UnsupportedError](errors.UnsupportedError.md#sverify.errors.UnsupportedError), naming the column, where the engine can't tell rows of
+
+
+Usage
+
+``` python
+refuse_uncompared(schema)
+```
+
+
+[schema](Node.schema.md#sverify.Node.schema) apart by every column, as a source that keeps them all needs.
+
+
+------------------------------------------------------------------------
+
+
 #### retire()
 
 
@@ -693,7 +713,7 @@ widen(rows, schema)
 ```
 
 
-of [schema](Node.schema.md#sverify.Node.schema), a column [prune](engines.Store.md#sverify.engines.Store.prune) dropped as NULL: here, [rows](io.Fact.md#sverify.io.Fact.rows) as they are.
+of [schema](Node.schema.md#sverify.Node.schema), a column [prune](engines.Store.md#sverify.engines.Store.prune) dropped as NULL: here, [rows](io.Fact.md#sverify.io.Fact.rows) as they are. [schema](Node.schema.md#sverify.Node.schema) says that such a column may be NULL.
 
 
 ------------------------------------------------------------------------

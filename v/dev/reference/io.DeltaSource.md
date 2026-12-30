@@ -36,7 +36,7 @@ The table's location: a path, or a URI such as `s3://...` or `uc://catalog.schem
 Options for delta-rs's object store (credentials, region): a [Storage](io.Storage.md#sverify.io.Storage) shared with other tables, a mapping, or a function returning one, called whenever the table is opened. Default: None, delta-rs's default chain (environment, profiles, roles).
 
 `where: str | None = None`  
-A SQL condition on the columns. The source is the rows on which it is TRUE; files are skipped only where Lean proves from their statistics that it is TRUE on none of their rows. Default: None, every row.
+A SQL condition on the columns, which it names without the table: `s.id` is a field of the column `s`. The source is the rows on which it is TRUE; files are skipped only where Lean proves from their statistics that it is TRUE on none of their rows. Default: None, every row.
 
 `name: str | None = None`  
 The table's name in the plans that read it. Default: the last part of `uri`, with dots replaced by underscores (`a.b` → `a_b`), or the table's name for `uc://catalog.schema.table`.

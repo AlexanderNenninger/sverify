@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="146 facts: what the engine does, with provenance">
+<meta name="description" content="149 facts: what the engine does, with provenance">
 
 <title>Spark facts – sverify (dev)</title>
 <style>
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Spark facts – sverify (dev)">
-  <meta property="og:description" content="146 facts: what the engine does, with provenance">
+  <meta property="og:description" content="149 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/spark-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Spark facts – sverify (dev)">
-  <meta name="twitter:description" content="146 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="149 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    146 facts: what the engine does, with provenance
+    149 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html" aria-current="page">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="146 facts: 105 settled, 24 handled by sverify, 17 open"><span class="lg-g-settled" style="width: 71.92%"></span><span class="lg-g-handled" style="width: 16.44%"></span><span class="lg-g-open" style="width: 11.64%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>105</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>24</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>17</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="149 facts: 107 settled, 26 handled by sverify, 16 open"><span class="lg-g-settled" style="width: 71.81%"></span><span class="lg-g-handled" style="width: 17.45%"></span><span class="lg-g-open" style="width: 10.74%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>107</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>26</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>16</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">23</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">13</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">24</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 7 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-floor-remainder">spark-floor-remainder</a></th><td>(x % k + k) % k is the floor remainder of BIGINTs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -937,12 +937,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-zero-order">spark-zero-order</a></th><td>The two zeros compare equal; grouping normalises to 0.0; min, max keep the first</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-zero-sign">spark-zero-sign</a></th><td>Two zeros in double arithmetic; a -0.0 literal is a decimal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 25 facts in doubles</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 13 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-case">spark-case</a></th><td>upper, lower: full Unicode mappings (ICU by default, the JVM's under a conf), in the JVM's default locale</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-case-collated">spark-case-collated</a></th><td>upper and lower through COLLATE UNICODE give the same mapping in every JVM locale</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-digests">spark-digests</a></th><td>md5, sha1, sha2, crc32: lowercase hex of the UTF-8 bytes</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-ilike-past-ascii">spark-ilike-past-ascii</a></th><td>ILIKE on text past ASCII</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-match-functions">spark-match-functions</a></th><td>LIKE, contains, startswith, instr, RLIKE, replace are case-sensitive</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-<tr><th scope="row"><a class="lg-id" href="#spark-regex">spark-regex</a></th><td>Regexes are java.util.regex: ASCII classes, $1 references, '' without a match</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-regex">spark-regex</a></th><td>Regexes are java.util.regex: ASCII classes, $1 references, '' without a match</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-repeat-count">spark-repeat-count</a></th><td>REPEAT with a count past INT raises under ANSI</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-repeat-nonpositive">spark-repeat-nonpositive</a></th><td>repeat(s, n) is '' for n ≤ 0</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-string-order">spark-string-order</a></th><td>Strings compare and sort by UTF-8 bytes; false before true</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -950,7 +951,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-strpos">spark-strpos</a></th><td>instr, locate, position: 1-based characters, 0 when absent</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-substring">spark-substring</a></th><td>substring: 1-based characters; a start of 0 is 1; negative counts from the end</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-substring-range">spark-substring-range</a></th><td>substring positions and lengths are INT: wider ones raise (ANSI) or wrap</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 12 facts in strings</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 13 facts in strings</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-calendar-range">spark-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-current-timestamp-per-query">spark-current-timestamp-per-query</a></th><td>current_timestamp() and current_date() give one value per query: the optimizer's start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -991,7 +992,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-nested-equality">spark-nested-equality</a></th><td>Structs and arrays compare structurally, NULL fields equal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-opaque-carry">spark-opaque-carry</a></th><td>A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL, LIMIT, a window, a struct, last_value and a field read</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 6 facts in nested</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 23 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 24 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-avg-double">spark-avg-double</a></th><td>AVG of doubles: plain sum by the count</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-avg-int">spark-avg-int</a></th><td>AVG of integers is a DOUBLE, summed in double</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-collect-empty">spark-collect-empty</a></th><td>collect_list and array_agg of no values give [], not NULL</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1006,6 +1007,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-nonfinite-aggregates">spark-nonfinite-aggregates</a></th><td>Aggregates of ±inf and NaN: IEEE results, no raise</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-quantile">spark-quantile</a></th><td>percentile_cont and median interpolate linearly; percentile_disc takes the lower value, as a double</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-sorted-pick-rendering">spark-sorted-pick-rendering</a></th><td>Ordered first, last and array_agg: the writer's array_sort agrees with the reference's order</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-stat-degenerate-pairs">spark-stat-degenerate-pairs</a></th><td>corr and covar_* of too few pairs, a constant side, and one pair with a NaN or an infinity</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-stat-merge-depth">spark-stat-merge-depth</a></th><td>A statistic's state is merged at most 7 deep: 4 aggregate operators, a fallback to sorting in each</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-string-agg">spark-string-agg</a></th><td>string_agg skips NULLs, is NULL without values, and sorts by WITHIN GROUP; over a window it takes the frame's order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-sum-decimal">spark-sum-decimal</a></th><td>SUM of decimals: exact, typed DECIMAL(min(38, p + 10), s); a partial sum past 38 digits may raise</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1015,7 +1017,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-sum-partial-overflow">spark-sum-partial-overflow</a></th><td>A double SUM whose finite partial sum overflows beside an infinity: NaN</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-var-pop-one-nan">spark-var-pop-one-nan</a></th><td>var_pop and stddev_pop of one NaN are NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-var-stddev">spark-var-stddev</a></th><td>VAR_* and STDDEV_*: Welford/West, Chan merge</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 23 facts in aggregates</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 24 facts in aggregates</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 8 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-range-offset-cast">spark-range-offset-cast</a></th><td>A RANGE frame's integer offset is cast to the key's type: past it, every input raises CAST_OVERFLOW</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-rank">spark-rank</a></th><td>Ranking windows: SQL's rank, ntile spreads the remainder to the first buckets</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1026,7 +1028,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-window-unread-argument">spark-window-unread-argument</a></th><td>A window function's argument is evaluated on rows no frame reads</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-window-values">spark-window-values</a></th><td>Window frames: RANGE … CURRENT ROW with an order, the whole partition without</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in windows</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 11 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<tr><th scope="row"><a class="lg-id" href="#spark-alias-hidden-by-column">spark-alias-hidden-by-column</a></th><td>In a subquery, a column of the inner table hides an outer table of its name, whatever the column's type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-join">spark-asof-join</a></th><td>[LEFT] ASOF JOIN ...</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-asof-union-window">spark-asof-union-window</a></th><td>A union of both sides and one window gives the rows of sverify.asof_join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-clustered">spark-clustered</a></th><td>DISTRIBUTE BY, SORT BY, CLUSTER BY: equal keys in one partition, sorted within it</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1038,7 +1041,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-sort-stability">spark-sort-stability</a></th><td>Sorts are not stable across partitions; ties come in partition order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-using-key-type">spark-using-key-type</a></th><td>The key of a USING or NATURAL join: the left column for inner and LEFT joins, the right column for a RIGHT join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-void-equality">spark-void-equality</a></th><td>EXCEPT, INTERSECT and a join on &lt;=&gt; match no two NULLs of columns without a type</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 11 facts in relations</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 12 facts in relations</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-errors"><h2 id="overview-errors" class="anchored">errors <span class="lg-sub">· 1 fact</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-raise-set">spark-raise-set</a></th><td>Where Spark raises beyond the reference, and where it errors without an error class</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 1 fact in errors</button></p></section>
@@ -3467,6 +3470,49 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="spark-ilike-past-ascii" class="level2">
+<h2 class="anchored" data-anchor-id="spark-ilike-past-ascii">spark-ilike-past-ascii: <code>ILIKE</code> on text past ASCII</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: computes past ASCII after lowercasing both sides; on ASCII text the reference’s values</p>
+<p><code>ILIKE</code> never raises past ASCII. <code>'é' ILIKE 'É'</code>, <code>'K' ILIKE 'k'</code> (the Kelvin sign) and <code>'ΣΑΣ' ILIKE 'σας'</code> are true; <code>'ſ' ILIKE 's'</code>, <code>'İ' ILIKE 'i'</code> and <code>'ß' ILIKE 'ss'</code> are false. <code>'İ'</code> matches <code>'__'</code> and not <code>'_'</code>: its lowercase has two code points.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Text with a character past ASCII raises <code>Issue.nonAscii</code> under <code>non_ascii_text: ERROR</code> (D43), where the engines can differ. The written query raises on the same predicate, or the plan is proved to have ASCII text.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>non_ascii_text</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>str.ascii</code> <code>non_ascii_text</code> (string)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by claude/6362-ascii-round (#6362): 28 ASCII strings (NULL, the empty string, letters of both cases, digits, <code>_</code>, <code>%</code>, tab, newline, vertical tab and 0x7F among them) and 20 strings past ASCII, on homelab. On ASCII text <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a> (504 pairs of text and pattern), <code>levenshtein</code> (784 pairs), <code>reverse</code> and <code>ascii</code> (28 inputs each) give the values of a plain model of the reference.
+<ul>
+<li><code>SELECT 'ΣΑΣ' ILIKE 'σας', 'ſ' ILIKE 's', 'İ' ILIKE '_', 'İ' ILIKE '__'</code> gives <code>true, false, false, true</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-match-functions" class="level2">
 <h2 class="anchored" data-anchor-id="spark-match-functions">spark-match-functions: <code>LIKE</code>, <code>contains</code>, <code>startswith</code>, <code>instr</code>, <code>RLIKE</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> are case-sensitive</h2>
 <div class="lg-meta">
@@ -3535,7 +3581,7 @@ Provenance
 <section id="spark-regex" class="level2">
 <h2 class="anchored" data-anchor-id="spark-regex">spark-regex: Regexes are <code>java.util.regex</code>: ASCII classes, <code>$1</code> references, <code>''</code> without a match</h2>
 <div class="lg-meta">
-<p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">strings</span></p>
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">strings</span></p>
 </div>
 <p>Verdict: Java’s syntax; <code>\\d</code>, <code>\\w</code> ASCII; no match extracts <code>''</code>; bad patterns raise</p>
 <p>Patterns are <code>java.util.regex.Pattern</code>s: backreferences and lookaround work; <code>\d</code> and <code>\w</code> are ASCII (<code>'٣' RLIKE '^\d$'</code> and <code>'é' RLIKE '^\w$'</code> are false); <code>.</code> does not match <code>\n</code>. <code>regexp_extract</code> returns <code>''</code> when the pattern does not match, or its group did not take part; a group index past the pattern’s raises <code>INVALID_PARAMETER_VALUE.REGEX_GROUP_INDEX</code>. <code>regexp_replace</code> takes <code>$1</code> for a group (<code>\1</code> is a literal 1). <code>regexp_count('aaa', 'aa')</code> counts non-overlapping matches (1).</p>
@@ -6432,6 +6478,52 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="spark-stat-degenerate-pairs" class="level2">
+<h2 class="anchored" data-anchor-id="spark-stat-degenerate-pairs">spark-stat-degenerate-pairs: <code>corr</code> and <code>covar_*</code> of too few pairs, a constant side, and one pair with a NaN or an infinity</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">aggregates</span></p>
+</div>
+<p>Verdict: the reference’s value at each</p>
+<p><code>covar_samp</code> is NULL for no pairs and for one, and 0 for a constant side; <code>covar_pop</code> is NULL for no pairs, 0 for one pair or a constant side, and NaN for one pair with a NaN or an infinity; <code>corr</code> is NULL at each of them.</p>
+<p><code>corr</code> of the pairs (1e-200, -1e-200) and (-1e-200, 1e-200) is NULL, where the reference is -1 (spark-corr-underflow).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>corrOf</code> is NULL for fewer than two pairs or a side whose values are all equal; <code>covOf</code> is NULL for no pairs and, for a sample, for one; a NaN gives NaN otherwise. The table <code>degeneratePairFacts</code> (<code>engines/Sverify/Engines/Tables.lean</code>) compares these values with it.
+A pair with an infinity is <code>nan_creation</code>’s, not <code>stat_degenerate</code>’s: the reference raises a domain error there, whatever the number of pairs (<code>AggFn.nanCase</code>, #257).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>stat_degenerate</code>, <code>nan_creation</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>agg.stat</code> <code>stat_degenerate</code> (fp64)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>corr</code>, <code>covar_pop</code>, <code>covar_samp</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by claude/6362-corr (#6362): Each input ungrouped and as the one group of a <code>GROUP BY</code>: no pairs, a NULL on one side only, one pair, one pair beside half-NULL ones, a constant side, one pair with a NaN or an infinity on a side, a side of both zeros, and pairs whose squares underflow.
+<ul>
+<li><code>SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM VALUES (1.0D, 2.0D) t(x, y)</code> gives <code>NULL, NULL, 0.0</code></li>
+<li><code>SELECT corr(x, y), covar_samp(x, y), covar_pop(x, y) FROM VALUES (DOUBLE('NaN'), 2.0D) t(x, y)</code> gives <code>NULL, NULL, NaN</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-stat-merge-depth" class="level2">
 <h2 class="anchored" data-anchor-id="spark-stat-merge-depth">spark-stat-merge-depth: A statistic’s state is merged at most 7 deep: 4 aggregate operators, a fallback to sorting in each</h2>
 <div class="lg-meta">
@@ -7423,6 +7515,45 @@ Provenance
 </section>
 <section id="relations" class="level1">
 <h1>relations</h1>
+<section id="spark-alias-hidden-by-column" class="level2">
+<h2 class="anchored" data-anchor-id="spark-alias-hidden-by-column">spark-alias-hidden-by-column: In a subquery, a column of the inner table hides an outer table of its name, whatever the column’s type</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: <code>a.b</code> in a subquery is first the field or key <code>b</code> of an inner column <code>a</code>; where that column has no fields, the query raises</p>
+<p>A qualified name <code>a.b</code> in a subquery is looked up in the subquery’s own tables first, their columns included: where one of them has a STRUCT or MAP column <code>a</code>, <code>a.b</code> reads that column, also where <code>a</code> is a table outside the subquery. This holds in nested subqueries, a join’s ON, a CTE, a derived table and a LATERAL subquery.</p>
+<p>A column <code>a</code> of another type hides the table too, and the query raises an AnalysisException: INVALID_EXTRACT_BASE_FIELD_TYPE for a number, DATATYPE_MISMATCH for a list, FIELD_NOT_FOUND for a struct without the field. DuckDB reads the outer table for a number and a list (duckdb-alias-hidden-by-column).</p>
+<p>Within one scope the table comes before a column of its name, and a bare name reads the outer column.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Not part of the reference, which has no names: a plan refers to columns by position. The lift refuses such a name in a user’s SQL (<code>sql_lift/scopes.py</code>, <code>Surface.every_column_hides</code>, #6615).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>EXISTS</code>, <code>table alias</code>, <code>struct column</code>, <code>map column</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6615">#6615</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by SQL lane, #6615: Spark 4.3.0 (PySpark, a classic local session), Linux x86_64.
+<ul>
+<li><code>SELECT t.k FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.id)  -- t(id, k): (1, 10), (2, 20); u(id, t): (2, x), (3, x)</code> gives <code>no row for x = named_struct('id', 1L) and map('id', 1L); INVALID_EXTRACT_BASE_FIELD_TYPE for 1L; DATATYPE_MISMATCH.UNEXPECTED_INPUT_TYPE for array(1L)</code></li>
+<li><code>SELECT t.k FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.id = t.k)  -- u.t a struct without a field k</code> gives <code>FIELD_NOT_FOUND</code></li>
+<li><code>SELECT t.k FROM t JOIN u ON u.id = t.id</code> gives <code>20</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="spark-asof-join" class="level2">
 <h2 class="anchored" data-anchor-id="spark-asof-join">spark-asof-join: <code>[LEFT] ASOF JOIN ... MATCH_CONDITION (l.t &gt;= r.t) ON eqs</code> matches the shape of sverify.asof_join</h2>
 <div class="lg-meta">

@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="173 facts: what the engine does, with provenance">
+<meta name="description" content="177 facts: what the engine does, with provenance">
 
 <title>Polars facts – sverify (dev)</title>
 <style>
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Polars facts – sverify (dev)">
-  <meta property="og:description" content="173 facts: what the engine does, with provenance">
+  <meta property="og:description" content="177 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/polars-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Polars facts – sverify (dev)">
-  <meta name="twitter:description" content="173 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="177 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -194,7 +194,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    173 facts: what the engine does, with provenance
+    177 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html" aria-current="page">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="173 facts: 108 settled, 26 handled by sverify, 39 open"><span class="lg-g-settled" style="width: 62.43%"></span><span class="lg-g-handled" style="width: 15.03%"></span><span class="lg-g-open" style="width: 22.54%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>108</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>26</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>39</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="177 facts: 108 settled, 30 handled by sverify, 39 open"><span class="lg-g-settled" style="width: 61.02%"></span><span class="lg-g-handled" style="width: 16.95%"></span><span class="lg-g-open" style="width: 22.03%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>108</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>30</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>39</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">15</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">32</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">5</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 11 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-bitwise">polars-bitwise</a></th><td>Integer &amp;, |, ^ are 64-bit two's complement, as the reference's</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -950,9 +950,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-zero-sign">polars-zero-sign</a></th><td>-0.0 in arithmetic: two zeros</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-zero-sign-streaming">polars-zero-sign-streaming</a></th><td>-0.0 in arithmetic on the streaming engine: two zeros, literal shortcuts per morsel</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 35 facts in doubles</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 15 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 16 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-case">polars-case</a></th><td>to_uppercase, to_lowercase: Rust's Unicode mappings</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-concat">polars-concat</a></th><td>concat_str: NULL in, NULL out; ignore_nulls=True skips them</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#polars-ilike-past-ascii">polars-ilike-past-ascii</a></th><td>ILIKE, written as a case-insensitive str.contains, on text past ASCII</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-length">polars-length</a></th><td>len_chars counts code points; len_bytes bytes</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-match-functions">polars-match-functions</a></th><td>starts_with, ends_with, literal replace_all</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-regex">polars-regex</a></th><td>Regexes are Rust's regex crate: no backreferences or lookaround, Unicode classes</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -966,7 +967,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-substring">polars-substring</a></th><td>str.slice: 0-based, negative offsets from the end</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-substring-range">polars-substring-range</a></th><td>str.slice takes any 64-bit offset</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-trim">polars-trim</a></th><td>strip_chars() trims Unicode whitespace; with characters, those</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 15 facts in strings</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 16 facts in strings</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 16 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-calendar-range">polars-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-current-timestamp-per-query">polars-current-timestamp-per-query</a></th><td>Polars SQL gives NOW() and CURRENT_DATE one value per query; Ibis's Polars backend one per ibis.now()</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1012,7 +1013,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-nested-equality">polars-nested-equality</a></th><td>Lists and structs: NULL elements and fields compare equal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-opaque-carry">polars-opaque-carry</a></th><td>A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL and LIMIT</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in nested</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 32 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 33 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-arg-min-max">polars-arg-min-max</a></th><td>arg_min, arg_max: the first index of a tie in memory and in a list, any tied row on streaming</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-avg-int">polars-avg-int</a></th><td>mean and median of integers: Float64</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-avg-int-rendering">polars-avg-int-rendering</a></th><td>avg_int_declared: an integer AVG as the Int128 sum truncated toward zero by the count</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1033,6 +1034,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-mode">polars-mode</a></th><td>mode returns every most frequent value</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-nonfinite-aggregates">polars-nonfinite-aggregates</a></th><td>Aggregates over ±inf: NaN</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-quantile">polars-quantile</a></th><td>quantile: nearest by default, six methods</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#polars-stat-degenerate-pairs">polars-stat-degenerate-pairs</a></th><td>corr and cov of too few pairs, a constant side, and one pair with a NaN or an infinity</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-string-join-empty">polars-string-join-empty</a></th><td>str.join of no values is the empty string, not NULL: over no rows, and over only NULLs</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-sum-addition-rounding">polars-sum-addition-rounding</a></th><td>Every addition of sum and mean of Float64 is one binary64 addition, rounded to nearest even</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-sum-float">polars-sum-float</a></th><td>sum of floats: pairwise, Kahan when grouped</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1045,7 +1047,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-var-pop-one-nan-2">polars-var-pop-one-nan-2</a></th><td>var(ddof=0) and std(ddof=0) of a NaN or an infinity are NaN, a one-row streaming group_by included</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-var-std">polars-var-std</a></th><td>var and std: two-pass blocks of 128, or Welford, by path</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-var-std-streaming">polars-var-std-streaming</a></th><td>var/std on the streaming engine: ungrouped result varies between runs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 32 facts in aggregates</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 33 facts in aggregates</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-windows"><h2 id="overview-windows" class="anchored">windows <span class="lg-sub">· 9 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-cum-sum-float">polars-cum-sum-float</a></th><td>cum_sum of doubles: one running += in row order, in memory, streaming and per partition under over</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-cum-sum-float-2">polars-cum-sum-float-2</a></th><td>cum_sum of doubles: in row order in memory and per partition under over; in blocks on the streaming engine without a partition</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1057,15 +1059,16 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-window-agg">polars-window-agg</a></th><td>Windowed SUM/AVG of doubles: a running sum or blocks of the frame's own values, never Polars's sliding rolling_sum</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-window-values">polars-window-values</a></th><td>Windows: over keeps the input order inside a partition</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in windows</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 7 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-relations"><h2 id="overview-relations" class="anchored">relations <span class="lg-sub">· 8 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-clustered">polars-clustered</a></th><td>No clustering-only sort; sort clusters</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#polars-frame-without-columns">polars-frame-without-columns</a></th><td>A frame without columns has no rows</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-join-asof">polars-join-asof</a></th><td>join_asof(strategy="backward") on sides sorted by on matches the shape of sverify.asof_join</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-join-where">polars-join-where</a></th><td>join_where: the rows of a cross join and a filter, and slower than them on the streaming engine</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-null-order">polars-null-order</a></th><td>sort: NULLs first, ascending and descending</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-set-operations">polars-set-operations</a></th><td>Set operations are concatenation, unique and semi/anti joins</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-sort-stability">polars-sort-stability</a></th><td>sort is stable on the probe, guaranteed only with maintain_order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-sort-stability-streaming">polars-sort-stability-streaming</a></th><td>Streaming sort is unstable above the partition threshold without maintain_order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 7 facts in relations</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 8 facts in relations</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-errors"><h2 id="overview-errors" class="anchored">errors <span class="lg-sub">· 1 fact</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-raising-constant">polars-raising-constant</a></th><td>A raising constant raises in any when/then branch, on any data, an empty frame included</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 1 fact in errors</button></p></section>
@@ -1090,12 +1093,13 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-literal-types">polars-literal-types</a></th><td>Literal types: Int32 up to 2³¹, then Int64, UInt64, Int128</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-type-names">polars-type-names</a></th><td>Polars's names of the types</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 3 facts in frontend</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-io"><h2 id="overview-io" class="anchored">io <span class="lg-sub">· 4 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-io"><h2 id="overview-io" class="anchored">io <span class="lg-sub">· 5 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-io">polars-io</a></th><td>I/O: scans and sinks, object stores by storage_options, a Unity catalog client</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-io-2">polars-io-2</a></th><td>I/O: scans and sinks, a database scan, object stores by storage_options, a Unity catalog client</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-parquet-writer">polars-parquet-writer</a></th><td>Parquet writer: footer bounds bound the values, NaN left out of a double's</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#polars-scan-extra-columns">polars-scan-extra-columns</a></th><td>A scan of several Parquet files takes the first one's columns, and a later file with another raises</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-streaming-parquet-memory">polars-streaming-parquet-memory</a></th><td>Streaming Parquet: the scan reads ahead with the file, the sink grows with its rows</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 4 facts in io</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 5 facts in io</button></p></section>
 </div>
 <div class="lg-panel" role="complementary" hidden="" tabindex="-1"></div></div></div>
 <section id="integers" class="level1">
@@ -4119,6 +4123,49 @@ Provenance
 <li>2026-11-04, probe, by characterization pipeline round 5 (streaming engine): Streaming gives what in memory gives on every probe and observation cited here.</li>
 </ul>
 <p><code>python -m sverify_dev.probe_polars --diff --write</code> runs each probe one row at a time and on a 6000-row column with <code>collect(engine='in-memory')</code> and <code>collect(engine='streaming')</code>, and each observation twice: its <code>df(...)</code> frame’s <a href="../reference/cli.Discovery.html#sverify.cli.Discovery.select" class="gdls-link gdls-code">select</a>, <code>with_columns</code>, <code>filter</code>, <code>sort</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, <code>join</code> and <code>group_by</code> go through the streaming engine the second time (<code>StreamingFrame</code>); the <code>s-</code> observations collect a lazy query on each engine themselves. Polars 2.1.0 (Python), macOS arm64. - probe <code>pl.concat_str(String, String)</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes-streaming.json"><code>engines/polars/probes/probes-streaming.json</code></a> - probe <code>concat-nulls</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes-streaming.json"><code>engines/polars/probes/probes-streaming.json</code></a> - 2026-11-30, probe, by Claude session for #2900 (Polars 2.2.0 facts): polars 2.2.0 from PyPI beside 2.1.0, one script for both, macOS arm64: Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (<code>engines/polars/probes/py-2.2.0/</code>, against Lean’s outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions. - probe <code>concat-nulls</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a> - probe <code>concat-nulls</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a> - probe <code>pl.concat_str(String, String)</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a> - probe <code>pl.concat_str(String, String)</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a></p>
+</details>
+</section>
+<section id="polars-ilike-past-ascii" class="level2">
+<h2 class="anchored" data-anchor-id="polars-ilike-past-ascii">polars-ilike-past-ascii: <code>ILIKE</code>, written as a case-insensitive <code>str.contains</code>, on text past ASCII</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Polars 2.2.0</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: computes past ASCII with Unicode’s simple case folding; on ASCII text the reference’s values</p>
+<p>The writer’s <code>ILIKE</code> is a regular expression with <code>(?i)</code>, which folds with Unicode’s simple case folding and never raises: <code>'é' ILIKE 'É'</code>, <code>'ſ' ILIKE 's'</code>, <code>'K' ILIKE 'k'</code> (the Kelvin sign) and <code>'ΣΑΣ' ILIKE 'σας'</code> are true; <code>'İ' ILIKE 'i'</code> and <code>'ß' ILIKE 'ss'</code> are false.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Text with a character past ASCII raises <code>Issue.nonAscii</code> under <code>non_ascii_text: ERROR</code> (D43), where the engines can differ. The written query raises on the same predicate, or the plan is proved to have ASCII text.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>non_ascii_text</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>str.ascii</code> <code>non_ascii_text</code> (string)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by claude/6362-ascii-round (#6362): 28 ASCII strings (NULL, the empty string, letters of both cases, digits, <code>_</code>, <code>%</code>, tab, newline, vertical tab and 0x7F among them) and 20 strings past ASCII, on homelab. On ASCII text the written <code>ILIKE</code> (504 pairs of text and pattern) and the writer’s <code>reverse</code> (28 inputs) give the values of a plain model of the reference.
+<ul>
+<li>pl.Series([‘ſ’, ‘ΣΑΣ’, ‘İ’]) against <code>like_regex</code> of ‘s’, ‘σας’, ‘i’ with <code>fold=True</code> gives <code>True, True, False</code></li>
+</ul></li>
+</ul>
 </details>
 </section>
 <section id="polars-length" class="level2">
@@ -7859,6 +7906,53 @@ Provenance
 <p><code>python -m sverify_dev.probe_polars --diff --write</code> runs each observation (<code>STREAMING_OBSERVATIONS</code>, python/tools/sverify_dev/probe_polars.py) with <code>collect(engine='in-memory')</code> and <code>collect(engine='streaming')</code> and records both results. Polars 2.1.0 (Python), macOS arm64. - probe <code>s-quantile-median</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes-streaming.json"><code>engines/polars/probes/probes-streaming.json</code></a> - 2026-11-04, source-reading, by characterization pipeline reverse pass: Corrected: the description implied the result is always <code>Float64</code>; <code>Float32</code> stays <code>Float32</code> and <code>Date</code> gives <code>Datetime(us)</code> (<code>moment_dtype</code>). - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-plan/src/plans/aexpr/function_expr/schema.rs#L689-L704" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-plan/src/plans/aexpr/function_expr/schema.rs#L689-L704</a> moment_dtype: Float32 stays Float32, Float16 stays Float16, other numerics Float64, Date → Datetime(us) - 2026-11-04, engine-test, by characterization pipeline reverse pass - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-core/src/chunked_array/ops/aggregate/mod.rs#L933-L1010" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-core/src/chunked_array/ops/aggregate/mod.rs#L933-L1010</a> <code>test_quantile</code> (crate): each method on UInt32 [2, 1, null, 3, 5, null, 4] (in memory) - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/py-polars/tests/unit/operations/test_statistics.py#L151-L165" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/py-polars/tests/unit/operations/test_statistics.py#L151-L165</a> <code>test_quantile</code>: nearest 2, lower 1, higher 3, midpoint 1.5, linear 1.96 on fruits_cars A (eager and lazy) - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/py-polars/tests/unit/operations/test_statistics.py#L168-L216" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/py-polars/tests/unit/operations/test_statistics.py#L168-L216</a> <code>test_quantile_list_schema_29030</code>, <code>test_quantile_schema_dtypes_29030</code>: result types Float64, List(Float64), Datetime for Date - 2026-11-04, probe, by characterization pipeline reverse pass - Float32 [1, 2, 3, 4]: quantile(0.4, ‘linear’) and median() are Float32 on both engines; Date quantile(0.5) is Datetime(us). polars 2.1.0, macOS arm64; the docstring says f64 - 2026-11-07, probe, by sverify_dev.probe_statistics (statistics evidence session for #918 Part B and D30), polars 2.1.0, streaming engine (<code>collect(engine="streaming")</code>), ungrouped and grouped, Python, macOS arm64: x = 0.4, 1.697, quantile(0.3, ‘linear’). - in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/probe_statistics.py"><code>python/tools/sverify_dev/probe_statistics.py</code></a> - 0.7891000000000001, ungrouped and grouped: (f − ⌊f⌋)·(hi − lo) + lo in plain doubles; the exact interpolation rounded once is 0.7891 - 2026-11-15, manual-repro, by session optimistic-hopper-2d1785 (±∞ aggregate cleanup, PR 2), probe scripts pq.py, pq2.py (Polars), spq3.py (Spark on homelab-run) - Polars 2.1.0 (streaming engine, POLARS_MAX_THREADS=1): <code>quantile(p, 'linear')</code> of [-inf, +inf] at p = 0.25, 0.5, 0.75 is NaN (-inf at 0.0, +inf at 1.0); of [-inf, 1] it is NaN at 0.25, 0.5, 0.75 and 1 at 1.0; of [-inf, 1, +inf]: NaN at 0.25, 1 at 0.5, +inf at 0.75; of [-inf, -inf, 1]: -inf at 0.25 and 0.5, NaN at 0.75; of [1, +inf]: +inf. <code>lo + (hi − lo)·w</code> is NaN wherever <code>lo</code> is -inf and <code>hi</code> is greater. - 2026-11-16, manual-repro, by session optimistic-hopper-2d1785 (#1475 review, Fable’s required change) - Polars 2.1.0, POLARS_MAX_THREADS=1, streaming: <code>quantile(q, 'linear')</code> of [-1e308, 1e308] is -1e308 at 0, +inf at 0.25, 0.5 and 0.75, 1e308 at 1 (DuckDB 2.0.0: -5e307, 0, 5e307 at 0.25, 0.5, 0.75); of [-1.7e308, 0, 1.7e308] and [1e308, 1.7e308] the values are between the neighbours, as DuckDB’s. - 2026-11-16, manual-repro, by session optimistic-hopper-2d1785 (#1475 reviewer’s probe), local - Polars 2.1.0, <code>POLARS_MAX_THREADS=1</code>, streaming, <code>quantile(q, 'linear')</code>: n = 26, q = 0.28 (exact position 7, whole): the values 1.0 up to the position and 1e300 after give 8.881784197001253e+284 (the value at the position is 1.0), and <code>x = i</code> gives 7.000000000000001; n = 51, q = 0.58 (position 29): <code>x = i</code> gives 28.999999999999996, and the 1.0-then-1e300 shape gives 1.0. - 2026-11-17, source-reading, by session optimistic-hopper-2d1785 (#900 follow-up) - <a href="https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-core/src/chunked_array/ops/aggregate/quantile.rs#L21-L56" class="uri">https://github.com/pola-rs/polars/blob/py-2.1.0/crates/polars-core/src/chunked_array/ops/aggregate/quantile.rs#L21-L56</a> <code>quantile_idx</code>: <code>float_idx = (nonnull_count - 1.0) * quantile + null_count</code> in <code>f64</code>; <code>base_idx = float_idx as usize</code> (truncation, <code>⌊f⌋</code>) clamped to the length, <code>top_idx = f64::ceil(float_idx)</code>; <code>linear_interpol</code>: <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> where <code>lower == upper</code>, else <code>(float_idx - idx) * (upper - lower) + lower</code>. - 2026-11-29, fuzz, by Claude session for #2540 (S3b/P3), quantile_probe.py on homelab, job 1129-143935-daa15a: 400 random groups per type (double, int64, string), each of 0, 1, 2, 3, 4, 5, 7, 10, 26 or 50 rows plus one NULL, about 10 % NULLs; the doubles draw from NaN, ±0.0, ±inf, ±1.0, 2.5, ±1e308, 5e-324 and the integers −5 to 5. Twelve fractions q: 0, 0.001, 0.1, 0.25, 0.3, 0.333, 0.5, 0.6, 0.75, 0.9, 0.999, 1. Each result is compared with a Python model of the reference (core/Sverify/Core/Aggregate.lean): <code>discIndex</code> (the value at ⌈n·q⌉, at least the first, of the sorted non-NULL values, NaN greatest, one zero), <code>contAllowed</code> (the value at the exact position or any double between its neighbours) and the modes (the most frequent values, NaN one value, ±0 one value). - Polars 2.1.0, <code>df.group_by('g').agg(pl.col('v').quantile(q, method))</code>. <code>equiprobable</code>: 0 of 4800 doubles and 0 of 4800 int64 groups differ from <code>discIndex</code>, so it is the reference’s QUANTILE_DISC (NULLs skipped, NaN greatest). <code>linear</code>: 0 of 4800 int64 groups and 177 of 4800 double groups outside <code>contAllowed</code>, the same groups as Spark’s, each at a −inf lower neighbour where <code>linear</code> gives NaN (LINEAR_DIFF). <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> (842 doubles, 683 int64), <code>higher</code> (1247, 1057), <code>nearest</code> (482, 388) and <code>midpoint</code> (1758, 1740) differ from <code>discIndex</code>. - 2026-11-30, probe, by Claude session for #2900 (Polars 2.2.0 facts): polars 2.2.0 from PyPI beside 2.1.0, one script for both, macOS arm64: Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (<code>engines/polars/probes/py-2.2.0/</code>, against Lean’s outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions. - probe <code>quantile-default</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a> - probe <code>quantile-default</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a> - probe <code>quantile-methods</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a> - probe <code>quantile-methods</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a> - probe <code>s-quantile-median</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a></p>
 </details>
 </section>
+<section id="polars-stat-degenerate-pairs" class="level2">
+<h2 class="anchored" data-anchor-id="polars-stat-degenerate-pairs">polars-stat-degenerate-pairs: <code>corr</code> and <code>cov</code> of too few pairs, a constant side, and one pair with a NaN or an infinity</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Polars 2.2.0</span> <span class="lg-tag">aggregates</span></p>
+</div>
+<p>Verdict: <code>cov</code> as the reference, but for <code>ddof=0</code> of one pair with a NaN or an infinity: 0 grouped, NaN ungrouped; <code>corr</code> NaN for one pair or a constant side, NULL for no pairs</p>
+<p>On the streaming engine. <code>cov</code> with <code>ddof=1</code> is NULL for no pairs and for one, and 0 for a constant side. With <code>ddof=0</code> it is NULL for no pairs and 0 for one pair or a constant side.</p>
+<p>Of one pair with a NaN or an infinity, <code>cov</code> with <code>ddof=0</code> is NaN ungrouped and 0.0 grouped, as DuckDB’s <code>var_pop</code> of one NaN is (DD-3). The translation decides both cases before it reads the value: NaN for a NaN (<code>shims.cov_guard</code>), and a raise for an infinity.</p>
+<p><code>corr</code> is NULL for no pairs, and NaN for one pair and for a constant side here; ungrouped, a constant side of more rows may give a number (polars-corr-degenerate-ungrouped). It is NaN for the pairs (1e-200, -1e-200) and (-1e-200, 1e-200), whose squares underflow.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>corrOf</code> is NULL for fewer than two pairs or a side whose values are all equal; <code>covOf</code> is NULL for no pairs and, for a sample, for one; a NaN gives NaN otherwise. The table <code>degeneratePairFacts</code> (<code>engines/Sverify/Engines/Tables.lean</code>) compares these values with it.
+A pair with an infinity is <code>nan_creation</code>’s, not <code>stat_degenerate</code>’s: the reference raises a domain error there, whatever the number of pairs (<code>AggFn.nanCase</code>, #257).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>stat_degenerate</code>, <code>nan_creation</code>
+</dd>
+<dt>Choice rows</dt>
+<dd>
+<code>agg.stat</code> <code>stat_degenerate</code> (fp64)
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>corr</code>, <code>covar_pop</code>, <code>covar_samp</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6362">#6362</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by claude/6362-corr (#6362): Each input ungrouped and as the one group of a <code>GROUP BY</code>: no pairs, a NULL on one side only, one pair, one pair beside half-NULL ones, a constant side, one pair with a NaN or an infinity on a side, a side of both zeros, and pairs whose squares underflow.
+<ul>
+<li><code>pl.DataFrame({'g': [1], 'x': [nan], 'y': [2.0]}).lazy().group_by('g').agg(pl.cov('x', 'y', ddof=0)).collect(engine='streaming')</code> gives <code>0.0</code></li>
+<li><code>the same with .select(pl.cov('x', 'y', ddof=0)) in place of the group_by</code> gives <code>nan</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="polars-string-join-empty" class="level2">
 <h2 class="anchored" data-anchor-id="polars-string-join-empty">polars-string-join-empty: <code>str.join</code> of no values is the empty string, not NULL: over no rows, and over only NULLs</h2>
 <div class="lg-meta">
@@ -9093,6 +9187,44 @@ Provenance
 </ul>
 <p>The streaming sort with <code>maintain_order=True</code> keeps ties in input order above its partition threshold too (polars-sort-stability-streaming).</p>
 <p><code>python -m sverify_dev.probe_polars --diff --write</code> runs each probe one row at a time and on a 6000-row column with <code>collect(engine='in-memory')</code> and <code>collect(engine='streaming')</code>, and each observation twice: its <code>df(...)</code> frame’s <a href="../reference/cli.Discovery.html#sverify.cli.Discovery.select" class="gdls-link gdls-code">select</a>, <code>with_columns</code>, <code>filter</code>, <code>sort</code>, <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a>, <code>join</code> and <code>group_by</code> go through the streaming engine the second time (<code>StreamingFrame</code>); the <code>s-</code> observations collect a lazy query on each engine themselves. Polars 2.1.0 (Python), macOS arm64. - probe <code>clustered</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/probes-streaming.json"><code>engines/polars/probes/probes-streaming.json</code></a> - 2026-11-30, probe, by Claude session for #2900 (Polars 2.2.0 facts): polars 2.2.0 from PyPI beside 2.1.0, one script for both, macOS arm64: Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (<code>engines/polars/probes/py-2.2.0/</code>, against Lean’s outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions. - probe <code>clustered</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes-streaming.json"><code>engines/polars/probes/py-2.2.0/probes-streaming.json</code></a> - probe <code>clustered</code> in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/py-2.2.0/probes.json"><code>engines/polars/probes/py-2.2.0/probes.json</code></a></p>
+</details>
+</section>
+<section id="polars-frame-without-columns" class="level2">
+<h2 class="anchored" data-anchor-id="polars-frame-without-columns">polars-frame-without-columns: A frame without columns has no rows</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Polars 2.2.0</span> <span class="lg-tag">relations</span></p>
+</div>
+<p>Verdict: selecting no column gives a frame of height 0, also from a scan; a row number selected alone keeps the height</p>
+<p>A frame’s height is that of its columns, so <code>lf.select([])</code> gives a frame without columns and with height 0, and a count after it gives 0. No error is raised.</p>
+<p><code>with_row_index(name).select(name)</code> keeps the number of rows. Over <code>scan_parquet</code> its plan reads no column of the files (<code>PROJECT 0/3</code>).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+A relation without columns has as many rows as its input. The translation keeps them in a column of its own (<code>sverify_polars.engine.rows_only</code>, #6605).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<a href="../reference/cli.Discovery.html#sverify.cli.Discovery.select" class="gdls-link gdls-code">select</a>, <code>DataFrame</code>, <code>LazyFrame</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6605">#6605</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by store lane, #6605 (polars 2.2.0, Python 3.12, macOS arm64)
+<ul>
+<li>pl.LazyFrame({‘a’: [1, 2, 3]}).select([]).select(pl.len()) gives 0</li>
+<li>pl.LazyFrame({‘a’: [1, 2, 3]}).with_row_index(‘r’).select(‘r’).select(pl.len()) gives 3</li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/tests/test_polars_bare_reads.py"><code>engines/polars/tests/test_polars_bare_reads.py</code></a> counts, joins, unions and refreshes over tables with only struct, map or binary columns, and the plan of a scan</li>
+</ul></li>
+</ul>
 </details>
 </section>
 <section id="polars-join-asof" class="level2">
@@ -10600,6 +10732,42 @@ Provenance
 <li><code>write_files of column timestamp</code> gives <code>INT64 timestamp[us], field id 14, footer bounds datetime.datetime(1, 1, 1, 0, 0) .. datetime.datetime(9999, 12, 31, 23, 59), bounds the values (-0.0 below 0.0): True, reads back equal: True</code></li>
 <li><code>write_files of column timestamp_utc</code> gives <code>INT64 timestamp[us, tz=UTC], field id 15, footer bounds datetime.datetime(1900, 1, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='UTC')) .. datetime.datetime(2262, 1, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='UTC')), bounds the values (-0.0 below 0.0): True, reads back equal: True</code></li>
 <li><code>write_files of column decimal</code> gives <code>INT64 decimal128(12, 2), field id 16, footer bounds Decimal('-9999999999.99') .. Decimal('0.01'), bounds the values (-0.0 below 0.0): True, reads back equal: True</code></li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="polars-scan-extra-columns" class="level2">
+<h2 class="anchored" data-anchor-id="polars-scan-extra-columns">polars-scan-extra-columns: A scan of several Parquet files takes the first one’s columns, and a later file with another raises</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Polars 2.2.0</span> <span class="lg-tag">io</span></p>
+</div>
+<p>Verdict: <code>scan_parquet</code> raises a SchemaError for a column that only a later file has, also where the query doesn’t read it; <code>extra_columns="ignore"</code> leaves such a column out</p>
+<p><code>scan_parquet</code> over a list of files takes the schema from the first. A later file with a column that the first lacks stops the run with <code>SchemaError: extra column in file outside of expected schema</code>, whether or not the query reads the column. With the files in the other order, the later one lacks a column, which raises nothing where the query doesn’t read it.</p>
+<p>With <code>extra_columns="ignore"</code> the column is left out. The columns that both files have are read as without it.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Not part of the reference: a table’s columns are those its schema has. sverify groups the files by the names and types of the columns it reads, and ignores any other (<code>sverify_polars.scan</code>, #6606).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>scan_parquet</code>, <code>extra_columns</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6606">#6606</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-29, probe, by store lane, #6606 (polars 2.2.0, Python 3.12, macOS arm64)
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_io_native_polars.py"><code>python/tests/test_io_native_polars.py</code></a> test_only_some_files_have_a_dropped_column: three files, two of which have further columns of other types, in every order, by field id, physical name and name, with and without deleted positions</li>
 </ul></li>
 </ul>
 </details>

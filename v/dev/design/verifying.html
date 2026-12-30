@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.0&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -195,7 +195,7 @@ ul.task-list li input[type="checkbox"] {
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
     <span class="nav-link">
-<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="3" data-forks="2"></div>
+<div id="github-widget" data-owner="AlexanderNenninger" data-repo="sverify" data-stars="4" data-forks="2"></div>
     </span>
   </li>  
 </ul>
@@ -403,7 +403,7 @@ main section.level2 {
 <li><code>semantics="substrait"</code> proves a plan under Substrait’s extension YAMLs, open wherever they say nothing. Sverify proves it under the portable semantics and checks that Substrait allows nothing more at the options the plan reads. Where Substrait allows more, the report names those options and the plan is unproved.</li>
 </ul>
 <p>Under <code>semantics="spark"</code> or <code>semantics="polars"</code>, the report gives the verdict under the engine’s own profile as <code>Report.meaning</code>. The rest of the report is the portable route’s, and the route to those engines is <code>translated</code> (<a href="../design/engine-profiles.html#the-engines-own-report">the engine’s own report</a>).</p>
-<p><code>sv.sql</code> and <code>sv.verify</code> read SQL in the dialect their <code>dialect=</code> argument names, DuckDB’s by default; sverify-spark adds Spark SQL. The type names in <code>sv.verify</code>’s <a href="../reference/types.Counterexample.html#sverify.types.Counterexample.tables" class="gdls-link gdls-code">tables</a> are the dialect’s too. A SQL condition in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> or <code>ensures</code> is DuckDB’s SQL whatever the query’s dialect, so a contract means the same beside any query. Sverify verifies the query under the portable semantics like everything else. With <code>semantics="duckdb"</code>, sverify reads a <code>sv.sql</code> node as DuckDB computes it.</p>
+<p><code>sv.sql</code> and <code>sv.verify</code> read SQL in the dialect their <code>dialect=</code> argument names, DuckDB’s by default; sverify-spark adds Spark SQL. The type names in <code>sv.verify</code>’s <a href="../reference/types.Counterexample.html#sverify.types.Counterexample.tables" class="gdls-link gdls-code">tables</a> are the dialect’s too. A SQL condition in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> or <code>ensures</code> is DuckDB’s SQL whatever the query’s dialect, so a contract means the same beside any query. It may name its table <code>t</code>, as in <code>t.id &gt; 0</code>, unless the table has a struct or map column <code>t</code>: sverify can’t read a field in a condition yet, and refuses the name. Sverify verifies the query under the portable semantics like everything else. With <code>semantics="duckdb"</code>, sverify reads a <code>sv.sql</code> node as DuckDB computes it.</p>
 </section>
 <section id="choosing-a-path" class="level1">
 <h1>Choosing a path</h1>

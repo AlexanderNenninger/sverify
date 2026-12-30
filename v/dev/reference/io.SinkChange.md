@@ -29,7 +29,7 @@ The tables are built when first used, so a sink that reads only [inserts](io.Sin
 What to record with the write ([Contract](io.Contract.md#sverify.io.Contract)): the node, the plan, the source versions and what the node proved about every row. `contract.epoch` grows with every state; a sink that stores it can tell the state it holds ([Sink.contract](io.Sink.md#sverify.io.Sink.contract)).
 
 `schema`  
-The table's schema: the node's columns, NOT NULL where the node proves it.
+The table's schema: the node's columns, NOT NULL where the node proves it, with the integer and float types that its report gives.
 
 `replace`  
 True if the sink's contents must be replaced by [table](Node.table.md#sverify.Node.table): the first write, contents this process did not write, or contents another plan wrote. Then [inserts](io.SinkChange.md#sverify.io.SinkChange.inserts) is [table](Node.table.md#sverify.Node.table) and [deletes](io.SinkChange.md#sverify.io.SinkChange.deletes) is empty.

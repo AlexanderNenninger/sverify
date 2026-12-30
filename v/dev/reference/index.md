@@ -694,6 +694,12 @@ Which overflows to ±∞ a run checks: all, none, or only an aggregate's.
 [engines.parts.probed_footer_type()](engines.parts.probed_footer_type.md#sverify.engines.parts.probed_footer_type)  
 The types the Parquet writer facts probe for footer bounds
 
+[engines.parts.holding()](engines.parts.holding.md#sverify.engines.parts.holding)  
+A function that runs with a lock held.
+
+[engines.parts.to_schema()](engines.parts.to_schema.md#sverify.engines.parts.to_schema)  
+`table` cast to `schema`: every cast of rows to a source's or a view's schema.
+
 [engines.parts.PartsStore](engines.parts.PartsStore.md#sverify.engines.parts.PartsStore)  
 A view's state as parts of Parquet files that the engine writes
 
@@ -716,6 +722,12 @@ A weighted table the engine has not computed yet (a run's result,
 The Parquet files named `<prefix>...` that an engine wrote in `directory`. A write leaves at
 
 [engines.parts.WEIGHT](engines.parts.WEIGHT.md#sverify.engines.parts.WEIGHT)  
+
+[engines.parts.double_of()](engines.parts.double_of.md#sverify.engines.parts.double_of)  
+`t` with each FLOAT in it a DOUBLE, at any depth. A cast to a FLOAT rounds without a word:
+
+[engines.parts.misfit()](engines.parts.misfit.md#sverify.engines.parts.misfit)  
+What a write says that raises on a value the type of `f` doesn't hold, on every engine.
 
 [engines.parts.fresh()](engines.parts.fresh.md#sverify.engines.parts.fresh)  
 `base`, or `base` with a number added: a name for a temporary column that

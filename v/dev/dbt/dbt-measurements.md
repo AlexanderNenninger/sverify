@@ -56,7 +56,7 @@ The classic jaffle_shop stands in for its successor, [dbt-labs/jaffle-shop](http
 | Tests not checked                        | 1       | 5%    |
 | Test queries skipped by `sverify_proved` | 5 of 20 | 25%   |
 
-dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and `sverify_proved` skips them. They sit on `customers` and `orders`, whose sums of doubles are assumed to stay finite. dbt doesn't check that, but the 5 tests read keys and a status, which hold whatever the sums give ([\#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
+dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and `sverify_proved` skipped them. Now it does so only with `full_refresh: true` and a type for each column on the seeds ([below](#skipped-tests-of-projects-that-build-their-own-sources)). They sit on `customers` and `orders`, whose sums of doubles are assumed to stay finite. dbt doesn't check that, but the 5 tests read keys and a status, which hold whatever the sums give ([\#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
 A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB's seconds stand in for that cost.
 
@@ -221,7 +221,7 @@ dbt 1.12.6 with dbt-duckdb ran each project on homelab (12 cores, 15 GB, shared 
 
 Of the 185 proved tests, `sverify_proved` skipped 177 in this run. The other 8, in snowflake-demo, are proved of a SELECT only. sverify-dbt now also runs a test whose proof assumes something that dbt doesn't check ([\#6342](https://github.com/AlexanderNenninger/sverify/issues/6342)). None of the 177 is such a test: a model may sum integers or decimals past their type, and the tests that the sum doesn't reach are proved without assuming that it stays in range ([\#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
-Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run's own. They leave out a later rule: a project with hooks skips no test ([\#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have hooks.
+Every project ran on DuckDB. The six projects with a skipped test (jaffle_shop, hubspot, stripe, snowflake-demo, cagov and mitodl) were checked again on 2026-12-27. Changes to sverify since the run above leave mitodl with 98 proved tests and snowflake-demo with 11, and the counts here are the run's own. They leave out a later rule: a project with a hook on every model skips no test ([\#3801](https://github.com/AlexanderNenninger/sverify/issues/3801)), and snowflake-demo and mitodl have such hooks.
 
 None of the nine projects enforces a model contract, so the run checked no contract. Snowflake's demo declares its keys with `dbt_constraints` tests, which sverify-dbt counts as tests.
 
@@ -234,6 +234,20 @@ Four of the five DuckDB projects are read, and Tuva's check timed out. On those 
 Each whole run (clone, `dbt deps`, `dbt build`, the check) took 24 s to 2 min 12 s and at most 510 MiB, with two exceptions. Mitodl took 14 min 39 s and 690 MiB: 526 s to prepare the project and 352 s to check it. Tuva took 1 h 24 min and 3.1 GiB, 80 min of it in the check's four timeouts.
 
 The times come from one run each on a shared machine. Stripe's check took 562 s in an earlier run while other jobs ran, and 10 s in this one.
+
+
+## Skipped tests of projects that build their own sources
+
+Since [\#6491](https://github.com/AlexanderNenninger/sverify/issues/6491) and [\#6511](https://github.com/AlexanderNenninger/sverify/issues/6511), sverify-dbt also runs every test of a model that reads a seed, or a source over a table that the project builds itself. On 2026-12-29 four of the nine projects were built, cagov on synthetic tables, and checked before and after that change:
+
+| Project | Skipped before | Skipped now | With `full_refresh: true` and a type for each column on the seeds |
+|----|---:|---:|---:|
+| jaffle_shop | 5 | 0 | 5 |
+| hubspot | 47 | 0 | 0 |
+| stripe | 4 | 0 | 0 |
+| cagov | 7 | 7 | 7 |
+
+The tests are proved as before. jaffle_shop reads its seeds with [ref](../reference/io.Secret.md#sverify.io.Secret.ref), and the setting brings its skips back. Hubspot and Stripe are the integration tests of dbt packages: their sources are tables that their own seeds write, where a real project's come from a loader. The change doesn't touch a source that is loaded from outside the project, such as cagov's. Snowflake-demo and mitodl have hooks on every model, so sverify-dbt skips none of their tests, before or after.
 
 
 ## Refusals by cause

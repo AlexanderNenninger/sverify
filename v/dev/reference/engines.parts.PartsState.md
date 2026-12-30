@@ -45,6 +45,7 @@ Whether the first part is an added-up state that the others came after.
 | [positive()](#positive) | Every weight of every part is positive, so the weights of equal |
 | [range()](#range) | The least and the greatest weight over the parts. |
 | [raw()](#raw) | The union of the parts as they lie, in the state's columns. |
+| [retyped()](#retyped) | These plain rows with the types of [schema](Node.schema.md#sverify.Node.schema), which has the same columns. |
 | [view()](#view) | The table as a frame over its files (added up first). |
 
 ------------------------------------------------------------------------
@@ -146,6 +147,22 @@ Usage
 
 ``` python
 raw()
+```
+
+
+------------------------------------------------------------------------
+
+
+#### retyped()
+
+
+These plain rows with the types of [schema](Node.schema.md#sverify.Node.schema), which has the same columns.
+
+
+Usage
+
+``` python
+retyped(schema)
 ```
 
 
