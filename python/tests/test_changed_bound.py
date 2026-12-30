@@ -45,15 +45,22 @@ class Job:
         self.refresh()
         assert self.counts() == {0: 1, 1: 1, 4: 1}
 
-    def make(self, late: str | None = "PT1H", policy: Any = None, ids: bool = False) -> Any:
+    def make(
+        self,
+        late: str | None = "PT1H",
+        policy: Any = None,
+        ids: bool = False,
+        name: str = "hour",
+        out: str = "",
+    ) -> Any:
         bound = [] if late is None else [sv.arrives_within("ts", late)]
 
         @sv.transform(requires={"t": [sv.unique("id"), *bound]}, on_violation=policy or self.policy)
         def hourly(t: Any) -> Any:
             n = t.id.count() if ids else t.count()
-            return t.group_by(hour=t.ts.truncate("h")).aggregate(n=n)
+            return t.group_by(**{name: t.ts.truncate("h")}).aggregate(n=n)
 
-        return DeltaSource(self.src, name="t").pipe(hourly).write(DeltaSink(self.out))
+        return DeltaSource(self.src, name="t").pipe(hourly).write(DeltaSink(self.out + out))
 
     def refresh(self, *args: Any, **made: Any) -> Any:
         self.node = self.make(*args, **made)
@@ -65,8 +72,8 @@ class Job:
     def delete(self, i: int) -> None:
         DeltaTable(self.src).delete(f"id = {i}")
 
-    def counts(self) -> dict[int, int]:
-        stored = DeltaTable(self.out).to_pyarrow_table().to_pylist()
+    def counts(self, out: str = "") -> dict[int, int]:
+        stored = DeltaTable(self.out + out).to_pyarrow_table().to_pylist()
         assert len({r["hour"] for r in stored}) == len(stored)
         return {r["hour"].hour: r["n"] for r in stored}
 
@@ -168,11 +175,54 @@ def test_a_first_write_that_stops(tmp_path, monkeypatch, lands):
     assert job.retention()["expired"] == 1
 
 
-def test_a_row_of_a_final_bucket_that_was_set_aside_later(tmp_path):
-    """The sink's bucket keeps its row though both copies of its key are aside (ruling 569)."""
+@pytest.mark.parametrize("change", [{"late": WIDE}, {"ids": True}])
+def test_a_node_computed_again_equals_a_new_one(tmp_path, change):
+    """A running job keeps a row in its final bucket though a later one of its key set both
+    aside (ruling 569). A node computed again sets them aside, as a new one does."""
     job = Job(tmp_path)
     job.add((6, 5))
     job.refresh()
     assert job.counts() == {0: 1, 1: 1, 4: 1}
-    job.refresh(WIDE)
+    job.refresh(**change)
+    aside = job.node.quarantined().to_pylist()
+    assert [(r["id"], r["ts"].hour) for r in sorted(aside, key=lambda r: r["ts"])] == [(6, 0), (6, 5)]
+    new = job.make(**change, out="-new")
+    new.refresh(engine=job.engine)
+    assert job.counts() == job.counts("-new") == {1: 1, 4: 1}
+
+
+@pytest.mark.parametrize("policy", ["quarantine", "error"])
+@pytest.mark.parametrize("late", ["PT1H", WIDE])
+def test_a_renamed_bucket(tmp_path, policy, late):
+    """The record can't tell a new name from other buckets, so a final one stops it."""
+    job = Job(tmp_path, policy=policy)
+    job.delete(6)
+    for _ in range(2):
+        with pytest.raises(SinkKept, match="Keep the buckets in hour"):
+            job.refresh(late, name="h")
     assert job.counts() == {0: 1, 1: 1, 4: 1}
+    job.refresh(late)
+    assert job.counts() == {0: 1, 1: 1, 4: 1}
+
+
+def test_a_renamed_bucket_where_none_is_final(tmp_path):
+    job = Job(tmp_path)
+    for name in ("hour", "h"):
+        job.node = job.make(WIDE, name=name, out="-open")
+        job.node.refresh(engine=job.engine)
+    stored = DeltaTable(job.out + "-open").to_pyarrow_table()
+    assert sorted(h.hour for h in stored["h"].to_pylist()) == [0, 1, 4]
+
+
+def test_two_sinks_at_different_records(tmp_path):
+    """Each sink's own record says which of its buckets are final."""
+    job = Job(tmp_path)
+    job.make(out="-behind").refresh(engine=job.engine)
+    job.add((9, 8))
+    job.refresh()  # hours 4 and before are final here, and hours 0 and 1 in the other sink
+    job.delete(6)
+    job.delete(8)
+    job.refresh(WIDE)
+    assert job.counts() == {0: 1, 1: 1, 4: 1, 8: 1}
+    job.make(WIDE, out="-behind").refresh(engine=job.engine)
+    assert job.counts("-behind") == {0: 1, 1: 1, 8: 1}

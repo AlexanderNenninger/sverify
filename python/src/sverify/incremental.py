@@ -3932,7 +3932,7 @@ class IncrementalView:
     def _refuse_other_buckets(self, record: Mapping[str, Any] | None, location: str) -> None:
         """Refuse to go on from the sink at `location` where the final buckets of its
         `record` (`Contract.retention`) are of another column than the one this view
-        drops buckets by (#5866). The watermark of the one says
+        drops buckets by, also where only its name is new (#5866, #6666). The watermark of the one says
         nothing of the other, so a late row would replace a final row of the sink with
         what the sources still hold, and the next record would name only the new column."""
         spec = self.retention
@@ -3944,11 +3944,12 @@ class IncrementalView:
         raise _retention.SinkKept(
             f"{self.name}: the sink {location} holds final buckets of {record['column']}"
             + ("" if through is None else f", through {through}")
-            + f", and the node now drops its final buckets by {spec.column}: its arrives_within "
-            "is on another time column than before. A late row could replace a final bucket "
-            "whose rows the source no longer has. Nothing was written. Put the arrives_within "
-            "back on the earlier column, or write the node to a new sink and keep this one as "
-            "the record."
+            + f", and the node now drops its final buckets by {spec.column}. The record can't "
+            "tell a new name for the same buckets from other buckets, as of an arrives_within on "
+            "another time column, where a late row could replace a final bucket whose rows the "
+            f"source no longer has. Nothing was written. Keep the buckets in {record['column']}, "
+            "by the arrives_within they had, or write the node to a new sink and keep this one "
+            "as the record."
         )
 
     def _take_retention(self, record: Mapping[str, Any] | None, location: str) -> None:
