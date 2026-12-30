@@ -21,7 +21,7 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from sverify import _quarantine
-from sverify.errors import PostconditionError, PreconditionError, SinkKept
+from sverify.errors import PostconditionError, PreconditionError, SinkKept, UnsupportedError
 from sverify.io import (
     Batch,
     DeltaSink,
@@ -1019,6 +1019,10 @@ def test_a_value_json_has_no_form_for_is_set_aside_and_read_back(tmp_path, engin
         return sorted(map(repr, rows.select(schema.names).cast(schema).to_pylist()))
 
     first = job(0)
+    if engine == "spark":  # it compares no maps (ruling 669, amendment A)
+        with pytest.raises(UnsupportedError, match=r"column `x` \(map<.*on_violation"):
+            first.refresh(engine=engine)
+        return
     first.refresh(engine=engine)
     want = sorted(map(repr, bad.to_pylist()))
     assert aside(first) == want
