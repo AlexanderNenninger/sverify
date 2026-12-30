@@ -21,6 +21,7 @@ from sverify.ibis_substrait._base import (
     exact,
     in_doubles,
     refuse_nested,
+    returned_as_interval,
     single_fix,
 )
 from sverify.ibis_substrait._constructs import op_construct, op_label
@@ -139,6 +140,14 @@ def collect(x: Exprs, op: Any) -> Json:
         raise ProducerUnsupported(
             "collect(include_null=True) over a window is not supported",
             "collect in group_by(...).aggregate(...) and join the result back on the key",
+            construct="function collect",
+        )
+    if op.arg.dtype.is_interval() and returned_as_interval(op.arg):
+        # The model types it a timestamp, so the NULL for a group without values is of
+        # another type than the engine's list of intervals (#6744).
+        raise ProducerUnsupported(
+            "collect of the time between two timestamps is not supported",
+            hint='select a number in its place, such as b.delta(a, unit="second")',
             construct="function collect",
         )
     arg = x(op.arg)
