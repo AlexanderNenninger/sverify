@@ -176,6 +176,9 @@ def test_options_rows_for_python():
     pinned = {
         # The shift keeps the reference's value in ruling 290's form (ruling 414).
         ("spark", None, "shift_range"),
+        # `agg.var` and `agg.stat` have rows of their own (ruling 665).
+        ("duckdb", None, "stat_degenerate"),
+        ("spark", None, "stat_degenerate"),
     }
     for engine in ("duckdb", "polars", "spark"):
         for r in tables["choices"][engine]:
