@@ -90,6 +90,7 @@ from sverify.incremental import (
     Pipeline,
     ResumeRefused,
     Stored,
+    StoredRowsBreak,
     VersionedSource,
     _as_arrow,
     _checked_text,
@@ -1933,6 +1934,11 @@ class _Stage:
             try:
                 at_record = {**versions, **stored.sources}
                 stage = _Stage._load(node, leaves, at_record, engine, stored, target=target)
+            except StoredRowsBreak as e:
+                try:  # the source may have corrected them since (#6763)
+                    return _Stage.build(node, leaves, versions, engine, sink, target, audit, gone=e)
+                except SinkKept:  # the sink may have the only copy of them
+                    raise e from None
             except (ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed

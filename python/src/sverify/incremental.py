@@ -1629,9 +1629,15 @@ def content_digest(table: pa.Table) -> str:
 
 
 class ResumeRefused(PostconditionError):
-    """Stored rows break a guarantee their record doesn't carry (ruling 474), or hold a
-    column as another kind of value than the node gives (#5575): the node neither resumes
+    """Stored rows can't be gone on from: they hold a column as another kind of value than the
+    node gives (#5575), or break a guarantee (`StoredRowsBreak`). The node neither resumes
     nor recomputes over them."""
+
+
+class StoredRowsBreak(ResumeRefused):
+    """Stored rows break a guarantee their record doesn't carry (ruling 474, N1). The source may
+    have corrected them since, so a node that starts is computed again where it may replace
+    them (#6763)."""
 
 
 @dataclass
@@ -3001,7 +3007,7 @@ class IncrementalView:
                 continue
             rows = violating_rows(self.table, c, limit=1)
             row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
-            raise ResumeRefused(
+            raise StoredRowsBreak(
                 f"{self.name}'s stored rows at {stored.location} break {label(c)}{row}, "
                 "which their record doesn't carry: the contract changed over rows it "
                 "doesn't bound, such as final buckets retired earlier or rows that a "

@@ -26,6 +26,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+from _engines import DUCKDB_POLARS
 from sverify import _quarantine
 from sverify._store import default_store
 from sverify.errors import PostconditionError, PreconditionError
@@ -425,6 +426,37 @@ def test_a_new_rule_holds_only_on_the_rows_the_source_has_now(tmp_path, bad, now
         assert r.outcome == ("ok" if corrected else "held")
         want = now if corrected else [(1, 30), (2, bad)]
         assert bag(DeltaTable(out).to_pyarrow_table()) == Counter(want)
+
+
+@pytest.mark.parametrize("policy", ["error", "hold"])
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_new_rule_after_a_correction_reaches_the_next_node(tmp_path, engine, policy):
+    """#6763: the next node's stored rows are of before the correction, and broke what the new
+    rule guarantees of them. It stopped for good, although its source has only good rows."""
+    src = str(tmp_path / "orders")
+
+    @sv.transform()
+    def marked(paid):
+        return paid.mutate(z=1)
+
+    def job(rule):
+        @sv.transform(requires={"orders": rule}, on_violation=policy)
+        def paid(orders):
+            return orders.select("id", "amount")
+
+        first = DeltaSource(src, name="orders").pipe(paid).write(DeltaSink(str(tmp_path / "paid")))
+        return first.pipe(marked).write(DeltaSink(str(tmp_path / "marked")))
+
+    write_deltalake(src, table([(1, 30), (2, None)]))
+    job([_.id > 0]).refresh(engine=engine)
+    write_deltalake(src, table([(1, 30), (2, 5)]), mode="overwrite")
+    r = job([_.amount >= 0]).refresh(engine=engine)
+    assert r.outcome == "ok"
+    assert "could not resume" in str(r.nodes[1].started)
+    stored = DeltaTable(str(tmp_path / "marked")).to_pyarrow_table()
+    assert bag(stored.drop_columns(["z"])) == Counter({(1, 30): 1, (2, 5): 1})
+    r = job([_.amount >= 0]).refresh(engine=engine)
+    assert [s.write and s.write.mode for s in r.nodes] == ["skipped", "skipped"]
 
 
 def test_hold_on_the_first_load_leaves_downstream_waiting(tmp_path):
