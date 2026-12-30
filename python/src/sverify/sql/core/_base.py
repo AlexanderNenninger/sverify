@@ -55,6 +55,14 @@ class Lst:
     elem: Any
 
 
+@dataclass(frozen=True)
+class Rec:
+    """A struct with fields of the kinds `fields` (#94), which only `read_plan` meets: no
+    writer reads a struct column."""
+
+    fields: tuple[Any, ...]
+
+
 Kind = (
     Literal["int", "float", "time", "timeNs", "instant", "date", "interval", "str", "bool", "tod"]
     | Dec
@@ -112,6 +120,7 @@ LeanKind = (
     Literal["int", "float", "time", "timeNs", "instant", "date", "str", "bool", "tod", "other"]
     | Dec
     | Lst
+    | Rec
 )
 """`Parse.Kind`: what Lean's parser knows about a value. The parser decides
 between integer and double arithmetic by it, so this module tracks it too."""
@@ -129,6 +138,7 @@ class Unsupported(_Unsupported):
     """
 
 
+STRUCT_FIELDS = "struct fields have no SQL form yet (#94)"
 #: What a refusal says where a constant is needed (#176).
 CONSTANT_FIX = "use a literal, or write each case as a CASE (ifelse in Ibis)"
 RANGE_HINT = "change the constant, or the cast's type, so the value fits"
@@ -1589,7 +1599,17 @@ class DecOp:
     value: int = 0
 
 
-Expr = Lit | Field | Un | Bin | If | DecOp
+@dataclass(frozen=True)
+class Opaque:
+    """An expression that has no SQL form, a struct's field or a lambda's function, as
+    `read_plan` keeps it: what it reads (`args`) and its kind. No writer gets one. Two that
+    are equal may still give different values: another field, or another lambda."""
+
+    args: tuple[Expr, ...]
+    kind: LeanKind = "other"
+
+
+Expr = Lit | Field | Un | Bin | If | DecOp | Opaque
 
 
 def _literal(e: Expr) -> tuple[int, int] | None:
@@ -2037,6 +2057,8 @@ BIN_KINDS: dict[str, FixedKind] = {
 
 def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
     match e:
+        case Opaque(kind=k):
+            return k
         case DecOp(p=p, s=sc):
             return Dec(p, sc)
         case Un(op="dtrunc"):
@@ -2155,6 +2177,8 @@ def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
 
 def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
     match e:
+        case Opaque():
+            return None
         case DecOp(p=p, s=sc):
             return Dec(p, sc)
         case Un(op="dtrunc"):
@@ -2448,6 +2472,8 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
             # A list (#94): its elements' kinds.
             lean, sql = _type_kinds(elem)
             return Lst(lean), Lst(sql)
+        case "struct", fields:
+            return Rec(tuple(_lean_type_kind(f) for f in fields)), None
     return "other", None
 
 
@@ -3206,8 +3232,10 @@ def _asof_join_below(r: Rel) -> Join | None:
 
 
 class _Parser:
-    def __init__(self, plan: dict, dialect: Dialect | None = None):
+    def __init__(self, plan: dict, dialect: Dialect | None = None, *, reads: bool = False):
         self.fns = _plan_read.function_names(plan, Unsupported)
+        self.reads = reads
+        """The caller writes no SQL (`read_plan`): what has no SQL form is kept."""
         self.dialect = dialect
         """The dialect the plan is written for, which decides the as-of joins."""
         self.sites: dict[int, dict] = {}
@@ -3233,6 +3261,8 @@ class _Parser:
         if (lit := _field(j, "literal")) is not None:
             if _field(lit, "list") is not None or _field(lit, "emptyList") is not None:
                 return None
+            if self.reads and _holds_struct(_field(lit, "null")):
+                return Const("null")
             # Months are not microseconds: `temporal_arith` reads these.
             if (iv := _interval_lit(j)) is not None and iv[0] != 0:
                 return None
@@ -3253,6 +3283,38 @@ class _Parser:
         return None
 
     # Expressions
+
+    def no_sql(self, what: str, args: tuple[Expr, ...], kind: LeanKind = "other") -> Opaque:
+        """An expression without a SQL form that reads `args`, for `read_plan`; for a
+        writer, the refusal `what`."""
+        if not self.reads:
+            raise Unsupported(what)
+        return Opaque(args, kind)
+
+    def segments(self, e: Expr, seg: Any, cols: _Cols) -> Expr:
+        """The value a reference takes from `e`, segment by segment: an element of a list, or
+        a field of a struct (#94)."""
+        while seg is not None:
+            if (le := _field(seg, "listElement")) is not None:
+                e = Un("list_elem", e, digits=int(_field(le, "offset") or 0))
+                seg = _field(le, "child")
+                continue
+            sf = _field(seg, "structField")
+            of = lean_expr_kind(e, cols.lean)
+            i = 0 if sf is None else _nat_d(sf, "field")
+            known = isinstance(of, Rec) and i < len(of.fields)
+            e = self.no_sql(STRUCT_FIELDS, (e,), of.fields[i] if known else "other")
+            seg = _field(sf, "child")
+        return e
+
+    def higher_order(self, args: list, out: Any, cols: _Cols) -> Expr:
+        """A list function that takes a lambda. The model's lambdas are closed (#94): the
+        body reads its parameter and constants, so the call reads what its lists read."""
+        lambdas = [a for a in args if _field(a, "lambda") is not None]
+        if self.reads and "rootReference" in json.dumps(lambdas):
+            raise WriterUnsupported("a lambda that reads a column is not supported")
+        lists = tuple(self.expr(a, cols) for a in args if a not in lambdas) if self.reads else ()
+        return self.no_sql("lambdas have no SQL form yet (#348)", lists, _lean_type_kind(out))
 
     def expr(self, j: Any, cols: _Cols) -> Expr:
         """`parseExpr`."""
@@ -3276,20 +3338,11 @@ class _Parser:
                     raise WriterUnsupported("outer references are not supported")
                 ref = _req(v, "directReference")
                 if (base := _field(v, "expression")) is not None:
-                    # Elements of a list (#94), segment by segment.
-                    e = self.expr(base, cols)
-                    seg: Any = ref
-                    while seg is not None:
-                        le = _field(seg, "listElement")
-                        if le is None:
-                            raise Unsupported("struct fields have no SQL form yet (#94)")
-                        e = Un("list_elem", e, digits=int(_field(le, "offset") or 0))
-                        seg = _field(le, "child")
-                    return e
+                    return self.segments(self.expr(base, cols), ref, cols)
                 sf = _field(ref, "structField")
-                if sf is None or _field(sf, "child"):
-                    raise Unsupported("struct fields have no SQL form yet (#94)")
-                return Field(_nat_d(sf, "field"))
+                if sf is None:
+                    raise Unsupported(STRUCT_FIELDS)
+                return self.segments(Field(_nat_d(sf, "field")), _field(sf, "child"), cols)
             case "scalarFunction":
                 full_name = self.name(_nat_d(v, "functionReference"))
                 name = _base_name(full_name)
@@ -3299,7 +3352,7 @@ class _Parser:
                     name = full_name = "modulus"
                 arg_js = [_req(a, "value") for a in _arr(v, "arguments")]
                 if name in ("any_match", "all_match", "transform", "filter"):
-                    raise Unsupported("lambdas have no SQL form yet (#348)")
+                    return self.higher_order(arg_js, _field(v, "outputType"), cols)
                 # `array_length(regexp_match(s, p))`: NULL if `p` does not match.
                 if name == "array_length" and len(arg_js) == 1:
                     g = _field(arg_js[0], "scalarFunction")
@@ -3816,7 +3869,7 @@ class _Parser:
                     raise Unsupported(
                         "avg of DECIMAL over a window is written as SUM and COUNT (#27)"
                     )
-                if not _issue_free(m.arg):
+                if not self.reads and not _issue_free(m.arg):
                     raise Unsupported(
                         "window aggregates of expressions are not supported; use a column"
                     )
@@ -3938,7 +3991,7 @@ class _Parser:
         types = _schema_types(schema)
         # A struct compares as DuckDB's own equality and order
         # (duckdb-struct-equality), which no profile states yet.
-        if any(map(_plan_read.nested_names, types)):  # also one in a list (#6515)
+        if not self.reads and any(map(_plan_read.nested_names, types)):  # also in a list (#6515)
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
         lean = [_lean_type_kind(t) for t in types]
@@ -3947,7 +4000,7 @@ class _Parser:
         if key == "namedTable":
             base = Read(
                 tuple(_arr(v, "names")),
-                tuple(_arr(schema, "names")),
+                tuple(_plan_read.column_names(schema)),
                 sql_kinds,
                 tuple(lean),
                 nanoseconds=_holds_nanoseconds(types),
@@ -4150,7 +4203,7 @@ class _Parser:
                     raise WriterUnsupported("unnest keeping empty lists is not supported")
                 inp = self.rel(_req(r, "input"))
                 col = _nat_d(detail, "column")
-                if col >= arity(inp) or not isinstance(lean_kinds(inp)[col], Lst):
+                if col >= arity(inp) or not (self.reads or isinstance(lean_kinds(inp)[col], Lst)):
                     raise Unsupported("unnest needs a list column")
                 core = Unnest(inp, col)
             case "read":
@@ -4655,7 +4708,7 @@ def _map_fields(e: Expr, f: Callable[[int], int]) -> Expr:
             return replace(e, left=_map_fields(a, f), right=_map_fields(b, f))
         case If(cond=c, then=t, orelse=o):
             return If(_map_fields(c, f), _map_fields(t, f), _map_fields(o, f))
-        case DecOp(args=args):
+        case DecOp(args=args) | Opaque(args=args):
             return replace(e, args=tuple(_map_fields(a, f) for a in args))
 
 
@@ -4672,7 +4725,7 @@ def _reads_field(e: Expr) -> bool:
             return _reads_field(a) or _reads_field(b)
         case If(cond=c, then=t, orelse=o):
             return _reads_field(c) or _reads_field(t) or _reads_field(o)
-        case DecOp(args=args):
+        case DecOp(args=args) | Opaque(args=args):
             return any(_reads_field(a) for a in args)
     return False
 
@@ -5115,15 +5168,30 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
     `dialect`: the dialect the plan is written for. `Plan.native` then has the
     plan's as-of joins (`asof_joins`), each as the dialect's own as-of join; a
     plan with one the dialect does not write is refused (`native_asof`).
-    Without a dialect the plan is read as it is, for a caller that writes no
-    SQL from it."""
+    Without a dialect the plan is read as it is."""
+    return _parse_plan(plan, dialect)
+
+
+def read_plan(plan: dict) -> Rel:
+    """The relations of a plan, for a caller that asks something about them and writes no
+    SQL: what has no SQL form, a struct column or a lambda, is no reason to refuse here
+    (#6730). An expression without one is an `Opaque`.
+
+    Raises:
+        Unsupported: The plan can't be read. The caller can't tell what it holds, so it must
+            assume the worst.
+    """
+    return _parse_plan(plan, reads=True).root
+
+
+def _parse_plan(plan: dict, dialect: Dialect | None = None, *, reads: bool = False) -> Plan:
     root = next((_field(r, "root") for r in _arr(plan, "relations") if _field(r, "root")), None)
     if root is None:
         raise WriterUnsupported(
             "plan has no root relation",
             hint=MALFORMED_PLAN,
         )
-    p = _Parser(plan, dialect)
+    p = _Parser(plan, dialect, reads=reads)
     top = _req(root, "input")
     if dialect is not None:
         _read_sites(p, plan, top)
@@ -5251,7 +5319,7 @@ def expr_refs(e: Expr) -> set[int]:
                 todo += (a, b)
             case If(cond=c, then=t, orelse=o):
                 todo += (c, t, o)
-            case DecOp(args=args):
+            case DecOp(args=args) | Opaque(args=args):
                 todo += args
     return found
 
@@ -5459,6 +5527,22 @@ def open_choices(r: Rel, _memo: dict[int, frozenset[int]] | None = None) -> list
     if _chooses_by_ties(r, memo):
         found.append(ROW_WINDOW_CHOICE)
     return found + [n for k in inputs(r) for n in open_choices(k, memo)]
+
+
+UNNAMED_CHOICE = "a choice the checker finds in the check's plan"
+"""The choice of a plan in which the walk (`open_choices`) names none: the checker found one,
+such as an open measure or a double group key below a site (ruling 482, amendments R Y3 and
+S V5), or the plan can't be read, so it may hold any."""
+
+
+@functools.lru_cache(maxsize=64)
+def plan_choices(plan: str) -> tuple[str, ...]:
+    """The `open_choices` of a plan as JSON text, `UNNAMED_CHOICE` for one that can't be read.
+    A run asks for a check's several times."""
+    try:
+        return tuple(open_choices(read_plan(json.loads(plan))))
+    except Unsupported:
+        return (UNNAMED_CHOICE,)
 
 
 def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
