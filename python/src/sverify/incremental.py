@@ -2609,14 +2609,22 @@ class IncrementalView:
         if not rows.num_rows:
             return
         through = past["final_through"]
+        way = "Go back to a node that drops its final buckets"
+        if past["expired"]:
+            why = f"so the sink has the only copy of the {past['expired']} row(s) that the sources "
+            why += "deleted of them since. "
+            if self.lateness_on is None:
+                why += "A node without an `arrives_within` can't go on in this sink. "
+                way = "Put the `arrives_within` back"
+        else:
+            why = "so the sources may have expired their rows and the sink may have the only copy. "
         raise _retention.SinkKept(
-            f"{self.name}: a change of its sources would {how} {rows.num_rows} row(s) "
+            f"{self.name}: the refresh would {how} {rows.num_rows} row(s) "
             f"of final buckets of {past['column']}"
             + ("" if through is None else f" (through {through})")
             + " in the sink. An earlier version of the node dropped those buckets from its state, "
-            "so the sources may have expired their rows and the sink may have the only copy. "
-            "Nothing was written. Go back to a node that drops its final buckets, or write this "
-            "one to a new sink and keep the old one as the record.",
+            f"{why}Nothing was written. {way}, or write this node to a new sink and keep the old "
+            "one as the record.",
             rows.slice(0, ROWS_SHOWN),
         )
 
