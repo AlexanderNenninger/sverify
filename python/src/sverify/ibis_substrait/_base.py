@@ -22,7 +22,7 @@ import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
-from sverify import _decimals, _functions
+from sverify import _decimals, _enums, _functions
 from sverify._unsupported import DECIMAL_MOD_38
 from sverify.ibis_substrait._constructs import class_construct, op_construct, op_label
 from sverify.plan_json import (
@@ -893,9 +893,11 @@ def _column_returned_as_interval(rel: Any, name: str) -> bool:
 
 def _refuse_integer_intervals(op: Any) -> None:
     """Refuse an output column that Ibis types an interval and that a run would return as an
-    integer (#6739)."""
+    integer (#6739), and one that holds intervals in a list, which are integers too."""
     for name, t in op.schema.items():
-        if t.is_interval() and not _returned_as_interval(ops.Field(op, name)):
+        if t.is_interval() and _returned_as_interval(ops.Field(op, name)):
+            continue
+        if _enums.holds(t, lambda x: x.is_interval()):
             raise Unsupported(
                 f"an output column that holds an interval, {name}, is not supported unless it is "
                 "the time between two timestamps",
