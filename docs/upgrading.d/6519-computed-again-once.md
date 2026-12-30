@@ -5,6 +5,8 @@ keeps its stored type. Later refreshes are incremental again. These tables are a
 | The node's query | Engines | Issue |
 |---|---|---|
 | Groups by a cast to `BIGINT` of a narrower integer or a `BOOLEAN`: `SELECT CAST(a AS BIGINT) AS o, count(*) FROM t GROUP BY 1` over a `SMALLINT` `a`; also a cast around `a + a` or a `CASE` of integer constants | DuckDB, Polars, Spark | [#6519](https://github.com/AlexanderNenninger/sverify/issues/6519) |
+| Groups by a constant `NULL`, or by a `CASE` of nothing but `NULL`s: `SELECT NULL::DATE AS o, count(*) FROM t GROUP BY 1` | DuckDB, Polars, Spark | [#6709](https://github.com/AlexanderNenninger/sverify/issues/6709) |
+| Selects an element of a `NULL` list or of a list of typed `NULL`s: `SELECT id, (NULL::DATE[])[1] AS o FROM t` | DuckDB, Polars, Spark | [#6591](https://github.com/AlexanderNenninger/sverify/issues/6591) |
 | Casts a computed integer to the type it already has in DuckDB, `INTEGER` or narrower: over `SMALLINT` columns, `CAST(COALESCE(a, b) AS SMALLINT)` or `CAST(max(a) AS SMALLINT)`, but not `CAST(COALESCE(a, b) AS INTEGER)` | DuckDB, Polars, Spark | [#6447](https://github.com/AlexanderNenninger/sverify/issues/6447) |
 | An `sv.sql` step over a table with a `STRUCT` column, or a map with struct values, that the query never names | Polars | [#6516](https://github.com/AlexanderNenninger/sverify/issues/6516) |
 | Any step, also one in Ibis, over a table with a list of structs that the query never names | Polars | [#6516](https://github.com/AlexanderNenninger/sverify/issues/6516) |
