@@ -1204,9 +1204,12 @@ theorem SameExact.cmp {ex : Nat → Bool} {r₁ r₂ : Row} (h : SameExact ex r�
 /-- A condition of the finish's shape has one value on both rows. -/
 theorem Expr.exactCond_eval {ex : Nat → Bool} {r₁ r₂ : Row} (h : SameExact ex r₁ r₂) (c : Expr)
     (hc : c.exactCond ex = true) : c.eval r₁ = c.eval r₂ := by
-  fun_induction Expr.exactCond ex c <;>
-    simp_all [Expr.eval, (h.cmp (.inl rfl) · _ |>.1), (h.cmp (.inr rfl) · _ |>.1),
-      (h.cmp (.inl rfl) · _ |>.2), (h.cmp (.inr rfl) · _ |>.2)]
+  fun_induction Expr.exactCond ex c <;> first
+    | exact (h.cmp (.inr rfl) hc _).1
+    | exact (h.cmp (.inr rfl) hc _).2
+    | exact (h.cmp (.inl rfl) hc _).1
+    | exact (h.cmp (.inl rfl) hc _).2
+    | simp_all [Expr.eval]
 
 /-- **What an expression passes it gives on both rows** (`Expr.passes`): the same constant, or the
 column it passes. -/
