@@ -400,7 +400,7 @@ def test_a_run_gives_an_element_of_an_open_list_its_type(value, want):
     out = report.run(con, "duckdb")
     assert report.output["o"] == ibis.schema(pa.schema([("o", want)]))["o"]
     assert out.schema.field("o").type == want
-    native = duckdb.sql(f"SELECT {value} AS o FROM (SELECT 1 AS id)")
+    native = duckdb.connect().execute(f"SELECT {value} AS o FROM (SELECT 1 AS id)")
     assert out.to_pylist() == native.to_arrow_table().to_pylist()
 
 
