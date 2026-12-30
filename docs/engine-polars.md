@@ -45,7 +45,7 @@ The profile stands beside the others; it refines neither DuckDB's nor the portab
 ## Shims
 
 <!-- shims:start -->
-Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 16 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 17 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -54,6 +54,7 @@ Polars gives the portable profile's value natively for 27 options. For the rest,
 | `decimal_round_half_away` | rounds a decimal rescale half away from zero | expression | `decimal_rescale` |
 | `decimal_div_half_away` | rounds a decimal division half away from zero | expression | dec.div: `decimal_rescale` |
 | `round_half_away` | rounds half away from zero | argument | fp.round: `rounding` |
+| `exact_division` | divides doubles row by row, where Polars multiplies by the reciprocal of a divisor held as one value | expression | fp.div: `rounding` |
 | `max_nan_greatest` | makes NaN the greatest value of an ordered aggregate | expression | agg.order: `nan_order` |
 | `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | `substring_range`, str.sub: `string_positions` |
 | `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo`, agg.stat: `stat_degenerate` |

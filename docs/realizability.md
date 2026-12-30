@@ -40,7 +40,7 @@ the tables only. The shim count per engine is D9's measure of few shims.
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 13 | 38 | 1 | 4 | 14 | 0 | 10 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 27 | 1 | 7 | 18 | 4 | 12 | 5 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 17 | 27 | 1 | 6 | 18 | 4 | 12 | 5 |
 | Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 39 | 1 | 7 | 12 | 6 | 10 | 0 |
 
 Rows per evidence level:
@@ -73,6 +73,7 @@ Rows per evidence level:
 | Polars | `decimal_round_half_away` | expression | `decimal_rescale` |
 | Polars | `decimal_div_half_away` | expression | dec.div: `decimal_rescale` |
 | Polars | `round_half_away` | argument | fp.round: `rounding` |
+| Polars | `exact_division` | expression | fp.div: `rounding` |
 | Polars | `max_nan_greatest` | expression | agg.order: `nan_order` |
 | Polars | `substring from the slice` | expression | `substring_range`, str.sub: `string_positions` |
 | Polars | `corr_degenerate_null` | expression | `stat_algo`, agg.stat: `stat_degenerate` |
@@ -188,7 +189,7 @@ Rows per evidence level:
 
 ## Polars 2.2.0
 
-16 shims (2 argument, 12 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
+17 shims (2 argument, 13 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
 
 | Group | Option | Portable tool | Portable | Polars | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -211,7 +212,7 @@ Rows per evidence level:
 | dec.div | `decimal_rescale` | choose | `TIE_AWAY_FROM_ZERO` | `TIE_TO_EVEN` | shim `decimal_div_half_away` (expression) | proof | proved `Polars.decimal_div_half_away`; [polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json) |
 | every | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | native | proof | proved `Lowering.polars_exact`; [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-elem-rounding](../engines/polars/facts/polars-elem-rounding.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json), [polars-var-std-streaming](../engines/polars/facts/polars-var-std-streaming.json) |
 | fp.round | `rounding` | choose | `TIE_AWAY_FROM_ZERO` | `TIE_TO_EVEN` | shim `round_half_away` (argument) | proof | proved `Polars.round_half_away`; [polars-round](../engines/polars/facts/polars-round.json), [polars-round-digits](../engines/polars/facts/polars-round-digits.json), [polars-ulp-round](../engines/polars/facts/polars-ulp-round.json) |
-| fp.div | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN`, `RECIPROCAL` | observed: within the plan's bound | probe | tested: [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json), [polars-exact-division](../engines/polars/facts/polars-exact-division.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json) |
+| fp.div | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN`, `RECIPROCAL` | shim `exact_division` (expression) | probe | tested: [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json), [polars-exact-division](../engines/polars/facts/polars-exact-division.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json) |
 | agg.fsum | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.epsilon_sum_cr`; [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json), [polars-mean-float-streaming](../engines/polars/facts/polars-mean-float-streaming.json) |
 | fp.pow | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | probe | tested: [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json), [polars-elem-rounding](../engines/polars/facts/polars-elem-rounding.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json) |
 | fp.log | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | probe | tested: [polars-log-base](../engines/polars/facts/polars-log-base.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json) |
