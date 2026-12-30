@@ -255,6 +255,10 @@ def test_a_partitions_sum_under_duckdbs_semantics_reads_through_its_finish():
                 want = con.sql(q.format(fn, cond)).fetchall()
                 got = [tuple(row.values()) for row in r.run(_k_x(xs), "duckdb").to_pylist()]
                 assert sorted(map(repr, got)) == sorted(map(repr, want)), (fn, cond, xs)
+        # The last report compares `x` with `w`: far from it and at it.
+        assert len(r.run(_k_x([1.0, 3.0]), "duckdb")) == (fn == "avg")
+        with pytest.raises(PreconditionError, match="within its bound of the threshold"):
+            r.run(_k_x([1.0, 1.0] if fn == "avg" else [1.0, 0.0]), "duckdb")
 
 
 def test_a_case_on_another_column_is_no_finish():
