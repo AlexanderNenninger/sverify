@@ -1884,6 +1884,7 @@ def subnormalDivisors (own : List AVal → List AVal → Expr → AVal) (calls :
     subnormalDivisors own calls senv env l ++
       subnormalDivisors own calls (AVal.top :: senv) (AVal.top :: env) b
 
+omit [Boxes.Ambient] in
 /-- A division can make an infinity, so an expression without such an operation has no divisor
 listed either. -/
 theorem subnormalDivisors_nil (own : List AVal → List AVal → Expr → AVal) (calls : Expr → Bool) :
