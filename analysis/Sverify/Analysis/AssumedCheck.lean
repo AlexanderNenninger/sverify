@@ -482,6 +482,12 @@ theorem Expr.infFlag_bin {f : BinFn} {a b : Expr} {row : Row} (hi : f.issue (a.e
     · cases h
   · cases h
 
+/-- A flag that compares its `1` or `0` holds where it is `1`. -/
+theorem Expr.isTrue_one {x : Expr} {row : Row} (h : x.eval row = .int 1) :
+    ((Expr.bin .lt (.lit (.int 0)) x).eval row).isTrue = true := by
+  simp only [Expr.eval, h]
+  rfl
+
 /-- **Where evaluating `e` overflows to `±∞`, its flag is `TRUE`.** For an
 issue `p` of the kind `.infinite` (the one assumed issue an expression
 raises; a `SUM` that leaves its type arises in an aggregate), `p` among the
@@ -533,14 +539,14 @@ theorem Expr.assumedFlag_of_issue {p : Issue × Expr} (hp : p.1 = .infinite) :
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp t h
         refine orFlag_right (f := .bin .lt (.lit (.int 0))
             (.ifThen c (.oneIf (some g)) (.oneIf (e.assumedFlag p))))
-          (by rw [hg]; cases e.assumedFlag p <;> rfl) ?_
-        simp [Expr.oneIf, Expr.eval, hc, hgt, BinFn.apply, Value.isTrue]
+          (by rw [hg]) ?_
+        exact Expr.isTrue_one (by simp [Expr.oneIf, Expr.eval, hc, hgt])
       · simp only [hc] at h
         obtain ⟨g, hg, hgt⟩ := assumedFlag_of_issue hp e h
         refine orFlag_right (f := .bin .lt (.lit (.int 0))
             (.ifThen c (.oneIf (t.assumedFlag p)) (.oneIf (some g))))
           (by rw [hg]; cases t.assumedFlag p <;> rfl) ?_
-        simp [Expr.oneIf, Expr.eval, hc, hgt, BinFn.apply, Value.isTrue]
+        exact Expr.isTrue_one (by simp [Expr.oneIf, Expr.eval, hc, hgt])
   | .hof _ l b, row, h => by
     simp only [Expr.issues, List.mem_append, List.mem_flatMap] at h
     rcases h with h | ⟨x, hx, h⟩
