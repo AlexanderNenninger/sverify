@@ -114,7 +114,8 @@ def test_the_mean_has_one_band_on_each_engine(monkeypatch):
     monkeypatch.setattr(contracts, "run_checker", spy)
     verified("SELECT k, AVG(x) AS m FROM t GROUP BY k")
     eps = {e: v["m"] for e, v in json.loads(seen["out"])["epsilon_by_engine"].items()}
-    assert {v["abs"] for v in eps.values()} == {pytest.approx(0.018873791418627696, rel=1e-12)}
+    [band] = {v["abs"] for v in eps.values()}
+    assert band == pytest.approx(0.018873791418627696, rel=1e-12)
     assert all(v["proved"] == {"abs": True} for v in eps.values())
 
 

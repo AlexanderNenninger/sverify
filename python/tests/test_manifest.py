@@ -359,6 +359,19 @@ def from_outside(engine: str, name: str, **choices: str) -> str:
     return sealed(manifest)
 
 
+def dividing_by_the_reciprocal(name: str) -> str:
+    """Polars's manifest as one for `name`, which no shim makes divide doubles exactly."""
+    manifest = json.loads(from_outside("polars", name))
+    [row] = [
+        row
+        for group, (option, row) in manifest["rows"]
+        if (group, option) == ("fp.div", "rounding")
+    ]
+    row |= {"cls": "approx", "shim": None, "shimText": ""}
+    row["q"]["floats"] = {"within": {"bound": "plan"}}
+    return sealed(manifest)
+
+
 def sealed(manifest: dict[str, Any]) -> str:
     """The manifest's text, with the seal of its contents."""
     header = {k: v for k, v in manifest["header"].items() if k != "seal"}
@@ -555,7 +568,7 @@ def test_a_loaded_engine_is_refused_a_decision_on_a_mean_it_may_make_otherwise()
     query = "SELECT g FROM t GROUP BY g HAVING AVG(n) < 10000000000000.03"
     ask = request(query, requires=BOUNDED, semantics="duckdb")
     [(code, report), (own_code, own)] = under(
-        [from_outside("polars", "mydb")], ask, ask | {"profile": "mydb"}
+        [dividing_by_the_reciprocal("mydb")], ask, ask | {"profile": "mydb"}
     )
     assert code == 0, report["issues"]
     [problem] = [p for p in report["engines"]["mydb"]["problems"] if p["code"] == "report_not_met"]

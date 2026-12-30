@@ -279,7 +279,7 @@ def test_a_source_that_forgot_rows_stops_the_node(tmp_path, rounded):
     @sv.transform(requires={"t": [sv.arrives_within("ts", "PT1H"), _.x.between(0.1, 40)]})
     def hourly(t):
         counted = t.group_by(t.ts.truncate("h").name("h")).aggregate(n=t.count())
-        return counted.mutate(y=(_.n + 1).log10() if rounded else _.n / 3)
+        return counted.mutate(y=(_.n * 1.0 + 1.0).log10() if rounded else _.n / 3)
 
     def job():
         return hourly(DeltaSource(path, name="t")).write(DeltaSink(out))

@@ -2359,14 +2359,18 @@ structure Parsed where
 def Parsed.of (R : Request) : Parsed :=
   ⟨R, R.transform.map fun plan => Inputs.of R.input plan R.requires⟩
 
-/-- `es`, with `own` dividing doubles by its own operator: its row of `fp.div` `rounding` loses the
-shim. -/
+/-- `es`, with `own` dividing doubles by its own operator: where its row of `fp.div` `rounding` has a
+shim, the row says instead that a quotient is within the plan's bound. -/
 def ownDivisionOf (own : String) (es : List EngineProfile) : List EngineProfile :=
   es.map fun ep => if ep.name != own then ep else
     { ep with obs := ep.obs.map fun (g, o, row) =>
-        (g, o, if g == some "fp.div" && o == "rounding" then { row with shim := none } else row) }
+        (g, o, if g == some "fp.div" && o == "rounding" && row.shim.isSome
+          then { ObsRow.approxWithin "plan" [] with evidence := row.evidence } else row) }
 
 #guard !divRecip builtinEngines "polars" && divRecip (ownDivisionOf "polars" builtinEngines) "polars"
+#guard ((ownDivisionOf "polars" builtinEngines).filterMap fun ep =>
+  (ep.obs.row? "fp.div" "rounding").bind fun r =>
+    if r.cls == .approx then some ep.name else none) == ["polars"]
 #guard ["duckdb", "spark"].all fun own =>
   ["duckdb", "polars", "spark"].all fun e => !divRecip (ownDivisionOf own builtinEngines) e
 
