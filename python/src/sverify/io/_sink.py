@@ -24,7 +24,7 @@ import pyarrow.parquet as pq
 from sverify._cursor import cursor_json, same_cursor
 from sverify._plugins import SQL_DIALECT
 from sverify._retention import READ_BACK, SinkKept, may_have_dropped, refuse_unread_final
-from sverify._scan import Native, Scan, widens
+from sverify._scan import Native, Scan, leafwise, widens
 from sverify._state import arrow_of
 from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning, UnsupportedError
@@ -257,7 +257,9 @@ class SinkChange:
                 least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
                 for c, t in schema.items():
                     want = _at_least(t.to_pyarrow(), least)
-                    if _number(want) and not (c in now.names and widens(now.field(c).type, want)):
+                    if not any(_number(x) for (x,) in _plain(want)):
+                        continue
+                    if c not in now.names or not widens(now.field(c).type, want):
                         return {}
         return view._prov.report.output
 
@@ -1534,22 +1536,30 @@ def _readable(reader: Any, version: int) -> bool:
 
 
 def _number(t: pa.DataType) -> str | None:
-    """`int` for a signed integer or a list of one at any depth, `float` for a float32 or
-    a float64: the kinds whose width an engine may give otherwise than the report."""
+    """`int` for a signed integer, `float` for a float32 or a float64: the kinds whose width
+    an engine may give otherwise than the report."""
     if pa.types.is_floating(t):
         return "float"
-    while pa.types.is_list(t) or pa.types.is_large_list(t):
-        t = t.value_type
     return "int" if pa.types.is_signed_integer(t) else None
 
 
+def _plain(*types: pa.DataType) -> list[tuple[pa.DataType, ...]]:
+    """The plain types in `types`, side by side, at any depth (`leafwise`)."""
+    out: list[tuple[pa.DataType, ...]] = []
+
+    def leaf(*ts: pa.DataType) -> pa.DataType:
+        out.append(ts)
+        return ts[0]
+
+    leafwise(leaf, *types)
+    return out
+
+
 def _at_least(t: pa.DataType, least: pa.DataType | None) -> pa.DataType:
-    """`t` as a format holds it whose smallest integer is `least`, also in a list."""
-    if least is None or _number(t) != "int":
+    """`t` as a format holds it whose smallest integer is `least`, at any depth."""
+    if least is None:
         return t
-    if pa.types.is_signed_integer(t):
-        return least if widens(t, least) else t
-    return pa.list_(_at_least(t.value_type, least))
+    return leafwise(lambda x: least if _number(x) == "int" and widens(x, least) else x, t)
 
 
 def sink_types(
@@ -1559,24 +1569,34 @@ def sink_types(
     that creates a table or adds to one.
 
     A column the table doesn't hold yet takes the type the node's report gives, for integers
-    and floats: the same on every engine (ruling 660). One it holds (`stored`) keeps its type
-    where that holds every value of the node: where it widens the engine's type
-    (`_scan.widens`: a decimal of greater precision at the same scale), or is a number that
-    widens the `reported` one. sverify's typing changed, not the data (rulings 339 and 644 C).
-    Else it takes the engine's. The write casts the values, raising on one that doesn't fit."""
+    and floats, also inside lists, structs and maps: the same on every engine (ruling 660).
+    One it holds (`stored`) keeps its type where that holds every value of the node: where
+    it widens the engine's type (`_scan.widens`: a decimal of greater precision at the same
+    scale), or its numbers widen the `reported` ones. sverify's typing changed, not the data
+    (rulings 339 and 644 C). Else it takes the engine's. The write casts the values, raising
+    on one that doesn't fit."""
     have = {} if stored is None else {f.name: f.type for f in stored}
 
     def of(name: str, given: pa.DataType) -> pa.DataType:
         held = have.get(name)
         if held is not None and widens(given, held):
             return held
-        kind = _number(given) if name in reported else None
-        want = reported[name].to_pyarrow() if kind else None
-        if want is None or _number(want) != kind:
+        if name not in reported:
+            return given
+        want = reported[name].to_pyarrow()
+        if not any(_number(x) for (x,) in _plain(want)):
             return given
         if held is None:
-            return want
-        return held if _number(held) == kind and widens(want, held) else given
+            return leafwise(follow, given, want)
+        return held if all(keeps(*ts) for ts in _plain(given, want, held)) else given
+
+    def follow(given: pa.DataType, want: pa.DataType) -> pa.DataType:
+        return want if (kind := _number(given)) and _number(want) == kind else given
+
+    def keeps(given: pa.DataType, want: pa.DataType, held: pa.DataType) -> bool:
+        kind = _number(given)
+        same = kind is not None and kind == _number(want) == _number(held)
+        return widens(given, held) or (same and widens(want, held))
 
     return pa.schema([f.with_type(of(f.name, f.type)) for f in engine], engine.metadata)
 
