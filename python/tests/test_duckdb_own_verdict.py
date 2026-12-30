@@ -20,6 +20,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from sverify.conditions import TableCondition
 from _repo import ROOT, needs_repo
 from sverify import routes
 from sverify.errors import PostconditionError, PreconditionError
@@ -543,6 +544,65 @@ def test_a_variance_of_small_means_is_proved(fn):
     [row] = report.run(con, "duckdb").to_pylist()
     # DuckDB adds the two means up in either order.
     assert math.isfinite(native) and math.isclose(row["s"], native, rel_tol=1e-12)
+
+
+STATISTICS = [*VARIANCES, "covar_pop", "covar_samp"]
+SUMS = "SELECT g, h, sum(x) AS a, sum(y) AS b FROM t GROUP BY g, h"
+
+
+def _of_sums(fn: str, most: float, *cap: TableCondition, sums: str = SUMS) -> sv.Report:
+    call = f"{fn}(a, b)" if fn.startswith("covar") else f"{fn}(a)"
+    limit = f"IS NOT NULL AND {{}} BETWEEN {-most!r} AND {most!r}"
+    return sv.verify(
+        f"SELECT {call} AS s FROM ({sums})",
+        tables={"t": {"g": "BIGINT", "h": "BIGINT", "x": "DOUBLE", "y": "DOUBLE"}},
+        requires={"t": [*(f"{c} {limit.format(c)}" for c in "xy"), *cap]},
+        semantics="duckdb",
+        counterexamples=0,
+    )
+
+
+def _of_infinity(report: sv.Report) -> list[str]:
+    return [e for e in map(str, report.errors) if "infinity" in e]
+
+
+@pytest.mark.parametrize("fn", STATISTICS)
+def test_a_statistic_of_sums_over_a_table_of_any_size(fn):
+    """No sum of up to 2^64 small values overflows, so `stddev(sum(x))` needs no row cap
+    (ruling 665, G). One of large values, of such sums, or over a window may."""
+    assert not _of_infinity(_of_sums(fn, 10.0))
+    nested = f"SELECT g, sum(a) AS a, sum(b) AS b FROM ({SUMS}) GROUP BY g"
+    window = "SELECT g, sum(x) OVER (PARTITION BY g) AS a, sum(y) OVER (PARTITION BY g) AS b FROM t"
+    cap = sv.max_rows(1000)
+    for most, sums, cleared in ((1e150, SUMS, False), (10.0, nested, True), (10.0, window, True)):
+        [text] = _of_infinity(_of_sums(fn, most, sums=sums))
+        assert ("single NaN or infinity" in text) or ("sv.max_rows" in text and "1e38" in text)
+        assert bool(_of_infinity(_of_sums(fn, most, cap, sums=sums))) is not cleared
+
+
+@pytest.mark.parametrize("fn", STATISTICS)
+def test_a_statistic_of_uncapped_sums_runs_as_duckdb_computes_it(fn):
+    report = _of_sums(fn, 10.0)
+    if fn.startswith("covar"):
+        # `COVAR_*` at one pair or a constant side is refused for itself (#6362).
+        assert all("stat_degenerate" in str(e) for e in report.errors), report.errors
+        return
+    assert not report.errors
+    n = 60
+    data = pa.table(
+        {
+            "g": [i % 7 for i in range(n)],
+            "h": [i % 3 for i in range(n)],
+            "x": [(i * 37 % 100) / 10 - 5 for i in range(n)],
+            "y": [(i * 53 % 100) / 10 - 5 for i in range(n)],
+        }
+    )
+    own, con = duckdb.connect(), sv.connect()
+    own.register("t", data)
+    con.put("t", data)
+    [(native,)] = own.sql(f"SELECT {fn}(a) FROM ({SUMS})").fetchall()
+    [row] = report.run(con, "duckdb").to_pylist()
+    assert math.isfinite(native) and math.isclose(row["s"], native, rel_tol=1e-9)
 
 
 @pytest.mark.parametrize("fn", ["var_pop", "stddev_pop"])

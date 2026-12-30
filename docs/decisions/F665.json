@@ -4,11 +4,11 @@
   "decided_by": "fable",
   "scope": "engines",
   "status": "in-force",
-  "summary": "#6362: under DuckDB's own verdict every CORR is refused by a check of its own, because DuckDB gives NaN for one pair or a constant side, where the plan's value is NULL, and for a side whose squared deviations underflow, where it is a number. COVAR_* is no longer refused there for its NULL cases, where DuckDB's values are the portable semantics'; an infinity stays the domain error's. A variance or covariance whose argument is finite in the reference and may be a NaN or an infinity on the engine, by the engine's own description of it, is refused for that. The translated routes' rows for the NULL cases of CORR and COVAR stand on all three engines, DuckDB's and Polars's with the written guard.",
+  "summary": "#6362: under DuckDB's own verdict every CORR is refused by a check of its own, because DuckDB gives NaN for one pair or a constant side, where the plan's value is NULL, and for a side whose squared deviations underflow, where it is a number. COVAR_* is no longer refused there for its NULL cases, where DuckDB's values are the portable semantics'; an infinity stays the domain error's. A variance or covariance whose argument is finite in the reference and may be a NaN or an infinity on the engine, by the engine's own description of it, is refused for that; a SUM of doubles over a group or a whole table counts as finite there without a row cap, where its values are within `ownSize`. The translated routes' rows for the NULL cases of CORR and COVAR stand on all three engines, DuckDB's and Polars's with the written guard.",
   "issues": [
     6362,
     6644
   ],
   "source": "fable-ruling-665-6362-corr-stays-refused-under-duckdbs-own-verdict-by-a-check-of-its-own-and-covar-is-cleared-from-its-facts.md",
-  "note": "Applies F295, F374, F520, F662 and U-2026-12-27-what-proved-means, completes F662's R7 and corrects its R3: a sample variance is held back where the engine may make its argument infinite. With amendments A to E."
+  "note": "Applies F295, F374, F520, F662 and U-2026-12-27-what-proved-means, completes F662's R7 and corrects its R3: a sample variance is held back where the engine may make its argument infinite. With amendments A to G; its E4 is withdrawn (F578, Correction A)."
 }

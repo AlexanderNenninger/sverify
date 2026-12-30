@@ -921,12 +921,33 @@ sum of up to `2⁶⁴` values below `2¹²⁸` overflows (`FloatBounds.StdModel.
 def ownSize : Nat := 2 ^ 128
 
 #guard ownSize > 10 ^ 38
+-- `three_mul_two_pow_le` in the core's codes: `2⁶⁴` such values add up to a finite double.
+#guard ((meanSize * 2 ^ 64 * (ownSize * 2 ^ 1074) : Nat) : Int) <
+  FloatCode.scaled (FloatCode.posInf - 1)
 
 /-- Does the size stay within `ownSize`? -/
 def smallSize (b : Bound) : Bool :=
   let small (x : Option Int) : Bool :=
     x.any fun c => (FloatCode.scaled c).natAbs ≤ ownSize * 2 ^ 1074
   small b.lo && small b.hi
+
+/-- `a` with an end that is missing or infinite at the largest finite double of its side. -/
+def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
+  { a with int := a.int.map fun b =>
+      ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
+        some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
+
+/-- What a description reads of an engine's own sums and means of doubles beside their sign:
+nothing, their size where it is known, or also that a sum over a table of any size is finite. -/
+inductive SumRead where
+  | sign | size | finite
+  deriving DecidableEq
+
+/-- Is the engine's own double `SUM` of the values `a` describes finite, whatever the table's size?
+No sum of up to `2⁶⁴` values within `ownSize` overflows (ruling 536, R4), and a `SUM` without a row
+cap is taken to add up no more (ruling 665, G1). -/
+def finiteSum (a : AVal) (m : Measure) : Bool :=
+  m.fn == .fsum && a.intsOnly && a.int.any smallSize
 
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
@@ -1055,10 +1076,10 @@ def _root_.Substrait.Expr.onEngine (recip : Bool) (same : Option (Expr → Bool)
 /-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
-`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` is
-`engineMeasure`'s, `same` `Expr.onEngine`'s. -/
+`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` says
+what is read of its sums (`finiteSum` of a group's or a whole table's alone), `same` `Expr.onEngine`'s. -/
 def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (sized : Bool) (same : Option (Expr → Bool)) :
+    (F : String → List Fact) (T : WindowKeys) (sized : SumRead) (same : Option (Expr → Bool)) :
     Rel → Option (List AVal)
   | .read _ | .values _ _ => none
   | .filter r c =>
@@ -1108,7 +1129,10 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
         else x.onEngine (divRecip es engine) same env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
-        else measure (arg own fs env m.arg) m ne r.maxRows
+        else
+          let a := arg own fs env m.arg
+          let v := measure a m ne r.maxRows
+          if sized == .finite && sizes && finiteSum a m then v.finitePart else v
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T sized same r
     let env := d.getD (ref r)
@@ -1127,8 +1151,8 @@ where
   /-- The engine's own value of a measure. Natively no check stops a sum that overflows, so a size
   is read only where none can (`smallSize`). -/
   measure (a : AVal) (m : Measure) (ne : Bool) (rows : Option Nat) : AVal :=
-    engineMeasure (sized && sizes && (same.isNone || (sizeBound a m rows).any smallSize)) trees a m
-      ne rows
+    engineMeasure (sized != .sign && sizes &&
+      (same.isNone || (sizeBound a m rows).any smallSize)) trees a m ne rows
   /-- The reference's description, natively with the size of a table, as `Rel.mayIssues`. -/
   ref (r : Rel) : List AVal := r.aeval cat A F T same.isSome
   /-- Natively, is every call the reference's? A translated route writes them so. -/
@@ -1158,7 +1182,7 @@ where
 
 /-- `engineDesc`, by the reference's description where the values are the reference's. -/
 def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : Bool := false)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : SumRead := .sign)
     (same : Option (Expr → Bool) := none) : List AVal :=
   (engineDesc es engine cat A F T sized same r).getD (r.aeval cat A F T same.isSome)
 
@@ -1552,12 +1576,6 @@ def jumpsExact (es : List EngineProfile) (engine : String) (cols : List Kind) (e
 def _root_.Substrait.AVal.finiteEnds (a : AVal) : Bool :=
   a.int.any fun b => b.lo.any (FloatCode.negInf < ·) && b.hi.any (· < FloatCode.posInf)
 
-/-- `a` with an end that is missing or infinite at the largest finite double of its side. -/
-def _root_.Substrait.AVal.finitePart (a : AVal) : AVal :=
-  { a with int := a.int.map fun b =>
-      ⟨some (max (b.lo.getD FloatCode.negInf) (FloatCode.negInf + 1)),
-        some (min (b.hi.getD FloatCode.posInf) (FloatCode.posInf - 1))⟩ }
-
 /-- The part of an operand's size, one in this many, that `overflowRange` adds where the engine's
 value has no proved end. Not a bound: the additions of `n` values err by about `n · 2⁻⁵³` of
 their size, so by hand it covers a mean of up to `2⁴²` values, and no theorem says so. It is
@@ -1778,7 +1796,7 @@ means (`engineEnv`, `sized`). -/
 def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (i : Rel) :
     List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal :=
-  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := true))
+  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := .size))
 
 /-- The operations of an expression over the rows `input` tells of (`keptInput`) that keep their
 check on `engine` (`engineKept`). -/

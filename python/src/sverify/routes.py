@@ -848,8 +848,9 @@ _ONE_NONFINITE = (
 _OF_INFINITY = (
     "a variance or covariance reads a value made from a sum, mean or statistic of doubles, which "
     "may overflow to infinity on {engine}, although the exact value stays finite; its result is "
-    "then NaN: state bounds in `requires` that keep the columns well below the largest double, "
-    "about 1.8e308, or verify under the portable semantics"
+    "then NaN: state bounds in `requires` that keep each such sum or mean below about 1e38, with "
+    "a row cap (`sv.max_rows`) where a sum reads a table of any size, or verify under the "
+    "portable semantics"
 )
 
 
