@@ -1151,6 +1151,10 @@ class _TableSource(Pipeable, ABC):
 
     _forgets: ClassVar[bool] = False  # its snapshots and its deletes say what left
 
+    _least_integer: ClassVar[pa.DataType | None] = None
+    """The smallest integer type of the format, which holds a smaller one too, if it isn't
+    int8 (`SinkChange._reported`)."""
+
     def __init__(self, name: str, where: str | None, schema: pa.Schema | None = None):
         if where is not None:
             refuse_row_dependent(where, name)

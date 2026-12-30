@@ -270,7 +270,7 @@ and for an open deviation the fuzzed results that came out as it says. The table
 is written from the facts and from [fuzz.json](../probes/fuzz.json) on main.
 
 <!-- evidence:start -->
-Of the 147 facts, 107 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
+Of the 148 facts, 108 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 link cases of Spark's tests.
 
 | Fact | Status | Evidence | Spark's tests | Fuzz |
 |---|---|---|---|---|
@@ -335,6 +335,7 @@ Of the 147 facts, 107 on probe, 37 on fuzz, 2 on source, 1 on engine_test; 61 li
 | [guarded-column-lazy](spark-guarded-column-lazy.json) | no-finding | probe | none | — |
 | [ieee-arith-linux-x86-64](spark-ieee-arith-linux-x86-64.json) | no-finding | probe | none | — |
 | [ieee-arith-macos-arm64](spark-ieee-arith-macos-arm64.json) | no-finding | probe | none | — |
+| [ilike-past-ascii](spark-ilike-past-ascii.json) | shimmed | probe | none | — |
 | [implicit-casts](spark-implicit-casts.json) | no-finding | probe | 11 cases | — |
 | [in-subquery](spark-in-subquery.json) | decided | probe | none | — |
 | [int-abs](spark-int-abs.json) | no-finding | probe | 1 cases | — |
