@@ -1,0 +1,42 @@
+{
+  "id": "polars-struct-with-fields",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A field added by `struct.with_fields` holds a value once for the fields after it",
+  "verdict": "the bits of the value written out, on columns and inside a list's evaluation",
+  "area": "nested",
+  "options": [],
+  "constructs": [
+    "lambda"
+  ],
+  "settings": {
+    "engine": [
+      "in-memory",
+      "streaming"
+    ]
+  },
+  "description": [
+    "`pl.struct(x.alias(\"e\")).struct.with_fields(f(pl.field(\"e\")).alias(\"a\"))` adds the field `a`, which reads `e`, and a later `with_fields` reads both. The last field gives the same bits as the expression with `f(x)` written out at each place: on a column, in `list.eval` over the elements, in its `filter`, and in a list of lists, with NULL, NaN, infinities, both zeros, a subnormal, NULL lists and empty ones.",
+    "Polars computes every copy of an expression it is given, since sverify turns off its elimination of common subexpressions (#2210). An operand written twice doubles the size with each level of nesting (#6713)."
+  ],
+  "reference": "`Exprs.lambda_body` binds a repeated operand in a lambda this way, where a query's node adds a column (`Exprs.bind`).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-30",
+      "method": "probe",
+      "checked_by": "Claude session silly-jang-f0eb09 (#6713)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/struct_with_fields.py",
+          "note": "two bound values, the second reading the first, over 20,000 doubles as a column, in 6,665 lists, in a filter's condition and in lists of lists; in memory and streaming, 1 and 4 threads, default and 64-row morsels"
+        }
+      ],
+      "notes": "Polars 2.2.0, macOS arm64."
+    }
+  ],
+  "issues": [
+    6713
+  ]
+}
