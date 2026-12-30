@@ -582,6 +582,12 @@ def exact(op: Any) -> Any:
             return _decimal(*_decimals.sum_digits((a.precision, a.scale)))
         case ops.Mean() if t.is_decimal() and (a := exact(op.arg)).is_decimal():
             return _decimal(*_decimals.avg_digits((a.precision, a.scale)))
+        # A function of doubles, and a sum or mean of them: Ibis's type is its decimal
+        # argument's, and its SQL's value a double (#6753).
+        case ops.MathUnary() | ops.Variance() | ops.StandardDev() if t.is_decimal():
+            return dt.float64
+        case ops.Sum() | ops.Mean() if t.is_decimal():
+            return dt.float64
     return _common_exact(branches, t) if branches else t
 
 

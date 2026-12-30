@@ -10,6 +10,7 @@ from decimal import Decimal as D
 import ibis
 import pytest
 
+import sverify as sv
 from sverify._lean_eval import LeanRaised, inline_tables, lean_values
 from sverify.engine import connect
 from sverify.ibis_substrait import Unsupported, to_substrait
@@ -52,6 +53,21 @@ CASES = [
             lambda t: t.select(r=(t.d + t.f).clip(lower=0, upper=t.f) + 1),
             lambda t: t.select(r=(t.d * t.f).clip(upper=0.5) / 2 > 0.1),
             lambda t: t.agg(r=(t.f + t.d).clip(lower=0).sum()),
+        )
+    ),
+    # #6753: Ibis's SQL casts a rounded double to the decimal of Ibis's type.
+    *(
+        ("#6753", NUMBERS, (d, f, 1.0), use)
+        for d, f in ((D("0.05"), 0.05), (D("-3.10"), 0.6), (None, 1.0), (D("999.00"), 0.996))
+        for use in (
+            lambda t: t.filter((t.d + t.f).round(2) * 3 * 10 == 3),
+            lambda t: t.select(r=(t.d + t.f).round(2) * 3),
+            lambda t: t.select(r=(t.d + t.f).floor() + t.d),
+            lambda t: t.select(r=(t.d * t.f).ceil() * 3),
+            lambda t: t.select(r=t.d.abs().sqrt().round(2) * 3),
+            lambda t: t.agg(r=(t.d + t.f).sum().round(2)),
+            lambda t: t.agg(r=(t.d + t.f).mean().floor()),
+            lambda t: t.select(r=(t.d + t.f).cast("!decimal(5, 2)") * 3),
         )
     ),
     ("#4340", STAMPS, ([NOON.replace(hour=0)],), lambda t: t.select(r=t.xs.contains(NOON.date()))),
@@ -97,3 +113,33 @@ def test_mixed_operands_compute_as_ibiss_sql_does(issue, t, row, build):
 def test_types_ibis_and_its_sql_part_on_are_refused(build, message):
     with pytest.raises(Unsupported, match=message):
         to_substrait(build(TEMPORAL))
+
+
+@pytest.mark.backend("duckdb", "polars", "spark")
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("empty", [False, True])
+def test_a_rounded_sum_of_a_decimal_and_a_double_is_ibiss_decimal(engine, empty, target):
+    """#6753: a filter on it kept other rows than Ibis's. Every engine gives DuckDB's cast."""
+    t = ibis.table({"i": "int64", "d": "decimal(18, 2)", "f": "float64"}, name="t")
+    small = [
+        (D("0.05"), 0.05),
+        (D("1.05"), 0.05),
+        (D("-3.10"), 0.6),
+        (None, 0.5),
+        (D("2.00"), None),
+    ]
+    # Doubles that hold no multiple of 0.01: the cast rounds their product with 100.
+    wide = [(D(0), 6389415913011519.0), (D(0), 96326925205158.1), (D("0.00"), -0.0)]
+    v = t.d + t.f
+    for q, rows in (
+        (t.filter(v.round(2) * 3 * 10 == 3).select("i"), small),
+        (t.select("i", r=v.round(2), l=v.floor(), c=v.ceil()), small + wide),
+    ):
+        data = [] if empty else [(i, *row) for i, row in enumerate(rows)]
+        con = connect("duckdb" if engine == "spark" else engine)
+        duck = connect()
+        for c in (con, duck):
+            c.create("t", t.schema(), data)
+        got = sv.verify(q).run(con, target, unverified=True).to_pylist()
+        want = duckdb_ibis(duck, q).to_pylist()
+        assert sorted(got, key=lambda r: r["i"]) == sorted(want, key=lambda r: r["i"])
