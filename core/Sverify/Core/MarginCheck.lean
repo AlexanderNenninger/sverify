@@ -249,19 +249,23 @@ def Rel.traceWin (cat : Catalog) : Rel → Nat → Option (Rel × Nat)
   | _, _ => none
 
 /-- The check of `x` against `y` in a filter over `i`: `x` a window's `SUM` or
-`AVG` of a column over the whole partition, `y` a column of the window's
+`AVG` of a column over the whole partition, `y` a constant or a column of the window's
 input. Per row, the partition's sum or mean against the row's `y`. -/
 def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   let jx ← match x with | .field j => some j | _ => none
-  let jy ← match y with | .field j => some j | _ => none
   let (w, a) ← i.traceWin cat jx
-  let (w', b) ← i.traceWin cat jy
-  guard (w == w')
+  -- `y` over the window's own columns.
+  let t ← match y with
+    | .field j => do
+      let (w', b) ← i.traceWin cat j
+      guard (w == w')
+      some (.field b)
+    | _ => if y.cols.isEmpty then some y else none
   let (r, part, sort, fns) ← match w with
     | .window r part sort fns => some (r, part, sort, fns)
     | _ => none
   let n := r.arity cat
-  guard (n ≤ a && b < n)
+  guard (n ≤ a && t.cols.all (· < n))
   let (m, s, frame) ← match fns[a - n]? with
     | some (.agg m s frame) => some (m, s, frame)
     | _ => none
@@ -273,14 +277,14 @@ def marginWin (cat : Catalog) (i : Rel) (x y : Expr) : Option MarginSite := do
   let sort' := if sort.isEmpty then part.map fun p => ({ col := p } : SortKey) else sort
   let w2 := Rel.window r part sort' [.agg m s frame, .agg { fn := .count, arg := .field xi } s frame,
     .agg { fn := .fsum, arg := (Expr.field xi).fabs } s frame]
-  some ⟨marginCount w2 (n + 3) n (.field b) (m.fn == .avg), jx, y, true, false⟩
+  some ⟨marginCount w2 (n + 3) n t (m.fn == .avg), jx, y, true, false⟩
 
 /-- **The margin check of a threshold filter**: the count of the groups (or
 rows, for a window's aggregate) that fail it, a plan of one row and one
 column. A filter over an aggregate whose condition compares a double `SUM`
 or `AVG` of a column (not `DISTINCT`, no `FILTER`) with a constant, or a
 filter comparing a window's `SUM` or `AVG` over the whole partition with a
-column of the window's input. `none` otherwise. -/
+constant or a column of the window's input. `none` otherwise. -/
 def Rel.marginSite (cat : Catalog) : Rel → Option MarginSite
   | .filter (.aggregate r gs ms) c => do
     -- Keys, counts, integer sums and extremes are exact on every engine. A variance,
@@ -370,10 +374,20 @@ private def finish (cond : Expr) (f : AggFn) : Rel :=
 #guard (Rel.filter (.emit (.window (.read "r") [0] []
   [.agg { fn := .avg, arg := .field 1 } [] ⟨false, .unboundedPreceding, .unboundedFollowing⟩]) [0, 1, 2])
   (.bin .lt (.field 2) (.field 1))).marginCheck exCat |>.isSome
--- A running mean (a frame that ends at the row) has none.
+-- A partition's sum against a constant has one too (#6684), and one against the sum itself none.
+private def winSum (hi : FrameBound) (distinct : Bool := false) (c : Expr) : Rel :=
+  .filter (.window (.read "r") [0] []
+    [.agg { fn := .fsum, arg := .field 1, distinct } [] ⟨false, .unboundedPreceding, hi⟩]) c
+#guard [.bin .lt (Expr.dlit 0.5) (.field 2), .un .not (.bin .lt (.field 2) (Expr.dlit 0.5)),
+    .bin .eq (.field 2) (.un .itof (.lit (.int 1)))].all fun c =>
+  ((winSum .unboundedFollowing false c).marginSite exCat).any fun s => s.win && s.thr.cols.isEmpty
+#guard ((winSum .unboundedFollowing false (.bin .lt (.field 2) (.field 2))).marginCheck exCat).isNone
+#guard ((winSum .unboundedFollowing true (.bin .lt (.field 2) (Expr.dlit 0.5))).marginCheck exCat).isNone
+-- A running mean or sum (a frame that ends at the row) has none.
 #guard (Rel.filter (.window (.read "r") [0] []
   [.agg { fn := .avg, arg := .field 1 } [] ⟨false, .unboundedPreceding, .preceding 0⟩])
   (.bin .lt (.field 2) (.field 1))).marginCheck exCat |>.isNone
+#guard ((winSum (.preceding 0) false (.bin .lt (.field 2) (Expr.dlit 0.5))).marginCheck exCat).isNone
 -- The finish a lowering writes for a `SUM` of doubles (#341): a guarded sum, the maximum and the minimum, and a
 -- `CASE` on the extremes; the threshold on it has the check, and a `CASE` whose condition reads the
 -- sum has none.

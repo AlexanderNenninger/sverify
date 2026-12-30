@@ -207,6 +207,43 @@ def test_a_row_against_its_partitions_mean(engine):
         r.run(near, engine)
 
 
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize("fn", ["sum", "avg"])
+@pytest.mark.parametrize("over", ["PARTITION BY k", ""])
+def test_a_partitions_sum_against_a_constant(over, fn, semantics):
+    """`w > 0.5` keeps a partition by the engine's sum, as `x > w` does (#6684)."""
+    r = sv.verify(
+        f"SELECT k, x FROM (SELECT k, x, {fn}(x) OVER ({over}) AS w FROM t) WHERE w > 0.5",
+        tables={"t": {"k": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x BETWEEN -100 AND 100"]},
+        semantics=semantics,
+    )
+    assert r.verdict != sv.Verdict.UNPROVED and len(r._margin_checks) == 1
+
+    def run(xs: list[float | None]) -> list[dict]:
+        con = sv.connect("duckdb")
+        con.put("t", pa.table({"k": pa.array([1] * len(xs), pa.int64()), "x": xs}))
+        return r.run(con, "duckdb").to_pylist()
+
+    assert len(run([2.0, 3.0, None])) == 3
+    assert run([0.125, 0.25]) == run([None, None]) == run([]) == []
+    # The mean and the sum of these are above 0.5, by less than their bound.
+    n = 1 if fn == "sum" else 3
+    with pytest.raises(PreconditionError, match="within its bound of the threshold 0.5"):
+        run([0.5 * n, 2.0**-54, 2.0**-54])
+
+
+def test_a_running_sum_against_a_constant_has_no_check():
+    """Its frame isn't the partition, so nothing bounds each row's sum (ruling 667 F)."""
+    r = sv.verify(
+        "SELECT k, x FROM (SELECT k, x, sum(x) OVER (PARTITION BY k ORDER BY i) AS w FROM t) "
+        "WHERE w > 0.5",
+        tables={"t": {"k": "BIGINT", "i": "BIGINT", "x": "DOUBLE"}},
+        requires={"t": ["x BETWEEN -100 AND 100", "i IS NOT NULL", sv.unique("i")]},
+    )
+    assert not r._margin_checks and r.route("duckdb").refused
+
+
 def test_an_input_not_pinned_to_a_version_warns_or_refuses(having, tmp_path):
     """The check and the plan read their inputs twice: an Arrow table, a
     resident table or a Delta/Iceberg scan at one version reads the same rows;
