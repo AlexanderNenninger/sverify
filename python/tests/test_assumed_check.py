@@ -187,7 +187,7 @@ GUARDED = {
 }
 
 
-def _divisors(*ds: float | None) -> sv.Connection:
+def _divisors(*ds: float | None):
     con = connect()
     rows = [{"id": i, "d": d, "l": [d]} for i, d in enumerate(ds)]
     schema = pa.schema([("id", pa.int64()), ("d", pa.float64()), ("l", pa.list_(pa.float64()))])
