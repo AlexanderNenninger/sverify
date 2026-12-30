@@ -37,7 +37,8 @@ class Job:
     new job, with the bound and the policy given."""
 
     def __init__(self, root: Path, engine: str = "duckdb", policy: Any = "quarantine") -> None:
-        self.src, self.out, self.engine, self.policy = str(root / "in"), str(root / "out"), engine, policy
+        self.src, self.out = str(root / "in"), str(root / "out")
+        self.engine, self.policy = engine, policy
         write_deltalake(self.src, rows((6, 0), (7, 1)))
         self.refresh()
         self.add((8, 4.5))
@@ -47,9 +48,7 @@ class Job:
     def make(self, late: str | None = "PT1H", policy: Any = None, ids: bool = False) -> Any:
         bound = [] if late is None else [sv.arrives_within("ts", late)]
 
-        @sv.transform(
-            requires={"t": [sv.unique("id"), *bound]}, on_violation=policy or self.policy
-        )
+        @sv.transform(requires={"t": [sv.unique("id"), *bound]}, on_violation=policy or self.policy)
         def hourly(t: Any) -> Any:
             n = t.id.count() if ids else t.count()
             return t.group_by(hour=t.ts.truncate("h")).aggregate(n=n)
