@@ -235,6 +235,44 @@ def test_a_quarantine_over_a_struct_is_refused_by_name(query, nulls, spark):
     src.pipe(sv.sql(query, name="w")).refresh(engine=spark)
 
 
+MAPS = {
+    "map": (pa.map_(pa.string(), pa.int64()), [("k", 1)]),
+    "list": (pa.list_(pa.map_(pa.string(), pa.int64())), [[("k", 1)]]),
+    "struct": (pa.struct([("m", pa.map_(pa.string(), pa.int64()))]), {"m": [("k", 1)]}),
+}
+
+
+@pytest.mark.parametrize("kind", MAPS)
+@pytest.mark.parametrize("policy", ["error", "quarantine", "hold"])
+def test_a_map_that_nothing_reads(tmp_path, kind, policy, spark):
+    """Spark compares no maps, and a quarantine tells rows apart by every column: refused at
+    the first run, not at the first delete (#6663). Otherwise a delete goes on."""
+    deltalake = pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink, DeltaSource
+
+    arrow, value = MAPS[kind]
+    rows = pa.table({"id": pa.array([1, 2], pa.int64()), "c": pa.array([value, value], arrow)})
+    path, out = str(tmp_path / "t"), str(tmp_path / "out")
+    deltalake.write_deltalake(path, rows)
+    step = sv.transform(requires={"t": [_.id > 0]}, on_violation=policy)(lambda t: t.select("id"))
+
+    def refreshed(engine):
+        job = DeltaSource(path, name="t").pipe(step).write(DeltaSink(out))
+        job.refresh(engine=engine)
+        return sorted(r["id"] for r in deltalake.DeltaTable(out).to_pyarrow_table().to_pylist())
+
+    assert refreshed("duckdb") == [1, 2]
+    if policy != "error":
+        for _i in range(2):  # over the sink that another engine filled, which stays as it is
+            with pytest.raises(UnsupportedError, match='column `c` .*map.*"error"'):
+                refreshed(spark)
+        assert deltalake.DeltaTable(out).version() == 0
+        return
+    assert refreshed(spark) == [1, 2]
+    deltalake.DeltaTable(path).delete("id = 1")
+    assert refreshed(spark) == [2]
+
+
 @pytest.mark.parametrize("nulls", [False, True])
 def test_a_source_with_only_nested_columns_is_refused_by_name(nulls, spark):
     """No plain column can carry the count of its rows (ruling 656 A4)."""

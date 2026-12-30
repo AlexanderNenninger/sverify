@@ -111,7 +111,7 @@ from sverify._plan_read import (
 )
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
-from sverify._run_schema import table_problems
+from sverify._run_schema import null_message, table_problems
 from sverify._scan import Native, Scan, ScanSnapshot, misfit
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
@@ -179,6 +179,7 @@ from sverify.contracts import (
     register_facts,
     register_view,
     table_facts,
+    verify,
     view_contract,
 )
 from sverify.contracts import (
@@ -213,6 +214,7 @@ from sverify.report import (
     Report,
     _assumption,
     _not_true,
+    proved_not_null,
     refuse_schema,
     table_holds,
     violating_rows,
@@ -795,7 +797,19 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
     """Refuse rows of `tables` that differ from the schema `plan` was verified
     for (`sverify._run_schema`): a NULL in a non-null column, a changed type, an
     integer outside its declared width (D46)."""
-    if bad := table_problems(json.loads(plan), tables):
+    _refuse_unlike(table_problems(json.loads(plan), tables), source)
+
+
+def _refuse_nulls(t: str, rows: pa.Table, stated: pa.Schema) -> None:
+    """Refuse `rows` of source `t` with a NULL in a column that the source itself, by its
+    schema `stated`, calls NOT NULL (#6661), as a new node over them does."""
+    counts = [(f.name, rows.column(f.name).null_count) for f in stated if not f.nullable]
+    if bad := "; ".join(null_message(c, n) for c, n in counts if n):
+        _refuse_unlike([f"table {t} differs from the schema the source states: {bad}"], t)
+
+
+def _refuse_unlike(bad: Sequence[str], source: str | None) -> None:
+    if bad:
         raise PreconditionError(
             "; ".join(bad)
             + ": refused before the run. Declare the column as it is in the transform "
@@ -3835,6 +3849,10 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
+        if self.not_null and isinstance(query, ir.Table):
+            # Proved of the earlier schemas: a source column may be NULL now (#6662).
+            report = verify(query, semantics=self.semantics, counterexamples=0)
+            self.not_null = proved_not_null(report) if report._proved else []
         self._joined = None
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
@@ -5112,6 +5130,15 @@ class Pipeline:
             return
         store = self.store
         for t, src in self.sources.items():
+            if self._quarantining(t) and not isinstance(src, StaticSource):
+                # Told apart by every column at its first delete, so asked now (ruling 669).
+                try:
+                    store.refuse_uncompared(self.con.schema(t))
+                except UnsupportedError as e:
+                    raise UnsupportedError(
+                        f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
+                        'on_violation="error", which leaves out a column that nothing reads'
+                    ) from e
             table = self.con.get(t)
             if isinstance(table, Scan) and t not in self.inputs and not self._engines_read(table):
                 # Held as files the views' engine cannot read (#2907): sealed as rows.
@@ -5128,15 +5155,7 @@ class Pipeline:
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
-            try:
-                state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
-            except UnsupportedError as e:
-                if not self._quarantining(t):
-                    raise
-                raise UnsupportedError(
-                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
-                    'on_violation="error", which leaves out a column that nothing reads'
-                ) from e
+            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 
@@ -6171,6 +6190,7 @@ class Pipeline:
                     snap = batch.snapshot
                     if snap is None or batch.changes is not None:
                         snap = read(src.snapshot, batch.end).table
+                    _refuse_nulls(t, arrow_of(snap), batch.schema or snap.schema)
                     entry = SourceRefresh(
                         t,
                         start,
