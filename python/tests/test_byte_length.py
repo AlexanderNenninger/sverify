@@ -38,8 +38,9 @@ def test_the_bytes_of_a_string(engine: str) -> None:
     out = _run(sv.verify(query, tables={"t": {"s": "string"}}), t, engine)
     assert out.schema.field("n").type == out.schema.field("o").type == pa.int64()
     want = {s: None if s is None else len(s.encode()) for s in TEXTS}
+    # `least` skips a NULL.
     got = {r["s"]: (r["n"], r["o"], r["big"]) for r in out.to_pylist()}
-    assert got == {s: (n, n, None if n is None else n * 10**10) for s, n in want.items()}
+    assert got == {s: (n, n, (1000 if n is None else n) * 10**10) for s, n in want.items()}
     query = "SELECT SUM(strlen(s)) AS n FROM t WHERE strlen(s) > 1"
     total = _run(sv.verify(query, tables={"t": {"s": "string"}}), t, engine)
     assert total.to_pylist() == [{"n": sum(n for n in want.values() if n and n > 1)}]
