@@ -22,7 +22,10 @@ ENGINES = [*DUCKDB_POLARS, pytest.param("spark", marks=pytest.mark.spark)]
 INT = pa.int64()
 
 
-def table(rows: Sequence[Mapping[str, int | None]], *names: str, null: tuple[str, ...] = ()) -> pa.Table:
+Rows = Sequence[Mapping[str, int | None]]
+
+
+def table(rows: Rows, *names: str, null: tuple[str, ...] = ()) -> pa.Table:
     """`rows` in the INT columns `names`, those in `null` nullable."""
     schema = pa.schema([pa.field(n, INT, n in null) for n in names])
     return pa.table([pa.array([r.get(n) for r in rows], INT) for n in names], schema=schema)
