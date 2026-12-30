@@ -1207,7 +1207,7 @@ theorem margin_row_cols {row : Row} {k s : Nat} {t : Expr} {v a tc : Int} {n : N
   refine Expr.eval_congr_cols _ fun i hi => ?_
   have hi' : i < k + 2 := by
     simp [marginFlag, Expr.cols] at hi; omega
-  simp only [marginCols, List.map_cons, List.map_nil, Expr.eval, h1, Bool.false_eq_true, if_false]
+  simp only [marginCols, List.map_cons, List.map_nil, Expr.eval, h1, Bool.false_eq_true, ite_false]
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
   rcases Nat.lt_or_ge i k with hik | hik
   · rw [List.getElem?_append_left (by omega), List.getElem?_append_left (by omega)]
