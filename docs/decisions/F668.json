@@ -6,11 +6,15 @@
   "status": "in-force",
   "summary": "#6666: a changed `arrives_within` never opens a bucket that the sink's record names final. A node computed again over such a sink takes the record's final buckets, its count of expired rows and the watermark's floor as a resumed one does, whatever the reason it is computed again, so a delete from such a bucket is an expiry and the sink keeps the rows. Where `arrives_within` is removed, a change of those buckets stops with `SinkKept`. A bucket column under another name stops too, since the record can't tell a rename from other buckets.",
   "issues": [
-    6666
+    6666,
+    6693
   ],
   "amends": [
     "F464"
   ],
+  "amended_by": [
+    "F671"
+  ],
   "source": "fable-ruling-668-6666-a-changed-arrives-within-never-opens-a-bucket-that-the-sinks-record-names-final.md",
-  "note": "Applies F664 and F468. It corrects F464's amendment B in one point (B1): the recompute is complete at the recorded versions, and what keeps late and expired rows out afterwards is the record's final buckets, not the new node's arrival check. Declined: stopping whenever a bound widens, which stops jobs that lost nothing. Amended 2026-12-30 (amendment A): a row of a final bucket that a later row of its key set aside is out of that bucket once the node is computed again, as in a new node. Both rows are still in the source and the quarantine names them, so nothing is lost, and F569's exception is a running job's alone. A renamed bucket column keeps the stop, with one text for both causes. Amended again the same day (amendment B): so does a query without the column, such as a total, whether `arrives_within` stays or goes, since nothing can then tell which stored rows are final. No entry in `MEANING_CHANGES`, and buckets that left a sink under an earlier release aren't looked for (F573)."
+  "note": "Applies F664 and F468. It corrects F464's amendment B in one point (B1): the recompute is complete at the recorded versions, and what keeps late and expired rows out afterwards is the record's final buckets, not the new node's arrival check. Declined: stopping whenever a bound widens, which stops jobs that lost nothing. Amended 2026-12-30 (amendment A): a row of a final bucket that a later row of its key set aside is out of that bucket once the node is computed again, as in a new node. Both rows are still in the source and the quarantine names them, so nothing is lost, and F569's exception is a running job's alone. A renamed bucket column keeps the stop, with one text for both causes. Amended again the same day (amendment B): so does a query without the column, such as a total, whether `arrives_within` stays or goes, since nothing can then tell which stored rows are final. No entry in `MEANING_CHANGES`, and buckets that left a sink under an earlier release aren't looked for (F573). Ruling 671's amendment B keeps the stop of #6693: once rows of a final bucket have expired, a node without `arrives_within` can't go on in that sink, also where new rows are all in open buckets. The stop stays at the first batch, since the build reads the count only where it computes the node again."
 }

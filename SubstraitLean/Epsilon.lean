@@ -806,8 +806,9 @@ def colEps (es : List EngineProfile) (engine : String) (cat : Catalog) (A : Stri
   | .aggregate r gs ms => (colEps es engine cat A F T r).map fun cs =>
       let env := r.aeval cat A F T
       let held := r.polarsHeldOver cat
-      let keys := gs.all fun g => exactP (exprEps es engine env cs g held)
-      keepIf keys <| gs.map (fun _ => some (0, true)) ++ ms.map fun m => do
+      -- A key keeps its own error: one that is not exact may give other groups as well.
+      let keys := gs.map fun g => exprEps es engine env cs g held
+      keepIf (keys.all exactP) <| keys ++ ms.map fun m => do
         -- An order or a `DISTINCT` by values that are not the reference's: other rows count,
         -- or come first, and no bound holds of the result.
         guard <| (Measure.decides { m with filter := none }).all fun e =>
@@ -918,18 +919,38 @@ def sizeBound (a : AVal) (m : Measure) (rows : Option Nat) : Option Bound := do
   let most : Int := (meanSize * n * size + 1 : Nat)
   return ⟨some (FloatCode.codeLo (-most)), some (FloatCode.codeHi most)⟩
 
+/-- The most values a sum is taken to add up, where no row cap says so (ruling 536, R4). -/
+def ownRows : Nat := 2 ^ 64
+
 /-- The size of a sum or mean that is read where no check stops an overflow of the sum itself: no
-sum of up to `2⁶⁴` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
+sum of up to `ownRows` values below `2¹²⁸` overflows (`FloatBounds.StdModel.TreeSum.fitSum`,
 `three_mul_two_pow_le`; ruling 536, R4). Every integer and decimal type fits. -/
 def ownSize : Nat := 2 ^ 128
 
 #guard ownSize > 10 ^ 38
+-- `three_mul_two_pow_le` in the core's codes: `ownRows` such values add up to a finite double.
+#guard ((meanSize * ownRows * (ownSize * 2 ^ 1074) : Nat) : Int) <
+  FloatCode.scaled (FloatCode.posInf - 1)
 
 /-- Does the size stay within `ownSize`? -/
 def smallSize (b : Bound) : Bool :=
   let small (x : Option Int) : Bool :=
     x.any fun c => (FloatCode.scaled c).natAbs ≤ ownSize * 2 ^ 1074
   small b.lo && small b.hi
+
+/-- What a description reads of an engine's own sums and means of doubles beside their sign:
+nothing, their size where the plan caps the rows, or the size of a sum over any table
+(`rowsOfAny`). -/
+inductive SumRead where
+  | sign | size | anyTable
+  deriving DecidableEq
+
+/-- The rows that a double `SUM` of the values `a` describes, over at most `cap` rows, is taken to
+add up: the cap, or `ownRows` without one (ruling 665, H1).
+Only where the values are within `ownSize`, so that no such sum overflows. -/
+def rowsOfAny (a : AVal) (m : Measure) (cap : Option Nat) : Option Nat :=
+  if m.fn == .fsum && a.intsOnly && a.int.any smallSize then some (min ownRows (cap.getD ownRows))
+  else none
 
 /-- What an engine's own value of the measure `m` may be over a group of at most `rows` rows,
 from the description `a` of its argument's values there. A double `SUM` is at least its smallest
@@ -1058,10 +1079,11 @@ def _root_.Substrait.Expr.onEngine (recip : Bool) (same : Option (Expr → Bool)
 /-- What `engine`'s own values of the columns of a plan may be: `Rel.aeval` with the engine's
 measures (`engineMeasure`) and its own value of every expression over them
 (`Expr.engineAbs`). `none` where every value is the reference's (`colEps` gives `0`), which
-`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` is
-`engineMeasure`'s, `same` `Expr.onEngine`'s. -/
+`Rel.aeval` describes with the facts of its rows; those facts are used nowhere else. `sized` says
+what is read of its sums (`rowsOfAny` of a group's or a whole table's alone), `same`
+`Expr.onEngine`'s. -/
 def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (sized : Bool) (same : Option (Expr → Bool)) :
+    (F : String → List Fact) (T : WindowKeys) (sized : SumRead) (same : Option (Expr → Bool)) :
     Rel → Option (List AVal)
   | .read _ | .values _ _ => none
   | .filter r c =>
@@ -1111,7 +1133,11 @@ def engineDesc (es : List EngineProfile) (engine : String) (cat : Catalog) (A : 
         else x.onEngine (divRecip es engine) same env
       some <| gs.zipIdx.map (fun (g, i) => val i g) ++ ms.zipIdx.map fun (m, i) =>
         if d.isNone && zs.getD (gs.length + i) false && alike m.arg then m.abs env fs ne r.maxRows
-        else measure (arg own fs env m.arg) m ne r.maxRows
+        else
+          let a := arg own fs env m.arg
+          match (if sized == .anyTable && sizes then rowsOfAny a m r.maxRows else none) with
+          | some n => engineMeasure true trees a m ne (some n)
+          | none => measure a m ne r.maxRows
   | .window r _ _ fns =>
     let d := engineDesc es engine cat A F T sized same r
     let env := d.getD (ref r)
@@ -1130,8 +1156,8 @@ where
   /-- The engine's own value of a measure. Natively no check stops a sum that overflows, so a size
   is read only where none can (`smallSize`). -/
   measure (a : AVal) (m : Measure) (ne : Bool) (rows : Option Nat) : AVal :=
-    engineMeasure (sized && sizes && (same.isNone || (sizeBound a m rows).any smallSize)) trees a m
-      ne rows
+    engineMeasure (sized != .sign && sizes &&
+      (same.isNone || (sizeBound a m rows).any smallSize)) trees a m ne rows
   /-- The reference's description, natively with the size of a table, as `Rel.mayIssues`. -/
   ref (r : Rel) : List AVal := r.aeval cat A F T same.isSome
   /-- Natively, is every call the reference's? A translated route writes them so. -/
@@ -1161,7 +1187,7 @@ where
 
 /-- `engineDesc`, by the reference's description where the values are the reference's. -/
 def engineEnv (es : List EngineProfile) (engine : String) (cat : Catalog) (A : String → List AVal)
-    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : Bool := false)
+    (F : String → List Fact) (T : WindowKeys) (r : Rel) (sized : SumRead := .sign)
     (same : Option (Expr → Bool) := none) : List AVal :=
   (engineDesc es engine cat A F T sized same r).getD (r.aeval cat A F T same.isSome)
 
@@ -1867,7 +1893,7 @@ means (`engineEnv`, `sized`). -/
 def keptInput (es : List EngineProfile) (engine : String) (cat : Catalog)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (i : Rel) :
     List AVal × Option (List AVal × List (Option (Rat × Bool)) × List Bool) × List AVal :=
-  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := true))
+  (i.aeval cat A F T, inputEps es engine cat A F T i, engineEnv es engine cat A F T i (sized := .size))
 
 /-- The operations of an expression over the rows `input` tells of (`keptInput`) that keep their
 check on `engine` (`engineKept`). -/
@@ -2745,6 +2771,26 @@ def epsilonCore (es : List EngineProfile) (P : Parsed) : Except String Json := d
   return Json.mkObj (known.filter (fun (n, _) => !winCols.any (·.1 == n)) ++ winCols ++
     marked.filter fun (n, _) => !known.any (·.1 == n) && !winCols.any (·.1 == n))
 
+/-- The output columns of the plan as the user names them, each with its kind. -/
+def outputCols (plan : Plan) (cat : Catalog) : List (String × Kind) :=
+  let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
+  (if plan.names.length == kinds.length then plan.names
+    else (List.range kinds.length).map (s!"#{·}")).zip kinds
+
+/-- The output columns that hold a double inside a list or a struct and may differ from the
+reference's on `engine`: their error is not zero, or not known (`colEps`). No bound is
+stated for such a column as a whole, so none of them meets a stated tolerance (#6668). -/
+def openNested (es : List EngineProfile) (P : Parsed) (engine : String) : List String :=
+  match P.I? with
+  | none => []
+  | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    let nested := (outputCols plan cat).zipIdx.filter fun ((_, k), _) =>
+      (k matches .list _ | .struct _) && k.mayDouble
+    if nested.isEmpty then [] else
+      let cs? := colEps es engine cat A F T root
+      nested.filterMap fun ((name, _), i) =>
+        if (cs?.bind (·.getD i none)).any (·.1 == 0) then none else some name
+
 /-- `epsilonCore`'s answer, with an entry for every double output column it leaves out
 (#2573, ruling 283 E1): the column's error as `colEps` gives it, the largest over the engines
 (zero where every engine computes it exactly: a maximum, a passed-through input), and no bound
@@ -2752,14 +2798,11 @@ where an engine's `colEps` gives none. An unhandled shape means no bound, never 
 def epsilon (es : List EngineProfile) (P : Parsed) : Except String Json := do
   let core ← epsilonCore es P
   let some ⟨fp32, plan, cat, A, F, _, root, T⟩ := P.I? | return core
-  let kinds := (Write.relKinds (Write.planSchemas plan) cat plan.root).map Write.WKind.toKind
-  let names := if plan.names.length == kinds.length then plan.names
-    else (List.range kinds.length).map (s!"#{·}")
   let present : List String := match core with
     | .obj kvs => kvs.toList.map (·.1)
     | _ => []
   let perEngine := es.map fun E => (E.name, colEps es E.name cat A F T root)
-  let extra := ((names.zip kinds).zipIdx).filterMap fun ((name, k), i) =>
+  let extra := (outputCols plan cat).zipIdx.filterMap fun ((name, k), i) =>
     if k != .float || present.contains name then none
     else some (name, columnJson fp32
       (perEngine.map fun (n, cs?) => (n, cs?.bind (·.getD i none))))
