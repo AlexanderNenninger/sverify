@@ -1201,7 +1201,8 @@
     "evidence": "tested",
     "facts": [
      "duckdb-corr",
-     "duckdb-stat-degenerate-pairs"
+     "duckdb-stat-degenerate-pairs",
+     "duckdb-stat-arg-types"
     ],
     "group": "agg.stat",
     "issue": 1985,
@@ -10912,7 +10913,8 @@
       "issue": 1985,
       "tested": [
        "duckdb-corr",
-       "duckdb-stat-degenerate-pairs"
+       "duckdb-stat-degenerate-pairs",
+       "duckdb-stat-arg-types"
       ]
      },
      "q": {
