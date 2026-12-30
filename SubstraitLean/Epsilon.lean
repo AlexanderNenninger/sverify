@@ -2365,12 +2365,13 @@ def ownDivisionOf (own : String) (es : List EngineProfile) : List EngineProfile 
   es.map fun ep => if ep.name != own then ep else
     { ep with obs := ep.obs.map fun (g, o, row) =>
         (g, o, if g == some "fp.div" && o == "rounding" && row.shim.isSome
-          then { ObsRow.approxWithin "plan" [] with evidence := row.evidence } else row) }
+          then { row with cls := .approx, q := { floats := .within "plan" }, shim := none, shimText := "" }
+          else row) }
 
 #guard !divRecip builtinEngines "polars" && divRecip (ownDivisionOf "polars" builtinEngines) "polars"
 #guard ((ownDivisionOf "polars" builtinEngines).filterMap fun ep =>
   (ep.obs.row? "fp.div" "rounding").bind fun r =>
-    if r.cls == .approx then some ep.name else none) == ["polars"]
+    if r.cls == .approx && r.wf && r.rerun.isSome then some ep.name else none) == ["polars"]
 #guard ["duckdb", "spark"].all fun own =>
   ["duckdb", "polars", "spark"].all fun e => !divRecip (ownDivisionOf own builtinEngines) e
 

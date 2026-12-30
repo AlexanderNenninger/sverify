@@ -45,9 +45,10 @@ def test_a_jump_of_a_quotient_is_refused_under_polars_own_semantics(name):
     query = t.filter(t.x // 49.0 == 1.0) if name == "filter" else t.select(q=JUMPS[name][0](t))
     report = sv.verify(query, requires=REQUIRES, semantics="polars")
     # A floor of a quotient names its cause, the divisor Polars may hold as one value
-    # (ruling 441); a cast or a comparison has the generic threshold text.
-    floors = name in ("floor of a quotient", "filter")
-    cause = "may hold as one value" if floors else "rounds, casts or compares"
+    # (ruling 441); a cast, a comparison or a filter has the generic threshold text.
+    cause = (
+        "may hold as one value" if name == "floor of a quotient" else "rounds, casts or compares"
+    )
     with pytest.raises(sv.errors.RouteError, match=cause):
         report.run(con, "polars")
 
@@ -135,7 +136,11 @@ def _nested():
     return con
 
 
-@pytest.mark.parametrize("name", JUMPS_IN_LAMBDAS)
+#: `sign` reads its operand three times, in an expression too long for Polars to describe (#6713).
+LONG = pytest.param("sign", marks=pytest.mark.polars_uninspectable)
+
+
+@pytest.mark.parametrize("name", [*(n for n in JUMPS_IN_LAMBDAS if n != "sign"), LONG])
 def test_a_jump_in_a_lambda_runs_over_an_exact_quotient(name):
     """The rule holds wherever the function sits (#6669, ruling 670), and the lambda's quotient is
     exact as a column's is (#6687). Under Polars's own semantics it isn't."""

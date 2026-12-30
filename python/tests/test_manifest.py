@@ -369,6 +369,8 @@ def dividing_by_the_reciprocal(name: str) -> str:
     ]
     row |= {"cls": "approx", "shim": None, "shimText": ""}
     row["q"]["floats"] = {"within": {"bound": "plan"}}
+    shims = manifest["profile"]["shims"]
+    shims.remove(["exact_division", "expression"])
     return sealed(manifest)
 
 

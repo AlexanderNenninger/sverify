@@ -412,5 +412,5 @@ def test_a_route_lists_a_check_inside_a_lambda(beside):
         assert tuple(s for s in route.kept_checks if "infinity" in s) == stops
     con = sv.connect("duckdb")
     con.put("t", pa.table({"l": pa.array([[1e-310, 1.0]], pa.list_(pa.float64())), "d": [1.0]}))
-    with pytest.raises(Exception, match="infinite"):
+    with pytest.raises(sv.errors.PreconditionError, match="stays finite"):
         report.run(con, "polars")
