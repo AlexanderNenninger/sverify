@@ -129,6 +129,16 @@ def test_a_transferred_run_asks_the_engine_it_runs_on() -> None:
     assert route.refused and "the postcondition asks exact doubles" in str(route.why)
 
 
+def test_duckdbs_verdict_taken_to_spark_asks_sparks_doubles() -> None:
+    """The report judges DuckDB alone; the transferred run judges Spark."""
+    pytest.importorskip("pyspark")
+    for floats in (sv.within(abs=1e-6), sv.within(abs=1e-15)):
+        report = _own("duckdb", _sum, floats)
+        assert "spark" not in report._floats_on
+        assert bool(routes._floats_missed(report, "spark")) == (floats.abs == 1e-15)
+        assert "gave no verdict" not in str(report.route("spark").why)
+
+
 def test_an_own_verdict_is_judged_on_its_engine_alone() -> None:
     """Another engine that meets the tolerance says nothing of DuckDB's doubles."""
     report = _own("duckdb", _sum, "exact")
