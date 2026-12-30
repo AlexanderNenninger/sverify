@@ -358,6 +358,8 @@ OPEN_LISTS = [
     "[[NULL::DATE]]",
     "[NULL::VARCHAR, NULL][1]",
     "[[NULL::DATE]][1][1]",
+    "(NULL::INTEGER[])[1]",
+    "(NULL::SMALLINT[][])[1][1]",
 ]
 
 
@@ -373,6 +375,13 @@ def test_an_element_of_a_list_of_nulls_keeps_its_type(value, semantics):
     want, got = (con.sql(q) for q in (query, report.to_sql("duckdb")))
     assert got.types == want.types
     assert got.fetchall() == want.fetchall()
+
+
+@pytest.mark.parametrize("arg", ["(NULL::DOUBLE[])[1]", "(NULL::BIGINT[])[1]"])
+def test_a_maximum_over_an_element_of_a_null_list_is_refused(arg):
+    """Not proved first and refused when it runs: a measure's argument states no type (#6591)."""
+    with pytest.raises(sv.UnsupportedError, match="max of this type"):
+        sv.verify(f"SELECT max({arg}) AS o FROM t", tables={"t": {"id": "BIGINT"}})
 
 
 @pytest.mark.parametrize(

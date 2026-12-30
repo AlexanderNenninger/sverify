@@ -1012,7 +1012,10 @@ def declaredProjectBits (tables : Tables) (eb : ColBits) (ks : Thunk (List Kind)
         if (holdsDouble ks.get e || !e.readsField) && !e.isDouble ks bs then 32 else eb ks bs e
       else match intTagBits? ty with
         | some n =>
-          if holdsDouble ks.get e || result && e matches .ifThen .. then eb ks bs e else n
+          -- One that reads no column and has no kind is `NULL`, as an element of a `NULL` list.
+          let isNull := !e.readsField && e.kind ks.get == .other
+          if holdsDouble ks.get e && !isNull || result && e matches .ifThen .. then eb ks bs e
+          else n
         | none => eb ks bs e
     | none => eb ks bs e
 
