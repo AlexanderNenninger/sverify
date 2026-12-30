@@ -209,9 +209,13 @@ def test_a_renamed_bucket(tmp_path, policy, late):
     assert job.counts() == {0: 1, 1: 1, 4: 1}
 
 
+GONE = [{"name": "h"}, {"total": True}, {"name": "day", "unit": "D"}]
+"""Queries without the bucket column."""
+
+
 @pytest.mark.parametrize("policy", ["quarantine", "error"])
 @pytest.mark.parametrize("late", [None, "PT1H"])
-@pytest.mark.parametrize("change", [{"name": "h"}, {"total": True}, {"name": "day", "unit": "D"}])
+@pytest.mark.parametrize("change", GONE)
 def test_a_query_without_the_bucket_column(tmp_path, policy, late, change):
     """Also with the bound gone: without the column, no rule can tell the final rows."""
     job = Job(tmp_path, policy=policy)
@@ -222,13 +226,14 @@ def test_a_query_without_the_bucket_column(tmp_path, policy, late, change):
     assert job.counts() == {0: 1, 1: 1, 4: 1}
 
 
-def test_a_renamed_bucket_where_none_is_final(tmp_path):
+@pytest.mark.parametrize("late", [None, WIDE])
+@pytest.mark.parametrize("change", GONE)
+def test_a_query_without_the_bucket_column_where_none_is_final(tmp_path, late, change):
     job = Job(tmp_path)
-    for name in ("hour", "h"):
-        job.node = job.make(WIDE, name=name, out="-open")
-        job.node.refresh(engine=job.engine)
+    job.make(WIDE, out="-open").refresh(engine=job.engine)
+    job.make(late, **change, out="-open").refresh(engine=job.engine)
     stored = DeltaTable(job.out + "-open").to_pyarrow_table()
-    assert sorted(h.hour for h in stored["h"].to_pylist()) == [0, 1, 4]
+    assert sorted(stored["n"].to_pylist()) == ([1, 1, 1] if change == {"name": "h"} else [3])
 
 
 def test_two_sinks_at_different_records(tmp_path):
