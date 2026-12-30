@@ -144,6 +144,44 @@ def test_a_column_that_allows_null_before_the_first_refresh(
     ]
 
 
+@sv.transform(requires={"t": [sv.unique("id")]}, ensures=[sv.unique("id"), _.x.notnull()])
+def both(t: Any) -> Any:
+    return t.select("id", "x")
+
+
+@sv.transform(requires={"u": [_.x > 0]}, ensures=[_.id.notnull()])
+def beside(t: Any, u: Any) -> Any:
+    return t.select("id", "x")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("step", [both, beside])
+def test_the_second_proof_reads_the_whole_contract(tmp_path, engine, step) -> None:
+    """One of two postconditions falls, which was a raw `TypeError`; and a precondition on a
+    table that the query doesn't read, a `ValueError` (#6695)."""
+    ok = {"id": 2, "x": 2}
+    source = Given(
+        table([ONE], "id", "x"),
+        table([ONE, ok], "id", "x", null=("x",)),
+        table([ONE, ok, {"id": 3, "x": None}], "id", "x", null=("x",)),
+        feed=False,
+    )
+    other = Given(table([ONE, ok, {"id": 3, "x": 3}], "id", "x"), feed=False)
+    other.name = "u"
+    job = step(source, *([] if step is both else [other])).write(DeltaSink(tmp_path / "o"))
+    source.at = 1
+    job.refresh(engine=engine)
+    schema = pa.schema(DeltaTable(tmp_path / "o").schema().to_arrow())
+    assert [schema.field(c).nullable for c in ("id", "x")] == [False, step is not both]
+    source.at = 2
+    if step is both:
+        with pytest.raises((PreconditionError, PostconditionError)):
+            job.refresh(engine=engine)
+    else:
+        job.refresh(engine=engine)
+    assert DeltaTable(tmp_path / "o").to_pyarrow_table().num_rows == (2 if step is both else 3)
+
+
 def hourly(policy: Any) -> Any:
     @sv.transform(
         requires={"t": [sv.arrives_within("ts", "PT1H")]},

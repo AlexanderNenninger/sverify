@@ -3848,19 +3848,25 @@ class IncrementalView:
         (#6662, #6695). Returns the guarantees that no longer hold, and the report on all."""
         if not isinstance(query, ir.Table) or not (self.not_null or self.guarantees):
             return [], None
+        # A precondition on a table that the query doesn't read says nothing about its rows.
+        reads = {op.name for op in query.op().find(ops.DatabaseTable)}  # type: ignore[attr-defined]
+        requires = {t: cs for t, cs in self.requires.items() if t in reads}
         prove = functools.partial(
             verify,
             query,
-            requires=self.requires,
+            requires=requires,
             semantics=self.semantics,  # type: ignore[arg-type]
             counterexamples=0,
             on_inferred="off",
         )
         report = of_held = prove(ensures=self.guarantees)
         held = [report._holds(e) for e in report.ensures]
-        fell = [g for g, ok in zip(self.guarantees, held, strict=True) if not ok]
+        kept, fell = (
+            [g for g, ok in zip(self.guarantees, held, strict=True) if ok is want]
+            for want in (True, False)
+        )
         if fell:
-            of_held = prove(ensures=[g for g in self.guarantees if g not in fell])
+            of_held = prove(ensures=kept)
         self.not_null = proved_not_null(of_held) if of_held._proved else []
         return fell, report
 
