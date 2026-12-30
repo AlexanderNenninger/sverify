@@ -215,6 +215,67 @@ def test_a_second_job_commits_in_between(tmp_path, late):
     assert job.end() >= end and job.retention()["expired"] == 1
 
 
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize(
+    "change, final",
+    [
+        ("bucket renamed", False),  # refused over final buckets
+        *((c, f) for c in ("measure as text", "measure added") for f in (False, True)),
+    ],
+)
+def test_an_earlier_job_goes_on_after_a_changed_query(tmp_path, engine, change, final):
+    """While no bucket was final, the earlier job read the stored rows by its own columns: a raw
+    `KeyError` or `ArrowInvalid`, or a column of the other job's that stayed (#6704)."""
+
+    def job(changed: bool) -> Any:
+        @sv.transform(requires={"t": [sv.unique("id"), sv.arrives_within("ts", "PT1H")]})
+        def counted(t: Any) -> Any:
+            how = change if changed else ""
+            n: dict[str, Any] = {"n": t.count()}
+            if how == "measure as text":
+                n = {"n": t.count().cast("string")}
+            elif how == "measure added":
+                n["last"] = t.id.max()
+            return t.group_by(**{"h" if how == "bucket renamed" else "b": t.ts.truncate("h")}).agg(
+                **n
+            )
+
+        return counted(DeltaSource(tmp_path / "in", name="t")).write(DeltaSink(tmp_path / "out"))
+
+    def add(*given: tuple[int, float]) -> None:
+        at = pa.array([DAY + timedelta(hours=h) for _i, h in given], pa.timestamp("us"))
+        rows = pa.table({"id": pa.array([i for i, _h in given], pa.int64()), "ts": at})
+        write_deltalake(tmp_path / "in", rows, mode="append")
+
+    def stored() -> list[dict[str, Any]]:
+        rows = DeltaTable(tmp_path / "out").to_pyarrow_table().to_pylist()
+        return sorted(rows, key=lambda r: str(r.get("b", r.get("h"))))
+
+    def hours(*n: tuple[int, int]) -> list[dict[str, Any]]:
+        return [{"b": DAY + timedelta(hours=h), "n": k} for h, k in n]
+
+    add((1, 0), (2, 0.25), *([(3, 3.5)] if final else []))
+    first, second = job(False), job(True)
+    first.refresh(engine=engine)
+    want = hours((0, 2), (3, 1)) if final else hours((0, 2))
+    assert stored() == want
+    second.refresh(engine=engine)
+    assert stored() != want
+    first.refresh(engine=engine)
+    assert stored() == want
+    add((4, 3.75), (5, 5.5))
+    first.refresh(engine=engine)
+    want = hours((0, 2), (3, 2 if final else 1), (5, 1))
+    assert stored() == want
+    if change == "bucket renamed":  # by now a bucket is final
+        with pytest.raises(SinkKept, match="holds final buckets of b"):
+            second.refresh(engine=engine)
+    else:
+        second.refresh(engine=engine)
+    job(False).refresh(engine=engine)
+    assert stored() == want
+
+
 def test_two_sinks_whose_records_end_apart(tmp_path):
     """The later end decides for a job that writes both."""
     job = Job(tmp_path, "day", 30)
