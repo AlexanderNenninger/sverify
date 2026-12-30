@@ -88,3 +88,42 @@ def test_a_jump_of_a_double_aggregate_is_refused_where_its_bound_is_positive(mak
     con.put("t", pa.table({"x": [0.1] * ROWS}))
     with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
         report.run(con, "duckdb")
+
+
+LISTS = ibis.table({"l": "array<float64>", "ll": "array<array<float64>>"}, name="t")
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda t: t.l.map(lambda e: e / 49.0 >= 1.0), id="map"),
+        pytest.param(lambda t: t.l.filter(lambda e: e / 49.0 >= 1.0), id="filter"),
+        pytest.param(
+            lambda t: t.ll.map(lambda v: v.filter(lambda e: e / 49.0 >= 1.0)), id="nested"
+        ),
+    ],
+)
+def test_a_jump_in_a_lambda_is_refused_as_on_a_column(make):
+    """The rule holds wherever the function sits (#6669): an exact list isn't enough where the
+    lambda computes the double itself."""
+    pytest.importorskip("polars")
+    report = sv.verify(LISTS.select(q=make(LISTS)))
+    assert report.verdict is sv.Verdict.PROVED
+    with pytest.raises(sv.errors.RouteError, match="rounds, casts or compares"):
+        report.run(sv.connect(), "polars")
+
+
+def test_a_jump_of_an_exact_element_runs_in_a_lambda():
+    pytest.importorskip("polars")
+    con = sv.connect()
+    con.put(
+        "t",
+        pa.table(
+            {"l": [[0.5, 49.0]], "ll": [[[1.0]]]},
+            schema=pa.schema(
+                [("l", pa.list_(pa.float64())), ("ll", pa.list_(pa.list_(pa.float64())))]
+            ),
+        ),
+    )
+    report = sv.verify(LISTS.select(q=LISTS.l.map(lambda e: e >= 1.0)))
+    assert report.run(con, "polars").column("q").to_pylist() == [[False, True]]
