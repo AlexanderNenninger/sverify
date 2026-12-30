@@ -97,6 +97,55 @@ def test_a_value_of_a_nested_column_is_read(value):
     assert open_choices(read(plan)) == []
 
 
+ELEMENTS = {
+    "filter": lambda t: t.l.filter(lambda e: e > 2)[0],
+    "map": lambda t: t.l.map(lambda e: e + 1)[0],
+    "map to a double": lambda t: t.l.map(lambda e: e.cast("float64"))[0],
+    "filter of a map": lambda t: t.l.map(lambda e: e + 1).filter(lambda e: e > 2)[0],
+}
+
+
+@pytest.mark.parametrize("to", ["decimal(38, 0)", "decimal(18, 2)", "float64", "int32"])
+@pytest.mark.parametrize("element", ELEMENTS.values(), ids=ELEMENTS)
+def test_a_cast_of_a_lambdas_element_is_read(element, to):
+    """#6738: the overflow check of a sum has such a cast. A tie below it is still found."""
+    assert open_choices(read(_plan(T.select("id", v=element(T).cast(to))))) == []
+    tied = T.mutate(l=_.l.lag().over(ORDER))
+    v = element(tied).cast(to)
+    assert open_choices(read(_plan(tied.select("id", v=v)))) == ["a window"]
+    assert "a window that chooses rows" in open_choices(read(_plan(tied.filter(v.notnull()))))
+
+
+@pytest.mark.parametrize("function", ["sum", "min", "max", "mean"])
+@pytest.mark.parametrize("element", ELEMENTS.values(), ids=ELEMENTS)
+def test_a_measure_of_a_lambdas_element_is_read(element, function):
+    assert open_choices(read(_plan(T.agg(v=getattr(element(T), function)())))) == []
+
+
+def test_an_element_has_the_kind_of_a_column():
+    """A cast of a double to text, which the parser refuses of a column, stays refused of an
+    element that a `filter` keeps or a `transform` computes."""
+    t = ibis.table({"f": "array<float64>", "l": "array<int64>", "x": "float64"}, name="t")
+    kept, double = t.f.filter(lambda e: e > 0)[0], t.l.map(lambda e: e.cast("float64"))[0]
+    for v in (t.x, t.f[0], kept, double):
+        assert plan_choices(json.dumps(_plan(t.select(v=v.cast("string"))))) == (UNNAMED_CHOICE,)
+
+
+def test_an_element_whose_kind_the_parser_does_not_know_is_not_cast():
+    """The parser reads no TRY_CAST to a decimal, so it doesn't know this body's kind."""
+    tried = T.l.map(lambda e: e.try_cast("decimal(10, 2)"))[0]
+    assert plan_choices(json.dumps(_plan(T.select(v=tried)))) == ()
+    assert plan_choices(json.dumps(_plan(T.select(v=tried.cast("int32"))))) == (UNNAMED_CHOICE,)
+
+
+def test_a_cast_of_a_flat_column_of_an_unknown_type_stays_unread():
+    plan = _plan(T.select(v=T.id.cast("decimal(38, 0)")))
+    plan["relations"][0]["root"]["input"]["project"]["input"]["read"]["baseSchema"]["struct"][
+        "types"
+    ] = [{"binary": {}}] * len(T.columns)
+    assert plan_choices(json.dumps(plan)) == (UNNAMED_CHOICE,)
+
+
 @pytest.mark.parametrize("function", ["sum", "mean", "max", "median", "var"])
 def test_a_measure_of_a_struct_field_is_read(function):
     q = T.group_by("g").agg(v=getattr(_.s.d, function)())
@@ -262,6 +311,27 @@ def test_the_assumed_check_finds_its_choices(nested):
         # The rows stay numbered: the check and the run pick the same ones.
         assert r.run(_con(), "polars").to_pylist() == [{"q": 0 * 3 + 1 * 3 + 2}]
     assert any("a LIMIT in a statement of its own" in w for w in r.routes["polars"].warnings)
+
+
+@pytest.mark.parametrize("element", [ELEMENTS["filter"], ELEMENTS["map"]])
+def test_the_assumed_check_of_a_sum_of_elements_finds_its_choices(element):
+    """Over lists that are NULL or empty too, whose element is NULL."""
+    t = T.drop("s")
+    top = t.order_by("k").limit(7)
+    q = top.agg(q=(element(top) * 1).sum())
+    r = sv.verify(q, requires={"t": [_.id.notnull()]}, on_inferred="warn", counterexamples=0)
+    assert r._assumed_check is not None and r._assumed_choices() == ["a LIMIT"]
+    rows = pa.Table.from_pylist(
+        [{**_row(i), "l": x} for i, x in enumerate([[3], None, [], [4, 5]])],
+        schema=T.schema().to_pyarrow(),
+    )
+    want = {True: 7, False: 9}[element is ELEMENTS["filter"]]
+    for data, total in ((rows, want), (rows.slice(0, 0), None)):
+        con = sv.connect("polars")
+        con.put("t", data)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            assert r.run(con, "polars", unverified=True).to_pylist() == [{"q": total}]
 
 
 @pytest.mark.parametrize("readable", [True, False])
