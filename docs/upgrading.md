@@ -15,13 +15,15 @@ names the engine fact or upstream record behind its soundness fixes.
 
 A query that states `floats="exact"` or a tolerance for a sum, a mean or a variance of doubles can go from proved to unproved, and its run is then refused ([#6654](https://github.com/AlexanderNenninger/sverify/issues/6654)). This affects `semantics="duckdb"` and, under every semantics, such a sum used as a group key or held in a list. If the report names a tolerance that holds, state that one. Otherwise state `floats="plan"`, which claims nothing about that column.
 
-### A renamed time bucket column stops the refresh
+### A renamed time bucket column, or a removed `arrives_within`, stops the refresh
 
 If you rename or drop the time bucket column of a node with `arrives_within`, such as `hour` to `h` or to a count per day, and its sink already holds final buckets, the refresh now stops with `SinkKept` and writes nothing ([#6666](https://github.com/AlexanderNenninger/sverify/issues/6666)). Before, the node was computed again. It also stops if you remove `arrives_within` in the same step. Keep the earlier name in the node and rename the column where you read the sink, or write the node to a new sink and keep the old one as the record.
 
+With `on_violation="quarantine"` or `"hold"`, removing `arrives_within` also stops with `SinkKept` if the refresh would change a final bucket. 0.13.1 went on and could lose the bucket.
+
 ### Wrong rows that are already stored
 
-The upgrade computes no stored table again. A deleted row that DuckDB kept ([#6604](https://github.com/AlexanderNenninger/sverify/issues/6604)) or a wrong count from Polars ([#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)) stays until a source of the node next changes. To have the table right at once, write the node to a new sink and keep the old one. sverify doesn't look for final buckets that have already left a sink.
+The upgrade computes no stored table again. A deleted row that DuckDB kept ([#6604](https://github.com/AlexanderNenninger/sverify/issues/6604)) or a wrong count from Polars ([#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)) stays until a source of the node next changes. Rows that a Polars query without an aggregate lost, such as `t.select(k=ibis.literal(1))`, can stay missing after that too. Check the table with `refresh(audit=True)`, which stops with an `AuditError` if it is wrong. To have the table right at once, write the node to a new sink and keep the old one. sverify doesn't look for final buckets that have already left a sink.
 
 ## From 0.13.0 to 0.13.1
 

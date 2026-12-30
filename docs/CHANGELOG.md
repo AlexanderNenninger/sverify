@@ -2,7 +2,7 @@
 
 ## 0.13.2 (2026-12-30)
 
-0.13.2 fixes wrong results of 0.13.1 and adds no feature. Under `semantics="duckdb"`, a stated tolerance on doubles was reported as proved without a check. A stored table could lose a final time bucket, keep a deleted row or hold a count of 0. Upgrade if you state `floats` under `semantics="duckdb"`, change `arrives_within` on a node with a quarantine, have a struct or map column named `s` on DuckDB, or count tables on Polars that have only struct, map or binary columns. [Upgrading](upgrading.md#from-0131-to-0132) says what to expect.
+0.13.2 fixes wrong results of 0.13.1 and adds no feature. Under `semantics="duckdb"`, and for a sum in a list or a group key under every semantics, a stated tolerance on doubles was reported as proved without a check. A stored table could lose a final time bucket, keep a deleted row or hold a count of 0. Upgrade if you state `floats="exact"` or a tolerance for doubles, change `arrives_within` on a node with a quarantine, have a struct or map column named `s` on DuckDB, or count tables on Polars that have only struct, map or binary columns. [Upgrading](upgrading.md#from-0131-to-0132) says what to expect.
 
 The sinks of 0.13.0 and 0.13.1 resume without being computed again. The [release page](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.13.2) lists the known issues.
 
@@ -47,7 +47,9 @@ tests, SQL queries were wrong in `Report.run` and right in a node's refresh. Tab
 another type were right, and DuckDB gave no wrong rows. 0.13.1 has this bug too. Now the rows are kept.
 
 A stored table isn't computed again by the upgrade. If Polars stored a wrong count, it stays until a
-source of the node next changes; the refresh after that corrects the table. To have it right at once,
+source of the node next changes; the refresh after that corrects the table. Rows that are missing from
+a query without an aggregate, such as `t.select(k=ibis.literal(1))`, can stay missing if the source has
+a change feed. `refresh(audit=True)` stops with an `AuditError` if the table is wrong. To have it right,
 write the node to a new sink. Don't delete the old table: it can hold final time buckets that its
 source no longer has, and its quarantine table can hold the only copy of a row.
 
