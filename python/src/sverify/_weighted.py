@@ -18,7 +18,7 @@ are not written a second time here.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -66,6 +66,24 @@ def weighted(rows: pa.Table, weight: int) -> pa.Table:
     """`rows` with the weight `weight` on every row; refuses as `weightless`."""
     weights = pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows)
     return weightless(rows).append_column(WEIGHT, weights)
+
+
+def masked(rows: pa.Table, keep: Collection[str]) -> pa.Table:
+    """`rows` with each column but `keep` and `WEIGHT` all NULL, in the schema that says so
+    (`masked_schema`)."""
+    cols = [
+        c if f.name in keep or f.name == WEIGHT else pa.nulls(len(rows), f.type)
+        for f, c in zip(rows.schema, rows.columns, strict=True)
+    ]
+    return pa.table(cols, schema=masked_schema(rows.schema, keep))
+
+
+def masked_schema(schema: pa.Schema, keep: Collection[str]) -> pa.Schema:
+    """`schema` for rows that hold NULL in each column but `keep` and `WEIGHT`: such a
+    column may be NULL, whatever its source says of it (#5891)."""
+    return pa.schema(
+        [f if f.name in keep or f.name == WEIGHT else f.with_nullable(True) for f in schema]
+    )
 
 
 def rows_of(z: pa.Table) -> pa.Table:
