@@ -1772,6 +1772,35 @@ def engineKept (recip : Bool) (exact : Expr → Bool) (senv env : List AVal) :
     engineKept recip exact senv env l ++
       engineKept recip (fun _ => false) (AVal.top :: senv) (AVal.top :: env) b
 
+/-- Does `e` hold an operation that can make an infinity, also in the body of a lambda? Only such
+an operation keeps a check (`engineKept_nil`), so an expression without one needs no description
+of its rows (`keptInput`), which costs a walk of the plan below for each engine (#6558). -/
+def _root_.Substrait.Expr.mayKeep : Expr → Bool
+  | .lit _ | .field _ => false
+  | .un f a => f == .fmath .exp || a.mayKeep
+  | .bin f a b => f.makesInf || a.mayKeep || b.mayKeep
+  | .ifThen c t e => c.mayKeep || t.mayKeep || e.mayKeep
+  | .hof _ l b => l.mayKeep || b.mayKeep
+
+theorem engineKept_nil (recip : Bool) : ∀ (e : Expr) (exact : Expr → Bool) (senv env : List AVal),
+    e.mayKeep = false → engineKept recip exact senv env e = []
+  | .lit _, _, _, _, _ | .field _, _, _, _, _ => rfl
+  | .un f a, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp [engineKept, engineKept_nil recip a exact senv env h.2, h.1]
+  | .bin f a b, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp [engineKept, engineKept_nil recip a exact senv env h.1.2,
+      engineKept_nil recip b exact senv env h.2, h.1.1]
+  | .ifThen c t e, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [engineKept, engineKept_nil recip c _ _ _ h.1.1, engineKept_nil recip t _ _ _ h.1.2,
+      engineKept_nil recip e _ _ _ h.2, List.append_nil]
+  | .hof _ l b, exact, senv, env, h => by
+    simp only [Expr.mayKeep, Bool.or_eq_false_iff] at h
+    simp only [engineKept, engineKept_nil recip l _ _ _ h.1, engineKept_nil recip b _ _ _ h.2,
+      List.append_nil]
+
 /-- What `engineKeptOver` reads of the rows of `i`, bound once for every expression of its node: the
 reference's description, `inputEps` and the engine's description with the size of its sums and
 means (`engineEnv`, `sized`). -/
@@ -2017,7 +2046,7 @@ def keepsMarked (es : List EngineProfile) (engine : String) (cat : Catalog) (A :
 where
   /-- Whether one of the expressions `xs` over the rows of `r`, each at its slot, does. -/
   slots (r : Rel) (m : Marks) (xs : List (Nat × Expr)) : Bool :=
-    let marked := xs.filter fun (i, _) => m.slots.contains i
+    let marked := xs.filter fun (i, x) => x.mayKeep && m.slots.contains i
     if marked.isEmpty then false else
       let input := keptInput es engine cat A F T r
       marked.any fun (_, x) => !(engineKeptOver es engine input x).isEmpty
@@ -2041,8 +2070,8 @@ def uncheckedOnJson (engines : List (String × List EngineProfile × Bool × (Re
     let listed (q : Issue × Expr) : Bool := issues.get.contains q
     let stops := (engineStops es engine schemas cat A F T caps listed r ++ ownStops r).eraseDups
     let own : Rel → Expr → Bool := fun i =>
-      let input := keptInput es engine cat A F T i
-      fun x => (engineKeptOver es engine input x).isEmpty
+      let input := Thunk.mk fun _ => keptInput es engine cat A F T i
+      fun x => !x.mayKeep || (engineKeptOver es engine input.get x).isEmpty
     let marks := if reads && keepsMarked es engine cat A F T r base
       then [("marks", r.marksJson (r.marks cat A F T caps false own))] else []
     if stops.isEmpty && marks.isEmpty then none else
