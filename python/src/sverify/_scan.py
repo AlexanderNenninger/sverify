@@ -395,6 +395,11 @@ def double_of(t: pa.DataType) -> pa.DataType:
     return leafwise(lambda x: pa.float64() if pa.types.is_float32(x) else x, t)
 
 
+def misfit(f: pa.Field) -> str:
+    """What a write says that raises on a value the type of `f` doesn't hold, on every engine."""
+    return f"a value of column {f.name} does not fit {f.type}"
+
+
 def _is_text(t: pa.DataType) -> bool:
     return pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_string_view(t)
 

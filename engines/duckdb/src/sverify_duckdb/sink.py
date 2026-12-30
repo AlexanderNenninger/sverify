@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import pyarrow as pa
 
 from sverify.engines import Scan
-from sverify.engines.parts import WEIGHT, double_of, fresh
+from sverify.engines.parts import WEIGHT, double_of, fresh, misfit
 from sverify_duckdb import database
 from sverify_duckdb.database import Resident
 from sverify_duckdb.scan import (
@@ -128,7 +128,7 @@ def _fits_float(f: pa.Field) -> str | None:
     c = _q(f.name)
     given, wide = (duckdb_types(pa.schema([f.with_type(t)]))[0] for t in (f.type, double))
     same = f"CAST(CAST({c} AS {given}) AS {wide}) IS NOT DISTINCT FROM CAST({c} AS {wide})"
-    error = f"error({lit(f'a value of column {f.name} does not fit {f.type}')})"
+    error = f"error({lit(misfit(f))})"
     return f"CASE WHEN {same} THEN TRUE ELSE {error} END"
 
 

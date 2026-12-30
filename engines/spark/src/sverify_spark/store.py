@@ -36,6 +36,7 @@ from sverify.engines.parts import (
     PartsStore,
     double_of,
     fresh,
+    misfit,
     part_files,
     probed_footer_type,
     to_schema,
@@ -213,8 +214,9 @@ class SparkBackend(Backend):
             # The sink's own types: Spark's columns are 64-bit (`spark_type`).
             c = col(n).cast(from_arrow_type(f.type))
             if (double := double_of(f.type)) != f.type:  # a cast to FLOAT rounds
+                _refuse_maps(pa.schema([f]))  # `eqNullSafe` takes no map
                 wide = from_arrow_type(double)
-                error = F.raise_error(F.lit(f"a value of column {f.name} does not fit {f.type}"))
+                error = F.raise_error(F.lit(misfit(f)))
                 c = F.when(c.cast(wide).eqNullSafe(col(n).cast(wide)), c).otherwise(error)
             fid = (f.metadata or {}).get(b"PARQUET:field_id")
             meta = {} if fid is None else {"parquet.field.id": int(fid)}
@@ -369,15 +371,7 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
         """Refuses a view with a map column: Spark compares no map values
         (`SET_OPERATION_ON_MAP_TYPE`), and looking a state's rows up (a delete,
         a sink's merge) compares every column (ruling 438, C2)."""
-        for f in rows.schema:
-            if _holds_map(f.type):
-                from sverify.engines import UnsupportedError
-
-                raise UnsupportedError(
-                    f"column `{f.name}` ({f.type}): a maintained view on Spark can't hold a "
-                    "map column, since Spark compares no map values; drop the column from "
-                    "the view and join it back by key downstream, or run on DuckDB or Polars"
-                )
+        _refuse_maps(rows.schema)
         return super().weighted(rows, weight)
 
     def kept(self, table: pa.Table) -> Any:
@@ -424,6 +418,19 @@ class SparkStore(PartsRows, WeightedSQL, PartsStore):
 
         session = engine if _is_session(engine) else spark.session()
         return (scan.where is None or scan.local()) and reads(session, scan)
+
+
+def _refuse_maps(schema: pa.Schema) -> None:
+    """Raises on a column with a map, whose values Spark doesn't compare."""
+    for f in schema:
+        if _holds_map(f.type):
+            from sverify.engines import UnsupportedError
+
+            raise UnsupportedError(
+                f"column `{f.name}` ({f.type}): a maintained view on Spark can't hold a "
+                "map column, since Spark compares no map values; drop the column from "
+                "the view and join it back by key downstream, or run on DuckDB or Polars"
+            )
 
 
 def _holds_map(t: pa.DataType) -> bool:

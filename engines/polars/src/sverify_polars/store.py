@@ -32,6 +32,7 @@ from sverify.engines.parts import (
     double_of,
     fresh,
     holding,
+    misfit,
     part_files,
     probed_footer_type,
     to_schema,
@@ -161,7 +162,7 @@ class PolarsBackend(Backend):
             lost = frame.select(back).collect(engine="streaming").row(0)
             for f, rounds in zip(held, lost, strict=True):
                 if rounds:
-                    raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+                    raise ValueError(misfit(f))
         frame = frame.select(
             [_col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
         )

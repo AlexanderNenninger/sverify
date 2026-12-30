@@ -11,6 +11,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.engines import UnsupportedError
 from sverify.io import Changes, Sink, SinkChange, StaticSource, sink_from
 from sverify.io import _sink as sinks
 
@@ -381,6 +382,21 @@ def test_a_value_that_a_nested_type_does_not_hold_raises(
     assert repr([r["c"] for r in _sorted(stored)]) == repr([fits, None])  # NaN isn't itself
     with pytest.raises(Exception, match="(?i)not fit|out of (range|bounds)|overflow|conver"):
         write("lost", fits, None, value)
+
+
+@pytest.mark.backend("spark")
+@pytest.mark.parametrize("listed", [False, True], ids=["map", "list of maps"])
+def test_spark_refuses_a_map_before_it_writes(listed, tmp_path):
+    """In sverify's words, not by Spark's analysis error (ruling 660, amendment B)."""
+    on = _on("spark")
+    t = pa.map_(pa.string(), pa.float32())
+    t, value = (pa.list_(t), [[("a", 0.1)]]) if listed else (t, [("a", 0.1)])
+    rows = pa.table({"id": pa.array([1], pa.int64()), "c": pa.array([value], t)})
+    sink, _ = _sink("delta", tmp_path)
+    node = StaticSource(rows, name="t").pipe(sv.sql("SELECT id, c FROM t", name="t")).write(sink())
+    with pytest.raises(UnsupportedError, match="map"):
+        node.refresh(engine=on)
+    assert not list(tmp_path.rglob("*.parquet"))
 
 
 def test_a_nested_type_follows_the_report_number_by_number():

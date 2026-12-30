@@ -112,7 +112,7 @@ from sverify._plan_read import (
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
 from sverify._run_schema import table_problems
-from sverify._scan import Native, Scan, ScanSnapshot
+from sverify._scan import Native, Scan, ScanSnapshot, misfit
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
 from sverify._threads import holding, locked
@@ -744,7 +744,7 @@ def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> Non
         return
     for was, now in zip(_leaves(col), _leaves(back), strict=True):
         if was.type != now.type and pa.types.is_floating(now.type) and not _round_trips(was, now):
-            raise ValueError(f"a value of column {f.name} does not fit {f.type}")
+            raise ValueError(misfit(f))
 
 
 def _leaves(col: pa.ChunkedArray) -> list[pa.ChunkedArray]:
