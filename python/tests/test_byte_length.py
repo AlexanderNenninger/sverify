@@ -58,3 +58,35 @@ def test_the_sql_of_an_ascii_condition_runs(engine: str) -> None:
     assert sorted(rows, key=str) == [False, False, None, True]
     with pytest.raises(PreconditionError):
         _run(report, pa.table({"s": ["Ab", "é"]}), engine)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "call",
+    [
+        "strlen(NULL)",
+        "length(NULL)",
+        "upper(NULL)",
+        "lower(NULL)",
+        "reverse(NULL)",
+        "ascii(NULL)",
+        "trim(NULL)",
+        "trim(s, NULL)",
+        "repeat(NULL, 2)",
+        "substring(NULL, 1, 1)",
+        "strpos(NULL, 'a')",
+        "strpos(s, NULL)",
+        "starts_with(NULL, 'a')",
+        "ends_with(s, NULL)",
+        "NULL || s",
+        "replace(NULL, 'a', 'b')",
+        "replace(s, 'a', NULL)",
+        "NULL LIKE 'a%'",
+        "regexp_matches(NULL, 'a')",
+        "regexp_extract(NULL, 'a')",
+        "regexp_replace(NULL, 'a', 'b')",
+    ],
+)
+def test_a_string_function_of_a_bare_null_is_null(call: str, engine: str) -> None:
+    report = sv.verify(f"SELECT {call} AS x FROM t", tables={"t": {"s": "string"}})
+    assert _run(report, pa.table({"s": ["ab", "b"]}), engine)["x"].to_pylist() == [None, None]

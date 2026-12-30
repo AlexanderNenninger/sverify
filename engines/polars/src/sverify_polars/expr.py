@@ -427,6 +427,11 @@ def issues(*vals: Val) -> tuple[Issue, ...]:
     return tuple(i for v in vals for i in v.issues)
 
 
+def text(v: Val) -> Val:
+    """`v` as an argument of a string function: Polars's take no untyped NULL (`SchemaError`)."""
+    return Val(v.expr.cast(pl.String), pl.String, v.issues) if v.dtype == pl.Null else v
+
+
 def null_everywhere(v: Val) -> bool:
     """Is `v` NULL on every row: an untyped NULL, or a NULL literal?"""
     return v.dtype == pl.Null or v.expr.meta.eq(pl.lit(None, v.dtype))
@@ -1310,8 +1315,8 @@ class Exprs:
             if name == "replace" and len(arg_js) == 3:
                 # `Text.replace` is Python's `str.replace`, except that an empty
                 # pattern matches nowhere (D44).
-                s_, p_, r_ = (self(a) for a in arg_js)
-                if any(v.dtype not in (pl.String, pl.Null) for v in (s_, p_, r_)):
+                s_, p_, r_ = (text(self(a)) for a in arg_js)
+                if any(v.dtype != pl.String for v in (s_, p_, r_)):
                     raise Unsupported(f"replace of {[s_.dtype, p_.dtype, r_.dtype]}")
                 if "literal" in arg_js[1]:
                     # Polars's literal `replace_all` matches as `str.replace`
@@ -1561,8 +1566,8 @@ class Exprs:
         value of type `dtype` where the pattern does not compile: NULL, with
         the issue that raises it (`UnFn.issue`), since the pattern is
         compiled whatever the input."""
-        s, p = self(args[0]), self.constant(args[1], "a regular expression")
-        if s.dtype not in (pl.String, pl.Null) or not isinstance(p, str):
+        s, p = text(self(args[0])), self.constant(args[1], "a regular expression")
+        if s.dtype != pl.String or not isinstance(p, str):
             raise Unsupported(f"{name} of {s.dtype} and {p!r}")
         groups = regex_groups(p)
         if groups is None:
@@ -1598,7 +1603,8 @@ class Exprs:
         return ascii_only(v, s.expr, f"regular expression {p!r}", True) if unicode_classes(p) else v
 
     def substring(self, s: Val, a: Val, n: int | None, wrap: bool = True) -> Val:
-        if s.dtype not in (pl.String, pl.Null) or a.dtype not in (pl.Int64, pl.Null):
+        s = text(s)
+        if s.dtype != pl.String or a.dtype not in (pl.Int64, pl.Null):
             raise Unsupported(f"substring of {s.dtype} from {a.dtype}")
         # The proved entry over Polars's `str.slice` (`Polars.substrEntry`, ruling 286 B):
         # an offset out of `Text.substrInRange` (#336) raises before the slice.
@@ -1915,6 +1921,7 @@ class Exprs:
                     pl.lit(0, pl.Int128) - wide(a), pl.Int64 if t == pl.Null else t, "negation", a
                 )
         if t in (pl.String, pl.Null):
+            e = text(a).expr
             if name == "upper":
                 return case_only(Val(e.str.to_uppercase(), pl.String, a.issues), e, "upper")
             if name == "lower":
@@ -2184,7 +2191,8 @@ class Exprs:
         if name == "substring":
             return self.substring(a, b, None)
         if name == "repeat":
-            if a.dtype not in (pl.String, pl.Null) or b.dtype not in (pl.Int64, pl.Null):
+            a = text(a)
+            if a.dtype != pl.String or b.dtype not in (pl.Int64, pl.Null):
                 raise Unsupported(f"repeat of {a.dtype} and {b.dtype}")
             # `Text.repeatFits`, with the count capped so that the product fits,
             # and a negative count as 0, which repeats to '' (#4359, U22).
@@ -2203,7 +2211,8 @@ class Exprs:
             )
             out = pl.when(x.is_null() | b.expr.is_null()).then(None)
             return Val(out.otherwise(x.repeat_by(k).list.join("")), pl.String, (*issues(a, b), big))
-        if unify(a.dtype, b.dtype, name) not in (pl.String, pl.Null):
+        a, b = text(a), text(b)
+        if unify(a.dtype, b.dtype, name) != pl.String:
             raise Unsupported(f"{name} of {a.dtype} and {b.dtype}")
         x, y, found = a.expr, b.expr, issues(a, b)
         if name == "str_concat":
@@ -2236,7 +2245,8 @@ class Exprs:
     def like(self, name: str, a: Val, p: str | None) -> Val:
         """`LIKE`, `ILIKE` with a literal pattern: its regular expression is
         written once here (`like_regex`) and Polars matches it."""
-        if a.dtype not in (pl.String, pl.Null):
+        a = text(a)
+        if a.dtype != pl.String:
             raise Unsupported(f"{name} of {a.dtype}")
         if p is None:
             return Val(pl.lit(None, pl.Boolean), pl.Boolean, a.issues)
