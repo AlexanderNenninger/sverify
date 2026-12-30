@@ -297,8 +297,10 @@ def test_numbers_inside_a_new_nested_column_have_the_reports_types(name, kind, e
     job().refresh(engine=on)
     want = {"id": pa.int64(), "c": _plain(NESTED[name][0], kind)}
     assert _types(read()) == want
+    again = job()  # started again before the source changes, whose old rows it doesn't keep
+    assert "already committed" in str(again.refresh(engine=on))
     src.apply(Changes(inserts=_nested(name, 3)))
-    assert "overwrite" not in str(job().refresh(engine=on, audit=True))
+    assert "overwrite" not in str(again.refresh(engine=on, audit=True))
     assert _types(read()) == want
     value = _nested(name, 1)["c"].to_pylist()[0]
     assert [r["c"] for r in _sorted(read())] == [value, None, value]
@@ -317,8 +319,10 @@ def test_a_nested_column_of_the_engines_types_keeps_them(name, kind, engine, tmp
         before.setattr(sinks, "sink_types", lambda stored, engine, reported: engine)
         job().refresh(engine=on)
     types, plan = _types(read()), _plan(sink())
+    again = job()  # started again before the source changes, whose old rows it doesn't keep
+    assert "already committed" in str(again.refresh(engine=on))
     src.apply(Changes(inserts=_nested(name, 3)))
-    assert "overwrite" not in str(job().refresh(engine=on, audit=True))
+    assert "overwrite" not in str(again.refresh(engine=on, audit=True))
     assert (_types(read()), _plan(sink())) == (types, plan)
     assert read().num_rows == 3
 
