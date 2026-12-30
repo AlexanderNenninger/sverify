@@ -391,6 +391,36 @@ def test_a_row_that_a_batch_lets_go_stays_until_the_sink_has_it(
         assert (lake.out(), lake.aside()) == (out, aside)
 
 
+AGAIN = [[2], [2, 2], [2, 3], [3], [3, 3]]
+"""The lost batch, by the value of each row of id 1. Row 1 of the source has value 2."""
+
+
+@pytest.mark.parametrize("audit", [False, True])
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("lost", AGAIN)
+@pytest.mark.parametrize("copies", [1, 2])
+def test_a_row_sent_again_in_a_lost_batch_counts_once(
+    tmp_path, monkeypatch, copies, lost, engine, audit
+) -> None:
+    """The source forgot nothing: after the restart it sends the lost batch again, with
+    another row or not. The job ends as the source's rows say (#6671)."""
+    for at, later in enumerate([(9, 9), (1, 2), (1, 3)]):
+        (tmp_path / f"{at}").mkdir()
+        lake, log = Lake(tmp_path / f"{at}"), [(True, (1, 1, 2))] * copies
+        lake.source = lambda log=log: Log(log, set())  # type: ignore[misc]
+        lake.job().refresh(engine=engine)
+        log += [(True, (1, 1, v)) for v in lost]
+        stop_between(monkeypatch, lake.job())
+        log.append((True, (1, *later)))
+        have = Counter(r for _up, r in log)
+        clash = len({v for _n, id_, v in have if id_ == 1}) > 1
+        aside = {r: c - (0 if clash and r[1] == 1 else 1) for r, c in have.items()}
+        for _again in range(2):
+            lake.job().refresh(engine=engine, audit=audit)
+            assert lake.out() == [1] * ((not clash) + (later == (9, 9)))
+            assert lake.aside_rows() == {r: c for r, c in aside.items() if c}
+
+
 def test_a_stop_may_change_why_a_row_is_set_aside(tmp_path, monkeypatch) -> None:
     """Row 2 has the second key of row 1, which is stored and forgotten. The lost batch
     set it aside for its first key, with row 3."""

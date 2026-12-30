@@ -5455,6 +5455,7 @@ class Pipeline:
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
                 q.entries[k] = replace(e, let_go=0)
+                beyond[k] = e.copies - have
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
@@ -5523,14 +5524,19 @@ class Pipeline:
                 continue
             if not cols.keys() & set(e.conditions):
                 continue  # let go: it passes the row rules that set it aside
-            if t in self.ahead and k not in alone and KEY_STORED not in e.reason:
-                # The batch that was lost set aside every copy, for a clash: also the
-                # stored one, if the row is the one stored.
-                e = replace(e, copies=e.copies - all(i in at for at in hits.values()))
+            # After a lost batch the table can't say whether the row is the stored one,
+            # which has every key of its own stored.
+            itself = t in self.ahead and KEY_STORED not in e.reason
+            itself = itself and all(i in at for at in hits.values())
+            if itself and k not in alone:
+                # The batch set aside every copy, for a clash: also the stored one.
+                e = replace(e, copies=e.copies - 1)
             aside = q.entries[k].copies if q is not None and k in q.entries else 0
             returned = 1 + aside - beyond.get(k, 0)
             if returned > e.copies:
                 continue
+            if itself and returned > 0:
+                continue  # the lost batch may have brought the other copies
             if key not in e.conditions:
                 why = _quarantine.stored_reason(row, stored[key].column_names)
                 e = replace(e, conditions=[key], reason=why)
@@ -5564,19 +5570,25 @@ class Pipeline:
         q, more = self.quarantined.get(t), self.beyond.get(t)
         if t not in self.ahead or not more:
             return ch, q
-        keys = list(more)
-        rows = self.seed[t].weighted(keys)
-        brought = self.store.weights_in(positive(ch), to_schema(rows_of(rows), rows_of(ch).schema))
+        keys, seed = list(more), self.seed[t]
+        rows = rows_of(seed.weighted(keys))
+        brought = self.store.weights_in(positive(ch), to_schema(rows, rows_of(ch).schema))
+        kept = self.store.consolidated(weighted(_as_arrow(self.con.get(t)), 1))
+        base = self.store.weights_in(kept, to_schema(rows, rows_of(kept).schema))
+        beside = seed.repeated({label(c): c.cols for c in self._rules(t)[1]})
         q = None if q is None else q.copy()
         add = []
-        for k, n in zip(keys, brought.to_pylist(), strict=True):
-            aside = 0  # of these copies; the split kept the others
-            if q is not None and (e := q.entries.pop(k, None)) is not None:
-                aside = min(e.copies, more[k])
-                if e.copies > aside:
-                    q.entries[k] = replace(e, copies=e.copies - aside)
-            add.append(aside - min(n, more[k]))
-        again = self.seed[t].weighted(keys, add)
+        for k, n, b in zip(keys, brought.to_pylist(), base.to_pylist(), strict=True):
+            e = None if q is None else q.entries.pop(k, None)
+            aside = 0 if e is None else e.copies
+            left = max(aside - more[k], 0)  # the split kept the others
+            if q is not None and e is not None and left:
+                q.entries[k] = replace(e, copies=left)
+            returned = b + aside - more[k]
+            # A copy in the base table is one of those set aside, unless they were beside it.
+            had = aside + (b if k in beside and not seed.entries[k].let_go else 0)
+            add.append(max(returned + n, had) - b - left - n)
+        again = seed.weighted(keys, add)
         return self.store.consolidated(ch, to_schema(again, ch.schema)), q
 
     def _split_first(self, t: str) -> None:
