@@ -1634,6 +1634,17 @@ class PlannedCondition:
 TextFact = Literal["ascii", "plain", "upper_agreed", "lower_agreed"]
 
 
+def outside(fact: TextFact) -> str:
+    """The regular expression that finds a character `fact` rules out."""
+    from sverify.sql.core import case_class
+
+    if fact == "upper_agreed":
+        return case_class("upper")
+    if fact == "lower_agreed":
+        return case_class("lower")
+    return r"[^\x00-\x7f]|\x0b" if fact == "plain" else r"[^\x00-\x7f]"
+
+
 class Inferred(str):
     """A bound inferred to rule out an overflow: a SQL condition on one
     column of an input table, labelled as the Ibis code that states it
@@ -1679,7 +1690,12 @@ class Inferred(str):
         rows the SQL holds of, and gives its plan but for a constant's declared
         type (decimals, `float32`), the cast to microseconds that SQL adds to a
         coarser timestamp, and `decimal(38, 38)`, which SQL compares as doubles
-        and Ibis exactly. None where it is not of `parts`' form."""
+        and Ibis exactly. A text column's is its regular expression, which every engine
+        writes; its SQL is DuckDB's (#6636). None where it is not of `parts`' form."""
+        if self.fact is not None and self.column is not None:
+            text: Any = table[self.column]
+            holds = ~text.re_search(outside(self.fact))
+            return text.isnull() | holds if " IS NULL OR " in self else holds
         op, value = self.parts()
         if op is None or self.column is None:
             return None
