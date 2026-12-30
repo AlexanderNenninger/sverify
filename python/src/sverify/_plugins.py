@@ -589,6 +589,10 @@ class Store[S](ABC):
         a store that holds Arrow tables."""
         return table  # type: ignore[return-value]
 
+    def refuse_uncompared(self, schema: pa.Schema) -> None:  # noqa: B027 - most hold every type
+        """Raise `UnsupportedError`, naming the column, where the engine can't tell rows of
+        `schema` apart by every column, as a source that keeps them all needs."""
+
     def copy(self, z: S) -> S:
         """A state with the rows of `z` that a later `apply` leaves alone:
         `z` itself, for a store whose states are never changed in place."""
