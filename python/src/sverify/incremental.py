@@ -5130,7 +5130,8 @@ class Pipeline:
             return
         store = self.store
         for t, src in self.sources.items():
-            if self._quarantining(t) and not isinstance(src, StaticSource):
+            static = isinstance(src, StaticSource) and _in_place(src)
+            if self._quarantining(t) and not static:
                 # Told apart by every column at its first delete, so asked now (ruling 669).
                 try:
                     store.refuse_uncompared(self.con.schema(t))

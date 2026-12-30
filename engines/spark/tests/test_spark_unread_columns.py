@@ -262,11 +262,12 @@ def test_a_map_that_nothing_reads(tmp_path, kind, policy, spark):
         return sorted(r["id"] for r in deltalake.DeltaTable(out).to_pyarrow_table().to_pylist())
 
     assert refreshed("duckdb") == [1, 2]
+    filled = deltalake.DeltaTable(out).version()
     if policy != "error":
         for _i in range(2):  # over the sink that another engine filled, which stays as it is
             with pytest.raises(UnsupportedError, match='column `c` .*map.*"error"'):
                 refreshed(spark)
-        assert deltalake.DeltaTable(out).version() == 0
+        assert deltalake.DeltaTable(out).version() == filled
         return
     assert refreshed(spark) == [1, 2]
     deltalake.DeltaTable(path).delete("id = 1")
