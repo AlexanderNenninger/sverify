@@ -20,9 +20,9 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify.conditions import TableCondition
 from _repo import ROOT, needs_repo
 from sverify import routes
+from sverify.conditions import TableCondition
 from sverify.errors import PostconditionError, PreconditionError
 
 SQL = "SELECT g, AVG(x) AS a FROM t GROUP BY g"
