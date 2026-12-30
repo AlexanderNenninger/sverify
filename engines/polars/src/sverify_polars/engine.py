@@ -1951,14 +1951,16 @@ class Translator:
             matches = left.join(right, how="cross", maintain_order=self.join_order)
         if rest:
             # The rest of the condition, as one `and3` evaluated on every match.
-            conds = [ex(c) for c in rest]
+            binds: Binds = []
+            of_match = self.exprs(dtypes, binds)
+            conds = [of_match(c) for c in rest]
             for c in conds:
                 if c.dtype not in (pl.Boolean, pl.Null):
                     raise Unsupported(f"join condition of type {c.dtype}")
             on = conds[0].expr
             for c in conds[1:]:
                 on = and3(on, c.expr)
-            matches = self.guard(matches, conds).filter(is_true(on))
+            matches = self.guard(self.bound(matches, binds), conds).filter(is_true(on))
         if how in ("semi", "anti"):
             # `Rel.semi`: the left rows with (`anti`: without) a match, in order.
             order: Literal["left", "none"] = "left" if self.sequence else "none"

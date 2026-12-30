@@ -16,7 +16,7 @@ import itertools
 import json
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
@@ -1188,9 +1188,14 @@ class Exprs:
         dtypes: list[DType],
         param: DType | None = None,
         binds: Binds | None = None,
+        element: pl.Expr | None = None,
     ):
         self.functions, self.dtypes, self.param = functions, dtypes, param
         self.binds = binds
+        self.element = pl.element() if element is None else element
+        #: In a lambda's body the bound values are fields of a struct (`lambda_body`).
+        self.place = pl.col if param is None else pl.field
+        self.leaves = [] if param is None else [self.element]
 
     def bind(self, e: pl.Expr) -> pl.Expr:
         """`e` as a column of its own, for a template that reads an operand several
@@ -1200,14 +1205,41 @@ class Exprs:
         stays, and so does every `e` of a translator without `binds`. An operand
         already bound reads its column: a measure and the `COUNT` beside it
         (`Rel.aggShims`) read one argument, and its issues are then one flag."""
-        if self.binds is None or e.meta.is_column() or e.meta.is_literal():
+        if self.binds is None or self.leaf(Val(e, pl.Null)):
             return e
         for name, bound in self.binds:
             if bound.meta.eq(e):
-                return pl.col(name)
+                return self.place(name)
         name = f"__sv_b{next(_BIND_IDS)}"
         self.binds.append((name, e))
-        return pl.col(name)
+        if self.param is not None:
+            self.leaves.append(self.place(name))
+        return self.place(name)
+
+    def once(self, f: Callable[..., Val], *vals: Val) -> Val:
+        """`f(*vals)`, with each operand that its value reads more than once bound first. Copies
+        would multiply with each level of nesting: three clamps of a double took gigabytes for one
+        row (#6713)."""
+        if self.binds is None or all(map(self.leaf, vals)):
+            return f(*vals)
+        before, marks = len(self.binds), [f"__sv_a{i}" for i in range(len(vals))]
+        reads = f(
+            *(v if self.leaf(v) else replace(v, expr=pl.col(m))
+              for v, m in zip(vals, marks, strict=True))
+        ).expr.meta.root_names()  # fmt: skip
+        del self.binds[before:]
+        return f(
+            *(replace(v, expr=self.bind(v.expr)) if reads.count(m) > 1 else v
+              for v, m in zip(vals, marks, strict=True))
+        )  # fmt: skip
+
+    def leaf(self, v: Val) -> bool:
+        """Is `v` a column, a literal or a value already bound, which costs nothing to repeat?"""
+        return (
+            v.expr.meta.is_column()
+            or v.expr.meta.is_literal()
+            or any(v.expr.meta.eq(e) for e in self.leaves)
+        )
 
     def function(self, ref: Any) -> str:
         anchor = int(ref or 0)
@@ -1285,7 +1317,7 @@ class Exprs:
                     raise Unsupported(
                         "ROUND to digits with TIE_TO_EVEN: the model has zero digits only"
                     )
-                return self.round_even(self(arg_js[0]))
+                return self.once(self.round_even, self(arg_js[0]))
             if name in ("divide", "modulus") and len(arg_js) == 2 and _floors(f):
                 return self.floor_divide(
                     name, self(arg_js[0]), self(arg_js[1]), f.get("outputType"), arg_js
@@ -1297,12 +1329,13 @@ class Exprs:
             if name in _PICKS:
                 # A chain of `BinFn.greatest`/`least`, as one pick over its
                 # values: nested `when`s would each read the whole chain.
-                return self.pick(name, [self(v) for v in self.pick_leaves(name, arg_js)])
+                vals = [self(v) for v in self.pick_leaves(name, arg_js)]
+                return self.once(lambda *vs: self.pick(name, list(vs)), *vals)
             if name == "sverify_approx" and len(arg_js) == 2:
                 # D52: a source mark for the checker; the plan's own value runs.
                 return self(arg_js[0])
             if name == "round" and len(arg_js) == 2:
-                return self.round_to(self(arg_js[0]), arg_js[1])
+                return self.once(lambda v: self.round_to(v, arg_js[1]), self(arg_js[0]))
             if name == "array_length" and len(arg_js) == 1:
                 return self.regex_match(arg_js[0])
             if name in ("regexp_extract", "regexp_replace") and len(arg_js) >= 2:
@@ -1313,25 +1346,14 @@ class Exprs:
                 s_, p_, r_ = (self(a) for a in arg_js)
                 if any(v.dtype not in (pl.String, pl.Null) for v in (s_, p_, r_)):
                     raise Unsupported(f"replace of {[s_.dtype, p_.dtype, r_.dtype]}")
-                if "literal" in arg_js[1]:
-                    # Polars's literal `replace_all` matches as `str.replace`
-                    # does, except for the empty pattern (at every character
-                    # boundary, polars-string-natives), which the plan folds to
-                    # the string: a constant fold, not a shim of an engine value.
-                    p = literal(arg_js[1]["literal"])[0]
-                    x, r = s_.expr, r_.expr
-                    out = pl.when(x.is_null() | r.is_null() | pl.lit(p is None)).then(None)
-                    if p is not None:
-                        out = out.otherwise(
-                            x if p == "" else x.str.replace_all(pl.lit(p), r, literal=True)
-                        )
-                else:
+                if "literal" not in arg_js[1]:
                     raise Unsupported(
                         "replace with a pattern that is not a literal on Polars: Polars "
                         "refuses a pattern per row (polars-string-natives); run it on DuckDB "
                         "or Spark"
                     )
-                return Val(out, pl.String, issues(s_, p_, r_))
+                pattern = literal(arg_js[1]["literal"])[0]
+                return self.once(lambda x, r: self.replaced(x, pattern, r), s_, r_)
             if name in ("like", "ilike") and len(arg_js) == 2 and "literal" in arg_js[1]:
                 return self.like(name, self(arg_js[0]), literal(arg_js[1]["literal"])[0])
 
@@ -1339,34 +1361,17 @@ class Exprs:
                 which, ts = self.constant(arg_js[0], f"{name}'s unit"), self(arg_js[1])
                 if not isinstance(which, str) or ts.dtype not in (US, pl.Date, pl.Time):
                     raise Unsupported(f"{name} of {ts.dtype} by {which!r}")
-                if ts.dtype == pl.Time and name == "date_part":
-                    return date_part(which.lower(), ts)
-                if ts.dtype == pl.Time:
-                    return time_trunc(which.lower(), ts)
-                if ts.dtype == pl.Date:
-                    if name == "date_part":
-                        return day_part(which.lower(), ts)
-                    x = _days(ts)
-                    safe = pl.when((x >= DAY_MIN) & (x <= DAY_MAX)).then(x)
-                    t = trunc_days(which.lower(), safe)
-                    return date_range(ts, t, DAY_MIN, DAY_MAX, f"date_trunc to a {which}")
-                return (date_part if name == "date_part" else date_trunc)(which.lower(), ts)
+                return self.once(lambda v: self.date_unit(name, which.lower(), v), ts)
             if name == "add" and len(arg_js) == 2:
                 months = self.months(arg_js[1])
                 if months is not None:
-                    return add_months(months, self(arg_js[0]))
+                    return self.once(lambda v: add_months(months, v), self(arg_js[0]))
             if name == "date_bin" and len(arg_js) == 3:
-                # `Time.bucket`, raising outside the reference's timestamps.
                 iv, ts = self(arg_js[0]), self(arg_js[1])
                 k, origin = self.constant(arg_js[0], "a bin"), self.constant(arg_js[2], "an origin")
                 if iv.dtype != INTERVAL or ts.dtype != US or not isinstance(origin, int) or k <= 0:
                     raise Unsupported(f"date_bin of {ts.dtype} by {k!r} from {origin!r}")
-                us = wide(ts)
-                r = us - (us - origin) % k
-                bad = (us < TS_MIN) | (us > TS_MAX) | (r < TS_MIN) | (r > TS_MAX)
-                value = pl.when(bad).then(None).otherwise(r).cast(pl.Int64).cast(US)
-                found = issue(bad, Overflow, f"date_bin {OUTSIDE_TS}")
-                return Val(value, US, (*ts.issues, found))
+                return self.once(lambda v: self.date_bin(k, origin, v), ts)
             if name == "strftime" and len(arg_js) == 2:
                 ts, fmt = self(arg_js[0]), self.constant(arg_js[1], "a strftime format")
                 if ts.dtype != US or not isinstance(fmt, str):
@@ -1389,14 +1394,55 @@ class Exprs:
                 if start not in ("WRAP_FROM_END", "LEFT_OF_BEGINNING"):
                     raise Unsupported(f"substring with negative_start = {start}")
                 wrap = start == "WRAP_FROM_END"
-                return self.substring(self(arg_js[0]), self(arg_js[1]), n, wrap)
+                return self.once(
+                    lambda s, a: self.substring(s, a, n, wrap), self(arg_js[0]), self(arg_js[1])
+                )
             if name == "list_prepend" and len(arg_js) == 2:
                 return self.list_constructor(f)
             args = [self(a) for a in arg_js]
             if any(is_decimal(v.dtype) for v in args):
-                return self.decimal_call(name, args, f.get("outputType"), arg_js)
-            return self.call(name, args)
+                out_ty = f.get("outputType")
+                return self.once(
+                    lambda *vs: self.decimal_call(name, list(vs), out_ty, arg_js), *args
+                )
+            return self.once(lambda *vs: self.call(name, list(vs)), *args)
         raise Unsupported(f"unsupported expression {json.dumps(j)[:80]}")
+
+    @staticmethod
+    def replaced(s: Val, p: str | None, r: Val) -> Val:
+        """`replace(s, p, r)` by a literal pattern. Polars's literal `replace_all` matches as
+        `str.replace` does, except for the empty pattern (at every character boundary,
+        polars-string-natives), which the plan folds to the string: a constant fold, not a shim of
+        an engine value."""
+        x, y = s.expr, r.expr
+        out = pl.when(x.is_null() | y.is_null() | pl.lit(p is None)).then(None)
+        if p is not None:
+            out = out.otherwise(x if p == "" else x.str.replace_all(pl.lit(p), y, literal=True))
+        return Val(out, pl.String, issues(s, r))
+
+    @staticmethod
+    def date_unit(name: str, unit: str, ts: Val) -> Val:
+        """`date_part` or `date_trunc` of a date, a time or a timestamp by a unit."""
+        if ts.dtype == pl.Time:
+            return (date_part if name == "date_part" else time_trunc)(unit, ts)
+        if ts.dtype == pl.Date and name == "date_part":
+            return day_part(unit, ts)
+        if ts.dtype == pl.Date:
+            x = _days(ts)
+            safe = pl.when((x >= DAY_MIN) & (x <= DAY_MAX)).then(x)
+            t = trunc_days(unit, safe)
+            return date_range(ts, t, DAY_MIN, DAY_MAX, f"date_trunc to a {unit}")
+        return (date_part if name == "date_part" else date_trunc)(unit, ts)
+
+    @staticmethod
+    def date_bin(k: int, origin: int, ts: Val) -> Val:
+        """`Time.bucket`, raising outside the reference's timestamps."""
+        us = wide(ts)
+        r = us - (us - origin) % k
+        bad = (us < TS_MIN) | (us > TS_MAX) | (r < TS_MIN) | (r > TS_MAX)
+        value = pl.when(bad).then(None).otherwise(r).cast(pl.Int64).cast(US)
+        found = issue(bad, Overflow, f"date_bin {OUTSIDE_TS}")
+        return Val(value, US, (*ts.issues, found))
 
     def list_constructor(self, f: dict) -> Val:
         """`[a, b, …]` of computed values, which the producer writes as
@@ -1581,6 +1627,11 @@ class Exprs:
         if bad is not None:
             return bad
         rest = [self.constant(a, f"{name}'s argument") for a in arg_js[2:]]
+        return self.once(lambda v: self.regex_result(name, v, p, rest), s)
+
+    @staticmethod
+    def regex_result(name: str, s: Val, p: str, rest: list) -> Val:
+        """`regex_rewrite` of the text `s`."""
         if name == "regexp_extract":
             g = rest[0] if rest else 0
             if not isinstance(g, int) or isinstance(g, bool) or g < 0:
@@ -1615,7 +1666,9 @@ class Exprs:
         return Val(out, pl.String, (*issues(s, a), err))
 
     def cast(self, c: dict) -> Val:
-        v = self(c["input"])
+        return self.once(lambda v: self.cast_of(v, c), self(c["input"]))
+
+    def cast_of(self, v: Val, c: dict) -> Val:
         target = c.get("type", {})
         if c.get("failureBehavior") == "FAILURE_BEHAVIOR_RETURN_NULL":
             return self.try_cast(v, target)
@@ -1789,7 +1842,7 @@ class Exprs:
         if name == "modulus" and (is_decimal(a.dtype) or is_decimal(b.dtype)):
             # The declared precision, as without FLOOR (#4359, U16).
             p, s = self.decimal_mod_type([a, b], out_ty, arg_js)
-            return decimal_mod(a, b, p, s, floor=True)
+            return self.once(lambda a, b: decimal_mod(a, b, p, s, floor=True), a, b)
         if unify(a.dtype, b.dtype, name) not in (pl.Int64, pl.Null):
             raise Unsupported(f"{name} with division_type FLOOR of {a.dtype} and {b.dtype}")
         x, y = a.expr.cast(pl.Int64), b.expr.cast(pl.Int64)
@@ -1832,9 +1885,28 @@ class Exprs:
         if int(sf.get("field", 0)) != 0:
             raise Unsupported("lambdas have one parameter")
         assert self.param is not None
-        element = Val(pl.element(), self.param)
+        element = Val(self.element, self.param)
         child = sf.get("child")
         return element if child is None else self.segments(element, child)
+
+    def lambda_body(self, inner: DType, j: dict) -> Val:
+        """The body `j` over an element (`pl.element()`). Where it binds a value, that is a field
+        of a struct beside the element, added one step each (polars-struct-with-fields)."""
+        binds: Binds = []
+        body = Exprs(self.functions, [], param=inner, binds=binds)(j)
+        if not binds:
+            return body
+        binds.clear()
+        body = Exprs(self.functions, [], param=inner, binds=binds, element=pl.field("e"))(j)
+
+        def over_fields(e: pl.Expr) -> pl.Expr:
+            row = pl.struct(pl.element().alias("e"))
+            for name, bound in binds:
+                row = row.struct.with_fields(bound.alias(name))
+            return row.struct.with_fields(e.alias("out")).struct.field("out")
+
+        found = tuple(replace(i, flag=over_fields(i.flag)) for i in body.issues)
+        return Val(over_fields(body.expr), body.dtype, found)
 
     def higher_order(self, name: str, arg_js: list) -> Val:
         """`HoFn.apply`: `any_match`, `all_match` (Kleene OR and AND of the
@@ -1846,7 +1918,7 @@ class Exprs:
         if not isinstance(lst.dtype, pl.List):
             raise Unsupported(f"{name} of a value of type {lst.dtype}")
         inner: Any = lst.dtype.inner
-        body = Exprs(self.functions, [], param=inner)(arg_js[1]["lambda"]["body"])
+        body = self.lambda_body(inner, arg_js[1]["lambda"]["body"])
         # The lambda runs on every element (`Expr.issues`): a row fails where
         # one of its elements does.
         lifted = tuple(
@@ -2155,7 +2227,7 @@ class Exprs:
             )
             out = vals[0].expr.cast(t)
             for v in vals[1:]:
-                x = v.expr.cast(t)
+                x, out = v.expr.cast(t), self.bind(out)
                 out = (
                     pl.when(out.is_null()).then(x)
                     .when(x.is_null()).then(out)
