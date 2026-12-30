@@ -1,4 +1,5 @@
 import Sverify.Analysis.Safety
+import Sverify.Core.MarginCheck
 
 /-!
 # The check of the assumed issues, as a plan (#2018, ruling 195)
@@ -38,11 +39,6 @@ values, never on an optimizer setting.
 namespace Substrait
 
 variable [Boxes.Ambient]
-
-/-- `TRUE` where `x` is a finite double: between `-∞` and `+∞` by canonical
-codes, as `isFiniteCode (canon x)` (NaN's code is above `+∞`). -/
-def Expr.finiteE (x : Expr) : Expr :=
-  .bin .and (.bin .lt (.lit (.float FloatCode.negInf)) x) (.bin .lt x (.lit (.float FloatCode.posInf)))
 
 /-- `TRUE` where `x` is `+∞` or `-∞` (`Value.isInf`). -/
 def Expr.infE (x : Expr) : Expr :=

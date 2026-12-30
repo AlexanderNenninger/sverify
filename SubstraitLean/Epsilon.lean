@@ -888,7 +888,10 @@ def summedExact (es : List EngineProfile) (engine : String) (cat : Catalog)
     if j < n then summedExact es engine cat A F T r j
     else (match xs[j - n]? with
       | some (.field k) => summedExact es engine cat A F T r k
-      | _ => false)
+      -- The finish of a window's sum: the sum and the extremes it reads.
+      | some e => (e.winCol cat (r.traceWin cat true)).isSome &&
+        e.cols.eraseDups.all fun k => summedExact es engine cat A F T r k
+      | none => false)
   | .filter r _, j | .orderBy r _, j => summedExact es engine cat A F T r j
   | _, _ => false
 
@@ -2531,7 +2534,8 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
       (e.name, Json.mkObj [("facts", toJson facts), ("message", toJson (
         "{k} " ++ what ++ " have " ++ col ++ " within its bound of the threshold" ++ atT ++
         s!" (the bound per {per} from its {size} and Σ|x|), or " ++
-        (if site.nested then "a weight above 2³²: " else "more than 2³² values: ") ++ e.name ++
+        (if site.nested then "a weight above 2³²" else "more than 2³² values") ++
+        s!", or hold an infinity or a NaN in the {per} or the threshold: " ++ e.name ++
         "'s SUM adds in an order of its own (" ++ factsTxt ++ "), so " ++ e.name ++
         " may keep other groups than the portable semantics there. A group with no values has a NULL " ++
         "sum, which the filter drops on every engine. Widen the threshold's margin, sum in " ++
