@@ -14,7 +14,7 @@ from sverify.errors import UnsupportedError
 T = ibis.table({"id": "int64", "k": "int64", "a": "timestamp(6)", "b": "timestamp(6)"}, name="t")
 SCHEMA = T.schema().to_pyarrow()
 THREE = "SELECT id, INTERVAL 3 DAY AS z FROM t"
-REFUSED = "a cast of an interval to .* is not supported"
+REFUSED = "a cast of an interval to .* is not supported; use date_diff in SQL .* or b.delta"
 
 SOURCES = {
     "a step": THREE,

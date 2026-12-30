@@ -599,9 +599,9 @@ def refuse_interval_cast(source: Any, to: Any) -> None:
     if source.is_interval() and to.is_interval() or same_type(source, to):
         return
     if holds(source, lambda t: t.is_interval()):
-        raise Unsupported(
+        raise ProducerUnsupported(
             f"a cast of an interval to {to} is not supported",
-            hint="for the time between two timestamps as a number, use date_diff in SQL, or "
+            hint="use date_diff in SQL for the time between two timestamps as a number, or "
             'b.delta(a, unit="second") in Ibis',
             construct="CAST",
         )
