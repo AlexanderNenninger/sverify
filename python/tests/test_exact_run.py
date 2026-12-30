@@ -87,7 +87,8 @@ def test_duckdb_names_no_theorem_where_a_setting_differs(con, monkeypatch) -> No
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
     """Polars divides by a constant through its reciprocal, so its table is not
     within the reference's at the division's rounding (#5114, ruling 517
-    H). The same plan without the division is on the route."""
+    H): sverify writes the division otherwise (#6687), and the exact route takes no
+    shim. The same plan without the division is on the route."""
 
     def polars(expr: str) -> tuple[bool, str]:
         lifted = sv.verify(
@@ -104,7 +105,7 @@ def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
         answer = json.loads(out)
         return answer["exact_route"]["polars"]["route"], answer["engines"]["polars"]["class"]
 
-    assert polars("x / 3.0::DOUBLE") == (False, "observed")
+    assert polars("x / 3.0::DOUBLE") == (False, "shim")
     assert polars("x")[0]
 
 

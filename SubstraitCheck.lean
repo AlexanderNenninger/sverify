@@ -719,6 +719,7 @@ structure EnginePass where
 /-- The pass over `es`: sverify's own engines and the loaded one `name`, if any. -/
 def EnginePass.of (es : List EngineProfile) (name : Option String) (P : Epsilon.Parsed)
     (report : ContractCheck.Report) (claimsOf : String → EngineClaims) : EnginePass :=
+  let es := P.ownDivision es
   -- Per double SUM or AVG output, the plan's #85 bound (`Epsilon.lean`).
   let epsilon := (Epsilon.epsilon es P).toOption.getD (Lean.Json.mkObj [])
   -- Per engine, whether filters, keys and sorts keep the same rows under ε.

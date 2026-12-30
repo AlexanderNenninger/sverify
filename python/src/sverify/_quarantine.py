@@ -124,6 +124,12 @@ class Entry:
     let_go: int = 0
     """Of the copies, those that no rule sets aside any more. The quarantine table keeps
     them, without a condition, until the sink is written: a job may stop between the two."""
+    deleted: int = 0
+    """Of the copies let go, those that a batch of the source deleted. A job that restarts
+    once the sink is written doesn't take them for rows that the source forgot."""
+    fresh: int = 0
+    """Of the copies, those set aside since the state that the sink has. The table gives
+    them the later version, so that a job that stops before the sink's write can tell."""
 
 
 def _key(row: Mapping[str, Any]) -> str:
@@ -155,9 +161,11 @@ class Quarantined:
 
     schema: pa.Schema
     entries: dict[str, Entry] = field(default_factory=dict)
+    version: int = field(default=0, compare=False)
+    """The version of the source that `fresh` copies came by."""
 
     def copy(self) -> Quarantined:
-        return Quarantined(self.schema, dict(self.entries))
+        return replace(self, entries=dict(self.entries))
 
     @property
     def total(self) -> int:
@@ -190,20 +198,43 @@ class Quarantined:
             out.entries[_key(row)] = replace(e, row=row)
         return out
 
-    def with_more(self, old: Quarantined) -> Quarantined:
-        """These rows, with those of which `old` has more copies as `old` has them:
-        the copies that it has beyond these are let go."""
+    def since(self, old: Quarantined, version: int) -> Quarantined:
+        """These rows, set aside at `version`, with what tells them from those of the sink's
+        state, `old`: the copies that `old` has beyond these are let go, and those beyond the
+        ones in `old` are `fresh`."""
         out = self.copy()
+        out.version = version
         for k, e in old.entries.items():
             now = out.entries[k].copies if k in out.entries else 0
-            if e.copies > now:
-                out.entries[k] = replace(e, let_go=e.copies - now)
+            less = max(e.copies - now, 0)
+            # A row that left and came back since keeps its version, and gets the reason of now.
+            out.entries[k] = replace(
+                out.entries.get(k, e),
+                copies=now + less,
+                version=e.version,
+                at=e.at,
+                let_go=less,
+                fresh=max(now - e.copies, 0),
+            )
+        return out
+
+    def at_sink(self, keys: Sequence[str]) -> Quarantined:
+        """The rows that the state before a lost batch set aside: without the copies that are
+        `fresh`, and with those that the batch let go. The table no longer says which of the
+        labels `keys` these broke, so they get them all, unless they break a row rule."""
+        out = Quarantined(self.schema)
+        for k, e in self.entries.items():
+            if e.copies > e.fresh:
+                known = e.conditions if not e.let_go or not {*e.conditions} <= {*keys} else []
+                e = replace(e, copies=e.copies - e.fresh, let_go=0, deleted=0, fresh=0)
+                out.entries[k] = replace(e, conditions=known or list(keys))
         return out
 
     def settled(self) -> Quarantined:
         """These rows without the copies that are let go."""
         kept = {
-            k: replace(e, copies=e.copies - e.let_go, let_go=0) for k, e in self.entries.items()
+            k: replace(e, copies=e.copies - e.let_go, let_go=0, deleted=0, fresh=0)
+            for k, e in self.entries.items()
         }
         return Quarantined(self.schema, {k: e for k, e in kept.items() if e.copies})
 
@@ -567,6 +598,7 @@ def split_batch(
             take = min(-w, have)
             if take:
                 k = _key(r)
+                removed[k] = take
                 e = q.entries[k]
                 e = Entry(e.row, e.copies - take, e.conditions, e.reason, e.version, e.at)
                 if e.copies:
@@ -574,7 +606,6 @@ def split_batch(
                 else:
                     del q.entries[k]
                 deleted += take
-                removed[k] = take
             rest.append(w + take)
         left = pa.array(rest, pa.int64())
         gone = _moved(deletes, _call("subtract", left, deletes.column(WEIGHT)))
@@ -850,9 +881,18 @@ def decode_row(text: str) -> dict[str, Any]:
     return {k: _dec(v) for k, v in json.loads(text).items()}
 
 
+LET_GO = "passes now, and leaves this table once the node has it"
+"""The reason of the copies let go that the sink takes, in the quarantine table."""
+
+DELETED = "deleted by the source, and leaves this table once the node has that"
+"""The reason of the copies let go that the source deleted, in the quarantine table. It is
+stored format: a restarted job knows such a row by this text and by having no condition."""
+
+
 def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
     """The quarantine table's rows for the rows set aside of each source: the copies
-    of a row that are let go are a row of their own, which breaks no condition."""
+    of a row that are let go are rows of their own, which break no condition, and so are
+    those that are `fresh`, until the sink is written."""
     rows = [
         {
             "source": src,
@@ -860,15 +900,17 @@ def table_rows(node: str, held: Mapping[str, Quarantined]) -> pa.Table:
             "copies": copies,
             "conditions": conditions,
             "reason": reason,
-            "source_version": e.version,
+            "source_version": version,
             "quarantined_at": e.at,
             "node": node,
         }
         for src, q in sorted(held.items())
         for e in q.entries.values()
-        for copies, conditions, reason in (
-            (e.copies - e.let_go, e.conditions, e.reason),
-            (e.let_go, [], "passes now, and leaves this table once the node has it"),
+        for copies, conditions, reason, version in (
+            (e.copies - e.let_go - e.fresh, e.conditions, e.reason, e.version),
+            (e.fresh, e.conditions, e.reason, q.version),
+            (e.let_go - e.deleted, [], LET_GO, e.version),
+            (e.deleted, [], DELETED, e.version),
         )
         if copies
     ]

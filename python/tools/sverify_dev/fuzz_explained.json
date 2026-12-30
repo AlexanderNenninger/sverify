@@ -8,13 +8,6 @@
       "fact": "duckdb-R15-int-modulus"
     },
     {
-      "kind": "core:rows:polars",
-      "shape": "/",
-      "class": "error",
-      "detail": "^polars raises SubnormalDivisor\\(",
-      "fact": "polars-double-divide"
-    },
-    {
       "kind": "core:runtime",
       "shape": "\\b(INTERSECT|EXCEPT)\\b.*\\) AS q WHERE ((?! (GROUP|ORDER) BY | HAVING ).)*(\\(- x\\)|\\bx (//|[-+*%]) |(//|[-+*%]) x\\b)",
       "class": "error",

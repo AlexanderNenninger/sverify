@@ -19,7 +19,7 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
-from _engines import PROFILED
+from _engines import DUCKDB_POLARS, PROFILED
 from sverify import _quarantine
 from sverify.errors import PostconditionError, PreconditionError, SinkKept, UnsupportedError
 from sverify.io import (
@@ -30,6 +30,7 @@ from sverify.io import (
     Source,
     StaticSource,
     from_files,
+    from_frame,
     from_query,
 )
 
@@ -91,12 +92,16 @@ class Lake:
     def out(self) -> list[int]:
         return sorted(self._stored("out")["n"].to_pylist())
 
+    def entries(self) -> list[dict[str, Any]]:
+        """The rows of the quarantine table, with the row set aside read."""
+        rows = self._stored("out_quarantine").to_pylist()
+        return [{**r, "row": tuple(_quarantine.decode_row(r["row"]).values())} for r in rows]
+
     def aside_rows(self) -> dict[Row, int]:
         """The copies set aside of each row."""
         out: Counter[Row] = Counter()  # copies that are let go are a row of their own
-        for r in self._stored("out_quarantine").to_pylist():
-            n, id_, v = _quarantine.decode_row(r["row"]).values()
-            out[n, id_, v] += r["copies"]
+        for r in self.entries():
+            out[r["row"]] += r["copies"]
         return dict(out)
 
     def aside(self) -> dict[int, int]:
@@ -421,6 +426,116 @@ def test_a_row_sent_again_in_a_lost_batch_counts_once(
             assert lake.aside_rows() == {r: c for r, c in aside.items() if c}
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("other", [False, True])
+@pytest.mark.parametrize("lost", [1, 2])
+@pytest.mark.parametrize(("copies", "gone"), [(1, 1), (2, 1), (2, 2), (3, 1), (3, 2), (3, 3)])
+def test_a_copy_of_a_lost_batch_that_is_deleted_counts_once(
+    tmp_path, monkeypatch, copies, lost, gone, other, engine
+) -> None:
+    """The source adds copies of a row in the lost batch, and deletes some before the
+    restart, or adds another row of its key too (#6681)."""
+    row, new = (1, 1, 2), (1, 1, 3)
+    lake, log = Lake(tmp_path), [(True, row)] * copies
+    lake.source = lambda: Log(log, set())  # type: ignore[method-assign]
+    lake.job().refresh(engine=engine)
+    log += [(True, row)] * lost
+    stop_between(monkeypatch, lake.job())
+    log += [(False, row)] * gone + [(True, new)] * other
+    left = copies + lost - gone  # a row at least: a batch deletes what the last one left
+    for _again in range(2):
+        lake.job().refresh(engine=engine)
+        aside = {row: left, new: 1} if other else {row: left - 1}
+        assert lake.aside_rows() == {r: c for r, c in aside.items() if c}
+        assert lake.out() == [1] * (not other)
+    log += [(False, row)] * left
+    lake.job().refresh(engine=engine)
+    assert (lake.out(), lake.aside_rows()) == ([1] * other, {})
+
+
+@pytest.mark.parametrize("key", [2, None])
+def test_a_row_that_new_rules_let_pass_is_not_called_deleted(tmp_path, monkeypatch, key) -> None:
+    """Between the two writes, the table gives the row as one that passes now."""
+    lake, log = Lake(tmp_path), [(True, (1, 1, 1)), (True, (2, key, -1))]
+    lake.source = lambda: Log(log, set())  # type: ignore[method-assign, arg-type]
+    lake.job(_.v > 0, sv.unique("id")).refresh()
+    for rules in ([_.v > -9], [_.v > -9, sv.unique("id")]):
+        stop_between(monkeypatch, lake.job(*rules))
+        assert [r["reason"] for r in lake.entries()] == [_quarantine.LET_GO]
+    lake.job(_.v > -9).refresh()
+    assert (lake.out(), lake.aside()) == ([1, 2], {})
+
+
+@pytest.mark.parametrize("forgets", [False, True])
+def test_the_table_between_the_two_writes(tmp_path, monkeypatch, forgets) -> None:
+    """Of a source that forgets rows, it tells what the refresh changed since the sink's
+    state. The reasons are stored format: a job that restarts reads the last one (#6688)."""
+    row, passes, gone = (1, 1, -1), (2, 2, 2), (3, 3, -3)
+    lake, given = Lake(tmp_path), (row, passes, (4, 2, 4), gone)
+    log: list[tuple[bool, Row]] = [(True, r) for r in given]
+    if forgets:
+        lake.source = lambda: Log(log, set())  # type: ignore[method-assign]
+    else:
+        lake.source = lambda: from_frame(  # type: ignore[method-assign]
+            lambda: Log(log, set()).restore(len(log)), name="t", schema=SCHEMA
+        )
+    lake.job().refresh()
+    log += [(True, row), (False, (4, 2, 4)), (False, gone)]
+    stop_between(monkeypatch, lake.job())
+    first = min(r["source_version"] for r in lake.entries())
+    got = [
+        (r["row"][0], r["copies"], bool(r["conditions"]), r["source_version"] > first, r["reason"])
+        for r in lake.entries()
+    ]
+    if not forgets:
+        assert [r[:4] for r in got] == [(1, 2, True, False)]
+        return
+    assert sorted((n, copies, aside, later) for n, copies, aside, later, _reason in got) == [
+        (1, 1, True, False),
+        (1, 1, True, True),
+        (2, 1, False, False),
+        (3, 1, False, False),
+        (4, 1, False, False),
+    ]
+    reasons = {n: reason for n, _copies, aside, _later, reason in got if not aside}
+    assert reasons == {
+        2: "passes now, and leaves this table once the node has it",
+        3: "deleted by the source, and leaves this table once the node has that",
+        4: "deleted by the source, and leaves this table once the node has that",
+    }
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_row_deleted_in_the_gap_leaves_by_hand(tmp_path, monkeypatch, engine) -> None:
+    """The limit in how-to-quarantine.md: the lost batch had row 3, and the source's next one
+    names neither it nor its delete. Its entry is deleted by hand, and the row that clashed
+    with it goes to the node once the source has deleted it and added it again (ruling 672)."""
+    from deltalake import DeltaTable
+
+    monkeypatch.setenv("SVERIFY_ENGINE", engine)
+    lake = Lake(tmp_path)
+    log: list[tuple[bool, Row]] = [(True, (1, 1, 1))]
+    lake.source = lambda: Log(log, set())  # type: ignore[method-assign]
+    lake.job().refresh()
+    log += [(True, (2, 2, 2)), (True, (3, 2, 3))]
+    stop_between(monkeypatch, lake.job())
+    log.remove((True, (3, 2, 3)))
+    for again in range(2):
+        said = str(lake.job().refresh())
+        assert ("kept 1 row(s) that a refresh which stopped" in said) == (not again)
+        assert (lake.out(), lake.aside()) == ([1], {2: 1, 3: 1})
+    DeltaTable(str(tmp_path / "out_quarantine")).delete("row like '%\"n\": 3,%'")
+    lake.job().refresh()
+    assert (lake.out(), lake.aside()) == ([1], {2: 1})
+    log.append((False, (2, 2, 2)))
+    lake.job().refresh()
+    assert (lake.out(), lake.aside()) == ([1], {})
+    log.append((True, (2, 2, 2)))
+    for _again in range(2):
+        lake.job().refresh()
+        assert (lake.out(), lake.aside()) == ([1, 2], {})
+
+
 def test_a_stop_may_change_why_a_row_is_set_aside(tmp_path, monkeypatch) -> None:
     """Row 2 has the second key of row 1, which is stored and forgotten. The lost batch
     set it aside for its first key, with row 3."""
@@ -653,7 +768,7 @@ def test_a_lost_batch_that_deletes_counts_once(tmp_path, monkeypatch, case, forg
     if forgets:
         purged |= {*first, *new} - {*deleted}  # a source can't delete a row it forgot
     for _again in range(2):
-        lake.job().refresh()
+        assert "which stopped" not in str(lake.job().refresh())  # the batch brought every copy
         assert (lake.out(), lake.aside()) == (out, aside)
 
 

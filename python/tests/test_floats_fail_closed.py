@@ -207,7 +207,7 @@ def test_substraits_semantics_is_judged_like_the_portable_one() -> None:
     missed = _own("substrait", _sum, "exact")
     assert set(missed._floats_on) == set(checker_engines()) and missed.floats_unmet is not None
     assert "no engine meets the lenses' exact doubles" in str(missed.route("duckdb").why)
-    met = _own("substrait", lambda t: t.select(y=t.x / 3.0), "exact")
+    met = _own("substrait", lambda t: t.select(y=(t.x + 2.0).log10()), "exact")
     assert met._floats_on["duckdb"] == [] and met._floats_on["polars"]
     assert met.floats_unmet is None
 
