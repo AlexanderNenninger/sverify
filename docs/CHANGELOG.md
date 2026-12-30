@@ -79,7 +79,7 @@ rows a sum keeps, in a filter or a `LIMIT`
 
 ### A final time bucket stays in the sink when you change `arrives_within`
 
-With `on_violation="quarantine"` or `"hold"`, a changed `arrives_within` has the node computed again. If the bound was
+With `on_violation="quarantine"`, a changed `arrives_within` has the node computed again. If the bound was
 wider than before or removed, and the source had deleted rows of a final bucket that the job hadn't read yet, the
 bucket left the sink without an error ([#6666](https://github.com/AlexanderNenninger/sverify/issues/6666)). Now a
 node that is computed again takes over from the sink's record which buckets are final, as a resumed one does:

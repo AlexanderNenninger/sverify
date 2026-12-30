@@ -19,7 +19,7 @@ A query that states `floats="exact"` or a tolerance for a sum, a mean or a varia
 
 If you rename or drop the time bucket column of a node with `arrives_within`, such as `hour` to `h` or to a count per day, and its sink already holds final buckets, the refresh now stops with `SinkKept` and writes nothing ([#6666](https://github.com/AlexanderNenninger/sverify/issues/6666)). Before, the node was computed again. It also stops if you remove `arrives_within` in the same step. Keep the earlier name in the node and rename the column where you read the sink, or write the node to a new sink and keep the old one as the record.
 
-With `on_violation="quarantine"` or `"hold"`, removing `arrives_within` also stops with `SinkKept` if the refresh would change a final bucket. 0.13.1 went on and could lose the bucket.
+With `on_violation="quarantine"`, removing `arrives_within` also stops with `SinkKept` if the refresh would change a final bucket. 0.13.1 went on and could lose the bucket.
 
 ### Wrong rows that are already stored
 
