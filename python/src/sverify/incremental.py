@@ -111,7 +111,7 @@ from sverify._plan_read import (
 )
 from sverify._quarantine import KEY_STORED, Held, Policy, Quarantined, QuarantineReport
 from sverify._retention import RetentionReport, _step_names
-from sverify._run_schema import table_problems
+from sverify._run_schema import null_message, table_problems
 from sverify._scan import Native, Scan, ScanSnapshot, misfit
 from sverify._state import Merger, State, arrow_of, by_keys, store_for
 from sverify._store import default_store, sql_store
@@ -179,6 +179,7 @@ from sverify.contracts import (
     register_facts,
     register_view,
     table_facts,
+    verify,
     view_contract,
 )
 from sverify.contracts import (
@@ -213,6 +214,7 @@ from sverify.report import (
     Report,
     _assumption,
     _not_true,
+    proved_not_null,
     refuse_schema,
     table_holds,
     violating_rows,
@@ -795,7 +797,19 @@ def _refuse_schema(plan: str, tables: Mapping[str, pa.Table], source: str | None
     """Refuse rows of `tables` that differ from the schema `plan` was verified
     for (`sverify._run_schema`): a NULL in a non-null column, a changed type, an
     integer outside its declared width (D46)."""
-    if bad := table_problems(json.loads(plan), tables):
+    _refuse_unlike(table_problems(json.loads(plan), tables), source)
+
+
+def _refuse_nulls(t: str, rows: pa.Table, stated: pa.Schema) -> None:
+    """Refuse `rows` of source `t` with a NULL in a column that the source itself, by its
+    schema `stated`, calls NOT NULL (#6661), as a new node over them does."""
+    counts = [(f.name, rows.column(f.name).null_count) for f in stated if not f.nullable]
+    if bad := "; ".join(null_message(c, n) for c, n in counts if n):
+        _refuse_unlike([f"table {t} differs from the schema the source states: {bad}"], t)
+
+
+def _refuse_unlike(bad: Sequence[str], source: str | None) -> None:
+    if bad:
         raise PreconditionError(
             "; ".join(bad)
             + ": refused before the run. Declare the column as it is in the transform "
@@ -3835,6 +3849,10 @@ class IncrementalView:
             query = query.op().replace(new).to_expr()  # type: ignore[attr-defined]
         self.query = query
         self._plan(query, standalone=False)
+        if self.not_null and isinstance(query, ir.Table):
+            # Proved of the earlier schemas: a source column may be NULL now (#6662).
+            report = verify(query, semantics=self.semantics, counterexamples=0)
+            self.not_null = proved_not_null(report) if report._proved else []
         self._joined = None
         self.margins = self._margins(self._prov)
         result, first = self._first_run()
@@ -5120,6 +5138,16 @@ class Pipeline:
             return
         store = self.store
         for t, src in self.sources.items():
+            static = isinstance(src, StaticSource) and _in_place(src)
+            if self._quarantining(t) and not static:
+                # Told apart by every column at its first delete, so asked now (ruling 669).
+                try:
+                    store.refuse_uncompared(self.con.schema(t))
+                except UnsupportedError as e:
+                    raise UnsupportedError(
+                        f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
+                        'on_violation="error", which leaves out a column that nothing reads'
+                    ) from e
             table = self.con.get(t)
             if isinstance(table, Scan) and t not in self.inputs and not self._engines_read(table):
                 # Held as files the views' engine cannot read (#2907): sealed as rows.
@@ -5136,15 +5164,7 @@ class Pipeline:
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
             rows = weighted(table, 1)
-            try:
-                state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
-            except UnsupportedError as e:
-                if not self._quarantining(t):
-                    raise
-                raise UnsupportedError(
-                    f'{e}. on_violation="quarantine" and "hold" keep every column of {t}; use '
-                    'on_violation="error", which leaves out a column that nothing reads'
-                ) from e
+            state = merge(rows, keep=True) if t in self.kept else store.kept(rows)
             self.inputs[t] = (state, merge)
             put_table(self.con, t, self._expanded(t, state))
 
@@ -5436,6 +5456,7 @@ class Pipeline:
             have = q.entries[k].copies if k in q.entries else 0
             if k in waiting:
                 q.entries[k] = replace(e, let_go=0)
+                beyond[k] = e.copies - have
             elif have < e.copies and k in repeated:
                 if t in self.ahead and e.version > self.versions[t]:
                     continue  # the sink still has it
@@ -5504,14 +5525,19 @@ class Pipeline:
                 continue
             if not cols.keys() & set(e.conditions):
                 continue  # let go: it passes the row rules that set it aside
-            if t in self.ahead and k not in alone and KEY_STORED not in e.reason:
-                # The batch that was lost set aside every copy, for a clash: also the
-                # stored one, if the row is the one stored.
-                e = replace(e, copies=e.copies - all(i in at for at in hits.values()))
+            # After a lost batch the table can't say whether the row is the stored one,
+            # which has every key of its own stored.
+            itself = t in self.ahead and KEY_STORED not in e.reason
+            itself = itself and all(i in at for at in hits.values())
+            if itself and k not in alone:
+                # The batch set aside every copy, for a clash: also the stored one.
+                e = replace(e, copies=e.copies - 1)
             aside = q.entries[k].copies if q is not None and k in q.entries else 0
             returned = 1 + aside - beyond.get(k, 0)
             if returned > e.copies:
                 continue
+            if itself and returned > 0:
+                continue  # the lost batch may have brought the other copies
             if key not in e.conditions:
                 why = _quarantine.stored_reason(row, stored[key].column_names)
                 e = replace(e, conditions=[key], reason=why)
@@ -5545,19 +5571,25 @@ class Pipeline:
         q, more = self.quarantined.get(t), self.beyond.get(t)
         if t not in self.ahead or not more:
             return ch, q
-        keys = list(more)
-        rows = self.seed[t].weighted(keys)
-        brought = self.store.weights_in(positive(ch), to_schema(rows_of(rows), rows_of(ch).schema))
+        keys, seed = list(more), self.seed[t]
+        rows = rows_of(seed.weighted(keys))
+        brought = self.store.weights_in(positive(ch), to_schema(rows, rows_of(ch).schema))
+        kept = self.store.consolidated(weighted(_as_arrow(self.con.get(t)), 1))
+        base = self.store.weights_in(kept, to_schema(rows, rows_of(kept).schema))
+        beside = seed.repeated({label(c): c.cols for c in self._rules(t)[1]})
         q = None if q is None else q.copy()
         add = []
-        for k, n in zip(keys, brought.to_pylist(), strict=True):
-            aside = 0  # of these copies; the split kept the others
-            if q is not None and (e := q.entries.pop(k, None)) is not None:
-                aside = min(e.copies, more[k])
-                if e.copies > aside:
-                    q.entries[k] = replace(e, copies=e.copies - aside)
-            add.append(aside - min(n, more[k]))
-        again = self.seed[t].weighted(keys, add)
+        for k, n, b in zip(keys, brought.to_pylist(), base.to_pylist(), strict=True):
+            e = None if q is None else q.entries.pop(k, None)
+            aside = 0 if e is None else e.copies
+            left = max(aside - more[k], 0)  # the split kept the others
+            if q is not None and e is not None and left:
+                q.entries[k] = replace(e, copies=left)
+            returned = b + aside - more[k]
+            # A copy in the base table is one of those set aside, unless they were beside it.
+            had = aside + (b if k in beside and not seed.entries[k].let_go else 0)
+            add.append(max(returned + n, had) - b - left - n)
+        again = seed.weighted(keys, add)
         return self.store.consolidated(ch, to_schema(again, ch.schema)), q
 
     def _split_first(self, t: str) -> None:
@@ -6179,6 +6211,7 @@ class Pipeline:
                     snap = batch.snapshot
                     if snap is None or batch.changes is not None:
                         snap = read(src.snapshot, batch.end).table
+                    _refuse_nulls(t, arrow_of(snap), batch.schema or snap.schema)
                     entry = SourceRefresh(
                         t,
                         start,
