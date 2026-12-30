@@ -845,6 +845,13 @@ _ONE_NONFINITE = (
     "variance of rounded values such as averages, verify under the portable semantics"
 )
 
+#: `Epsilon.ownCorrelations` lists every `corr` under the engine's own semantics (ruling 665).
+_CORRELATION = (
+    "{engine}'s own `corr` is NaN for one pair and for a side whose values are all equal, where "
+    "the portable semantics gives NULL, and for a side whose values lie so close together that "
+    "their squared differences are 0, where it gives a number: verify under the portable semantics"
+)
+
 #: `Epsilon.ownStatistics` lists a statistic that may read an infinity only the engine's own
 #: arithmetic makes (ruling 665).
 _OF_INFINITY = (
@@ -861,6 +868,8 @@ def own_raise_text(engine: str, row: Mapping[str, Any]) -> str:
     translated route: `row` is one of the checker's `meaning["raises"]` (ruling 527)."""
     if row["kind"] == "degenerate variance":
         return _ONE_NONFINITE.format(engine=engine)
+    if row["kind"] == "degenerate correlation":
+        return _CORRELATION.format(engine=engine)
     if row["kind"] == "statistic of an infinity":
         return _OF_INFINITY.format(engine=engine)
     if row["kind"] == "division by zero":

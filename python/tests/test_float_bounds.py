@@ -424,7 +424,7 @@ def test_window_sums_have_the_aggregate_bound() -> None:
     }
 
 
-def test_statistics_have_proved_bounds_but_corr() -> None:
+def test_statistics_have_proved_bounds_and_corr_has_none() -> None:
     """D30: an engine's `VAR`, `STDDEV` or `COVAR` is within `statEps` of the
     reference's correctly rounded value (`epsilon_var_cr`,
     `epsilon_stddev_cr`, `epsilon_cov_cr`),
@@ -432,7 +432,8 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
     `core_var_chan` and `core_cov_chan`, Polars's `VAR_*` and `STDDEV_*` by
     `core_var_polars`, its `COVAR_*` by `core_cov_polars`, Spark's by
     `core_var_spark` and `core_cov_spark`). `CORR` has no bound: a stated tolerance on it is
-    refused, naming #918."""
+    refused, naming #918. Without one nothing is claimed of the distance, so its route is proved
+    (ruling 665, D4)."""
     con = sv.connect()
     con.put(
         "t", pa.table({"k": [1, 1, 2, 2], "x": [1.0, 2.0, 3.0, 5.0], "y": [2.0, 1.0, 0.5, 4.0]})
@@ -460,7 +461,7 @@ def test_statistics_have_proved_bounds_but_corr() -> None:
     assert corr._epsilon is not None and corr._epsilon["c"]["unbounded"]
     assert "#918" in corr._epsilon["c"]["why"]
     corr.run(con, "duckdb")
-    assert corr.routes["duckdb"].evidence == "tested"
+    assert corr.routes["duckdb"].evidence == "proved"
     tol = [sv.equivalent(floats=sv.within(abs=1e-3))]
     tight = sv.verify(t.group_by("k").aggregate(c=t.x.corr(t.y)), requires=req, ensures=tol)
     assert (

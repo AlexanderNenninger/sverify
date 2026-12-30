@@ -401,7 +401,7 @@ def test_a_tested_route_says_why(con) -> None:
         report,
         evidence="tested",
         tested_because=["without_row", "domain_by_rule", "robust_by_facts", "row_without_facts"],
-        without_row=[{"group": "agg.stat", "option": "stat_degenerate"}],
+        without_row=[{"group": "str.case", "option": "case_mapping"}],
         realized={
             "class": "exact",
             "evidence": "tested",
@@ -414,7 +414,7 @@ def test_a_tested_route_says_why(con) -> None:
     )
     assert r.evidence == "tested"
     assert "; tested: no recorded fact says what the engine does at" in r.why
-    assert "stat_degenerate" in r.why and r.why.endswith("a column's error bound has no theorem")
+    assert "case_mapping" in r.why and r.why.endswith("a column's error bound has no theorem")
     line = next(x for x in report.details().splitlines() if x.startswith("evidence: polars"))
     assert line.endswith(r.why.split("; tested: ")[1])
     assert report_json.route(report_json.route_json(r)) == r
