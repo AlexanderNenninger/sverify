@@ -1310,8 +1310,9 @@ MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",), "#6605": ("
 """For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
 one that isn't listed changed every engine's. A view that runs on another
 engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,
-amendment C), unless the sink's record names one of these (#6687): the stored
-rows are its own, and may differ although both engines give the same now."""
+amendment C). The engine that wrote a sink isn't asked: a record names only
+the last one, and a determined view resumes across engines
+(`IncrementalView._engine_change`)."""
 
 
 KNOWABLE = ("#5801", "#5807", "#5870", "#5677", "#5794", "#6578", "#6612")
@@ -2651,17 +2652,16 @@ class IncrementalView:
             # (#4465, #4475).
             return False
         unseen, known = self._unseen(record), self._known_at(record)
-        here = self._changed_here(unseen or (), record.engine)
+        here = self._changed_here(unseen or ())
         return bool(unseen) and not any(c in known or can_move(c, self.plan) for c in here)
 
-    def _changed_here(self, entries: Iterable[str], stored_on: str | None) -> list[str]:
+    def _changed_here(self, entries: Iterable[str]) -> list[str]:
         """Those of `entries` whose fix changed what the engine that this view
-        runs on gives, or the engine `stored_on` that a record names: the stored
-        rows are that one's (`MEANING_ENGINES`)."""
+        runs on gives (`MEANING_ENGINES`)."""
         from sverify.routes import engine_name
 
-        engines = {engine_name(self.engine), stored_on}
-        return [c for c in entries if engines & set(MEANING_ENGINES.get(c, engines))]
+        engine = engine_name(self.engine)
+        return [c for c in entries if engine in MEANING_ENGINES.get(c, (engine,))]
 
     def _filtered_outside(self) -> bool:
         """Whether a source's `where` or a condition that sets rows aside
@@ -2688,14 +2688,13 @@ class IncrementalView:
         if record.plan != self.digest:
             unseen = self._unseen(record)
             if unseen is not None and (
-                not self._changed_here(unseen, record.engine)
-                or self._resumes_unchecked(record, keeps_retired)
+                not self._changed_here(unseen) or self._resumes_unchecked(record, keeps_retired)
             ):
                 record = replace(record, plan=self.digest)
         if record.conditions:
             now = self.set_aside()[0]
             marks = marks_between(record.conditions, now)
-            if marks and not self._changed_here(marks, record.engine):
+            if marks and not self._changed_here(marks):
                 record = replace(record, conditions=now)
         return record
 
@@ -2743,7 +2742,7 @@ class IncrementalView:
             # Its rows hold the last run's binding; this run binds anew (D80, #4300).
             return "it reads the context, which every run binds anew"
         unseen = self._unseen(stored)
-        moved = self._changed_here(unseen or (), stored.engine)
+        moved = self._changed_here(unseen or ())
         if unseen is None or (moved and not self._resumes_unchecked(stored, stored.keeps_retired)):
             if stored.semantics is not None and stored.semantics != self.semantics:
                 return (
