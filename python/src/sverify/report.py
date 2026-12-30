@@ -557,7 +557,7 @@ def _assumption(issue: Issue) -> str:
 
 def _cause(issue: Issue) -> str:
     """What makes an issue happen, where its kind does not say: a domain
-    error of a double SUM or addition is NaN from +inf plus -inf."""
+    error of a double SUM or of arithmetic is NaN from an infinity."""
     if issue.kind != "domain error" or issue.shown is None:
         return ""
     m = re.fullmatch(r"(?:sum|avg|mean)\((\w+)\)(?: or \w+\(\1\))*", issue.shown)
@@ -566,11 +566,34 @@ def _cause(issue: Issue) -> str:
             f" (NaN where {m[1]} holds both +inf and -inf: bound it in requires, "
             f"e.g. `_.{m[1]}.between(-1e300, 1e300)`)"
         )
-    if re.fullmatch(r"\w+ [-+] \w+", issue.shown):
-        return " (NaN from +inf minus +inf: bound the columns in requires)"
-    if re.fullmatch(r"\w+ \* \w+", issue.shown):
-        return " (NaN from 0 times ±inf: bound the columns in requires)"
-    return ""
+    nan = _NAN_FROM.get(_operator(issue.shown) or "")
+    return f" (NaN from {nan}: bound the columns in requires)" if nan else ""
+
+
+#: The infinite operands of which each operator of doubles makes a NaN, a domain error.
+_NAN_FROM = {
+    "+": "+inf minus +inf",
+    "-": "+inf minus +inf",
+    "*": "0 times ±inf",
+    "/": "±inf divided by ±inf",
+    "%": "the remainder of ±inf",
+}
+
+
+def _operator(shown: str) -> str | None:
+    """The operator that `shown` applies last (`*` in `10 / n * d`): the last one outside
+    parentheses and quotes, `+` and `-` before the others. None where `shown` is no
+    arithmetic."""
+    bare = re.sub(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`[^`]*`", "q", shown)
+    while (inner := re.sub(r"\w*[(\[][^()\[\]]*[)\]]", "f", bare)) != bare:
+        bare = inner
+    words = bare.split(" ")
+    operands, operators = words[::2], words[1::2]
+    if not all(re.fullmatch(r"-?[\w.]+(?:[eE][-+]?\d+)?", w) for w in operands):
+        return None
+    if not all(o in ("+", "-", "*", "/", "//", "%") for o in operators):
+        return None
+    return next((o for o in reversed(operators) if o in "+-"), operators[-1] if operators else None)
 
 
 def _sum_assumed(issue: Issue) -> str:

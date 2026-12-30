@@ -299,3 +299,31 @@ def test_a_route_names_its_class_and_observation(tmp_path) -> None:
     assert isinstance(route.lenses.floats, sv.observation.Within)
     assert route.bound_proved in (True, False)
     assert str(route).startswith("observed: doubles within abs=")
+
+
+@pytest.mark.parametrize(
+    ("shown", "cause"),
+    [
+        ("x + y", "+inf minus +inf"),
+        ("10 / n * d", "0 times ±inf"),
+        ("LN(d) / d", "±inf divided by ±inf"),
+        ("a * b - c", "+inf minus +inf"),
+        ('SQRT(d - 1) * "a / b"', "0 times ±inf"),
+        ("d % 2.0", "the remainder of ±inf"),
+        ("LN(d / e)", None),
+        ("CASE WHEN a > 0 THEN b * c ELSE d END", None),
+    ],
+)
+def test_a_domain_error_of_arithmetic_names_the_infinity(shown, cause) -> None:
+    text = str(sv.report._cause(sv.report.Issue("domain error", "$0", True, shown=shown)))
+    assert text == (f" (NaN from {cause}: bound the columns in requires)" if cause else "")
+
+
+def test_a_guarded_logarithm_over_its_column_names_the_infinity() -> None:
+    # The guard admits an infinite `d` (#6691); a bound beside it rules it out.
+    t = {"t": ibis.schema({"d": "float64"})}
+    sql = "SELECT CASE WHEN {} THEN ln(d) / d ELSE 0.0 END AS q FROM t"
+    text = sv.verify(sql.format("d > 0"), tables=t).details()
+    assert "domain error" in text and "NaN from ±inf divided by ±inf" in text
+    bounded = sv.verify(sql.format("d > 0 AND d < 1e300"), tables=t)
+    assert "domain error" not in bounded.details()
