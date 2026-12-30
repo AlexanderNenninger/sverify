@@ -2379,6 +2379,8 @@ def _precondition_facts(imp: Imported, columns: Mapping[str, Any], stored: Json)
     more (#4475). The context's are `verify`'s own: one row, unique, which
     a run binds (`context_of`). An export older
     than the context's schema keeps its stored ones."""
+    import ibis
+
     from sverify import _context, _hooks
     from sverify.conditions import unique
 
@@ -2418,7 +2420,11 @@ def _precondition_facts(imp: Imported, columns: Mapping[str, Any], stored: Json)
         "min_rows": {_context.CONTEXT: 1} if context is not None else {},
         "rows_per": {t: ps for t, ps in entries("rows_per").items() if ps},
         "ranges": {t: rs for t, rs in entries("ranges").items() if rs},
-        "text": {t: declared_text(names(t), texts.get(t, [])) for t in tables},
+        # The export names a condition's columns and no types: a text condition's is text.
+        "text": {
+            t: declared_text(ibis.schema(dict.fromkeys(names(t), "string")), texts.get(t, []))
+            for t in tables
+        },
     }
     if context is None and _context.CONTEXT in columns:
         for kind, value in out.items():

@@ -1,0 +1,13 @@
+{
+  "id": "F664",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6626: the sink's last commit decides which time buckets are final, for a running job as for a restarted one: a bucket is final once a commit of each of the node's sinks that the job knows names it final. Until then a delete from it is an ordinary delete, also where a refresh that stopped has read a later watermark, and the write keeps and compares exactly the buckets that the record names. A late insert is still refused by the watermark that was read.",
+  "issues": [
+    6626
+  ],
+  "source": "fable-ruling-664-6626-the-sinks-last-commit-decides-which-buckets-are-final-for-a-running-job-as-for-a-restarted-one.md",
+  "note": "Applies F464 and F621, and amends F621, which had only a refresh without a stop before it in view: after a stop too, a delete from a bucket that the record names is recorded with the warning, and an added or changed row stops with `SinkKept`. Its cost: a row that leaves the source after a stop, from a bucket that no commit named final, leaves the sink too, without a warning, since sverify can't tell an expiry from an erasure there. The how-to says that a refresh that stopped doesn't end a gap between refreshes. Declined: taking another writer's deletes out of the state at the write, which can't help a row that was never written. No entry in `MEANING_CHANGES`, and rows that came back under an earlier release aren't looked for (F573). A node without a sink, and one that keeps every bucket, go on as before."
+}
