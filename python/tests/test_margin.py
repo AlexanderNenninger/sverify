@@ -268,7 +268,11 @@ def _native_or_stop(q: str, xs: list[float | None]) -> str:
     ("xs", "const", "col"),
     [
         ([1.0, 3.0], "runs", {"sum": "runs", "avg": "runs"}),
-        ([0.5, 2.0**-54, 2.0**-54], {"sum": "stops", "avg": "runs"}, "runs"),
+        (
+            [0.5, 2.0**-54, 2.0**-54],
+            {"sum": "stops", "avg": "runs"},
+            {"sum": "stops", "avg": "runs"},
+        ),
         ([1.0, 1.0], "runs", {"sum": "runs", "avg": "stops"}),
         ([INF, 1.0], "runs", "stops"),
         ([-INF, 1.0], "stops", "stops"),
