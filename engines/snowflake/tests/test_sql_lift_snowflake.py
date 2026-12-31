@@ -471,6 +471,7 @@ REFUSED: dict[str, tuple[str, str]] = {
     ),
     "YEAR of nanoseconds": ("SELECT YEAR(ntz) AS e FROM raw", "has nanoseconds"),
     "a date of nanoseconds": ("SELECT ntz::DATE AS e FROM raw", "has nanoseconds"),
+    "TRUNCATE of a date": ("SELECT TRUNCATE(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
     "TRUNC of a date": ("SELECT TRUNC(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
     "DATEDIFF in months": ("SELECT DATEDIFF(MONTH, d, d) AS e FROM orders", "in days only"),
     "DATEDIFF of a text": (

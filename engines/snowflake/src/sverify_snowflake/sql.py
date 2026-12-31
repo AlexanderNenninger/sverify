@@ -773,9 +773,9 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     for t, after in itertools.zip_longest(tokens, tokens[1:]):
         kind = t.token_type.name
         # SQLGlot reads `TRUNC(d, 'MONTH')` and `DATE_TRUNC('MONTH', d)` as one function.
-        if t.text.upper() == "TRUNC" and after is not None and after.text == "(":
+        if t.text.upper() in ("TRUNC", "TRUNCATE") and after is not None and after.text == "(":
             raise _refuse(
-                "TRUNC is not read in Snowflake SQL yet",
+                f"{t.text.upper()} is not read in Snowflake SQL yet",
                 "write DATE_TRUNC for a date or a timestamp",
                 "TRUNC",
             )
