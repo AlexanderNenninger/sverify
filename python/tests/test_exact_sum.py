@@ -302,24 +302,35 @@ def test_failed_splits_of_an_insert_and_a_delete_do_not_cancel(monkeypatch, engi
         _exact_sum.attach(_state(0, {(_exact_sum.BROKEN, 0): 4}), ["k0"], e, check=False)
 
 
+NULL_LIMBS = {
+    "new group": ([(0, 0.5)], [(1, 0.75)]),
+    "held limb": ([(0, 0.5)], [(0, 0.75)]),
+    "beside another": ([(0, None)], [(0, 0.5), (0, 0.75)]),
+    "first build": ([(0, 0.5), (0, 0.75)], []),
+}
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
-def test_a_limb_whose_sum_is_null_stops_the_refresh(monkeypatch, engine):
-    """#5876: the state's filter keeps a limb whose sum is NULL, which an engine
-    that lets a sum overflow would give, so the finish refuses it."""
+@pytest.mark.parametrize(("held", "added"), NULL_LIMBS.values(), ids=NULL_LIMBS)
+def test_a_null_limb_stops_the_refresh(monkeypatch, engine, held, added):
+    """#5876: an engine that lets a value overflow, here those of 0.75, gives NULL,
+    which `SUM` skips. The limb stays NULL whatever it is added to, so the finish
+    refuses it. 0.5 and 0.75 fall into the same limb."""
     limbs = _exact_sum.limbs
 
     def overflowing(rows, keys, measures):
-        out = limbs(rows, keys, measures)
-        gone = ibis.null(_exact_sum.LIMB_TYPE)
-        return out.mutate(
-            **{_exact_sum.VALUE: ibis.ifelse(out[keys[0]] == 1, gone, out[_exact_sum.VALUE])}
-        )
+        gone = (rows[measures[0][1]] == 0.75).fill_null(False)
+        null = {_exact_sum.VALUE: ibis.null(_exact_sum.LIMB_TYPE)}
+        lost = limbs(rows.filter(gone), keys, measures).mutate(**null)
+        return limbs(rows.filter(~gone), keys, measures).union(lost, distinct=False)
 
+    # Before the first refresh, which plans the ones after it.
     monkeypatch.setattr(_exact_sum, "limbs", overflowing)
-    src = StaticSource(table([(0, 0.5)]), name="t")
+    src = StaticSource(table(held), name="t")
     node = src.pipe(sums)
-    node.refresh(engine=engine)
-    src.apply(Changes(inserts=table([(1, 0.5)])))
+    if added:
+        node.refresh(engine=engine)
+        src.apply(Changes(inserts=table(added)))
     with pytest.raises(ValueError, match="is NULL: its sum overflowed"):
         node.refresh(engine=engine)
 
