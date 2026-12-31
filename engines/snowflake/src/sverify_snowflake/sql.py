@@ -606,16 +606,24 @@ def _check_is(query: str, tokens: Sequence[Any]) -> None:
         return
     if tight == loose:
         return
+    # Any difference is refused. The search only finds the condition to name: it finds none
+    # where the query has the same condition with parentheses elsewhere.
     known = {n for tree in loose if tree is not None for n in tree.find_all(sge.Binary)}
-    for tree in tight:
-        for node in tree.find_all(sge.Binary) if tree is not None else ():
-            if node not in known and not isinstance(node, sge.Connector):
-                raise _refuse(
-                    f"IS beside a comparison without parentheses, which SQLGlot reads as "
-                    f"{_sql(node)}, is not read in Snowflake SQL yet",
-                    "write the parentheses that you mean: (a = b) IS NULL, or a = (b IS NULL)",
-                    "IS",
-                )
+    named = next(
+        (
+            f", which SQLGlot reads as {_sql(node)},"
+            for tree in tight
+            if tree is not None
+            for node in tree.find_all(sge.Binary)
+            if node not in known and not isinstance(node, sge.Connector)
+        ),
+        "",
+    )
+    raise _refuse(
+        f"IS beside a comparison without parentheses{named} is not read in Snowflake SQL yet",
+        "write the parentheses that you mean: (a = b) IS NULL, or a = (b IS NULL)",
+        "IS",
+    )
 
 
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:

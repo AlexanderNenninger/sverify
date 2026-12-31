@@ -396,6 +396,17 @@ def test_is_beside_a_comparison_needs_parentheses(text: str) -> None:
             lift_snowflake(query, SCHEMAS, "portable")
 
 
+@pytest.mark.parametrize("other", ["flag = (flag IS NULL)", "(flag = flag) IS NULL"])
+def test_the_same_condition_with_parentheses_hides_no_other(other: str) -> None:
+    """The query holds both readings' conditions, and is refused for the one without."""
+    query = (
+        "SELECT CASE WHEN flag = flag IS NULL THEN 1 ELSE 0 END AS x, "
+        f"CASE WHEN {other} THEN 1 ELSE 0 END AS y FROM orders"
+    )
+    with pytest.raises(Unsupported, match="IS beside a comparison without parentheses"):
+        lift_snowflake(query, SCHEMAS, "portable")
+
+
 @pytest.mark.parametrize(
     ("text", "want"),
     [
