@@ -199,6 +199,12 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         " WHERE id < 3",
         [("x:1", "1/x/z"), (None, None)],
     ),
+    "|| of a sum in parentheses": (
+        "SELECT 'n' || (id + 1) AS a, CONCAT('n', id + 1) AS b, 'n' || -id AS c"
+        " FROM orders WHERE id = 1",
+        [("n2", "n2", "n-1")],
+    ),
+    "SUBSTR from 00": ("SELECT SUBSTR('wxyz', 00, 2) AS a", [("wx",)]),
     "|| of a number and a boolean": (
         "SELECT 'n' || amount || flag AS a, 'k' || 2.70 || FALSE AS b, 'c' || 0.0000004 AS c"
         " FROM orders WHERE id = 1",
@@ -476,6 +482,14 @@ REFUSED: dict[str, tuple[str, str]] = {
     ),
     "|| of a date": ("SELECT status || d AS e FROM orders", "not read with yet"),
     "|| of a double": ("SELECT 'a' || x AS e FROM raw", "not read with yet"),
+    "|| beside a sum without parentheses": (
+        "SELECT 'a' || id + 1 AS e FROM orders",
+        r"in parentheses only; write \(",
+    ),
+    "a product without parentheses beside ||": (
+        "SELECT id * 2 || 'a' AS e FROM orders",
+        "in parentheses only",
+    ),
     "|| without a text": ("SELECT id || amount AS e FROM orders", "without a text"),
     "MD5 of a number": ("SELECT MD5(id) AS e FROM orders", "md5 of a decimal"),
     "SHA2 of 512 bits": ("SELECT SHA2(status, 512) AS e FROM orders", "other than 256"),

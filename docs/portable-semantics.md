@@ -931,7 +931,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
 - `||` and `CONCAT` with a text on one side at least, and numbers and booleans beside it as
-  their text, and `CONCAT_WS` with a constant separator: NULL where a value is;
+  their text, and `CONCAT_WS` with a constant separator: NULL where a value is. Arithmetic
+  beside `||` needs parentheses, `'n' || (id + 1)`;
 - `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `LIKE` with a constant pattern that has no
   backslash, `MD5` and `SHA2` of 256 bits, in hexadecimal, and `SUBSTR` at constant
   positions from the start of the text, where Snowflake's profile leaves `substring_range`

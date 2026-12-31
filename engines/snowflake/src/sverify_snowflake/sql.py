@@ -553,7 +553,16 @@ def _joined(parts: Sequence[Any]) -> Any:
 def _check_text_functions(tree: Any) -> Any:
     """Read `CONCAT(a, b)` as `a || b` and `CONCAT_WS(s, a, b)` as `a || s || b`: both are
     NULL where a value is. Take the marks of Snowflake's dialect from `LENGTH` and `SUBSTR`,
-    whose start 0 is 1, and read `SHA2(x)` as `SHA2(x, 256)`."""
+    whose start 0 is 1, and read `SHA2(x)` as `SHA2(x, 256)`. Refuse arithmetic without
+    parentheses beside `||`, whose grouping is SQLGlot's and not known to be Snowflake's."""
+    for node in tree.find_all(sge.DPipe):
+        for side in (node.this, node.expression):
+            if isinstance(side, sge.Add | sge.Sub | sge.Mul | sge.Div | sge.Mod):
+                raise _refuse(
+                    f"{_sql(node)}: arithmetic beside || is read in parentheses only",
+                    f"write ({_sql(side)})",
+                    "||",
+                )
     for node in reversed(list(tree.find_all(sge.Concat, sge.ConcatWs))):  # inner ones first
         parts = node.expressions
         if isinstance(node, sge.ConcatWs):
@@ -577,7 +586,10 @@ def _check_text_functions(tree: Any) -> Any:
     for node in tree.find_all(sge.Substring):
         node.set("zero_start", None)
         start = node.args.get("start")
-        if isinstance(start, sge.Literal) and not start.is_string and start.this == "0":
+        zero = (
+            isinstance(start, sge.Literal) and not start.is_string and start.this.strip("0") == ""
+        )
+        if zero:
             node.set("start", sge.Literal.number(1))
         if isinstance(start, sge.Neg):
             raise _refuse(
