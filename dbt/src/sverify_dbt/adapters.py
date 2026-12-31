@@ -192,6 +192,20 @@ class Engine:
         full, default = self._reads(declared), self.ddl_type(t)
         return declared if full is not None and type(full) is type(default) else t
 
+    def precision(self, t: str) -> int | None:
+        """The digits after the second that `t` states of a timestamp without a time zone,
+        on an engine whose catalog leaves them out (`_omits_precision`); None for another
+        type, and for `TIMESTAMP_NTZ` alone."""
+        if not getattr(self.types, "_omits_precision", False) or "(" not in t:
+            return None
+        got = self._reads(t)
+        return got.scale if got is not None and got.is_timestamp() else None
+
+    def listed_bare(self, t: str) -> bool:
+        """Whether `t` is a timestamp without a time zone listed without its precision."""
+        got = self._reads(t) if getattr(self.types, "_omits_precision", False) else None
+        return got is not None and got.is_timestamp() and "(" not in t
+
     def changed_settings(self, sql: str) -> list[str]:
         """The settings the front-end assumes (`SQLFrontEnd.assumes`) that `sql`, a
         hook, names, but for one it sets to the assumed value. `SET TIME ZONE` names
