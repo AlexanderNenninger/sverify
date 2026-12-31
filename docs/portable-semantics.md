@@ -994,8 +994,8 @@ the meaning is the same whichever Ibis backend the expression came from.
 
 Under an engine's own semantics, an Ibis expression still means the portable
 semantics' functions, except where the producer has a rule for that engine.
-There are two such rules: under `semantics="polars"`, `//` of integers and
-every `%` floor, as Polars's do; under `semantics="duckdb"`, an operand of `&`
+There are two such rules: under `semantics="polars"`, every `%` floors, as
+Polars's does; under `semantics="duckdb"`, an operand of `&`
 or `|` doesn't guard the ones after it, so each may raise. To get the engine's
 own value elsewhere, write the step in the engine's SQL.
 

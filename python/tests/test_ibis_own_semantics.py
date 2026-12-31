@@ -59,7 +59,7 @@ def test_an_ibis_sum_without_both_infinities_runs_under_duckdbs_semantics():
 #: Each function that asks for the plan's semantics, and what the docs say of its rule. A SQL
 #: step on an Ibis table is read in the dialect: no rule for an Ibis expression.
 RULES = {
-    "_floors": "`//` of integers and every `%` floor",
+    "_floors": "every `%` floors",
     "logical": "an operand of `&` or `|` doesn't guard the ones after it",
     "_backend_sql": None,
 }
