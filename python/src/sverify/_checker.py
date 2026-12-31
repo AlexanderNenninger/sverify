@@ -788,12 +788,13 @@ class EngineEntry:
 
 
 def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
-    """What the checker in use states of `plugin`'s engine; nothing of an engine
-    whose record names nothing that states it (`_plugins.unstated`). Where that
-    checker doesn't know the engine, the snapshot its package was released with
-    answers (`_released_entry`). The entry says what the engine runs and assumes. A verdict, a route (`Report.route`), a report's run
-    and a refresh need the checker itself (`need_profile`); a direct
-    `sverify.engines.run`, which claims nothing about the plan, does not ask.
+    """What the checker in use states of `plugin`'s engine; nothing of an engine whose
+    record names nothing that states it (`_plugins.unstated`). Where that checker
+    doesn't know the engine, the snapshot its package was released with answers
+    (`_released_entry`). The entry says what the engine runs and assumes. A verdict, a
+    route (`Report.route`), a report's run and a refresh need the checker itself
+    (`need_profile`); a direct `sverify.engines.run`, which claims nothing about the
+    plan, does not ask.
 
     Raises:
         EngineMissingError: The record has a profile that the checker in use

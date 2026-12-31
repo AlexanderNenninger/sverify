@@ -419,9 +419,10 @@ def _expr_semantics(transform: Transform) -> Semantics:
 
 
 def semantics_names() -> tuple[str, ...]:
-    """The semantics `verify` takes: `"portable"` and each installed engine
-    profile. A manifest without a table states none (ruling 688 B3).
-    DuckDB's is one of them, though the checker knows it without the package, which holds what the profile refuses (#6015)."""
+    """The semantics `verify` takes: `"portable"` and each installed engine profile. A
+    manifest without a table states none (ruling 688 B3). DuckDB's is one of them,
+    though the checker knows it without the package, which holds what the profile
+    refuses (#6015)."""
     from sverify import _plugins
 
     return (
