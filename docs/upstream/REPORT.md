@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 178 entries ([README](README.md)). 43 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 179 entries ([README](README.md)). 44 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -45,6 +45,7 @@ Sverify's upstream ledger holds 178 entries ([README](README.md)). 43 are bugs t
 | [IB-29](bugs/IB-29.json) | Ibis | Ibis's DuckDB type parser reads `TIME WITH TIME ZONE` as `time`, without its offset | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-25) |
 | [IB-30](bugs/IB-30.json) | Ibis | Ibis types the `sign` of a decimal as the decimal, and its DuckDB SQL gives a `TINYINT` | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-30) |
 | [IB-31](bugs/IB-31.json) | Ibis | Ibis's SQL leaves out the parentheses around some operands, so DuckDB computes another expression | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-31) |
+| [IB-32](bugs/IB-32.json) | Ibis | A map's length is unsigned on DuckDB, though Ibis types it int64 | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-31) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
 | [DL-7](bugs/DL-7.json) | delta-rs | `get_add_actions(flatten=True)` raises where a file with a deletion vector is listed before one without | deltalake 1.6.6 (2026-12-24) |
 | [DL-8](bugs/DL-8.json) | delta-rs | add_constraint stores a condition without parentheses it needs | deltalake 1.7.0 (2026-12-31) |
@@ -144,13 +145,13 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 9 | 25 |
 | Spark | 8 | 2 | 0 | 1 | 0 | 0 | 4 | 15 |
 | SQLGlot | 4 | 5 | 9 | 1 | 1 | 0 | 0 | 20 |
-| Ibis | 14 | 0 | 0 | 8 | 0 | 0 | 9 | 31 |
+| Ibis | 15 | 0 | 0 | 8 | 0 | 0 | 9 | 32 |
 | delta-rs | 3 | 0 | 2 | 2 | 0 | 0 | 1 | 8 |
 | pyiceberg | 0 | 1 | 2 | 0 | 0 | 0 | 1 | 4 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 16 | 0 | 20 |
-| total | 43 | 22 | 32 | 25 | 12 | 16 | 28 | 178 |
+| total | 44 | 22 | 32 | 25 | 12 | 16 | 28 | 179 |
 
 The classes:
 
