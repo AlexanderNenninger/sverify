@@ -245,8 +245,9 @@ theorem Profile.snowflake_le_core : Profile.snowflake.table.Le Profile.core.tabl
 timestamp literals in the default input formats and quotes every identifier. It leaves neither the
 NULL placement of a sort key, nor the kind of a timestamp, nor the start of a week open, but the SQL
 the front-end reads may (`ASSUMES` of the Python package). A limit of `ROWS_PER_RESULTSET` may cut
-the rows a run fetches (#6235). `BEHAVIOR_CHANGE_BUNDLES` is no parameter: it is the list of behaviour change bundles that are on, which change what an account
-computes without a new version, and an account may have any of them off. -/
+the rows a run fetches (#6235). `BEHAVIOR_CHANGE_BUNDLES` is no parameter: it is the list of
+behaviour change bundles that are on, which change what an account computes without a new version,
+and an account may have any of them off. -/
 def snowflakeSettings : List EngineSetting := [
   { name := "DATE_INPUT_FORMAT", expected := [.text "auto"]
     affects := "how the written date literals are read" },
