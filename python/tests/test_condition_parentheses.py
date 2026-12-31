@@ -16,6 +16,7 @@ from sverify.errors import UnsupportedError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 from sverify.io._common import condition_sql
 from sverify.report import violations
+from sverify_duckdb import sink
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -246,3 +247,57 @@ def test_a_condition_whose_text_stays_resumes(tmp_path, catalog, kind, monkeypat
     report: Any = _job(src, sink(), WRITTEN).refresh(engine="duckdb")
     assert report.nodes[0].started.startswith("resumed from")
     assert checked == []
+
+
+LISTS = pa.table(
+    {
+        "a": pa.array([[1, 2], [], None, [None]], pa.list_(pa.int64())),
+        "m": pa.array([[("x", 1), ("y", 2)], [], None, [("z", None)]], pa.map_("string", "int64")),
+        "CARDINALITY": pa.array([1, 2, 3, 4]),
+    }
+)
+#: Conditions on a length `n`, and the rows of `LISTS` that break each: lengths 2, 0, NULL, 1.
+LENGTHS = {
+    "~n < 0": (lambda n: ~n < 0, [2]),
+    "~n >= 0": (lambda n: ~n >= 0, [0, 1, 2, 3]),
+    "-n < 0": (lambda n: -n < 0, [1, 2]),
+    "n - 1 > -1": (lambda n: n - 1 > -1, [1, 2]),
+    "n > 0": (lambda n: n > 0, [1, 2]),
+}
+
+
+@pytest.mark.parametrize("case", LENGTHS)
+@pytest.mark.parametrize("rows", [LISTS, LISTS.slice(0, 0)], ids=["rows", "empty"])
+def test_a_length_is_signed_in_a_condition_ibis_runs(case, rows):
+    build, breaking = LENGTHS[case]
+    theirs = ibis.duckdb.connect().create_table("t", ibis.memtable(rows))
+    for col in ("a", "m"):
+        assert violations(theirs, build(_[col].length())) == (len(breaking) if len(rows) else 0)
+
+
+@pytest.mark.parametrize("case", LENGTHS)
+def test_a_length_is_signed_in_a_sinks_check(case):
+    build, breaking = LENGTHS[case]
+    text = condition_sql(build(_.a.length()), ibis.schema(LISTS.schema))
+    assert text is not None and "CARDINALITY(a)" in text  # what a sink stores stays
+    assert sink.breaking_rows(LISTS, {"c": text}) == {"c": len(breaking)}
+
+
+def test_only_the_function_cardinality_is_read_as_a_length():
+    text = "\"CARDINALITY\" > 1 AND 'CARDINALITY(a)' <> '' AND ~CARDINALITY(a) < 0"
+    assert sink.breaking_rows(LISTS, {"c": text}) == {"c": 2}
+
+
+def test_an_iceberg_sink_takes_a_row_whose_length_meets_the_condition(catalog):
+    schema = pa.schema([pa.field("id", pa.int64(), False), ("a", pa.list_(pa.int64()))])
+    cond = ~_.a.length() < 0
+
+    @sv.transform(requires={"t": [cond]}, ensures=[cond])
+    def kept(t):
+        return t
+
+    for version, rows in enumerate(([(1, [1, 2])], [(1, [1, 2]), (2, [])])):
+        given = testing.source(rows, schema, name="t", version=version)
+        given.pipe(kept).write(IcebergSink(catalog, "db.lengths")).refresh()
+        held = catalog.load_table("db.lengths").scan().to_arrow()
+        assert sorted(held["id"].to_pylist()) == [r[0] for r in rows]
