@@ -741,6 +741,35 @@ def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
 # -- the clock ----------------------------------------------------------------
 
 
+def test_a_model_by_month_keeps_its_key(tmp_path: Path) -> None:
+    """A month's `DATE_TRUNC` groups the rows, so it is a key and not NULL."""
+    sql = (
+        "select date_trunc('month', day) as month, count(*) as n from RAW.PUBLIC.orders"
+        " where day is not null and datediff(day, '2020-01-01'::date, day) >= 0 group by 1"
+    )
+    tests = [_test(STG, "unique", "month"), _test(STG, "not_null", "month")]
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml={"day": "date"}, catalog=None
+    ).values()
+    assert [t.skippable for t in stg.tests] == [True, True]
+
+
+@pytest.mark.parametrize("catalog", [None, CATALOG])
+def test_a_timestamp_of_the_catalog_has_nanoseconds(
+    tmp_path: Path, catalog: dict[str, str] | None
+) -> None:
+    """The catalog lists every precision as TIMESTAMP_NTZ. The YAML's counts without one."""
+    sql = "select id, date_trunc('day', placed_at) as day from RAW.PUBLIC.orders"
+    yaml = {**YAML, "status": "text", "placed_at": "timestamp_ntz(6)"}
+    tests = [*KEYS, _test(STG, "unique", "id")]
+    models = [_model("stg_orders", sql, SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=catalog).values()
+    if catalog is None:
+        assert [t.skippable for t in stg.tests] == [True]
+    else:
+        assert "has nanoseconds" in stg.refused
+
+
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
     """The stamp reaches the model's readers through each `select *` (ruling 632)."""
     stamped = (

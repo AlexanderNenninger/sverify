@@ -193,6 +193,31 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, 2024, 202401, 1),
         ],
     ),
+    "date_trunc of a date is a date": (
+        "SELECT id, DATE_TRUNC('MONTH', d) AS a, DATE_TRUNC(month, d::DATE) = d AS b FROM orders",
+        [(1, 19723, True), (2, None, None), (3, 19754, False), (4, 19723, True)],
+    ),
+    "date_trunc of a timestamp": (
+        "SELECT DATE_TRUNC('YEAR', t)::DATE AS a, DATE_TRUNC('QUARTER', t)::DATE AS b,"
+        " DATE_TRUNC('day', t) = t AS c, MINUTE(t) + SECOND(t) AS e"
+        " FROM (SELECT d::TIMESTAMP_NTZ(6) AS t FROM orders WHERE id = 3)",
+        [(19723, 19723, True, 0)],
+    ),
+    "date parts": (
+        "SELECT id, MONTH(d) AS a, DAY(d) AS b, DAYOFYEAR(d) AS c, DAYOFWEEKISO(d) AS e,"
+        " QUARTER(d::TIMESTAMP_NTZ(6)) AS f, HOUR(d::TIMESTAMP_NTZ(6)) AS g FROM orders",
+        [
+            (1, 1, 1, 1, 1, 1, 0),
+            (2, None, None, None, None, None, None),
+            (3, 2, 29, 60, 4, 1, 0),
+            (4, 1, 1, 1, 1, 1, 0),
+        ],
+    ),
+    "datediff in days": (
+        "SELECT id, DATEDIFF(DAY, d, DATE '2024-03-05') AS a, DATEDIFF('day', DATE '2024-03-05', d)"
+        " AS b FROM orders WHERE id > 1",
+        [(2, None, None), (3, 5, -5), (4, 64, -64)],
+    ),
     # `::` binds tighter than the minus: -(1.5::INT)
     "a minus before ::": ("SELECT -2.5::INT AS a FROM cust WHERE id = 10", [(-3,)]),
     "a number as text": (
@@ -435,6 +460,27 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT YEAR(tz) AS e FROM raw",
         "not read in Snowflake SQL",
     ),
+    "DATE_TRUNC to a week": ("SELECT DATE_TRUNC('WEEK', d) AS e FROM orders", "to one of YEAR"),
+    "DATE_TRUNC of a date to a year": (
+        "SELECT DATE_TRUNC('YEAR', d) AS e FROM orders",
+        r"write DATE_TRUNC\('YEAR', CAST\(d AS TIMESTAMP_NTZ\(6\)\)\)",
+    ),
+    "DATE_TRUNC of nanoseconds": (
+        "SELECT DATE_TRUNC('MONTH', ntz) AS e FROM raw",
+        r"has nanoseconds.*store the column as a DATE or a TIMESTAMP_NTZ\(6\)",
+    ),
+    "YEAR of nanoseconds": ("SELECT YEAR(ntz) AS e FROM raw", "has nanoseconds"),
+    "a date of nanoseconds": ("SELECT ntz::DATE AS e FROM raw", "has nanoseconds"),
+    "TRUNC of a date": ("SELECT TRUNC(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
+    "DATEDIFF in months": ("SELECT DATEDIFF(MONTH, d, d) AS e FROM orders", "in days only"),
+    "DATEDIFF of a text": (
+        "SELECT DATEDIFF(DAY, d, '2024-01-01') AS e FROM orders",
+        "cast both to DATE",
+    ),
+    "EXTRACT": ("SELECT EXTRACT(MONTH FROM d) AS e FROM orders", "the part's function"),
+    "DATE_PART": ("SELECT DATE_PART('month', d) AS e FROM orders", "the part's function"),
+    "HOUR of a date": ("SELECT HOUR(d) AS e FROM orders", "of a timestamp only"),
+    "DAYOFWEEK": ("SELECT DAYOFWEEK(d) AS e FROM orders", "DAYOFWEEK"),
     "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
     "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
     "DATEADD of a text": ("SELECT DATEADD(DAY, 1, '2024-01-01') AS e", "of a DATE only"),
@@ -719,8 +765,8 @@ def test_two_tables_that_differ_in_case_are_refused() -> None:
 
 
 def test_a_timestamp_keeps_its_digits() -> None:
-    lifted = lift_snowflake("SELECT ntz::TIMESTAMP AS a, ntz::DATE AS b FROM raw", SCHEMAS)
-    assert [str(t) for t in lifted.schema.values()] == ["timestamp(9)", "date"]
+    lifted = lift_snowflake("SELECT ntz::TIMESTAMP AS a, ntz AS b FROM raw", SCHEMAS)
+    assert [str(t) for t in lifted.schema.values()] == ["timestamp(9)", "timestamp(9)"]
 
 
 @pytest.mark.parametrize(

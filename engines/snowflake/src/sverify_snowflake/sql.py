@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import itertools
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
@@ -97,7 +98,21 @@ RULES: Mapping[str, str] = {
     "DateAdd": "sf-ev-010",
     # `ROUND` of a decimal to a constant number of places (`_round`)
     "Round": "sf-ev-011",
+    # The parts of `PARTS`, and `DATE_TRUNC`, SQLGlot's `DateTrunc` of a written DATE and
+    # `TimestampTrunc` of anything else (`_date_trunc`)
     "Year": "sf-ev-062",
+    "Month": "sf-ev-062",
+    "Day": "sf-ev-062",
+    "DayOfYear": "sf-ev-062",
+    "DayOfWeekIso": "sf-ev-062",
+    "Quarter": "sf-ev-062",
+    "Hour": "sf-ev-062",
+    "Minute": "sf-ev-062",
+    "Second": "sf-ev-062",
+    "DateTrunc": "sf-ev-062",
+    "TimestampTrunc": "sf-ev-062",
+    # `DATEDIFF` in days (`_date_diff`)
+    "DateDiff": "sf-ev-064",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -153,6 +168,12 @@ CLOCK_TABLE = "SVERIFY_CONTEXT"
 #: The predicates that bind looser than a comparison, which SQLGlot binds tighter:
 #: written beside one without parentheses, they are refused.
 LOOSE = IS_PREDICATES | {"In", "Between", "Like", "ILike", "RegexpLike"}
+
+#: The units `DATE_TRUNC` is read to: a timestamp's, and a date's month only.
+TRUNC_UNITS = ("YEAR", "QUARTER", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND")
+#: The date parts that are read: of a date or a timestamp, and of a timestamp only.
+PARTS = (sge.Year, sge.Month, sge.Day, sge.DayOfYear, sge.DayOfWeekIso)
+TIMESTAMP_PARTS = (sge.Quarter, sge.Hour, sge.Minute, sge.Second)
 
 _EQUALITY = (sge.EQ, sge.NEQ)
 _ORDER = (sge.LT, sge.LTE, sge.GT, sge.GTE)
@@ -547,6 +568,41 @@ def _check_date_add(tree: Any) -> Any:
     return tree
 
 
+def _check_dates(tree: Any) -> Any:
+    """Refuse `EXTRACT` and `DATE_PART`, `DATEDIFF` in another unit than days, and
+    `DATE_TRUNC` to a unit that `TRUNC_UNITS` hasn't, such as a week, whose first day the
+    session's `WEEK_START` says. Take SQLGlot's marks of the two functions away, and write
+    the unit as a text, which has no meaning of its own."""
+    for node in tree.find_all(sge.Extract, sge.DateDiff, sge.DateTrunc, sge.TimestampTrunc):
+        if isinstance(node, sge.Extract):
+            raise _refuse(
+                f"{_sql(node)}: EXTRACT and DATE_PART are not read in Snowflake SQL yet",
+                "write the part's function, such as YEAR(d) or MONTH(d)",
+                "DATE_PART",
+            )
+        unit = node.args.get("unit")
+        name = unit.name.upper() if isinstance(unit, sge.Var | sge.Literal) else ""
+        node.set("unit", sge.Literal.string(name))
+        if isinstance(node, sge.DateDiff):
+            node.set("date_part_boundary", None)
+            if name != "DAY":
+                raise _refuse(
+                    f"{_sql(node)}: DATEDIFF is read in days only in Snowflake SQL so far",
+                    "compute it in Ibis",
+                    "DATEDIFF",
+                )
+            continue
+        node.set("input_type_preserved", None)
+        if name not in TRUNC_UNITS:
+            raise _refuse(
+                f"{_sql(node)}: DATE_TRUNC is read to one of {', '.join(TRUNC_UNITS)} only in "
+                "Snowflake SQL so far",
+                "compute it in Ibis",
+                "DATE_TRUNC",
+            )
+    return tree
+
+
 def _check_round(tree: Any) -> Any:
     """Refuse `ROUND` with a rounding mode, and take SQLGlot's mark of Snowflake's `ROUND`
     away: it is about a number of places with a fraction, which `_round` refuses."""
@@ -714,8 +770,15 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     if any(t.token_type == TokenType.PLUS for t in tokens):
         with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
             _Parser(dialect=Snowflake()).parse(list(tokens), query)
-    for t in tokens:
+    for t, after in itertools.zip_longest(tokens, tokens[1:]):
         kind = t.token_type.name
+        # SQLGlot reads `TRUNC(d, 'MONTH')` and `DATE_TRUNC('MONTH', d)` as one function.
+        if t.text.upper() == "TRUNC" and after is not None and after.text == "(":
+            raise _refuse(
+                "TRUNC is not read in Snowflake SQL yet",
+                "write DATE_TRUNC for a date or a timestamp",
+                "TRUNC",
+            )
         if kind == "NUMBER" and "e" in t.text.lower():
             raise _refuse(
                 f"the number {t.text} is not read in Snowflake SQL yet",
@@ -768,7 +831,7 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return len(known) == len(operands) and all(map(_number, known))
     if construct == "DateAdd":
         return bool(known) and known[0].is_date()
-    if construct == "Year":
+    if construct in _DATE_FUNCTIONS:
         return all(t.is_date() or t.is_timestamp() for t in known)
     if construct == "Round":
         return bool(known) and _number(known[0])
@@ -779,6 +842,11 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     if construct in _COMPARED and known and all(map(_number, known)):
         return _compares(known)
     return True
+
+
+_DATE_FUNCTIONS = frozenset(
+    {"DateTrunc", "TimestampTrunc", "DateDiff", *(c.__name__ for c in (*PARTS, *TIMESTAMP_PARTS))}
+)
 
 
 def _cast_reads(source: Any, target: Any) -> bool:
@@ -962,6 +1030,61 @@ def _date_add(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     return SHARED[sge.Add](lf, plus, lambda e: d if e is plus.this else n, scope)
 
 
+def _microseconds(node: Any, e: E) -> E:
+    """`e`, refused if it is a timestamp of more than 6 digits, which the plan reads as a
+    column that is passed on or compared with another one only (#2318)."""
+    if e.type.is_timestamp() and (e.type.scale is None or e.type.scale > 6):
+        raise _refuse(
+            f"{_sql(node)}: a TIMESTAMP_NTZ without a precision has nanoseconds, and no "
+            "function of one is read in Snowflake SQL yet",
+            "store the column as a DATE or a TIMESTAMP_NTZ(6)",
+            "TIMESTAMP_NTZ",
+        )
+    return e
+
+
+def _date_part(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`YEAR(d)` and the other functions of `PARTS` and `TIMESTAMP_PARTS`."""
+    a = _microseconds(node, sub(node.this))
+    if a.type.is_date() and isinstance(node, TIMESTAMP_PARTS):
+        raise _refuse(
+            f"{_sql(node)} of a DATE is not read in Snowflake SQL yet, of a timestamp only",
+            "cast the date to TIMESTAMP_NTZ(6)",
+            node.sql_name(),
+        )
+    return SHARED[type(node)](lf, node, lambda _: a, scope)
+
+
+def _date_trunc(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`DATE_TRUNC(unit, x)`: a timestamp of a timestamp, and a DATE of a date, where
+    DuckDB's gives a timestamp (`E.midnight`)."""
+    a = _microseconds(node, sub(node.this))
+    unit = node.args["unit"].name.upper()
+    if a.type.is_date() and unit != "MONTH":
+        raise _refuse(
+            f"{_sql(node)}: DATE_TRUNC of a DATE is read to a MONTH only in Snowflake SQL so far",
+            f"write DATE_TRUNC('{unit}', CAST(d AS TIMESTAMP_NTZ(6)))",
+            "DATE_TRUNC",
+        )
+    if a.type.is_timestamp() and a.type.scale < 6:  # exact, and the shared lift reads 6 digits
+        a = lf.to(a, dt.Timestamp(scale=6, nullable=True), written=True)
+    return dataclasses.replace(SHARED[type(node)](lf, node, lambda _: a, scope), midnight=False)
+
+
+def _date_diff(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`DATEDIFF(DAY, a, b)` of two dates. `_check_dates` refuses the other units."""
+    es = {id(n): sub(n) for n in (node.this, node.expression)}
+    for e in es.values():
+        if not (e.type.is_date() or e.type.is_null()):
+            raise _refuse(
+                f"{_sql(node)}: DATEDIFF of a {e.type} is not read in Snowflake SQL yet, of "
+                "two DATEs only",
+                "cast both to DATE",
+                "DATEDIFF",
+            )
+    return SHARED[sge.DateDiff](lf, node, lambda n: es[id(n)], scope)
+
+
 def _round(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`ROUND(x)` and `ROUND(x, k)` of a number, for a constant `k` from 0 to `x`'s scale:
     the cast to `k` places, which rounds half away from zero too. The result has one digit
@@ -1136,6 +1259,8 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
             "cast to TIMESTAMP_NTZ",
             "CAST",
         )
+    if target.is_type("date"):
+        _microseconds(node, a)
     if a.type.is_string() and target.is_type("date"):
         _check_date_text(node, [a, dataclasses.replace(a, type=dt.date)])
     if target.is_type("timestamp", "timestampntz"):
@@ -1227,6 +1352,10 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Coalesce: _coalesce,
     sge.Column: _column,
     sge.DateAdd: _date_add,
+    sge.DateDiff: _date_diff,
+    sge.DateTrunc: _date_trunc,
+    sge.TimestampTrunc: _date_trunc,
+    **dict.fromkeys((*PARTS, *TIMESTAMP_PARTS), _date_part),
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
@@ -1271,6 +1400,7 @@ def snowflake_sql() -> Surface:
             _bind_aliases,
             _check_coalesce,
             _check_date_add,
+            _check_dates,
             _check_round,
             _check_windows,
             _check_text,

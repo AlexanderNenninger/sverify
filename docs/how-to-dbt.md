@@ -97,13 +97,14 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`, `LAG` and `LEAD`, and these two with a number as the default, such as `LAG(amount, 1, 0)`;
 - text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
-- date functions such as `DATE_TRUNC`, `DATEDIFF`, `MONTH` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
+- date functions such as `TO_DATE`, `LAST_DAY`, `EXTRACT`, `DATE_PART` and `DAYOFWEEK`, `DATE_TRUNC` to a week, `DATEDIFF` in another unit than days, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `DATE_TRUNC` of a `DATE` is read to a month only, and of a timestamp from a second to a year. `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` are read. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
+- a function or a cast to `DATE` of a `TIMESTAMP_NTZ` or `TIMESTAMP` column without a precision, which has nanoseconds. Such a column may be passed on, compared with another one, grouped by, counted, or be the argument of `MIN` and `MAX`. A `DATE` column doesn't have this limit. A `TIMESTAMP_NTZ(6)` column doesn't either, but `target/catalog.json` lists it without its precision, and Sverify-dbt then takes it for one with nanoseconds;
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
 - `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
-[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` of days, `YEAR`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
+[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` and `DATEDIFF` of days, `DATE_TRUNC`, `YEAR`, `MONTH`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
 
 ### Why a test can stay unproved
 

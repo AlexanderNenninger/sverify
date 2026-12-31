@@ -934,7 +934,17 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   and decimals;
 - `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
   result is in the years 1 to 9999, and asks for a bound on the column where it knows none;
-- `YEAR` of a date or of a timestamp without a time zone;
+- `DATEDIFF` in days of two dates;
+- `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` of a date or of a timestamp without
+  a time zone, and `QUARTER`, `HOUR`, `MINUTE` and `SECOND` of such a timestamp;
+- `DATE_TRUNC` of a date to a month, which is a date, and of a timestamp without a time zone
+  to a second, a minute, an hour, a day, a month, a quarter or a year. A week is refused,
+  since its first day depends on the session's `WEEK_START`;
+- none of these, and no cast to `DATE`, of a `TIMESTAMP_NTZ` or `TIMESTAMP` without a
+  precision, whose nanoseconds sverify's timestamps don't have
+  ([#2318](https://github.com/AlexanderNenninger/sverify/issues/2318)). Such a column can be
+  passed on, compared with another one, grouped by and counted. Store it as a `DATE` or a
+  `TIMESTAMP_NTZ(6)` where a query needs more;
 - `ROUND` of an integer or a decimal to a constant number of places, from 0 to the ones the
   number has, half away from zero;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
