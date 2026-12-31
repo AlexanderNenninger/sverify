@@ -576,8 +576,8 @@ def _check_windows(tree: Any) -> Any:
     """Read the functions of `_RANKED`, and `FIRST_VALUE` and `LAST_VALUE`, with an ORDER BY,
     the aggregates of `_WINDOWED` with one or without, and `ROWS` frames. Without a frame,
     `SUM` and `COUNT` take the rows up to the current one and its peers, as the shared lift
-    does, and `FIRST_VALUE` and `LAST_VALUE` the whole partition, which is written out here.
-    Read `QUALIFY` only beside a window function, without which Snowflake rejects it."""
+    does, and `FIRST_VALUE` and `LAST_VALUE` the whole partition, which SQLGlot's dialect
+    writes into the tree. Read `QUALIFY` only beside a window function, without which Snowflake rejects it."""
     for w in tree.find_all(sge.Window):
         f, spec, ordered = w.this, w.args.get("spec"), w.args.get("order") is not None
         picks = isinstance(f, sge.FirstValue | sge.LastValue)
@@ -612,17 +612,6 @@ def _check_windows(tree: Any) -> Any:
                     "write a ROWS frame",
                     "WINDOW FRAME",
                 )
-        elif picks:
-            w.set(
-                "spec",
-                sge.WindowSpec(
-                    kind="ROWS",
-                    start="UNBOUNDED",
-                    start_side="PRECEDING",
-                    end="UNBOUNDED",
-                    end_side="FOLLOWING",
-                ),
-            )
         elif ordered and isinstance(f, sge.Min | sge.Max):
             raise _refuse(
                 f"{_sql(w)} has an ORDER BY and no frame, which is not read in Snowflake SQL yet",
