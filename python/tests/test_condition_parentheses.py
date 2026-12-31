@@ -9,6 +9,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
+from sverify import testing
 from sverify._quarantine import row_failures
 from sverify.engine import connect
 from sverify.errors import UnsupportedError
@@ -59,6 +60,23 @@ def test_a_condition_ibis_runs_or_writes_means_what_it_says(case, rows):
     assert violations(con.table("t"), cond) == len(breaking)
     n = backend.raw_sql(f"SELECT count(*) FROM t WHERE NOT coalesce(({text}), FALSE)").fetchall()
     assert n == [(len(breaking),)]
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_assert_contract_holds_the_data_to_the_condition(case):
+    cond, breaking = CASES[case]
+
+    @sv.transform(requires={"t": [cond]})
+    def kept(t):
+        return t
+
+    node = testing.source([], ROWS.schema, name="t").pipe(kept)
+    good = ROWS.take([i for i in range(ROWS.num_rows) if i not in breaking])
+    out = testing.assert_contract(node, {"t": good}, expected=good, engine="duckdb")
+    assert out is not None and out.num_rows == good.num_rows
+    for i in breaking:
+        with pytest.raises(AssertionError, match=r"1 row\(s\)"):
+            testing.assert_contract(node, {"t": ROWS.slice(i, 1)}, engine="duckdb")
 
 
 @pytest.mark.parametrize(
