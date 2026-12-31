@@ -3,17 +3,20 @@ under its name, or renamed onto another, is another field: rows read, stored or
 promised under the name before are none of it (#5732). An older snapshot is
 read by field id too (#5733)."""
 
+import json
 import warnings
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from deltalake import write_deltalake
+from deltalake import DeltaTable, write_deltalake
 from ibis import _
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.table import Table
+from pyiceberg.table.update import RemoveSchemasUpdate, RemoveSnapshotsUpdate
 from pyiceberg.types import LongType, StringType
 
 import sverify as sv
@@ -30,6 +33,7 @@ from sverify.io import (
     from_query,
     iceberg,
 )
+from sverify.io._common import FIELDS_KEY
 from sverify.nodes import SinkKept
 
 XY = pa.schema([("x", pa.int64()), ("y", pa.int64())])
@@ -193,7 +197,7 @@ def test_a_table_an_earlier_release_stored_wrongly_is_computed_again(catalog, mo
     longer this table's id."""
     catalog.create_table("db.t", schema=XY).append(_table([(1, 7)]))
     with monkeypatch.context() as m:
-        m.setattr(iceberg, "_table_id", lambda t: str(t.metadata.table_uuid))
+        m.setattr(iceberg, "_table_id", lambda t, known=None: str(t.metadata.table_uuid))
         node = _job(catalog)
         node.refresh()
         _readd(catalog.load_table("db.t"))
@@ -202,6 +206,108 @@ def test_a_table_an_earlier_release_stored_wrongly_is_computed_again(catalog, mo
         assert _now(catalog, "db.out") == [{"x": 1, "y": 7}, {"x": 2, "y": 8}]
     assert _job(catalog).refresh().writes[0].mode == "overwrite"
     assert _now(catalog, "db.out") == [{"x": 1, "y": None}, {"x": 2, "y": 8}]
+
+
+def _clean_up(catalog, *, all_snapshots: bool = True) -> None:
+    """What an expiry with `cleanExpiredMetadata` does to the metadata of db.t: it
+    drops each schema that no snapshot left names."""
+    t = catalog.load_table("db.t")
+    m = t.metadata
+    old = [] if all_snapshots else [s.snapshot_id for s in m.snapshots[:-1]]
+    named = {s.schema_id for s in m.snapshots if s.snapshot_id not in old}
+    gone = [s.schema_id for s in m.schemas if s.schema_id not in {*named, m.current_schema_id}]
+    updates = [RemoveSnapshotsUpdate(snapshot_ids=old)] * bool(old)
+    catalog.commit_table(t, (), (*updates, RemoveSchemasUpdate(schema_ids=gone)))
+    assert not iceberg._whole_history(catalog.load_table("db.t"))
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+@pytest.mark.parametrize("delta", [False, True], ids=["iceberg", "delta"])
+@pytest.mark.parametrize("append", [False, True])
+@pytest.mark.parametrize("change", [_readd, _swap])
+@pytest.mark.parametrize("how", ["running", "restarted", "maintained"])
+def test_a_name_used_again_is_seen_without_its_schemas(
+    catalog, tmp_path, how, change, append, delta, engine
+):
+    """The snapshot was read under names that it wasn't written with, so the clean-up
+    drops the schema of those names (#5853)."""
+    ab = pa.schema([("x" if change is _readd else "a", pa.int64()), ("b", pa.int64())])
+    catalog.create_table("db.t", schema=ab).append(_table([(1, 7), (2, 8)], ab))
+    for old, new in zip(ab.names, "xy", strict=True):
+        if old != new:
+            _rename(catalog.load_table("db.t"), old, new)
+
+    def job():
+        sink = DeltaSink(str(tmp_path / "out")) if delta else IcebergSink(catalog, "db.out")
+        return both(IcebergSource(catalog, "db.t", name="t")).write(sink), sink
+
+    node, sink = job()
+    node.refresh(engine=engine)
+    if how == "maintained":
+        sink.maintain()
+    change(catalog.load_table("db.t"))
+    _clean_up(catalog)
+    if append:
+        t = catalog.load_table("db.t")
+        t.append(_table([(3, 9)]).select(t.schema().column_names))
+    if how != "running":
+        node, sink = job()
+    node.refresh(engine=engine)
+    now = [{"x": r["x"], "y": r["y"]} for r in _now(catalog, "db.t")]
+    assert _rows(sink.source().snapshot().table) == _rows(node.to_arrow()) == now
+    assert job()[0].refresh(engine=engine).writes[0].mode == "skipped" or change is _swap
+
+
+@pytest.mark.parametrize("lost", ["schema-id", "schema"])
+def test_a_snapshot_that_shows_no_schema_leaves_its_names_to_the_sink(catalog, tmp_path, lost):
+    """A snapshot's `schema-id` is optional, and what it names may be gone: a restarted
+    job then knows the fields it read from the sink's record alone (#5853)."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 7), (2, 8)]))
+    path = Path(catalog.load_table("db.t").metadata_location.removeprefix("file://"))
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    (snapshot,) = metadata["snapshots"]
+    if lost == "schema-id":
+        del snapshot["schema-id"]
+    else:
+        snapshot["schema-id"] = 99
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    def job():
+        source = IcebergSource(catalog, "db.t", name="t")
+        return both(source).write(DeltaSink(str(tmp_path / "out")))
+
+    job().refresh()
+    _readd(catalog.load_table("db.t"))
+    _clean_up(catalog)
+    node = job()
+    node.refresh()
+    assert _rows(node.to_arrow()) == _now(catalog, "db.t")
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_reuse_dealt_with_is_not_computed_again_without_its_schemas(catalog, restart):
+    """The record's id names the reused columns. The sink keeps what tells them (#5853)."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 7)]))
+    _readd(catalog.load_table("db.t"))
+    catalog.load_table("db.t").append(_table([(2, 8)]))
+    node = _job(catalog)
+    node.refresh()
+    _clean_up(catalog, all_snapshots=False)
+    if restart:
+        node = _job(catalog)
+    assert node.refresh().writes[0].mode == "skipped"
+
+
+def test_a_sink_keeps_no_field_ids_that_the_table_shows(catalog, tmp_path):
+    """An ordinary commit is what it was: the snapshot's own schema names the fields."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 7)]))
+    source = IcebergSource(catalog, "db.t", name="t")
+    out = str(tmp_path / "out")
+    both(source).write(DeltaSink(out)).refresh()
+    assert FIELDS_KEY not in next(iter(DeltaTable(out).history(1)))
+    _rename(catalog.load_table("db.t"), "y", "z")
+    source.snapshot()
+    assert source._field_ids_at(1) == {"z": [2]}
 
 
 @pytest.mark.parametrize("change", [_add, _rename])
@@ -221,8 +327,8 @@ def test_a_new_name_keeps_the_table_id(catalog, change):
 
 def test_without_every_earlier_schema_the_id_is_the_uuid(catalog):
     """An expiry may drop schemas from the metadata, and with them the sign
-    that a name was reused. Then no node is computed again for it (ruling 563
-    D2), but no contract is believed for a schema that is gone either."""
+    that a name was reused. A source that hasn't read the old field can't tell
+    then, but no contract is believed for a schema that is gone either."""
     t = catalog.create_table("db.t", schema=XY)
     _readd(t)
     t = catalog.load_table("db.t")

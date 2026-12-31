@@ -12,9 +12,12 @@ from __future__ import annotations
 import datetime as dt
 import math
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from typing import Any
 
+import duckdb
 import pyarrow as pa
 import pytest
 
@@ -410,9 +413,114 @@ def test_a_qualified_table_is_read_by_the_name_it_is_loaded_as() -> None:
     cur = _Cursor("FIXED", [1])
     out = engine.run(plan, {"a.b": pa.table({"k": [1]})}, cur)
     assert out.column(0).to_pylist() == [1]
-    created, _, query = cur.sql
-    assert '"a.b"' in created and '"a.b"' in query and '"a"."b"' not in query
+    created, _, query, dropped = cur.sql
+    name = created.split()[5]
+    assert name in query and '"a"."b"' not in query
+    assert dropped == f"DROP TABLE IF EXISTS {name}"
     assert read["read"]["namedTable"]["names"] == ["a", "b"]  # the caller's plan is not renamed
+
+
+class _Session:
+    """A connection whose one session is a DuckDB cursor, which runs the package's own
+    statements one at a time. A query waits until `reads` runs have loaded their tables."""
+
+    def __init__(self, reads: int = 1) -> None:
+        self.db, self.lock = duckdb.connect(), threading.Lock()
+        self.loaded = threading.Barrier(reads)
+
+    def cursor(self) -> _SessionCursor:
+        return _SessionCursor(self)
+
+    def tables(self) -> list[str]:
+        rows = self.db.execute("SELECT table_name FROM duckdb_tables()").fetchall()
+        return [name for (name,) in rows]
+
+
+class _SessionCursor:
+    def __init__(self, session: _Session) -> None:
+        self.session, self.rows = session, []
+
+    def execute(self, sql: str) -> _SessionCursor:
+        if sql.startswith(("SELECT", "WITH")):
+            self.session.loaded.wait(20)
+        with self.session.lock:
+            self.rows = self.session.db.execute(sql).fetchall()
+        return self
+
+
+def _orders() -> tuple[dict, Any]:
+    """A plan that reads the column `v` of `orders`, and its table with one value."""
+    names = {"names": ["v"], "struct": {"types": [{"string": {}}]}}
+    read = {"read": {"baseSchema": names, "namedTable": {"names": ["orders"]}}}
+    plan = {"relations": [{"root": {"input": read, "names": ["v"]}}]}
+    return plan, lambda v: {"orders": pa.table({"v": [v]})}
+
+
+@pytest.fixture
+def rows_as_they_are(monkeypatch) -> None:
+    """The stand-in session has no type codes to read a result by."""
+    from sverify_snowflake import engine
+
+    monkeypatch.setattr(engine, "_arrow", lambda cur, outputs: cur.rows)
+
+
+@pytest.mark.usefixtures("rows_as_they_are")
+def test_two_runs_on_one_session_read_their_own_tables() -> None:
+    """#6832: both created `orders`, and each read what the later one had loaded."""
+    from sverify_snowflake import engine
+
+    plan, table = _orders()
+    session = _Session(reads=2)
+    with ThreadPoolExecutor(2) as pool:
+        runs = [pool.submit(engine.run, plan, table(v), session) for v in ("a", "b")]
+        assert [r.result() for r in runs] == [[("a",)], [("b",)]]
+    assert session.tables() == []
+
+
+@pytest.mark.usefixtures("rows_as_they_are")
+def test_a_run_leaves_the_callers_tables_alone() -> None:
+    """#6832: on the caller's connection a run replaced their temporary table of the
+    plan's name, and left its own behind."""
+    from sverify_snowflake import engine
+
+    plan, table = _orders()
+    session = _Session()
+    session.db.execute("CREATE TEMPORARY TABLE orders AS SELECT 'mine' AS v")
+    assert engine.run(plan, table("a"), session) == [("a",)]
+    assert session.tables() == ["orders"]
+    assert session.db.execute("FROM orders").fetchall() == [("mine",)]
+
+
+def test_a_failed_run_drops_its_tables_and_keeps_its_error(monkeypatch) -> None:
+    from sverify_snowflake import engine
+
+    plan, table = _orders()
+    session = _Session()
+
+    def fails(cur: Any, outputs: Any) -> None:
+        raise ValueError("the read failed")
+
+    monkeypatch.setattr(engine, "_arrow", fails)
+    with pytest.raises(ValueError, match="the read failed"):
+        engine.run(plan, table("a"), session)
+    assert session.tables() == []
+
+    def lost(cur: Any, outputs: Any) -> None:
+        session.db.close()
+        raise ValueError("the session is gone")
+
+    monkeypatch.setattr(engine, "_arrow", lost)
+    with pytest.raises(ValueError, match="the session is gone"):
+        engine.run(plan, table("a"), session)
+
+
+@pytest.mark.usefixtures("rows_as_they_are")
+def test_an_error_names_the_table_as_the_user_does() -> None:
+    from sverify_snowflake import engine
+
+    plan, _ = _orders()
+    with pytest.raises(TypeError, match="the column v of orders holds binary values"):
+        engine.run(plan, {"orders": pa.table({"v": [b"a"]})}, _Session())
 
 
 def test_the_version_error_names_only_versions_it_accepts() -> None:
