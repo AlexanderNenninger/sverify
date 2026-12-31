@@ -153,12 +153,12 @@ def _between(lf: Any, node: sge.Between, sub: Any, scope: Any) -> E:
     return RULES[sge.Between](lf, node, sub, scope)
 
 
-#: DuckDB's SQL as the lift reads it: its own semantics is `DUCKDB`, and its
-#: generated lift table's semantics are `duckdb` and `duckdb-portable`.
 #: What stands between two strings that DuckDB joins: blanks and `--` comments, with a line
 #: break among them (duckdb-adjacent-strings).
 _JOINS_STRINGS = re.compile(r"[ \t\f\v]*(--[^\r\n]*)?[\r\n]([ \t\f\v\r\n]|--[^\r\n]*[\r\n])*")
 
+#: DuckDB's SQL as the lift reads it: its own semantics is `DUCKDB`, and its
+#: generated lift table's semantics are `duckdb` and `duckdb-portable`.
 DUCKDB_SQL = Surface(
     "duckdb",
     "DuckDB",

@@ -70,10 +70,12 @@ def script(query: str) -> list[Any] | None:
         return None
     # Pipe syntax, and two strings side by side: SQLGlot's tree no longer shows them, and the
     # lift refuses them as written (SG-19, SG-22).
-    kinds = [t.token_type for t in sqlglot.tokenize(query, read="tsql")]
+    tsql = sqlglot.Dialect.get_or_raise("tsql")
+    tokens = tsql.tokenize(query)
+    kinds = [t.token_type for t in tokens]
     if TokenType.PIPE_GT in kinds or (TokenType.STRING,) * 2 in itertools.pairwise(kinds):
         return None
-    return [s for s in sqlglot.parse(query, read="tsql") if s is not None]
+    return [s for s in tsql.parser().parse(tokens, query) if s is not None]
 
 
 def _name(table: sge.Table) -> str:
