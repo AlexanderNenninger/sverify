@@ -30,7 +30,6 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import takewhile
@@ -70,6 +69,8 @@ from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line, fitted
 from sverify.io._common import (
+    COMMIT_KEY,
+    FIELDS_KEY,
     ColumnStats,
     Contract,
     LastRecord,
@@ -87,6 +88,7 @@ from sverify.io._sink import (
     breaks_constraints,
     file_leaves,
     row_checks,
+    with_beside,
 )
 from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
@@ -99,8 +101,6 @@ DELETE = ("delete", "update_preimage")
 METADATA_KEY = "sverify.contract"
 #: The key of the records written before 1.0, which `_last_contract` reads too.
 LEGACY_METADATA_KEY = "sverify"
-COMMIT_KEY = "sverify.commit_id"
-"""The key of a commit's id (`Sink._drawn`), beside the record."""
 # Delta keeps timestamp statistics in milliseconds, truncated.
 TIMESTAMP_SLACK = timedelta(microseconds=999)
 
@@ -285,12 +285,6 @@ def _recorded(commit: Mapping[str, Any]) -> Contract | None:
     return None
 
 
-def _marked(contract: Contract, commit_id: str | None) -> dict[str, str]:
-    """What a commit's metadata says: the contract and the id of the write."""
-    mark = {} if commit_id is None else {COMMIT_KEY: commit_id}
-    return {METADATA_KEY: contract.to_json(), **mark}
-
-
 def _transaction(commit: Mapping[str, Any]) -> Transaction | None:
     """The transaction `(app_id, epoch)` of a commit that wrote a sink's rows, or
     None."""
@@ -326,18 +320,18 @@ def _outdated(last: LastRecord[dict[str, Any], Contract], epoch: int | None) -> 
 
 def _last_state(
     dt: DeltaTable, at: Callable[[int], DeltaTable], epoch: int | None = None
-) -> tuple[Contract | None, str | None, str | None]:
+) -> tuple[Contract | None, str | None, dict[str, Any]]:
     """The contract the last sverify commit recorded, why the table may no longer
     hold the state it names (None: it does, since every later commit changes no
-    rows), and that commit's id. `at` opens the table at a version, and `epoch` is
+    rows), and that commit's metadata. `at` opens the table at a version, and `epoch` is
     its last transaction's, where the sink is known."""
     last = _last_commit(dt)
     if last.record is None:
-        return None, None, None
+        return None, None, {}
     if _outdated(last, epoch):
-        return last.record, _OUTDATED, None
+        return last.record, _OUTDATED, {}
     *later, own = last.walked
-    return last.record, _changed_since(dt, own["version"], later, at), own.get(COMMIT_KEY)
+    return last.record, _changed_since(dt, own["version"], later, at), own
 
 
 def _changed_since(
@@ -875,12 +869,12 @@ class DeltaSource(_TableSource):
     def _stored(self, dt: DeltaTable, epoch: int | None = None) -> Stored | None:
         """`stored`, of the table `dt`. With the `epoch` of its last transaction,
         a record from before it is none."""
-        c, changed, commit_id = _last_state(dt, self.table, epoch)
+        c, changed, own = _last_state(dt, self.table, epoch)
         if c is None or changed is not None:
             return None
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
-        return replace(Stored.of(where, where_key, c, _read(dt)), _commit_id=commit_id)
+        return with_beside(Stored.of(where, where_key, c, _read(dt)), own)
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         last = _last_commit(self.table())
@@ -1503,9 +1497,9 @@ class DeltaSink(_TableSink[DeltaTable]):
         done = self._epoch_of(table)
         if done is None:
             return None, None, True, None
-        record, changed, commit_id = _last_state(table, self.source().table, done)
+        record, changed, own = _last_state(table, self.source().table, done)
         self._changed = changed or ROWS_CHANGED
-        return done, record, changed is None, commit_id
+        return done, record, changed is None, own.get(COMMIT_KEY)
 
     def maintain(
         self,
@@ -1567,13 +1561,14 @@ class DeltaSink(_TableSink[DeltaTable]):
         txn = _transaction(own)
         if txn is None and epoch is not None:
             txn = Transaction(self.app_id, epoch)
+        beside = {k: own[k] for k in (COMMIT_KEY, FIELDS_KEY) if own.get(k)}
         with contextlib.suppress(CommitFailedError):  # another writer committed: its commit counts
             dt.create_write_transaction(
                 [],
                 mode="append",
                 schema=dt.schema(),
                 commit_properties=CommitProperties(
-                    custom_metadata=_marked(last.record, own.get(COMMIT_KEY)),
+                    custom_metadata={METADATA_KEY: last.record.to_json(), **beside},
                     app_transactions=None if txn is None else [txn],
                     max_commit_retries=0,
                 ),
@@ -1639,7 +1634,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         `(app_id, epoch)`; delta-rs's conflict check covers the latter
         (#517). Like every commit of a write, it is never retried (`_ONCE`)."""
         return CommitProperties(
-            custom_metadata=_marked(contract, self._drawn),
+            custom_metadata={METADATA_KEY: contract.to_json(), **self._beside()},
             app_transactions=[Transaction(self.app_id, contract.epoch)],
             max_commit_retries=0,
         )

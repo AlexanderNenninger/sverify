@@ -1132,6 +1132,14 @@ def sink_schema(view: IncrementalView, not_null: Iterable[str]) -> pa.Schema:
     return pa.schema([f.with_nullable(f.name not in keep) for f in view.schema])
 
 
+COMMIT_KEY = "sverify.commit_id"
+"""The key of a write's id (`Sink._drawn`), beside its record."""
+FIELDS_KEY = "sverify.source_fields"
+"""The key of the field ids that the sources' column names stood for, beside a record
+(`_TableSource._field_ids_at`)."""
+FieldIds = Mapping[str, Iterable[int]]
+"""The ids of the fields that each column name has stood for."""
+
 IDS_KEPT = 64
 """Versions whose table id a `_TableSource` remembers."""
 
@@ -1241,6 +1249,15 @@ class _TableSource(Pipeable, ABC):
     def _id_at(self, version: int | None) -> str | None:
         """The id of the table at `version` (default: the latest), read from
         the table; may raise if there is no table at `version`."""
+
+    def _know(self, table_id: str, fields: FieldIds) -> None:
+        """Take what a sink kept (`_field_ids_at`) of the table `table_id`. A format
+        whose columns have no field ids keeps nothing."""
+
+    def _field_ids_at(self, version: int) -> FieldIds:
+        """The ids of the fields that the column names of the table read at `version`
+        have stood for, where the table may come to forget them (#5853)."""
+        return {}
 
     def _seen(self, version: int, table_id: str) -> None:
         """Remember the id of the table read at `version`."""
