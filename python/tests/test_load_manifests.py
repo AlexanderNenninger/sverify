@@ -353,6 +353,25 @@ def test_a_runner_that_takes_no_marks_runs_with_every_check(
 
 
 @pytest.mark.parametrize("proofs", [True, False])
+def test_a_loaded_engines_exact_run_names_its_theorems(
+    install_plugins, tmp_path: Path, proofs: bool
+) -> None:
+    """#6849: as the same run on Polars does, and only where the build checked the
+    manifest's proofs."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("polars", "mydb"), proofs=proofs))
+    record, _ = _run_as("mydb", "polars", path)
+    install_plugins(("mydb", record))
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
+    report = sv.verify(T.select("id", "x"), requires=["id IS NOT NULL"], ensures=["id IS NOT NULL"])
+    for engine in ("polars", "mydb"):
+        assert report.run(con, engine, optimize=False).num_rows == 2
+    polars, mydb = (report.routes[e].exact_run for e in ("polars", "mydb"))
+    assert polars
+    assert mydb == (polars if proofs else ())
+
+
+@pytest.mark.parametrize("proofs", [True, False])
 def test_a_loaded_engine_runs_the_plan_its_kind_divides(
     install_plugins, tmp_path: Path, proofs: bool
 ) -> None:
