@@ -381,8 +381,10 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
         sums[_exact_sum.VALUE] = rows[_exact_sum.VALUE].sum().cast(_exact_sum.LIMB_TYPE)
         out = rows.group_by([*keys, _exact_sum.CODE]).aggregate(**sums)
         # A limb that adds up to 0 is no row: the state is the same for the
-        # same rows, whatever came and went.
-        out = out.filter(out[_exact_sum.CODE].isnull() | (out[_exact_sum.VALUE] != 0))
+        # same rows, whatever came and went. A NULL limb, a sum an engine let
+        # overflow, stays for the finish to refuse (#5876).
+        limb = out[_exact_sum.VALUE]
+        out = out.filter(out[_exact_sum.CODE].isnull() | limb.isnull() | (limb != 0))
         return out.select(*rows.columns)
 
     wide = {f"__s{i}": m.state for i, m in enumerate(measures) if _at(m) != m.state}
