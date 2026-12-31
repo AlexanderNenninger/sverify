@@ -60,7 +60,6 @@ import re
 import threading
 import uuid
 import warnings
-from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -5991,7 +5990,7 @@ class Pipeline:
         changes: Mapping[str, pa.Table],
         moved: Mapping[str, _quarantine.Moves] | None = None,
         gone: Mapping[str, _Since] | None = None,
-    ) -> tuple[list[Discharged], dict, Counter[str]]:
+    ) -> tuple[list[Discharged], dict, dict[str, int]]:
         """Check `arrives_within` on a batch: every row the source changed at or
         after the watermark. Rows that a quarantine set aside or released (`moved`)
         are neither late nor expired; a final bucket stays as it is (ruling 569).
@@ -6005,7 +6004,7 @@ class Pipeline:
         expired: the commit adds them up, since a held batch comes again."""
         found: list[Discharged] = []
         latest: dict[tuple[str, str], object] = {}
-        dropped = Counter[str]()
+        dropped: dict[str, int] = {}
         for t, kept in changes.items():
             moves = (moved or {}).get(t)
             since = (gone or {}).get(t)
@@ -6075,7 +6074,8 @@ class Pipeline:
                 )
                 if any(expired):
                     wm += f", {max(expired)} expired row(s) deleted from final buckets"
-                    dropped.update({v.name: n for v, n in zip(retiring, expired, strict=False)})
+                    # The same rows for each `arrives_within` on the column: counted once (#5872).
+                    dropped |= {v.name: n for v, n in zip(retiring, expired, strict=True)}
                 if since is not None and since.assumes:
                     wm += f"; {since.assumes}"
                 if bounded:
@@ -6093,7 +6093,7 @@ class Pipeline:
             moves.out_final = max(moves.out_final, out)
             back = _retention.count_before(moves.back, col, end)
             moves.back_final = max(moves.back_final, back)
-        return [_retention.count_before(moves.gone, col, end) for end in ends or [None]]
+        return [_retention.count_before(moves.gone, col, end) for end in ends]
 
     def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
         """The views that drop final buckets of source `t`'s time column `col`
