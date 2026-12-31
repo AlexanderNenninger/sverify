@@ -413,13 +413,15 @@ def test_a_report_runs_on_an_engine_only_under_the_manifest_it_was_made_with(
             assert route.refused
             assert first["header"]["seal"] in route.why
             assert changed["header"]["seal"] in route.why
-            with pytest.raises(routes.RouteError, match=r"manifest of lazy .*`sv\.verify`"):
-                report.run(con, "lazy")
-            with pytest.raises(routes.RouteError, match="manifest of lazy"):
-                report.run(con, "lazy", check_requires=False)
-            for engine in ("polars", "duckdb", "other"):
-                assert report.run(con, engine).to_pylist() == rows
+            assert not report.route("polars").refused
             assert report.verdict == sv.Verdict.PROVED
+        # A report read back keeps no plan, so it runs nowhere.
+        with pytest.raises(routes.RouteError, match=r"manifest of lazy .*`sv\.verify`"):
+            old.run(con, "lazy")
+        with pytest.raises(routes.RouteError, match="manifest of lazy"):
+            old.run(con, "lazy", check_requires=False)
+        for engine in ("polars", "duckdb", "other"):
+            assert old.run(con, engine).to_pylist() == rows
         if changed is unproved:
             assert verify().run(con, "lazy").to_pylist() == rows
         else:  # what a new report refuses, for its own reason
