@@ -20,6 +20,7 @@ import sqlglot.expressions as sge
 from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
 from sverify._enums import holds_enum, marked
+from sverify._plan_read import holds_opaque
 from sverify._plugins import Lifted
 from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify.plan_json import (
@@ -648,9 +649,10 @@ class _Lift:
         self, rel: Json, scope: list[Column], select: sge.Select
     ) -> tuple[Json, list[Column]]:
         """The left side of a FULL join in `select` without the columns of a type that sverify
-        doesn't read. The join gives them NULLs for the right side's rows, and a plan may not
-        unite such a column with NULLs (D67). One that `select` uses is refused by name."""
-        opaque = [i for i, c in enumerate(scope) if c.type.is_binary() or c.type.is_map()]
+        doesn't read, or that holds one. The join gives them NULLs for the right side's rows, and
+        a plan may not unite such a column with NULLs (D67). One that `select` uses is refused by
+        name."""
+        opaque = [i for i, c in enumerate(scope) if holds_opaque(type_json(c.type))]
         if not opaque:
             return rel, scope
         joins = select.args.get("joins") or []
