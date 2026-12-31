@@ -424,6 +424,10 @@ one is. With `on_division_by_zero: IEEE`, `0.0 / 0.0` raises too, as a
 division by zero. Only a profile that lets a NaN be created, DuckDB's,
 gives the NaN
 ([no operation creates a NaN](decisions.md#d37-no-operation-creates-a-nan)).
+For a sum or an average of `+∞` and `-∞`, that takes a step in SQL: under
+`semantics="duckdb"`, SQL's `sum(x)` and `avg(x)` give DuckDB's NaN, and Ibis's
+`x.sum()` and `x.mean()` raise under every semantics
+([what an Ibis expression means](#the-ibis-frontend)).
 
 #### Overflow to infinity
 
@@ -987,6 +991,13 @@ means. `sverify.verify(expr)` compiles the expression with the vendored
 producer (`sverify.ibis_substrait`), and Ibis's SQL for a backend plays no
 part. A proof is about the plan that producer writes, under `Rel.eval`. So
 the meaning is the same whichever Ibis backend the expression came from.
+
+Under an engine's own semantics, an Ibis expression still means the portable
+semantics' functions, except where the producer has a rule for that engine.
+There are two such rules: under `semantics="polars"`, every `%` floors, as
+Polars's does; under `semantics="duckdb"`, an operand of `&`
+or `|` doesn't guard the ones after it, so each may raise. To get the engine's
+own value elsewhere, write the step in the engine's SQL.
 
 Ibis's own `execute` or `to_pyarrow` of an expression a transform returned runs
 Ibis's SQL, not the proved plan. On DuckDB, Ibis rounds a Python `Decimal` with
