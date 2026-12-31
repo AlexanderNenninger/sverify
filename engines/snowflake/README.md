@@ -43,7 +43,7 @@ The directory holds the whole engine package:
 - `scripts/RegenLoweringSnowflake.lean`: the generator of
   `Sverify/Snowflake/LoweringOn/`.
 - `tests/`: its tests. They need the package's checker and run in the
-  `Snowflake` workflow, not in sverify's test session. The live runs are
+  `Snowflake` workflow, outside sverify's test session. The live runs are
   skipped without a connection.
 
 ## What is proved and what is tested
