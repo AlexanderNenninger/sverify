@@ -258,14 +258,15 @@ def test_a_cluster_measures_its_parts_itself(store, monkeypatch):
     [pytest.param(e, marks=pytest.mark.backend(e)) for e in ("polars", "spark")],
 )
 @pytest.mark.parametrize("moves", ["before the first refresh", "after the first refresh"])
-def test_a_job_that_changes_its_directory_keeps_its_rows(engine, moves, monkeypatch, tmp_path):
+def test_a_job_that_changes_its_directory_keeps_its_rows(
+    engine, moves, monkeypatch, tmp_path, fresh
+):
     """#5832, #5803: Spark kept the directory it started in for a relative
     state location and Python looked below the new one, so a proved node
     stored no rows, or lost each later one."""
     pytest.importorskip("deltalake")
     from deltalake import DeltaTable
 
-    from sverify import _parts
     from sverify.io import Changes, DeltaSink, StaticSource
 
     schema = pa.schema([("k", pa.int64()), ("v", pa.int64())])
@@ -287,8 +288,6 @@ def test_a_job_that_changes_its_directory_keeps_its_rows(engine, moves, monkeypa
     for name in ("one", "two"):
         (tmp_path / name).mkdir()
     monkeypatch.setenv("SVERIFY_STATE_LOCATION", "state")
-    monkeypatch.setattr(_parts, "_DIR", None)
-    monkeypatch.setattr(_parts, "_HELD", None)
     monkeypatch.chdir(tmp_path / "one")
     a = StaticSource(table((1, 1), (2, 2)), name="a")
     b = StaticSource(table((1, 5), (2, 6), (3, 7)), name="b")
@@ -306,22 +305,18 @@ def test_a_job_that_changes_its_directory_keeps_its_rows(engine, moves, monkeypa
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is locked")
-def test_a_relative_state_location_is_the_directory_it_named_before(monkeypatch, tmp_path):
+def test_a_relative_state_location_is_the_directory_it_named_before(monkeypatch, tmp_path, fresh):
     """#5832: the location is absolute, and a run directory that a crashed
     process of an earlier release left there is still found and removed."""
     import socket
-
-    from sverify import _parts
 
     host = socket.gethostname().replace("-", "_")
     left = tmp_path / "state" / f"run-{host}-1-old"
     left.mkdir(parents=True)
     (left / ".lock").touch()
     monkeypatch.setenv("SVERIFY_STATE_LOCATION", "state")
-    monkeypatch.setattr(_parts, "_DIR", None)
-    monkeypatch.setattr(_parts, "_HELD", None)
     monkeypatch.chdir(tmp_path)
-    assert os.path.dirname(_parts.state_dir()) == os.path.realpath(tmp_path / "state")
+    assert os.path.dirname(fresh.state_dir()) == os.path.realpath(tmp_path / "state")
     assert not left.exists()
 
 
@@ -535,14 +530,42 @@ def test_footers_find_the_weight_after_a_nested_column(tmp_path):
     assert footers([f], True) == (1, 3, 3)
 
 
+@pytest.fixture
+def fresh(monkeypatch, tmp_path):
+    """`_parts`, as in a process that has no run directory yet."""
+    from sverify import _parts
+
+    monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
+    monkeypatch.setattr(_parts, "_DIR", None)
+    monkeypatch.setattr(_parts, "_HELD", None)
+    return _parts
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is locked")
+def test_a_run_directory_whose_lock_failed_is_never_swept(monkeypatch, tmp_path, fresh):
+    """Another process, whose locks work, would take it for a crashed one's (#5826)."""
+    import errno
+    import fcntl
+
+    def fails(*_):
+        raise OSError(errno.ENOLCK, "No locks available")
+
+    with monkeypatch.context() as m:
+        m.setattr(fcntl, "flock", fails)
+        mine = fresh.state_dir()
+    fresh._sweep(str(tmp_path), "run-")
+    assert os.path.isdir(mine)
+    monkeypatch.setattr(fresh, "_DIR", None)
+    locked = fresh.state_dir()  # sweeps too, and finds its lock free
+    assert os.path.isdir(mine) and os.path.basename(locked).startswith("run-")
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is swept")
-def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
+def test_a_crashed_process_run_directory_is_swept(tmp_path, fresh):
     """#3748: each process holds a lock in its run directory while it runs,
     and the next process removes a run directory whose lock no process
     holds: a crashed one's, never a live one's, whatever its process id."""
     import subprocess
-
-    from sverify import _parts
 
     # A child that makes its run directory, prints it, then waits (live) or
     # exits at once without its exit handlers (a crash).
@@ -573,15 +596,12 @@ def test_a_crashed_process_run_directory_is_swept(monkeypatch, tmp_path):
     (elsewhere / ".lock").touch()
     try:
         assert os.path.isdir(left) and os.path.isdir(held)
-        monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
-        monkeypatch.setattr(_parts, "_DIR", None)
-        monkeypatch.setattr(_parts, "_HELD", None)
-        mine = _parts.state_dir()
+        mine = fresh.state_dir()
         assert not os.path.exists(left)
         assert os.path.isdir(held) and unlocked.is_dir() and elsewhere.is_dir()
         assert os.path.dirname(mine) == str(tmp_path)
         assert os.path.basename(mine).startswith("run-")
-        assert os.path.dirname(_parts.new_part_path()) == mine
+        assert os.path.dirname(fresh.new_part_path()) == mine
     finally:
         live.communicate("\n")
 
@@ -625,33 +645,28 @@ assert os.path.isfile(os.path.join(path, "0.parquet"))
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no flock: nothing is locked")
-def test_threads_share_one_locked_run_directory(monkeypatch, tmp_path):
+def test_threads_share_one_locked_run_directory(monkeypatch, fresh):
     """#4502 Z12: threads that initialise the run directory at once get one,
     and it stays locked: a second would replace the lock held on the first,
     which another process's sweep would then remove."""
     import threading
     import time
 
-    from sverify import _parts
-
-    monkeypatch.setenv("SVERIFY_STATE_LOCATION", str(tmp_path))
-    monkeypatch.setattr(_parts, "_DIR", None)
-    monkeypatch.setattr(_parts, "_HELD", None)
-    real = _parts._run_dir
+    real = fresh._run_dir
 
     def slow(parent, prefix):
         time.sleep(0.2)
         return real(parent, prefix)
 
-    monkeypatch.setattr(_parts, "_run_dir", slow)
+    monkeypatch.setattr(fresh, "_run_dir", slow)
     got = []
-    threads = [threading.Thread(target=lambda: got.append(_parts.state_dir())) for _ in range(2)]
+    threads = [threading.Thread(target=lambda: got.append(fresh.state_dir())) for _ in range(2)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
     assert len(got) == 2 and got[0] == got[1]
-    assert _parts._locked(got[0]) is None
+    assert fresh._locked(got[0]) is None
 
 
 def test_a_delete_finds_its_rows_as_the_merge_plan_does(store):
