@@ -5,6 +5,7 @@ runs the join as its own as-of join (#3824)."""
 import datetime as dt
 import json
 
+import duckdb
 import ibis
 import pytest
 from hypothesis import HealthCheck, example, given, settings
@@ -745,3 +746,16 @@ def test_the_join_keeps_a_column_named_as_its_own_helpers():
     right = ibis.table({"ts": "int64", "_asof_row_": "string"}, name="r")
     out = sv.asof_join(left, right, on="ts")
     assert out.columns == ("ts", "_asof_row", "_asof_rank", "ts_right", "_asof_row_")
+
+
+def test_the_row_number_has_no_name_of_the_users_in_any_case():
+    """#6778: DuckDB and Spark read `_ASOF_ROW` and `_asof_row` as one name."""
+    left = ibis.table({"ts": "int64", "_ASOF_ROW": "int64"}, name="l")
+    right = ibis.table({"ts": "int64", "_Asof_Rank": "int64"}, name="r")
+    con = duckdb.connect()
+    con.execute('CREATE TABLE l AS SELECT * FROM (VALUES (1, 7), (5, NULL)) t(ts, "_ASOF_ROW")')
+    con.execute('CREATE TABLE r AS SELECT * FROM (VALUES (0, 3), (4, 4)) t(ts, "_Asof_Rank")')
+    out = sv.asof_join(left, right, on="ts")
+    assert out.columns == ("ts", "_ASOF_ROW", "ts_right", "_Asof_Rank")
+    rows = con.execute(str(ibis.to_sql(out, dialect="duckdb"))).fetchall()
+    assert sorted(rows) == [(1, 7, 0, 3), (5, None, 4, 4)]

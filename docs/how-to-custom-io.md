@@ -194,7 +194,7 @@ A sink that can apply a change writes `inserts` and `deletes` unless `replace` i
 
 The default `contract()` remembers what this process wrote, so a restarted job would write again. Read the contract back from the sink, as `JsonLinesSink` does, to hold across restarts.
 
-If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the refresh reads the sink and the sources again and tries a second time. If that write fails too, or the sink holds another plan's state, the error reaches the caller.
+If two processes may refresh one sink, make `write` fail for the one that commits second: raise `sverify.errors.ConcurrentWriteError` when the sink no longer holds what `contract()` returned. sverify calls `contract()` before it reads the sources and again before the write, and raises the error itself if another plan has committed in between. If the sink then holds the state this refresh was writing, the refresh reports it as already committed. Otherwise the refresh reads the sink and the sources again and tries a second time. If that write fails too, or the sink holds another plan's state, the error reaches the caller.
 
 ### Keeping retired rows
 

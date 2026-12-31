@@ -56,6 +56,8 @@ from typing import Any, Literal
 import ibis
 import ibis.expr.types as ir
 
+from sverify._meta import fresh
+
 ROW = "_asof_row"
 RANK = "_asof_rank"
 
@@ -105,7 +107,7 @@ def asof_join(
     by = [by] if isinstance(by, str) else list(by)
     # Names neither input has, so no user column is replaced or dropped (#4271).
     taken = {*left.columns, *right.columns}
-    row, rank = _fresh(ROW, taken), _fresh(RANK, taken)
+    row, rank = fresh(ROW, taken), fresh(RANK, taken)
     # The number is an identity only, ordered by `by` and `on` so that a left
     # table keyed on them has no tie there and the report can stay deterministic.
     left = left.mutate(**{row: ibis.row_number().over(order_by=[left[c] for c in (*by, on)])})
@@ -118,10 +120,3 @@ def asof_join(
     ranked = joined.mutate(**{rank: ibis.row_number().over(latest)})
     first = ranked.filter(ranked[rank] == 0)
     return first.drop(row, rank, *[f"{c}_right" for c in by if f"{c}_right" in first.columns])
-
-
-def _fresh(name: str, taken: set[str]) -> str:
-    """`name`, with `_` appended until no column in `taken` has it."""
-    while name in taken:
-        name += "_"
-    return name
