@@ -1318,11 +1318,19 @@ def _older_types(
 
 
 def _used(tree: Any, columns: Iterable[str], fold: Callable[..., str]) -> list[str]:
-    """The `columns` of a table that the query `tree` may use: those it names, or all of them
-    where it has a `*`, but for `COUNT(*)`. `fold` gives a name's spelling in the engine."""
-    if any(not isinstance(s.parent, sg.exp.Count) for s in tree.find_all(sg.exp.Star)):
+    """The `columns` of a table that the query `tree` may use: those whose name it has
+    anywhere, as in `USING (c)`, or all of them where it may read one that it doesn't name.
+    `fold` gives a name's spelling in the engine."""
+    if (
+        any(not isinstance(s.parent, sg.exp.Count) for s in tree.find_all(sg.exp.Star))
+        or any(
+            (j.args.get("method") or "").upper() == "NATURAL" for j in tree.find_all(sg.exp.Join)
+        )
+        # `orders AS o (a, b)` gives the columns other names.
+        or any(t.args.get("alias") and t.args["alias"].columns for t in tree.find_all(sg.exp.Table))
+    ):
         return list(columns)
-    named = {fold(c.name, quoted=c.this.args.get("quoted")) for c in tree.find_all(sg.exp.Column)}
+    named = {fold(i.name, quoted=i.args.get("quoted")) for i in tree.find_all(sg.exp.Identifier)}
     return [c for c in columns if c in named]
 
 

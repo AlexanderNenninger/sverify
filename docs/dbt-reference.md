@@ -66,7 +66,7 @@ The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone 
             data_type: timestamp_ntz(6)
 ```
 
-**The proofs are wrong if the column does hold finer digits.** Two times that Snowflake tells apart would then be one in the proof, so a test of a model that compares, joins or groups on the column may be reported as proved and still fail. The report names this assumption on each model that reads the column, and gives a test to add to it:
+The proofs are wrong if the column does hold finer digits. Two times that Snowflake tells apart would then be one in the proof, so a test of a model that compares, joins or groups on the column may be reported as proved and still fail. The report names this assumption on each model that reads the column, and gives a test to add to it:
 
 ```yaml
             data_tests:

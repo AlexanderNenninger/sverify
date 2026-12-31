@@ -315,6 +315,33 @@ def test_a_model_that_leaves_the_column_out_rests_on_nothing(tmp_path: Path) -> 
         assert stg.refused is None and stg.notes == []
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select id from RAW.PUBLIC.orders join ANALYTICS.PUBLIC.dim using (placed_at)",
+        "select id from RAW.PUBLIC.orders left join ANALYTICS.PUBLIC.dim using (PLACED_AT)",
+        "select id from RAW.PUBLIC.orders natural join ANALYTICS.PUBLIC.dim",
+        "select a, b from RAW.PUBLIC.orders as o (a, b)",
+        "select a from RAW.PUBLIC.orders as o (a, b)",
+    ],
+)
+def test_a_column_used_without_a_name_of_its_own_is_noted(tmp_path: Path, sql: str) -> None:
+    dim = _model("dim", "select placed_at from RAW.PUBLIC.orders group by placed_at", SRC)
+    top = _model("top", sql, SRC, "model.shop.dim")
+    yaml = {"id": "number(9,0)", "placed_at": "timestamp_ntz(6)"}
+    res = _check(tmp_path, [dim, top], yaml=yaml, catalog=None)
+    assert res["top"].refused is None
+    assert ["placed_at of source('raw', 'orders')" in n for n in res["top"].notes] == [True]
+
+
+@pytest.mark.parametrize(
+    ("name", "digits"), [("datetime", 9), ("datetime(9)", 9), ("datetime(6)", 6)]
+)
+def test_datetime_is_timestamp_ntz(tmp_path: Path, name: str, digits: int) -> None:
+    stg = _stamped(tmp_path, name)
+    assert stg.types["PLACED_AT"] == f"TIMESTAMP({digits})" and len(stg.notes) == (digits == 6)
+
+
 def test_the_offered_test_replaces_the_note(tmp_path: Path) -> None:
     kind = "dbt_utils.expression_is_true"
     test = _test(SRC, kind, "placed_at", expression=CHECKS)

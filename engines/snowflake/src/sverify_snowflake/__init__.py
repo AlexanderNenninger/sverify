@@ -184,6 +184,11 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_BIGINT = classmethod(_whole)
 
     @classmethod
+    def _from_sqlglot_DATETIME(cls, scale: Any = None, nullable: Any = None) -> dt.Timestamp:
+        """`DATETIME` is another name of `TIMESTAMP_NTZ`, with its default precision."""
+        return cls._from_sqlglot_TIMESTAMPNTZ(scale, nullable=nullable)
+
+    @classmethod
     def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
         """`CHAR` without a length is `CHAR(1)`, and `VARCHAR` without one is any text."""
         if length is None:
