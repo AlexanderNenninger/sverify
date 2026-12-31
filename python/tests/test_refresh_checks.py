@@ -12,7 +12,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
-from sverify import incremental
+from sverify import _exact_sum, incremental
 from sverify._unsupported import CheckFired
 from sverify.engine import connect, put_table
 from sverify.errors import AuditError
@@ -109,3 +109,50 @@ def test_an_audit_allows_for_the_rounding_of_the_new_rows(engine):
     src.apply(Changes(deletes=table((7, 1e30))))
     with pytest.raises(AuditError, match="differs from its recomputation"):
         node.refresh(engine=engine, audit=True)
+
+
+@pytest.mark.parametrize("measure", ["sum", "avg"])
+def test_a_node_gives_the_nan_of_its_reports_run(monkeypatch, measure):
+    """#5874, J31: in DuckDB's SQL under DuckDB's rules +inf and -inf add up to NaN. The
+    plan says so itself, so the node recomputes it and no exact sum's check sees it."""
+
+    def refuse(*_: Any, **__: Any) -> None:
+        raise AssertionError("the node keeps an exact sum")
+
+    monkeypatch.setattr(_exact_sum, "attach", refuse)
+    query = f"SELECT k, {measure}(x) AS s FROM t GROUP BY k"
+    both = table((1, math.inf), (1, -math.inf), (2, 1.0))
+    con = connect("duckdb")
+    put_table(con, "t", both)
+    report = sv.verify(query, tables={"t": con.table("t")}, semantics="duckdb")
+
+    def rows(got: pa.Table) -> list[str]:
+        return sorted(str(tuple(r.values())) for r in got.to_pylist())
+
+    want = rows(report.run(con))
+    assert want == ["(1, nan)", "(2, 1.0)"]
+    src = StaticSource(table((1, math.inf), (2, 1.0)), name="t")
+    node = src.pipe(sv.sql(query, semantics="duckdb"))
+    node.refresh(engine="duckdb")
+    src.apply(Changes(inserts=table((1, -math.inf))))
+    assert node.refresh(engine="duckdb").outcome == "ok"
+    assert rows(node.to_arrow()) == want
+
+
+@pytest.mark.parametrize("measure", ["sum", "mean", "var"])
+def test_a_node_stops_where_its_reports_run_does(measure):
+    """#5874, J31: an Ibis sum reports the domain error, under DuckDB's rules too."""
+
+    def step(t):
+        return t.group_by("k").aggregate(s=getattr(t.x, measure)())
+
+    both = table((1, math.inf), (1, -math.inf), (2, 1.0))
+    con = connect("duckdb")
+    put_table(con, "t", both)
+    report = sv.verify(step(con.table("t")), semantics="duckdb")
+    assert "domain error" in report.details()
+    with pytest.raises(Exception, match="domain error"):
+        report.run(con, unverified=True)
+    warned = sv.transform(semantics="duckdb", on_unproved="warn")(step)
+    refreshed = StaticSource(both, name="t").pipe(warned).refresh(engine="duckdb")
+    assert refreshed.outcome == "held" and "domain error" in str(refreshed.nodes[0].held)

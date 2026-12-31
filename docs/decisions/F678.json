@@ -1,0 +1,17 @@
+{
+  "id": "F678",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#5874 (J31): a node stores what the run of its own report returns. For a group whose doubles include both infinities under `semantics=\"duckdb\"` it does: an Ibis sum reports the domain error, so the run and the node both stop, and DuckDB's SQL says NaN itself, so both give NaN. The item is no defect of the store.",
+  "issues": [
+    5874,
+    6796
+  ],
+  "prs": [
+    6792
+  ],
+  "source": "fable-ruling-678-5874-j31-a-node-under-an-engines-own-semantics-stores-what-the-run-returns-for-a-sum-of-both-infinities.md",
+  "note": "As amended the same day (amendment A): the ruling first took the stop of an Ibis step and the NaN of a SQL query for one step, and asked for a fix; that finding and its conditions are withdrawn. Whether an Ibis sum should carry the domain error under DuckDB's semantics, given U-2026-11-02-duckdb-mode-models-nan, is open in #6796."
+}
