@@ -340,7 +340,7 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         [("it's", "C:\\tmp\\", "a\tb\n", "d%", "ABé")],
     ),
     "a comparison with an escape": (
-        r"SELECT id FROM orders WHERE status = '\x' OR id = 2",
+        r"SELECT id FROM orders WHERE status = '\x78' OR id = 2",
         [(1,), (2,), (4,)],
     ),
     "exists": (
@@ -655,6 +655,9 @@ REFUSED: dict[str, tuple[str, str]] = {
     "an exponent": ("SELECT 1e3 AS a FROM orders", "exponent"),
     "a NUL": (r"SELECT 'a\0' AS a FROM orders", "one of its escapes"),
     "an octal code of one digit": (r"SELECT 'a\1' AS a FROM orders", "one of its escapes"),
+    "an octal code of two digits": (r"SELECT 'a\12' AS a FROM orders", "one of its escapes"),
+    "a hexadecimal code of one digit": (r"SELECT '\x4' AS a FROM orders", "one of its escapes"),
+    "a Unicode code of three digits": (r"SELECT '\u00e' AS a FROM orders", "one of its escapes"),
     "a code past ASCII": (r"SELECT '\xe9' AS a FROM orders", "one of its escapes"),
     "half of a surrogate pair": (r"SELECT '\ud83d' AS a FROM orders", "one of its escapes"),
     "LIKE with a backslash": (

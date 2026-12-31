@@ -798,13 +798,15 @@ _ESCAPE = re.compile(r"\\([0-7]{3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|.)|''", re.DO
 
 def _unescaped(text: str) -> str | None:
     """The value of the string written `text`, with its quotes. None for one with a NUL, half
-    of a surrogate pair, or a code past ASCII in octal or hexadecimal, which are not read."""
+    of a surrogate pair, a code past ASCII in octal or hexadecimal, or a code of too few
+    digits, such as `\\u00e`, which are not read."""
     codes: list[bool] = []
 
     def value(m: re.Match[str]) -> str:
         if (s := m[1]) is None:
             return "'"
         if len(s) == 1:
+            codes.append(s not in "ux1234567")
             return _ESCAPES.get(s, s)
         code = int(s, 8) if s[0] in "01234567" else int(s[1:], 16)
         codes.append(code < 128 or (s[0] == "u" and not 0xD800 <= code < 0xE000))
