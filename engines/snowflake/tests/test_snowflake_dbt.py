@@ -604,6 +604,8 @@ def test_a_condition_the_front_end_refuses_is_not_checked(tmp_path: Path, test: 
     [
         ("alter session set default_null_ordering = 'FIRST'", "DEFAULT_NULL_ORDERING"),
         ("alter session unset TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_TYPE_MAPPING"),
+        ("alter session set week_start = 7", "WEEK_START"),
+        ("alter session set week_start = 0", None),
         ("alter schema s set default_ddl_collation = 'en-ci'", "DEFAULT_DDL_COLLATION"),
         ("alter session set timestamp_type_mapping = 'timestamp_ntz', query_tag = 'dbt'", None),
         ("grant usage on schema s to role r", None),

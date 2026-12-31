@@ -75,7 +75,7 @@ A contract's column name is in upper case unless it has `quote: true`. A table w
 
 ### Parameters
 
-The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, `QUOTED_IDENTIFIERS_IGNORE_CASE`, `DEFAULT_NULL_ORDERING` and `TIMESTAMP_TYPE_MAPPING`, and with no collation on the columns. Sverify-dbt can't see your account's parameters. To check them, run `SHOW PARAMETERS` in the session dbt uses. Where one of the project's hooks (`on-run-start`, `on-run-end`, `pre-hook` or `post-hook`) names one of these parameters or `DEFAULT_DDL_COLLATION`, and doesn't just set it to the default, every model is refused. Sverify-dbt reads a hook's text as written, so it misses a parameter that a macro sets.
+The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, `QUOTED_IDENTIFIERS_IGNORE_CASE`, `DEFAULT_NULL_ORDERING`, `TIMESTAMP_TYPE_MAPPING`, `WEEK_START` and `WEEK_OF_YEAR_POLICY`, and with no collation on the columns. Sverify-dbt can't see your account's parameters. To check them, run `SHOW PARAMETERS` in the session dbt uses. Where one of the project's hooks (`on-run-start`, `on-run-end`, `pre-hook` or `post-hook`) names one of these parameters or `DEFAULT_DDL_COLLATION`, and doesn't just set it to the default, every model is refused. Sverify-dbt reads a hook's text as written, so it misses a parameter that a macro sets.
 
 ### What is read
 

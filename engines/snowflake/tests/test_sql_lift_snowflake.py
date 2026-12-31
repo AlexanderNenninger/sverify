@@ -213,6 +213,17 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, 1, 1, 1, 1, 1, 0),
         ],
     ),
+    # Under WEEK_START = 0: Sunday is day 0, a week starts on Monday, and WEEK is the ISO week.
+    "parts of a week": (
+        "SELECT id, DAYOFWEEK(d) AS a, WEEK(d) AS b, WEEKISO(d) AS c,"
+        " DATEDIFF(DAY, DATE_TRUNC('WEEK', d), d) AS e FROM orders",
+        [(1, 1, 1, 1, 0), (2, None, None, None, None), (3, 4, 9, 9, 3), (4, 1, 1, 1, 0)],
+    ),
+    "a Sunday at the turn of a year": (
+        "SELECT DAYOFWEEK(DATE '2023-01-01') AS a, WEEK(DATE '2023-01-01') AS b,"
+        " DATE_TRUNC('WEEK', DATE '2023-01-01') = DATE '2022-12-26' AS c",
+        [(0, 52, True)],
+    ),
     "datediff in days": (
         "SELECT id, DATEDIFF(DAY, d, DATE '2024-03-05') AS a, DATEDIFF('day', DATE '2024-03-05', d)"
         " AS b FROM orders WHERE id > 1",
@@ -460,7 +471,18 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT YEAR(tz) AS e FROM raw",
         "not read in Snowflake SQL",
     ),
-    "DATE_TRUNC to a week": ("SELECT DATE_TRUNC('WEEK', d) AS e FROM orders", "to one of YEAR"),
+    "DATE_TRUNC of a timestamp to a week": (
+        "SELECT DATE_TRUNC('WEEK', d::TIMESTAMP_NTZ(6)) AS e FROM orders",
+        r"write DATE_TRUNC\('WEEK', CAST\(t AS DATE\)\), which gives a DATE",
+    ),
+    "DATE_TRUNC to an ISO week": (
+        "SELECT DATE_TRUNC('WEEK_ISO', d) AS e FROM orders",
+        "to one of YEAR",
+    ),
+    "DATE_TRUNC to a week from a named day": (
+        "SELECT DATE_TRUNC(WEEK(MONDAY), d) AS e FROM orders",
+        "to one of YEAR",
+    ),
     "DATE_TRUNC of a date to a year": (
         "SELECT DATE_TRUNC('YEAR', d) AS e FROM orders",
         r"write DATE_TRUNC\('YEAR', CAST\(d AS TIMESTAMP_NTZ\(6\)\)\)",
@@ -481,7 +503,13 @@ REFUSED: dict[str, tuple[str, str]] = {
     "EXTRACT": ("SELECT EXTRACT(MONTH FROM d) AS e FROM orders", "the part's function"),
     "DATE_PART": ("SELECT DATE_PART('month', d) AS e FROM orders", "the part's function"),
     "HOUR of a date": ("SELECT HOUR(d) AS e FROM orders", "of a timestamp only"),
-    "DAYOFWEEK": ("SELECT DAYOFWEEK(d) AS e FROM orders", "DAYOFWEEK"),
+    "DAYOFWEEK of a timestamp": (
+        "SELECT DAYOFWEEK(d::TIMESTAMP_NTZ(6)) AS e FROM orders",
+        "of a DATE only",
+    ),
+    "WEEKOFYEAR": ("SELECT WEEKOFYEAR(d) AS e FROM orders", "write WEEK, or WEEKISO"),
+    "WEEK with a mode": ("SELECT WEEK(d, 1) AS e FROM orders", "WEEK"),
+    "YEAROFWEEK": ("SELECT YEAROFWEEK(d) AS e FROM orders", "YEAROFWEEK"),
     "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
     "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
     "DATEADD of a text": ("SELECT DATEADD(DAY, 1, '2024-01-01') AS e", "of a DATE only"),
@@ -799,7 +827,7 @@ def test_the_reading_assumes_what_a_run_checks() -> None:
     settings = settings_of("snowflake")
     refused = {f"{s.name}={str(s.expected[0]).upper()}" for s in settings if s.action == "refuse"}
     named = {w.rstrip(",") for w in ASSUMES.split() if "=" in w}
-    assert len(named) == 4 and named <= refused
+    assert len(named) == 6 and named <= refused
 
 
 @pytest.mark.parametrize("name", ["NUMBER", "number", "DECIMAL", "NUMERIC", "NUMBER NOT NULL"])

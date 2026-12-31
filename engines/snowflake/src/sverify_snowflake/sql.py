@@ -105,6 +105,10 @@ RULES: Mapping[str, str] = {
     "Day": "sf-ev-062",
     "DayOfYear": "sf-ev-062",
     "DayOfWeekIso": "sf-ev-062",
+    # `WEEK_START` and `WEEK_OF_YEAR_POLICY` change the first two, and are in `ASSUMES`.
+    "DayOfWeek": "sf-ev-062",
+    "Week": "sf-ev-062",
+    "WeekOfYear": "sf-ev-062",
     "Quarter": "sf-ev-062",
     "Hour": "sf-ev-062",
     "Minute": "sf-ev-062",
@@ -169,10 +173,13 @@ CLOCK_TABLE = "SVERIFY_CONTEXT"
 #: written beside one without parentheses, they are refused.
 LOOSE = IS_PREDICATES | {"In", "Between", "Like", "ILike", "RegexpLike"}
 
-#: The units `DATE_TRUNC` is read to: a timestamp's, and a date's month only.
-TRUNC_UNITS = ("YEAR", "QUARTER", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND")
+#: The units `DATE_TRUNC` is read to: of a date a month or a week, of a timestamp the others
+#: and a month.
+TRUNC_UNITS = ("YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE", "SECOND")
 #: The date parts that are read: of a date or a timestamp, and of a timestamp only.
 PARTS = (sge.Year, sge.Month, sge.Day, sge.DayOfYear, sge.DayOfWeekIso)
+#: The parts read of a DATE alone: `DAYOFWEEK`, `WEEK` and `WEEKISO`.
+WEEK_PARTS = (sge.DayOfWeek, sge.Week, sge.WeekOfYear)
 TIMESTAMP_PARTS = (sge.Quarter, sge.Hour, sge.Minute, sge.Second)
 
 _EQUALITY = (sge.EQ, sge.NEQ)
@@ -570,9 +577,8 @@ def _check_date_add(tree: Any) -> Any:
 
 def _check_dates(tree: Any) -> Any:
     """Refuse `EXTRACT` and `DATE_PART`, `DATEDIFF` in another unit than days, and
-    `DATE_TRUNC` to a unit that `TRUNC_UNITS` hasn't, such as a week, whose first day the
-    session's `WEEK_START` says. Take SQLGlot's marks of the two functions away, and write
-    the unit as a text, which has no meaning of its own."""
+    `DATE_TRUNC` to a unit that `TRUNC_UNITS` hasn't. Take SQLGlot's marks of the two
+    functions away, and write the unit as a text, which has no meaning of its own."""
     for node in tree.find_all(sge.Extract, sge.DateDiff, sge.DateTrunc, sge.TimestampTrunc):
         if isinstance(node, sge.Extract):
             raise _refuse(
@@ -779,6 +785,13 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
                 "write DATE_TRUNC for a date or a timestamp",
                 "TRUNC",
             )
+        # Nor does its tree tell these from `WEEK` and `WEEKISO`.
+        if t.text.upper() in ("WEEKOFYEAR", "WEEK_OF_YEAR") and after and after.text == "(":
+            raise _refuse(
+                f"{t.text.upper()} is not read in Snowflake SQL yet",
+                "write WEEK, or WEEKISO for the ISO week",
+                "WEEKOFYEAR",
+            )
         if kind == "NUMBER" and "e" in t.text.lower():
             raise _refuse(
                 f"the number {t.text} is not read in Snowflake SQL yet",
@@ -845,7 +858,12 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
 
 
 _DATE_FUNCTIONS = frozenset(
-    {"DateTrunc", "TimestampTrunc", "DateDiff", *(c.__name__ for c in (*PARTS, *TIMESTAMP_PARTS))}
+    {
+        "DateTrunc",
+        "TimestampTrunc",
+        "DateDiff",
+        *(c.__name__ for c in (*PARTS, *WEEK_PARTS, *TIMESTAMP_PARTS)),
+    }
 )
 
 
@@ -1052,6 +1070,12 @@ def _date_part(lf: Any, node: Any, sub: Any, scope: Any) -> E:
             "cast the date to TIMESTAMP_NTZ(6)",
             node.sql_name(),
         )
+    if a.type.is_timestamp() and isinstance(node, WEEK_PARTS):
+        raise _refuse(
+            f"{_sql(node)} of a timestamp is not read in Snowflake SQL yet, of a DATE only",
+            "cast the timestamp to DATE",
+            node.sql_name(),
+        )
     return SHARED[type(node)](lf, node, lambda _: a, scope)
 
 
@@ -1060,9 +1084,16 @@ def _date_trunc(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     DuckDB's gives a timestamp (`E.midnight`)."""
     a = _microseconds(node, sub(node.this))
     unit = node.args["unit"].name.upper()
-    if a.type.is_date() and unit != "MONTH":
+    if a.type.is_timestamp() and unit == "WEEK":
         raise _refuse(
-            f"{_sql(node)}: DATE_TRUNC of a DATE is read to a MONTH only in Snowflake SQL so far",
+            f"{_sql(node)}: DATE_TRUNC to a WEEK is read of a DATE only in Snowflake SQL so far",
+            f"write DATE_TRUNC('{unit}', CAST(t AS DATE)), which gives a DATE",
+            "DATE_TRUNC",
+        )
+    if a.type.is_date() and unit not in ("MONTH", "WEEK"):
+        raise _refuse(
+            f"{_sql(node)}: DATE_TRUNC of a DATE is read to a MONTH or a WEEK only in Snowflake "
+            "SQL so far",
             f"write DATE_TRUNC('{unit}', CAST(d AS TIMESTAMP_NTZ(6)))",
             "DATE_TRUNC",
         )
@@ -1355,7 +1386,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.DateDiff: _date_diff,
     sge.DateTrunc: _date_trunc,
     sge.TimestampTrunc: _date_trunc,
-    **dict.fromkeys((*PARTS, *TIMESTAMP_PARTS), _date_part),
+    **dict.fromkeys((*PARTS, *WEEK_PARTS, *TIMESTAMP_PARTS), _date_part),
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,

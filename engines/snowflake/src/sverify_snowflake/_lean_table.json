@@ -73,6 +73,24 @@
    },
    {
     "action": "refuse",
+    "affects": "the first day of a week in Snowflake SQL",
+    "expected": [
+     "0"
+    ],
+    "name": "WEEK_START",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "which week of the year a date is in, in Snowflake SQL",
+    "expected": [
+     "0"
+    ],
+    "name": "WEEK_OF_YEAR_POLICY",
+    "options": []
+   },
+   {
+    "action": "refuse",
     "affects": "how many rows a result has at most, where 0 is no limit",
     "expected": [
      "0"

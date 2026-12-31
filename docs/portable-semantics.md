@@ -937,9 +937,11 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 - `DATEDIFF` in days of two dates;
 - `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` of a date or of a timestamp without
   a time zone, and `QUARTER`, `HOUR`, `MINUTE` and `SECOND` of such a timestamp;
-- `DATE_TRUNC` of a date to a month, which is a date, and of a timestamp without a time zone
-  to a second, a minute, an hour, a day, a month, a quarter or a year. A week is refused,
-  since its first day depends on the session's `WEEK_START`;
+- `DAYOFWEEK`, `WEEK` and `WEEKISO` of a date, under the defaults of `WEEK_START` and
+  `WEEK_OF_YEAR_POLICY`: Sunday is day 0, and `WEEK` is the ISO week;
+- `DATE_TRUNC` of a date to a month or to a week, which starts on Monday under these
+  defaults. Both are dates. `DATE_TRUNC` of a timestamp without a time zone to a second, a
+  minute, an hour, a day, a month, a quarter or a year;
 - none of these, and no cast to `DATE`, of a `TIMESTAMP_NTZ` or `TIMESTAMP` without a
   precision, whose nanoseconds sverify's timestamps don't have
   ([#2318](https://github.com/AlexanderNenninger/sverify/issues/2318)). Such a column can be
