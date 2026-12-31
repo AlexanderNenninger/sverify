@@ -4,8 +4,10 @@
 The writer computes an operand that an arm of a `CASE` repeats in a column of a
 subquery below, under the arm's own conditions. Each query here comes in both forms,
 the direct one and that one, over operands that raise on every row that doesn't take the
-arm. Both have to give the same rows, or raise both. The controls are queries that have
-to raise. `python case_in_subquery.py duckdb|spark` prints a count for each
+arm. Both have to give the same rows, or raise both. Where a second condition raises as
+well (`SECOND`), a case is printed only where the two forms differ. The controls are queries
+that have to raise. `written` has queries as sverify's writer writes them, with and
+without such columns. `python case_in_subquery.py duckdb|spark` prints a count for each
 configuration, and each case that differs.
 """
 
@@ -95,6 +97,17 @@ PLACES = {
         "SELECT id, v FROM (SELECT id, bad, {v} AS v FROM {src} AS s1) AS s2 WHERE bad"
     ),
 }
+# Two conditions, the second of which raises on the rows that take no arm: in one filter
+# and in two, with a first condition that is false on those rows and one that is NULL.
+RAISING = "CAST(s AS INTEGER) > 0"
+NULLED = "CASE WHEN g THEN ({v}) > 3 ELSE NULL END"
+STACKED = "SELECT id FROM (SELECT id, s FROM {{src}} AS s1 WHERE {}) AS s2 WHERE {}"
+SECOND = {
+    "two conditions": f"SELECT id FROM {{src}} AS s1 WHERE ({{v}}) > 3 AND {RAISING}",
+    "two conditions, NULL first": f"SELECT id FROM {{src}} AS s1 WHERE {NULLED} AND {RAISING}",
+    "two filters": STACKED.format("({v}) > 3", RAISING),
+    "two filters, NULL first": STACKED.format(NULLED, RAISING),
+}
 
 
 def typed(engine: str) -> list[str]:
@@ -119,6 +132,69 @@ def typed(engine: str) -> list[str]:
     ]  # fmt: skip
 
 
+def written(engine: str) -> dict[str, tuple[str, str]]:
+    """Per query: sverify's SQL without a column below for an arm's operand, and with it."""
+    import copy
+    import json
+    from importlib import import_module
+
+    import ibis
+
+    from sverify.ibis_substrait import to_substrait_json
+    from sverify.sql import to_sql
+
+    binds = getattr(import_module(f"sverify_{engine}.dialect"), engine.upper())
+    stays = copy.copy(binds)
+    unbound = type("Unbound", (type(binds),), {"binds_in_arms": False})
+    object.__setattr__(stays, "__class__", unbound)
+    t = ibis.table(
+        {"id": "int64", "g": "boolean", "h": "boolean", "x": "float64", "y": "float64"}, name="w"
+    )
+    deep = (t.x * 2.0).log10()  # nested once more, the form without fills Spark's heap (#6483)
+    first = ibis.cases((t.g, deep), (t.h, deep + 1.0), else_=ibis.null().cast("float64")) > -9.0
+    second = t.y.log10() > 0
+    queries = {
+        "one filter": t.filter(first),
+        "two filters": t.filter(first).filter(second),
+        "two conditions": t.filter(first & second),
+        "projection": t.select("id", v=ibis.ifelse(t.g, deep, 0.0)),
+    }
+    out = {}
+    for k, q in queries.items():
+        # The checker gives the writer Substrait's own `and` for the producer's.
+        plan = json.loads(to_substrait_json(q).replace("sverify_and", "and"))
+        out[k] = to_sql(plan, stays), to_sql(plan, binds)
+    return out
+
+
+def check_written(engine: str, name: str, run) -> None:
+    """The rows: two that take an arm, and three where the first condition is NULL and
+    the second one's `log10` raises, and on two of them the first one's as well."""
+    rows = "(1, TRUE, FALSE, 1e3, 1e1), (2, FALSE, TRUE, 1e3, 1e2), (3, FALSE, FALSE, -1e0, -1e0), "
+    rows += "(4, NULL, NULL, -1e0, -1e0), (5, FALSE, NULL, 1e3, -1e0)"
+    w = f"WITH w AS (SELECT * FROM (VALUES {rows}) AS v(id, g, h, x, y)) "
+    for k, texts in written(engine).items():
+        got = []
+        for q in texts:
+            try:
+                got.append(sorted(map(tuple, run(w + q)), key=repr))
+            except Exception as e:
+                got.append(f"raises {type(e).__name__}")
+        sizes = (
+            "same text" if texts[0] == texts[1] else f"{len(texts[0])} and {len(texts[1])} bytes"
+        )
+        print(
+            "written",
+            engine,
+            name,
+            k,
+            sizes,
+            "agree" if got[0] == got[1] else "DIFFERS",
+            *got,
+            flush=True,
+        )
+
+
 def check(engine: str, name: str, run) -> None:
     def outcome(q: str):
         try:
@@ -133,14 +209,14 @@ def check(engine: str, name: str, run) -> None:
         t = f"SELECT * FROM (VALUES {values}) AS v({cols})" + ("" if rows else " WHERE id < 0")
         for op, r in operands(engine).items():
             for (shape, (direct, columns, over)), (place, q) in itertools.product(
-                shapes(r).items(), PLACES.items()
+                shapes(r).items(), {**PLACES, **SECOND}.items()
             ):
                 got = []
                 for v, src in ((direct, "t"), (over, below(columns))):
                     got.append(outcome(f"WITH t AS ({t}) " + q.format(v=v, src=src)))
                 n += 1
                 raised += got[0] == "raises"
-                lazy = shape != "arm and every row"
+                lazy = shape != "arm and every row" and place not in SECOND
                 if got[0] != got[1] or (lazy and got[0] == "raises"):
                     print("DIFFERS", engine, name, table, op, shape, place, *got, flush=True)
             unguarded = outcome(f"WITH t AS ({t}) SELECT {r} FROM t")
@@ -202,4 +278,5 @@ def spark_runs():
 
 if __name__ == "__main__":
     for name, run in {"duckdb": duckdb_runs, "spark": spark_runs}[sys.argv[1]]():
+        check_written(sys.argv[1], name, run)
         check(sys.argv[1], name, run)

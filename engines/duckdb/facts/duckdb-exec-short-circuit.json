@@ -294,7 +294,7 @@
           "file": "engines/duckdb/probes/case_in_subquery.py"
         }
       ],
-      "notes": "768 pairs, each with the operand in the arm and in the subquery, in five configurations: no difference. The cases: four tables, one empty and two without a row that takes the arm; four operands that raise; eight shapes, one of them raising in both forms by design; projection, aggregate, `GROUP BY` and three filters. A NULL for the rows that don't take the arm keeps the operand's type, for each type the writer has. As a control, each operand raises where no `CASE` guards it."
+      "notes": "1,280 pairs, each with the operand in the arm and in the subquery, in five configurations: no difference. The cases: four tables, one empty and two without a row that takes the arm; four operands that raise; eight shapes, one of them raising in both forms by design; projection, aggregate, `GROUP BY`, three filters, and two conditions of which the second raises, in one filter and in two, with a first condition that is FALSE or NULL. Four queries as sverify writes them, with and without such a column, agree as well. One of them, a filter of two conditions, has the same text both ways. A NULL for the rows that don't take the arm keeps the operand's type, for each type the writer has. As a control, each operand raises where no `CASE` guards it."
     }
   ],
   "issues": [
