@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.3 (unreleased)
+## 0.13.3 (2027-01-01)
 
 0.13.3 fixes wrong results of 0.13.2 and adds no feature. A `DeltaSink` on DuckDB could store `NULL` in a column, bring deleted rows back or store rows twice, if another tool had changed the table in one of two ways. Two Snowflake runs at once could read each other's rows. Upgrade if Spark, Databricks or another tool also writes to a sink's Delta table, or if you run plans on Snowflake. [Upgrading](upgrading.md#from-0132-to-0133) says what to do about wrong rows that are already stored.
 

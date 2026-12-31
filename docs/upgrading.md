@@ -15,7 +15,7 @@ names the engine fact or upstream record behind its soundness fixes.
 
 On a Delta table for which another tool has switched on column mapping (`delta.columnMapping.mode`), a `DeltaSink` now stops with a `DeltaError` if it has to replace the rows, for example after you change the query. With deltalake 1.8.0, earlier releases replaced them ([#6906](https://github.com/AlexanderNenninger/sverify/issues/6906)). Write the changed query to a new table. A node whose query stays the same goes on.
 
-If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for `NULL` in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can't give, write the node to a new table: a refresh may leave them in rows that don't change.
+If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for `NULL` in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can't give, write the node to a new table: a refresh may leave them in rows that don't change. If the change added a column that is never `NULL`, such as a `COUNT(*)`, the next refresh stops with "Non-nullable column … is missing" instead, and the node needs a new table too.
 
 ### Delta sinks with deletion vectors
 
