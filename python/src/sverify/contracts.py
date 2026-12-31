@@ -1731,7 +1731,7 @@ def _key_reasons(
     terms of the input it comes from (#688): declare the input's key where
     that proves it (checked), say the key is lost on the way where it is
     already declared, or that no key on an input reaches the column. A hash is no key
-    whatever the input's keys are, and says so."""
+    whatever the keys of the columns it is computed from are, and says so."""
     keys = {_label(c): c for c in ensures if isinstance(c, _Unique)}
     unproved = any(not c.proved and c.label in keys for c in report.ensures)
     plan = json.loads(report.internal_plan) if unproved and report.internal_plan else {}
@@ -1745,8 +1745,8 @@ def _key_reasons(
         made_of = hash_of(plan, key.cols[0]) if len(key.cols) == 1 else None
         if made_of is not None:
             reason = (
-                f"{out} is a hash, which can't be proved unique, since two values can have the "
-                "same one"
+                f"{out} is a hash: two values can have the same one, so no key of the columns "
+                "it is computed from proves it unique"
             )
             if made_of:
                 code = "sv.unique(" + ", ".join(repr(x) for x in made_of) + ")"

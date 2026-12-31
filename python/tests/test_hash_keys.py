@@ -50,6 +50,9 @@ def _made_of(query: str, column: str = "k") -> tuple[str, ...] | None:
         # The same column twice, and the hash twice.
         ("select md5(s || s) as k, s from t", ("s",)),
         ("select md5(s) as k, md5(s) as j, s from t", ("s",)),
+        # A hash of a hash: a key of `j` and `id` isn't proved, of the columns below is.
+        ("select md5(j || s) as k, j, s, n from (select md5(s || n) as j, * from t)", ("s", "n")),
+        ("select md5(j || s) as k, j, s from (select md5(s || n) as j, * from t)", ()),
         # Of a group's columns.
         (
             "select md5(s) as k, s, id from (select s, id, sum(n) as x from t group by s, id)",
@@ -69,12 +72,32 @@ def test_a_hash_names_the_columns_it_is_made_of(query: str, columns: tuple[str, 
         # A hash is one of the inputs only.
         "select md5(s) || 'x' as k, s from t",
         "select max(md5(s)) as k, n from t group by n",
+        # Grouping by the hash alone, or one row per hash, makes it a key, which a join may
+        # lose: a key on the other table brings it back.
+        "with g as (select md5(s) as k, sum(n) as n from t group by 1)"
+        " select k, w from g left join u on g.n = u.id",
+        "with g as (select md5(s) as k, n from t"
+        " qualify row_number() over (partition by md5(s) order by id) = 1)"
+        " select k, w from g left join u on g.n = u.id",
         # A column of a union is several.
         "select md5(s) as k from t union all select w from u",
     ],
 )
 def test_another_column_is_no_hash(query: str) -> None:
     assert _made_of(query) is None
+
+
+def test_a_struct_beside_the_hash_moves_no_column() -> None:
+    """A read's names include those of a struct's fields."""
+    t = {"id": "int64", "s": "struct<p: int64, q: int64>", "a": "string", "b": "string"}
+    r = sv.verify(
+        "select md5(a) as k, upper(b) as u, lower(b) as z, a, id from t",
+        tables={"t": t},
+        ensures=[sv.unique("k"), sv.unique("u"), sv.unique("z")],
+        dialect="duckdb",
+        counterexamples=0,
+    )
+    assert [c.hash_of for c in r.ensures] == [("a",), None, None]
 
 
 def test_the_report_says_what_to_state_instead() -> None:

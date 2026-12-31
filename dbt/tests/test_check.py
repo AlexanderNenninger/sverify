@@ -115,14 +115,14 @@ def test_a_surrogate_key_is_never_null(result: sverify_dbt.CheckResult) -> None:
     }
     [key] = [t for t in result["stg_order_items"].tests if t.label == "unique(item_key)"]
     assert key.reason == "not_a_key" and key.why is not None
-    assert key.why.startswith("it is a hash, which can't be proved unique")
-    assert "unique_combination_of_columns test of order_id, product_id," in key.why
+    assert key.why.startswith("it is a hash: two values can have the same one")
+    assert "unique_combination_of_columns test of order_id, product_id may" in key.why
     assert "Keep this one too" in key.why
 
 
 @pytest.mark.parametrize(
     ("columns", "says"),
-    [("id, kind", "A unique test of id, which"), ("kind", "can have the same one")],
+    [("id, kind", "A unique test of id may"), ("kind", "proves it unique")],
 )
 def test_a_hash_names_a_column_only_where_the_model_has_it(
     make_project, columns: str, says: str
@@ -147,7 +147,7 @@ def test_a_hash_names_a_column_only_where_the_model_has_it(
     )
     [t] = sverify_dbt.check(root)["p"].tests
     assert t.why is not None and says in t.why
-    assert ("test of" in t.why) == ("id" in columns.split(", "))
+    assert ("A unique test of" in t.why) == ("id" in columns.split(", "))
 
 
 def test_revenue_of_non_negative_products_is_non_negative(

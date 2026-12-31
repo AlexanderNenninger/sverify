@@ -1415,10 +1415,10 @@ class Postcondition:
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
     #688): `why` reads it first."""
     hash_of: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
-    """For an unproved `unique` of one column that is a hash (`md5`, `sha256`), which no
-    precondition makes unique: the result's columns the hash is computed from, and `()`
-    where the result leaves one of them out. A `unique` of them may be proved, and does not
-    replace this one: two rows that differ there can still have one hash. None for any
+    """For an unproved `unique` of one column that is a hash (`md5`, `sha256`), which no key
+    of the columns it is computed from makes unique: those columns' names in the result, and
+    `()` where the result leaves one of them out. A `unique` of them may be proved, and does
+    not replace this one: two rows that differ there can still have one hash. None for any
     other condition."""
     _profile_open: tuple[str, ...] = field(default=(), repr=False, compare=False)
     """Proved under the portable semantics, and not under the engine's own profile the

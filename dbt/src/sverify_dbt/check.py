@@ -1636,13 +1636,16 @@ def _why(c: Any, engine: str) -> str:
 def _hash_why(columns: Sequence[str]) -> str:
     """Why the `unique` test of a hash is not proved, with the test to add on the model's
     `columns` that the hash is computed from, if the model has them all."""
-    why = "it is a hash, which can't be proved unique: two values can have the same one"
+    why = (
+        "it is a hash: two values can have the same one, so no test of the columns it is "
+        "computed from proves it unique"
+    )
     if not columns:
         return why
     names = ", ".join(columns)
     test = "unique" if len(columns) == 1 else "dbt_utils.unique_combination_of_columns"
     return (
-        f"{why}. A {test} test of {names}, which it is computed from, may be proved. "
+        f"{why}. A {test} test of {names} may be proved. "
         "Keep this one too: rows that differ there can still have the same hash"
     )
 
