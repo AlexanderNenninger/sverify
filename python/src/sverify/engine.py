@@ -1350,28 +1350,41 @@ def check_values_there(
         UnsupportedError: A value lies outside, or the backend has no form
             for the check.
     """
-    todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType]]]] = [
-        (table, [(c, table[c], (computed or {}).get(c, table[c].type())) for c in columns])
-    ]
     backend = ibis.get_backend(table)
     text = backend.name == "sqlite"
-    typed = computed is not None and _tells_types(backend)
+    schema = None if computed is None else _own_schema(backend, table)
+    typed = computed is not None and schema is None and _tells_types(backend)
+    own = {} if schema is None else dict(schema.items())
+    # Each value with its type in the proof, and the engine's own where its schema tells that.
+    todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType, dt.DataType | None]]]] = [
+        (
+            table,
+            [(c, table[c], (computed or {}).get(c, table[c].type()), own.get(c)) for c in columns],
+        )
+    ]
     while todo:
         rows, values = todo.pop(0)
         asked: list[tuple[str, str | None, Any]] = []
         measures: dict[str, Any] = {}
         while values:
-            name, x, t = values.pop(0)
+            name, x, t, theirs = values.pop(0)
+            if theirs is not None and not _same_kind(t, theirs, text):
+                raise _kind_error(name, t, str(theirs), backend.name)
             if t.is_struct():
-                values += [(f"{name}.{f}", x[f], t[f]) for f in t.names]  # type: ignore[attr-defined]
+                values += [
+                    (f"{name}.{f}", x[f], t[f], theirs and theirs[f])  # type: ignore[attr-defined]
+                    for f in t.names  # type: ignore[attr-defined]
+                ]
                 continue
             if t.is_array():
                 if computed is not None or _ranged_type(t):
                     items = rows.select(x=x.unnest())
-                    todo.append((items, [(f"{name}[]", items.x, t.value_type)]))  # type: ignore[attr-defined]
+                    of = t.value_type  # type: ignore[attr-defined]
+                    theirs = theirs and theirs.value_type  # type: ignore[attr-defined]
+                    todo.append((items, [(f"{name}[]", items.x, of, theirs)]))
                 continue
             what = _ranged_type(t, computed is not None)
-            if computed is not None and not typed and t.is_decimal():
+            if computed is not None and not typed and theirs is None and t.is_decimal():
                 raise UnsupportedError(
                     f"{name} is computed and has the type {t} in the proof, and sverify can't "
                     f"see which type {backend.name} computes it in. {_ELSEWHERE}"
@@ -1407,13 +1420,9 @@ def check_values_there(
             ) from e
         for i, (name, what, kind) in enumerate(asked):
             for k in (f"k{i}", f"l{i}"):
-                theirs = found[k][0].as_py() if k in measures else None
-                if theirs and not re.search(_kinds(kind, text), theirs, re.IGNORECASE):
-                    raise UnsupportedError(
-                        f"{name} is computed and has the type {kind} in the proof, and "
-                        f"{backend.name} computes it as {theirs}. {_cast(kind, theirs)}"
-                        f"{_ELSEWHERE}"
-                    )
+                called = found[k][0].as_py() if k in measures else None
+                if called and not re.search(_kinds(kind, text), called, re.IGNORECASE):
+                    raise _kind_error(name, kind, called, backend.name)
             if what is not None and (count := found[f"n{i}"][0].as_py()):
                 example = found[f"x{i}"][0].as_py()
                 if what == "numbers":
@@ -1432,8 +1441,33 @@ def check_values_there(
 _ELSEWHERE = "Leave the column out, or read the tables into sverify.connect()"
 
 
+def _own_schema(backend: Any, query: ir.Table) -> ibis.Schema | None:
+    """The types that the engine gives the columns of `query`, where Ibis compiles it to a
+    frame that has them: Polars's `LazyFrame`, which runs nothing for them. `to_polars` won't
+    do, since Ibis casts its result to its own types."""
+    if backend.name != "polars":
+        return None
+    return ibis.Schema.from_polars(backend.compile(query).collect_schema())
+
+
+def _same_kind(t: dt.DataType, theirs: dt.DataType, text: bool) -> bool:
+    """Whether the engine's type `theirs` is of the kind of the proof's `t` (`_kinds`)."""
+    if t.is_array() or t.is_struct():
+        same = t.is_array() == theirs.is_array() and t.is_struct() == theirs.is_struct()
+        return same and (t.is_array() or t.names == theirs.names)  # type: ignore[attr-defined]
+    return re.search(_kinds(t, text), str(theirs), re.IGNORECASE) is not None
+
+
+def _kind_error(name: str, t: dt.DataType, theirs: str, engine: str) -> UnsupportedError:
+    """A computed column that the `engine` gives another kind of type than the proof's `t`."""
+    return UnsupportedError(
+        f"{name} is computed and has the type {t} in the proof, and {engine} computes it as "
+        f"{theirs}. {_cast(t, theirs)}{_ELSEWHERE}"
+    )
+
+
 def _tells_types(backend: Any) -> bool:
-    """Whether `backend` runs `typeof`. Ibis's Polars says that it has it, and refuses it."""
+    """Whether `backend` runs `typeof`."""
     try:
         backend.execute(ibis.literal(1).typeof())
     except Exception:  # each backend raises its own driver's errors
@@ -1471,7 +1505,9 @@ def _kinds(t: dt.DataType, text: bool) -> str:
     if t.is_date():
         return "^text$" if text else r"^(nullable\()?date(32)?\b"
     if isinstance(t, dt.Timestamp) and t.timezone is None:
-        return "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz)"
+        return (
+            "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz|\(')"
+        )
     return ""
 
 
@@ -1512,6 +1548,9 @@ def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     if text:
         ok = shown.re_search(r"^\d{4}-\d\d-\d\d([ T]\d\d:\d\d(:\d\d(\.\d+)?)?)?$")
         return ~ok | (shown < "0001"), shown
+    if ibis.get_backend(x).name == "polars":
+        # Ibis writes a timestamp in nanoseconds there, which don't reach the year 1.
+        return (x.year() < 1) | (x.year() > 9999), shown
     first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
     x = x.cast("timestamp(6)")
     return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown

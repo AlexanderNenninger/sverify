@@ -359,13 +359,81 @@ def test_sqlites_dates_are_text_and_its_decimals_doubles():
         only_s(w.aggregate(s=w.m.sum()))
 
 
-def test_a_backend_that_does_not_tell_its_types_refuses_a_computed_decimal():
+def polars_table():
     pl = pytest.importorskip("polars")
-    con = ibis.polars.connect({"w": pl.DataFrame({"id": [1, 2]})})
-    w = con.table("w")
+    frame = pl.DataFrame({"i": [1, 2, 4], "s": ["a", "b", "c"], "b": [True, False, True]})
+    columns = {
+        "m": pl.Series(["1.01", "2.02", "2.00"]).str.to_decimal(scale=2).cast(pl.Decimal(8, 2)),
+        "f": pl.Series([1.5, 2.5, 3.5], dtype=pl.Float32),
+        "d": pl.Series(["2024-01-05"] * 3).str.to_date(),
+        "t": pl.Series(["2024-01-05 10:00:00"] * 3).str.to_datetime(),
+    }
+    return ibis.polars.connect({"w": frame.with_columns(**columns)}).table("w")
+
+
+POLARS = {
+    "the sum of integers": (lambda w: w.i.sum(), None),
+    "the sum of decimals": (lambda w: w.m.sum(), None),
+    "the mean of integers": (lambda w: w.i.mean(), None),
+    "the mean of decimals": (lambda w: w.m.mean(), "float64"),
+    "the sum of floats": (lambda w: w.f.sum(), None),
+    "the mean of floats": (lambda w: w.f.mean(), None),
+    "the last date": (lambda w: w.d.max(), None),
+    "the last timestamp": (lambda w: w.t.max(), None),
+    "a count": (lambda w: w.count(), None),
+    "the last text": (lambda w: w.s.max(), None),
+    "any": (lambda w: w.b.any(), None),
+    "the sum of booleans": (lambda w: w.b.sum(), None),
+    "a product of decimals": (lambda w: (w.m * w.m).max(), None),
+    "a quotient of decimals": (lambda w: (w.m / w.m).max(), "decimal"),
+    "a product of integers": (lambda w: (w.i * w.i).max(), None),
+    "a whole quotient": (lambda w: (w.i // 2).max(), None),
+    "a rounded decimal": (lambda w: w.m.round(1).max(), None),
+    "a year": (lambda w: w.d.year().max(), None),
+    "a day of a timestamp": (lambda w: w.t.truncate("D").max(), None),
+    "the date of a timestamp": (lambda w: w.t.date().max(), None),
+    "a date plus a day": (lambda w: (w.d + ibis.interval(days=1)).max(), None),
+    "a list": (lambda w: w.i.collect(), None),
+    "a float twice": (lambda w: (w.f * 2).max(), None),
+    "a size": (lambda w: w.m.abs().max(), None),
+    "a ceiling": (lambda w: w.m.ceil().max(), None),
+    "a length": (lambda w: w.s.length().max(), None),
+}
+
+
+@pytest.mark.parametrize("form", POLARS)
+def test_polars_schema_gives_the_kind_of_a_computed_column(form):
+    """Polars's own schema of the query, which `to_polars` hides: Ibis casts its result."""
+    value, theirs = POLARS[form]
+    w = polars_table()
+    query = w.aggregate(s=value(w))
+    types = dict(query.schema().items())
+    if theirs is None:
+        sv.engine.check_values_there(query, ["s"], types)
+    else:
+        with pytest.raises(UnsupportedError, match=f"and polars computes it as {theirs}"):
+            sv.engine.check_values_there(query, ["s"], types)
+
+
+def test_a_stored_timestamp_of_polars_is_counted_by_its_year():
+    pl = pytest.importorskip("polars")
+    past = 253402300800000000  # 10000-01-01, in microseconds
+    for stamp, inside in ((past - 1, True), (past, False), (-62135596800000001, False)):
+        frame = pl.DataFrame({"id": [1], "x": pl.Series([stamp]).cast(pl.Datetime("us"))})
+        t = ibis.polars.connect({"t": frame}).table("t")
+        if inside:
+            both(t)
+        else:
+            with pytest.raises(UnsupportedError, match=f"^x {TIMES}"):
+                both(t)
+
+
+def test_a_backend_that_does_not_tell_its_types_refuses_a_computed_decimal(monkeypatch):
+    monkeypatch.setattr("sverify.engine._tells_types", lambda backend: False)
+    w = priced()
     only_s(w.aggregate(s=w.id.sum()))
-    with pytest.raises(UnsupportedError, match="can't see which type polars computes it in"):
-        only_s(w.mutate(s=w.id.cast("decimal(9, 2)")))
+    with pytest.raises(UnsupportedError, match="can't see which type duckdb computes it in"):
+        only_s(w.aggregate(s=w.m.sum()))
 
 
 def test_check_requires_false_skips_a_computed_argument():
