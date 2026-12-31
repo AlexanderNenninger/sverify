@@ -23,7 +23,7 @@ dbt 1.12.6 and the DuckDB adapter ran every measurement. A project written for a
 | [dbt-labs/jaffle_shop](https://github.com/dbt-labs/jaffle_shop) (the classic project) | `fd7bfac` | DuckDB-compatible | its seeds, built with `dbt build` |
 | [Cal-ITP/data-infra](https://github.com/Cal-ITP/data-infra), `warehouse/` | `546e354` | BigQuery | none: compiled only |
 
-The classic jaffle_shop stands in for its successor, [dbt-labs/jaffle-shop](https://github.com/dbt-labs/jaffle-shop), which needs dbt 2. [GitLab's analytics project](https://gitlab.com/gitlab-data/analytics) went private, and now redirects to a sign-in. Cal-ITP's warehouse is the public project closest to it in size: 628 models and 351 declared tests, on BigQuery.
+The classic jaffle_shop is measured in place of its successor, [dbt-labs/jaffle-shop](https://github.com/dbt-labs/jaffle-shop), which needs dbt 2. [GitLab's analytics project](https://gitlab.com/gitlab-data/analytics) went private, and now redirects to a sign-in. Cal-ITP's warehouse is the public project closest to it in size: 628 models and 351 declared tests, on BigQuery.
 
 ## Results
 
@@ -38,9 +38,9 @@ The classic jaffle_shop stands in for its successor, [dbt-labs/jaffle-shop](http
 | Tests not checked | 1 | 5% |
 | Test queries skipped by `sverify_proved` | 5 of 20 | 25% |
 
-dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and `sverify_proved` skipped them. Now it does so only with `full_refresh: true` and a type for each column on the seeds ([below](#skipped-tests-of-projects-that-build-their-own-sources)). They sit on `customers` and `orders`, whose sums of doubles are assumed to stay finite. dbt doesn't check that, but the 5 tests read keys and a status, which hold whatever the sums give ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
+dbt ran the 20 tests in 1.45 s on DuckDB, and all of them passed. The 5 proved tests took 0.29 s of it (20%), and `sverify_proved` skipped them. Now it does so only with `full_refresh: true` and a type for each column on the seeds ([below](#skipped-tests-of-projects-that-build-their-own-sources)). They are tests of `customers` and `orders`, whose sums of doubles are assumed to stay finite. dbt doesn't check that, but the 5 tests read keys and a status, which hold whatever the sums give ([#6353](https://github.com/AlexanderNenninger/sverify/issues/6353)).
 
-A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB's seconds stand in for that cost.
+A dollar saving depends on the warehouse. Each skipped test is one query the warehouse does not bill. The saving per run is therefore the cost of a query on the warehouse in use, times the skipped count. Here DuckDB's seconds are used in place of that cost.
 
 ### Cal-ITP
 
@@ -73,7 +73,7 @@ Two models do not compile under dbt-duckdb. dbt reports an error for each, and `
 | On a source or seed | 2 | 2 |
 | Test queries skipped | 0 | 0 |
 
-Some refusals come only from reading a BigQuery project as DuckDB: the dialect class and the two uncompiled models. With those set apart, the typed run reads 13 of the 28 models left, 46%. Refusals of the sverify class remain in that denominator: the 9 models that still need column types and the 6 others. Reading BigQuery SQL is the Snowflake and BigQuery lift's job ([#866](https://github.com/AlexanderNenninger/sverify/issues/866), After 1.0). Cal-ITP therefore measures how much of a BigQuery project's SQL is also DuckDB SQL. It says little about sverify-dbt on a DuckDB project.
+Some refusals come only from reading a BigQuery project as DuckDB: the dialect class and the two uncompiled models. With those set apart, the typed run reads 13 of the 28 models left, 46%. Refusals of the sverify class remain in that denominator: the 9 models that still need column types and the 6 others. Reading BigQuery SQL is left to the Snowflake and BigQuery lift ([#866](https://github.com/AlexanderNenninger/sverify/issues/866), After 1.0). Cal-ITP therefore measures how much of a BigQuery project's SQL is also DuckDB SQL. It says little about sverify-dbt on a DuckDB project.
 
 The dialect refusals, by root cause (the typed run):
 
@@ -85,7 +85,7 @@ The full list is in each run's JSON record (`top_root_causes`).
 
 ### jaffle_shop with source assumptions
 
-The tests of jaffle_shop sit on its staging models, and none sits on a seed. Sverify-dbt therefore finds no key and no non-null column under them. The overlay [`dbt/scripts/measure_overlays/jaffle_shop.yml`](../dbt/scripts/measure_overlays/jaffle_shop.yml) adds what a user would declare. `--overlay` applies it on top of the pinned commit:
+The tests of jaffle_shop are on its staging models, and none is on a seed. Sverify-dbt therefore finds no key and no non-null column under them. The overlay [`dbt/scripts/measure_overlays/jaffle_shop.yml`](../dbt/scripts/measure_overlays/jaffle_shop.yml) adds what a user would declare. `--overlay` applies it on top of the pinned commit:
 
 - `unique` and `not_null` on `raw_customers.id`, `raw_orders.id` and `raw_payments.id`.
 - `not_null` on `raw_orders.user_id`, `raw_payments.order_id` and `raw_payments.amount`.
@@ -110,7 +110,7 @@ dbt still runs these 18 tests, and all of them pass, so each assumption holds on
 
 Every proved test is skipped (measured on 2026-12-27). With the ranges, sverify proves that the sums stay finite. Without them, the 6 proved tests of `customers` and `orders` hold whatever the sums give, since none reads one.
 
-The 8 staging tests (`unique` and `not_null` on each key, `accepted_values` on `status` and `payment_method`) turn proved: each is a rename of the seed column that carries the same test. So does `orders.not_null(customer_id)`, through the test on `stg_orders`. The 13 tests on seeds are dbt's to run, and `sverify_proved` never skips them.
+The 8 staging tests (`unique` and `not_null` on each key, `accepted_values` on `status` and `payment_method`) become proved, since each tests a rename of the seed column that has the same test. So does `orders.not_null(customer_id)`, through the test on `stg_orders`. The 13 tests on seeds are dbt's to run, and `sverify_proved` never skips them.
 
 The five `orders` amount tests (`not_null(amount)` and the four `*_amount` columns) stay open. The proof reads the left join as an inner join (`contract_sound_all_fk`) once the relationship is declared, and the sums are as non-NULL as their terms. Under `semantics="duckdb"` a test that holds in the portable semantics but that DuckDB's profile leaves open is not proved ([#3086](https://github.com/AlexanderNenninger/sverify/pull/3086), rulings 375 and 376). The report names the reason: DuckDB sets `nan_creation` and `float_overflow` differently, which the proof does not cover yet, and may compute other values at `sum_order`. These five were proved before #3086, which took the overlay from 22 to 6 proved. The nonzero-divisor change ([#4130](https://github.com/AlexanderNenninger/sverify/issues/4130)) restored 11 other tests, so the overlay proves 17 of 38, measured on 2026-12-19 at `9f63be3a6`. Two issues track the five: [#4589](https://github.com/AlexanderNenninger/sverify/issues/4589) proves a DuckDB double sum when the overlay bounds every term finite, and [#2534](https://github.com/AlexanderNenninger/sverify/issues/2534) derives that a double sum of non-NULL terms is non-NULL, without the ranges.
 
@@ -139,7 +139,7 @@ So 583 models transpile, 41 fail and 4 have no SQL to rewrite. The run also uses
 | Tests on transpiled models | 347 | |
 | Tests proved | 0 | 0% of 351 |
 
-Of the 351 declared tests, 5 sit on models sverify-dbt reads (2 not proved, 3 not checked). The other 346 sit on refused models: 210 on dialect refusals, 107 on other refusals, 25 on models that need column types, 2 on models that do not compile and 2 on sources.
+Of the 351 declared tests, 5 are on models sverify-dbt reads (2 not proved, 3 not checked). The other 346 are on refused models: 210 on dialect refusals, 107 on other refusals, 25 on models that need column types, 2 on models that do not compile and 2 on sources.
 
 Models by class after transpiling: 66 read, 100 need column types, 2 do not compile under dbt-duckdb, 299 dialect, 161 other. With the dialect class and the 2 uncompiled models set apart, the rate is 66 of 327 (20%).
 
@@ -223,7 +223,7 @@ Since [#6491](https://github.com/AlexanderNenninger/sverify/issues/6491) and [#6
 | stripe | 4 | 0 | 0 |
 | cagov | 7 | 7 | 7 |
 
-The tests are proved as before. jaffle_shop reads its seeds with `ref`, and the setting brings its skips back. Hubspot and Stripe are the integration tests of dbt packages: their sources are tables that their own seeds write, where a real project's come from a loader. The change doesn't touch a source that is loaded from outside the project, such as cagov's. Snowflake-demo and mitodl have hooks on every model, so sverify-dbt skips none of their tests, before or after.
+The tests are proved as before. jaffle_shop reads its seeds with `ref`, and with the setting sverify-dbt skips its 5 tests again. Hubspot and Stripe are the integration tests of dbt packages: their sources are tables that their own seeds write, where a real project's come from a loader. The change doesn't touch a source that is loaded from outside the project, such as cagov's. Snowflake-demo and mitodl have hooks on every model, so sverify-dbt skips none of their tests, before or after.
 
 ### Refusals by cause
 
@@ -273,11 +273,11 @@ uv run python scripts/real_projects.py rank out/*.json
 ## What the numbers say
 
 - On a DuckDB project (jaffle_shop), sverify-dbt reads every model and proves a quarter of the declared tests.
-- Source column types decide the run as published. Typing 5,379 columns lifted Cal-ITP's reading from 6 models to 13. It cut the refusals that need column types from 617 to 9, and raised the dialect refusals from 3 to 598. A project on DuckDB gets them from `dbt docs generate`.
+- Source column types decide the run as published. Typing 5,379 columns raised Cal-ITP's reading from 6 models to 13. It cut the refusals that need column types from 617 to 9, and raised the dialect refusals from 3 to 598. A project on DuckDB gets them from `dbt docs generate`.
 - Dialect decides the typed run. A BigQuery project reads at 2.1% raw and 46% with the dialect set apart. The 598 dialect models are not in it, so the BigQuery lift decides how far the rate moves.
 - jaffle_shop's rate depends on what the seeds declare. It is 25% as published. It is 70% (14 of 20) of the project's own tests once these are declared: the seeds' keys, values and ranges, the suggested test on `stg_orders`, and the relationship that every order has a payment. The 6 tests left are the five amount tests of `orders` and `orders.relationships(customer_id)`, and dbt runs them.
 - Transpiling with SQLGlot lifts Cal-ITP's reading from 2.1% to 10.5%. It proved no test, because 346 of the 351 sit on models still refused.
-- No test was proved on Cal-ITP, so nothing was skipped there. The proof rate waits on a project that sverify-dbt can read, and on the lift.
+- No test was proved on Cal-ITP, so nothing was skipped there. The proof rate depends on a project that sverify-dbt can read, and on the lift.
 - Across [nine projects](#counts-per-project), sverify-dbt reads 557 of 2,449 models and proves 185 of 6,384 declared tests (2.9%). On the four DuckDB projects it reads, it proves 56 of the 230 tests it checks (24%). [Most refusals](#refusals-by-cause) come from the harness's translation of other warehouses' projects and from Tuva's timeout ([#3418](https://github.com/AlexanderNenninger/sverify/issues/3418)). The cause in sverify itself with the most models is `strftime` with `%f` ([#3375](https://github.com/AlexanderNenninger/sverify/issues/3375)).
 
 ## Reproducing

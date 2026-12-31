@@ -35,6 +35,6 @@ runs the demo from that run's wheels: on releases, on its schedules and when
 started by hand. It asserts the measured count of skipped tests, then runs dbt
 on the rest and on the skipped tests.
 
-The findings name a model's file and no line until source spans
+The findings name a model's file and no line until source spans exist
 ([#2314](https://github.com/AlexanderNenninger/sverify/issues/2314)).
 The job summary lists the tests dbt may skip.

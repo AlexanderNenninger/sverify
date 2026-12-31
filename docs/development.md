@@ -2,8 +2,8 @@
 
 A contributor with a clone sets it up, edits Lean or Python, checks the
 change where it is cheap and opens a pull request that CI tests in full.
-The [README's Development section](../README.md#development) installs the
-tools; this guide picks up from there.
+Install the tools first, as the
+[README's Development section](../README.md#development) describes.
 
 ## Tasks
 
@@ -250,7 +250,7 @@ reads contents only and saves no cache; the script reaches the shell through a
 file, never through `${{ }}` in a command. Only someone with write access can
 start it.
 
-To leave CI its jobs, the plan job refuses a run while two others are active,
+To leave job slots for CI, the plan job refuses a run while two others are active,
 or when the active runs' shards together would pass 12. Start the next run when
 one ends.
 
@@ -332,7 +332,7 @@ when `main` has changed, it publishes them as the
 ([python/README.md](../python/README.md) shows how to install them). Start one by
 hand on `main` with `gh workflow run wheels.yml -f nightly=nightly`.
 
-`uv build python` also builds the sdist. It carries the Lean project under
+`uv build python` also builds the sdist. It contains the Lean project under
 `lean/`, and `uv build` makes the wheel from it, so the sdist is checked on
 every build. Installing from the sdist (on a platform without a wheel) needs
 elan; the build hook runs `lake build` there.

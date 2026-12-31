@@ -226,7 +226,7 @@ def _(mo):
       (self-joins too), cross joins, semi and anti joins on equal keys,
       `UNION ALL`, `ORDER BY` and `DISTINCT`. So are `COUNT`, `SUM`, decimal
       `AVG`, `MIN` and `MAX` per group, and the exact `SUM` and `AVG` of
-      doubles when no `MIN` or `MAX` sits beside them.
+      doubles when no `MIN` or `MAX` is beside them.
     * Recomputed in part: other aggregates, such as an integer `AVG` or a
       `SUM` of doubles beside a `MIN` or `MAX`, recompute only the groups a
       batch touches. Windows that share one `PARTITION BY` recompute the
@@ -298,7 +298,7 @@ def _(mo):
 
     ### Delta rules in brief
 
-    Every row carries a weight: `+1` for an inserted row and `-1` for a
+    Every row has a weight: `+1` for an inserted row and `-1` for a
     deleted one. An update is a delete plus an insert. A table with
     weights is a Z-set, and adding a batch of changes means summing the
     weights per row. Filter and project treat each row on its own, so
@@ -409,7 +409,7 @@ def _(mo):
     failure changes nothing.
 
     The source refuses a change that can't happen, such as deleting a row
-    that doesn't exist. Neither the source nor the view moves:
+    that doesn't exist. Neither the source nor the view changes:
     """)
     return
 
@@ -455,7 +455,7 @@ def _(mo):
     maintained as one incremental view. `.write(sink)` stores a layer. The
     layers above read the stored table as a versioned source, through its
     change feed. An intermediate result is computed once and shared, and
-    only changes flow through the layers. The base layer carries the
+    only changes flow through the layers. The base layer has the
     contracts of chapter 4, and their guarantees hold in every state.
     """)
     return
@@ -568,7 +568,7 @@ def _(mo):
     Feed the pipeline with the buttons. The first button changes `orders`
     and `customers`; the other two change `orders` only. Each refreshes both
     reports with `audit=True`, so every batch is also compared with a
-    recompute before it is applied. The first button is valid. The other two
+    recompute before it is applied. The first button's batch is valid. The other two
     each insert an order that breaks a precondition of `paid`; the demo then
     deletes that order from the feed again, so `customers` stays as it was.
     """)
@@ -752,7 +752,7 @@ def _(clean_orders, flagged, mo):
         f"The refresh completed (`outcome` is `{flagged.outcome!r}`). Order 4 went "
         "through. Order 5 breaks `amount >= 0`. Order 2 is now on two rows, so both "
         "copies are set aside until the feed says which is right. That includes the "
-        "copy `clean` held before. The rows sit in `clean_quarantine`, a Delta table "
+        "copy `clean` held before. The rows are in `clean_quarantine`, a Delta table "
         "next to the sink, with the reason and the source version. "
         "`clean_orders.quarantined()` returns them. A scheduled job posts "
         "`flagged.alert()` to whoever is on call, for example as a GitHub issue:\n\n"
@@ -1002,7 +1002,7 @@ def _(mo):
       them again. A source that can restore its table as of a recorded
       cursor (`from_query` does) resumes at the version its sink recorded,
       as does one whose first read has the digest the sink recorded. Any
-      other numbers its versions above the ones its sinks recorded. A table
+      other source numbers its versions above the ones its sinks recorded. A table
       format with statistics and a change feed
       implements the full `VersionedSource` protocol, as Delta and Iceberg
       do.
@@ -1032,7 +1032,7 @@ def _(mo):
     semantics, whatever the engine's defaults
     ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
-    Line the engines up. Pick a query: `sv.verify` checks it once, and
+    Compare the engines. Pick a query: `sv.verify` checks it once, and
     `report.run(con, engine)` runs the same checked plan on each engine:
     """)
     return
@@ -1184,7 +1184,7 @@ def _(mo):
 
     ### Splitting a plan into shards
 
-    When a table outgrows one machine, its rows live in pieces, and the plan
+    When a table outgrows one machine, its rows are in pieces, and the plan
     has to run piece by piece. `sverify.engines.run_sharded` asks the
     checker how the plan splits: what each shard computes, and how the
     parts combine into the plan's result on all the rows
@@ -1291,8 +1291,8 @@ def _(mo):
     * `shim`: after a fix whose lowering is proved;
     * `refused`.
 
-    Before the plan runs, its preconditions are checked on the data. Take
-    the join to Polars:
+    Before the plan runs, its preconditions are checked on the data. Run
+    the join on Polars:
     """)
     return
 
@@ -1414,14 +1414,14 @@ def _(mo):
     mo.md(r"""
     ### SQL for DuckDB, Snowflake and Spark
 
-    When the data lives in a warehouse, the plan goes to the warehouse.
+    When the data is in a warehouse, the plan goes to the warehouse.
     `report.to_sql(dialect)` writes the plan the report checked as SQL. The
     SQL computes the plan the proof covers and keeps the checks written into
     the query, such as integers at their declared width. It does not repeat
     what `run` checks on the data first: the preconditions, which it leaves
     without a comment, and the margin of a `HAVING` on a sum or average of
-    doubles, which comes as a comment at its start. Both checks are yours. In
-    that SQL:
+    doubles, which comes as a comment at its start. You make both checks yourself.
+    In that SQL:
 
     * columns are positional (`c0`, `c1`, …);
     * filters keep only TRUE rows (`IS TRUE`);
@@ -1485,8 +1485,8 @@ def _(mo):
     also what `node.refresh(engine="spark")` runs. The dialect assumes the
     session settings of `sverify_spark.dialect.SPARK_CONF`, above all
     `spark.sql.ansi.enabled`. Without ANSI mode an overflow wraps around
-    and a bad cast gives NULL. Spark answers several questions its own way,
-    and the SQL spells out or refuses each:
+    and a bad cast gives NULL. Spark differs in several places, and the
+    SQL spells out or refuses each:
 
     * `/` of integers is a double, so division is `div`. `/` of doubles
       raises on a zero divisor, as the portable semantics does, and so does
@@ -1573,7 +1573,7 @@ def _(mo):
     choice.
 
     Lean models doubles exactly, as integer codes in the same order, so the
-    proofs know all of this. Build a filter and see whether "no NaN"
+    proofs cover all of this. Build a filter and see whether "no NaN"
     follows:
     """)
     return
@@ -1703,7 +1703,7 @@ def _(mo):
     rows open, Lean cannot say how far an engine's sum is from the
     portable profile's. A claim that reads only the sign of the total still goes
     through, since adding values of one sign keeps the sign in every
-    order. A tolerance you state has nothing to meet it with. The route
+    order. There is no bound to meet a tolerance you state. The route
     refuses it and names the exits, a row cap or `floats="plan"`:
     """)
     return
@@ -1735,8 +1735,8 @@ def _(mo):
     With `sv.max_rows(1_000_000)` in `requires`, the sum has a bound
     (`abs=0.0067, rel=2.3e-10`). A claim about the value of the total, such
     as `total <= 6e7`, is now refused with the exit `sv.approx`, as the
-    average above was. The portable profile's total may sit at the limit where an
-    engine's lands a hair beyond it.
+    average above was. The portable profile's total may be at the limit where an
+    engine's is slightly beyond it.
     """)
     return
 
