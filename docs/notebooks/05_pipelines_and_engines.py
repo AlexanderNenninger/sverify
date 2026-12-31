@@ -891,9 +891,10 @@ def _(mo):
 
     Read the CRM with `from_query`, which keeps a high-water mark on a
     column. Write the report with a sink that keeps the contract next to the
-    file, so a restarted job knows what it already wrote. The sink writes
-    the file first. A write that stops between the two leaves the new file
-    beside the older contract, and the next refresh writes the state again:
+    file, so a restarted job knows what it already wrote. The sink removes
+    the old contract first, then writes the file and the new contract. A
+    write that stops in between leaves no contract, and the next refresh
+    writes the whole file again:
     """)
     return
 

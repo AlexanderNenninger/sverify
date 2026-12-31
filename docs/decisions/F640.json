@@ -4,14 +4,16 @@
   "decided_by": "fable",
   "scope": "api",
   "status": "in-force",
-  "summary": "#6481, #3262: in sverify-dbt every test of a model runs, with its verdict and a note, where the model reads, directly or through others, a model whose table or view dbt doesn't make anew from its SELECT: anything but a `table` or `view` whose materialization isn't overridden. An enforced contract on a `table` ends that for the model's readers, where dbt is known to create the table with the contract's types. A reader of a refused model is to be checked over the types the project states for it, under the same mark, and may skip a test only over such a contract.",
+  "summary": "#6481, #3262: in sverify-dbt every test of a model runs, with its verdict and a note, where the model reads, directly or through others, a model whose table or view dbt doesn't make anew from its SELECT: anything but a `table` or `view` whose materialization isn't overridden. An enforced contract on a `table` ends that for the model's readers, where dbt is known to create the table with the contract's types. A reader of a refused model is checked over the types the project states for it, under the same mark, and may skip a test only over such a contract.",
   "issues": [
     3262,
-    6481
+    6481,
+    6497
   ],
   "prs": [
-    6489
+    6489,
+    6917
   ],
   "source": "fable-ruling-640-3262-the-readers-of-a-refused-dbt-model-are-checked-over-its-stated-types-and-skip-a-test-only-over-an-enforced-contract-on-a-table.md",
-  "note": "Applies F631, F375 (D1), F437 and F577 (Q2). Amendment A extends the mark from refused models to every model whose stored table may be older than its SQL (#6481). An `on_schema_change` that stops the build or changes the column's type is exempt only once recorded dbt runs show it for the adapter; none is so far. Amendment B: an incremental model's contract types may still be given to its readers, since the mark leaves them untrusted, and on Spark a contract doesn't end the mark, since no dbt run shows that the table gets its types. The part on refused models (R1 to R6) isn't built yet. The count of the skips lost on the measured projects is open."
+  "note": "Applies F631, F375 (D1), F437 and F577 (Q2). Amendment A extends the mark from refused models to every model whose stored table may be older than its SQL (#6481). An `on_schema_change` that stops the build or changes the column's type is exempt only once dbt runs on file show it for the adapter; none is so far. Amendment B: an incremental model's contract types may still be given to its readers, since the mark leaves them untrusted, and on Spark a contract doesn't end the mark, since no dbt run shows that the table gets its types. The part on refused models (R1 to R6) is #6497. The count of the skips lost on the measured projects is open."
 }
