@@ -2636,6 +2636,16 @@ inductive WinSrc where
     -- `rule_exp` allows one ulp on each side, so an engine further off has no bound.
     exp { silent with elemUlps := [("exp", 3.5)] } == none
 
+-- The margin check covers a filter on a sum of doubles on each engine with a profile, and on no
+-- other (ruling 456, #6881).
+#guard letI := Boxes.Ambient.none
+  let sums : Rel := .aggregate (.read "t") [.field 0] [{ fn := .fsum, arg := .field 1 }]
+  let covers (engine : String) : Bool :=
+    marginCovered builtinEngines engine (fun _ => ⟨2, []⟩)
+      [(Expr.lit (.int 0)).absD [] [], (Expr.lit (.float (FloatCode.ofInt 1))).absD [] []]
+      [some (0, true), none] sums (.bin .lt (Expr.dlit 1.0) (.field 1))
+  builtinEngines.all (fun e => covers e.name) && !covers "outside"
+
 /-- Why a window statistic of doubles, or a value computed from a window
 aggregate of doubles, has no bound, and what lifts it. -/
 def windowStatWhy : String := "a window statistic of doubles: no bound yet (#918)"
