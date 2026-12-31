@@ -31,6 +31,7 @@ import sqlglot
 import sqlglot.expressions as sge
 from sqlglot.dialects.snowflake import Snowflake
 from sqlglot.errors import SqlglotError
+from sqlglot.parser import IsPredicatePrecedence
 from sqlglot.parsers.snowflake import SnowflakeParser
 from sqlglot.tokens import TokenType
 
@@ -1023,9 +1024,44 @@ class _Parser(SnowflakeParser):
     }
 
 
+class _LooseParser(SnowflakeParser):
+    """SQLGlot's parser, with `IS` binding looser than a comparison, as in standard SQL."""
+
+    IS_PREDICATE_PRECEDENCE = IsPredicatePrecedence.LOW
+
+
+def _check_is(query: str, tokens: Sequence[Any]) -> None:
+    """Refuse `a = b IS NULL`, and `IS [NOT] DISTINCT FROM` beside a comparison, without
+    parentheses. SQLGlot reads Snowflake's as `a = (b IS NULL)`, and writes the parentheses
+    into its tree, so the lift's own check (`Surface.loose`) finds them there. Snowflake's
+    documentation gives no precedence: a text is refused where the two readings differ."""
+    if not any(t.text.upper() in ("IS", "ISNULL", "NOTNULL") for t in tokens):
+        return
+    try:
+        tight, loose = (
+            parser(dialect=Snowflake()).parse(list(tokens), query)
+            for parser in (SnowflakeParser, _LooseParser)
+        )
+    except SqlglotError:  # the lift's own parse says what is wrong
+        return
+    if tight == loose:
+        return
+    known = {n for tree in loose if tree is not None for n in tree.find_all(sge.Binary)}
+    for tree in tight:
+        for node in tree.find_all(sge.Binary) if tree is not None else ():
+            if node not in known and not isinstance(node, sge.Connector):
+                raise _refuse(
+                    f"IS beside a comparison without parentheses, which SQLGlot reads as "
+                    f"{_sql(node)}, is not read in Snowflake SQL yet",
+                    "write the parentheses that you mean: (a = b) IS NULL, or a = (b IS NULL)",
+                    "IS",
+                )
+
+
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     """Refuse a unary `+`, which SQLGlot drops, a number with an exponent, and a string
     with a backslash, whose escapes are not read yet."""
+    _check_is(query, tokens)
     if any(t.token_type == TokenType.PLUS for t in tokens):
         with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
             _Parser(dialect=Snowflake()).parse(list(tokens), query)
