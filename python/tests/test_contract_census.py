@@ -11,8 +11,10 @@ moves a contract from one outcome to another shows up here; regenerate with
 
 import json
 
+import ibis
 import pytest
 
+import sverify as sv
 from sverify.engines import PLUGIN_API, EnginePlugin
 from sverify_dev import contract_census as cc
 
@@ -101,6 +103,43 @@ def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(
         assert {p["code"] for p in v["problems"]} == {"no_profile_doubles"}
         assert "sverify has no profile of outside, so nothing bounds its doubles" in route.why
         assert words in route.why
+
+
+_ = ibis._
+D = ibis.table({"id": "int64", "x": "float64", "y": "float64"}, name="t")
+SUMS = D.group_by("id").agg(s=D.x.sum())
+#: Plans whose rows or values depend on a double, and whether an engine without a profile runs
+#: each. IEEE 754 fixes the value of `*` and `sqrt`; of a division only on an engine that divides
+#: so, and of a sum on none.
+DOUBLES = {
+    "division": (D.filter(D.x / 49 >= 1), False),
+    "division by a column": (D.filter(D.x / (D.y + 1) > 1.1), False),
+    "floor of a division": (D.select(z=(D.x / 49).floor()), False),
+    "far from a sum": (SUMS.filter(_.s < 1e9).select("id"), False),
+    "read": (D.filter(D.x > 3), True),
+    "product": (D.filter(D.x * 0.1 > 1), True),
+    "root": (D.filter(D.x.sqrt() > 3), True),
+}
+
+
+@pytest.mark.parametrize("name", DOUBLES)
+def test_no_other_engines_table_speaks_for_an_engine_without_a_profile(
+    monkeypatch, install_plugins, name
+) -> None:
+    """#6888: one that multiplies by the reciprocal drops the row with `x = 49` from the first."""
+    from sverify import routes
+
+    install_plugins(("outside", EnginePlugin(engine="outside", built_for=PLUGIN_API)))
+    found = routes.translations()
+    monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
+    query, runs = DOUBLES[name]
+    bounded = [_.x.between(1, 100), _.y.between(1, 100), sv.max_rows(1000)]
+    report = sv.verify(query, requires=bounded)
+    route = report.route("outside")
+    assert route.refused is not runs, route.why
+    assert runs or "sverify has no profile of outside" in route.why
+    # The built-in engines' own entries decide for them, as before.
+    assert not report.route("duckdb").refused
 
 
 def _writers() -> list[str]:

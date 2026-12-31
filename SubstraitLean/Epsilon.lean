@@ -400,14 +400,27 @@ def opExtra (es : List EngineProfile) (engine : String) (e : Expr) : Option Rat 
     | some v => some (2 * v)
     | none => if ep.sameLibm.isEmpty then none else some 0
 
+/-- `es` as they judge a plan on `engine`: without a profile among them, an entry that states
+nothing. Each check reads "nothing stated" as no bound, so such an engine is never covered by
+what the other engines' tables say (ruling 456, #6888). -/
+def judging (es : List EngineProfile) (engine : String) : List EngineProfile :=
+  if (engineNamed? es engine).isSome then es else
+    [{ table := { name := engine, choices := [], facts := [] }, obs := [], sameLibm := [],
+       exactRuns := none, ownVerdict := false }]
+
+/-- What `engine`'s table says of how it rounds a division of doubles; empty where it says nothing. -/
+def divRounding (es : List EngineProfile) (engine : String) : List Behaviour :=
+  ((engineNamed? es engine).map (·.table.allows "fp.div" "rounding" [])).getD []
+
 /-- May `engine` divide a plan's doubles by multiplying with the divisor's reciprocal? Where its
-table allows `RECIPROCAL` at `fp.div` `rounding`, and its row there names no shim: Polars's `/` does
+table allows `RECIPROCAL` at `fp.div` `rounding` or states nothing there (#6888), and its row there
+names no shim: Polars's `/` does
 so by one value (polars-scalar-divisor), and sverify writes each division with a divisor of the
 dividend's length, which Polars divides as IEEE does (polars-exact-division). -/
 def divRecip (es : List EngineProfile) (engine : String) : Bool :=
-  (engineNamed? es engine).any fun ep =>
-    (ep.table.allows "fp.div" "rounding" []).contains "RECIPROCAL" &&
-      !(ep.obs.row? "fp.div" "rounding").any (·.shim.isSome)
+  let stated := divRounding es engine
+  (stated.isEmpty || stated.contains "RECIPROCAL") &&
+    !(engineNamed? es engine).any fun ep => (ep.obs.row? "fp.div" "rounding").any (·.shim.isSome)
 
 /-- Sverify's engines, and one whose `/` is Polars's and which no shim writes otherwise. -/
 private def withOutside : List EngineProfile :=
@@ -415,6 +428,8 @@ private def withOutside : List EngineProfile :=
     { ep with table := { ep.table with name := "outside" }, obs := [] }
 
 #guard (withOutside.filter fun ep => divRecip withOutside ep.name).map (·.name) == ["outside"]
+-- An engine without an entry, and one whose table states nothing, may divide so (#6888).
+#guard divRecip builtinEngines "nowhere" && divRecip (judging builtinEngines "nowhere") "nowhere"
 
 /-- `rule_elem`: the bound on an engine's own error at one call: `extra` times `u` per unit of the
 result's magnitude `m`, and the same multiple of `u · 2⁻¹⁰²²` absolute, since a rounding
@@ -463,10 +478,10 @@ longer dividend, polars-scalar-divisor) may, and the plan shows which divisors i
 the frame's height only through the flags `held`, which are Polars's: its pass
 `Rel.polarsHeld` (ruling 441) computes them. Every
 other such division, IEEE division included (#3691), takes the reciprocal's bound, which
-`rule_div_le_recip` says also covers the exact kernel. The table decides, not the engine's
-name (#3572). -/
+`rule_div_le_recip` says also covers the exact kernel. Where the table says nothing, the flags
+don't count either. The table decides, not the engine's name (#3572). -/
 def reciprocal (es : List EngineProfile) (engine : String) (held : List Bool) (b : Expr) : Bool :=
-  divRecip es engine && !Polars.Expr.held held b
+  divRecip es engine && ((divRounding es engine).isEmpty || !Polars.Expr.held held b)
 
 /-- Does the lambda's body decide the result element by element, so that a body and a list that are
 exact give an exact result (ruling 673, R5)? A new kind has to say so. -/
@@ -2463,6 +2478,7 @@ with no profile in `es` has no bound wherever one rests on its table (ruling
 409), so it keeps the same rows only where no engine's table is needed (#4171).
 True without a plan. -/
 def rowsExactOn (es : List EngineProfile) (P : Parsed) (engine : String) : Bool :=
+  let es := judging es engine
   match P.I? with
   | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
     rowsExact es engine cat A F T root &&
