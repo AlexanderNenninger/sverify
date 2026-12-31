@@ -100,7 +100,7 @@ For a project with many sources, let `dbt docs generate` write the numbers' type
 {% endmacro %}
 ```
 
-The macros it calls are dbt-snowflake 1.12's.
+The macros it calls are dbt-snowflake 1.12's. It has not been run on a Snowflake account yet.
 
 The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone is read with nanoseconds, Snowflake's default, and few functions of such a column are read. If a source's column has no digits finer than a microsecond, say so with a `data_type` of `timestamp_ntz(6)` or a lower precision:
 
