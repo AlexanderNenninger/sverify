@@ -14,7 +14,7 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from collections import Counter
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Container, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -373,6 +373,11 @@ class _Checker:
             return None
         declared = {self._name(c): c.data_type for c in m.columns.values()}
         return {c: declared.get(c) for c in res.types}
+
+    def _spelled(self, names: Sequence[str], m: Relation) -> list[str]:
+        """The model's result columns `names` as its YAML writes them, where it does."""
+        written = {self._name(c): c.name for c in m.columns.values()}
+        return [written.get(n, n) for n in names]
 
     def _name(self, c: Column) -> str:
         """The name the engine gives the column `c` of a YAML."""
@@ -1089,6 +1094,8 @@ class _Checker:
                 c = bad[0]
                 tr.status = "not_proved"
                 tr.why = _why(c, self.engine.title)
+                if c.hash_of is not None:
+                    tr.why = _hash_why(self._spelled(c.hash_of, m))
                 tr.reason = c.reason
                 if c.counterexample and not unread:
                     tr.counterexample = str(c.counterexample)
@@ -1624,6 +1631,20 @@ def _why(c: Any, engine: str) -> str:
         return c.why
     why = _WHY.get(c.reason)
     return why.format(engine=engine) if why else f"sverify only knows it is {c.value}"
+
+
+def _hash_why(columns: Sequence[str]) -> str:
+    """Why the `unique` test of a hash is not proved, with the test to add on the model's
+    `columns` that the hash is computed from, if the model has them all."""
+    why = "it is a hash, which can't be proved unique: two values can have the same one"
+    if not columns:
+        return why
+    names = ", ".join(columns)
+    test = "unique" if len(columns) == 1 else "dbt_utils.unique_combination_of_columns"
+    return (
+        f"{why}. A {test} test of {names}, which it is computed from, may be proved. "
+        "Keep this one too: rows that differ there can still have the same hash"
+    )
 
 
 def _user_table(name: str, checker: _Checker) -> str:

@@ -113,6 +113,41 @@ def test_a_surrogate_key_is_never_null(result: sverify_dbt.CheckResult) -> None:
         "not_null(item_key)": "proved",
         "unique(item_key)": "not_proved",
     }
+    [key] = [t for t in result["stg_order_items"].tests if t.label == "unique(item_key)"]
+    assert key.reason == "not_a_key" and key.why is not None
+    assert key.why.startswith("it is a hash, which can't be proved unique")
+    assert "unique_combination_of_columns test of order_id, product_id," in key.why
+    assert "Keep this one too" in key.why
+
+
+@pytest.mark.parametrize(
+    ("columns", "says"),
+    [("id, kind", "A unique test of id, which"), ("kind", "can have the same one")],
+)
+def test_a_hash_names_a_column_only_where_the_model_has_it(
+    make_project, columns: str, says: str
+) -> None:
+    """The key's own name in the SQL doesn't matter: the plan shows the hash."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/p.sql": (
+                "with a as (select *, md5(cast(id as varchar)) as h"
+                " from {{ source('raw', 'payments') }})\n"
+                f"select h as pay_key, {columns} from a\n"
+            ),
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: p
+                columns:
+                  - {name: pay_key, data_tests: [unique]}
+            """,
+        }
+    )
+    [t] = sverify_dbt.check(root)["p"].tests
+    assert t.why is not None and says in t.why
+    assert ("test of" in t.why) == ("id" in columns.split(", "))
 
 
 def test_revenue_of_non_negative_products_is_non_negative(
