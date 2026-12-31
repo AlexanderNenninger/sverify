@@ -965,7 +965,8 @@ In the model: `Time.tsMin` and `Time.tsMax` replace `nsMin`, `nsMax`,
 `UnFn.issue` now raises (`datePart`, `dayPart`); `UnFn.mayIssue` reports it
 unless the operand's bounds are inside the range. A column's type gives
 those bounds (`ContractCheck.typeEnv`: a DATE in `dayMin` … `dayMax`, a
-TIMESTAMP in `tsMin` … `tsMax`), so a column read discharges it. `UnFn.mayIssue_sound` covers
+TIMESTAMP in `tsMin` … `tsMax`, counted in the column's own unit), so a column
+read discharges it. `UnFn.mayIssue_sound` covers
 the new rows with the existing `rangeIssue_sound`. `Infer.atIssue` infers the
 range as a precondition.
 
@@ -2252,7 +2253,9 @@ refusals are built (#323, PR a). The nanosecond kinds are built for reading
 (#323): a column is read, compared with its own kind, used as a key, counted
 and its `MIN` and `MAX` taken, and Spark refuses it. The casts between
 microseconds and nanoseconds wait until after 1.0 (maintainer, ruling 237);
-until then the two kinds never meet.
+until then the two kinds never meet. A nanosecond column that is read is taken
+to lie in the calendar of D32, not in the 64 bits of its count, which end in
+1677 and 2262: a source may hold other years (ruling 684 B2, #6861).
 
 Recomputes sinks: no
 
