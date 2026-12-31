@@ -2449,14 +2449,23 @@ def BinFn.returnsArg : BinFn → Bool
   | .greatest | .least | .pair | .listFn _ => true
   | _ => false
 
+/-- Is it a literal under a function that needs no rounding? A plan may hold a literal's cast
+unfolded, and then the engine rounds an integer past `2⁵³` or a decimal. -/
+def exactLit : Expr → Bool
+  | .un .itof (.lit (.int n)) => n.natAbs ≤ 2 ^ 53
+  | .un .itof (.lit .null) | .un (.dtof _) (.lit .null) | .un .fneg (.lit _)
+  | .un .widen (.lit _) => true
+  | _ => false
+
 /-- May the value of `e` depend on a computed double, over columns of the kinds `ks`, of which
-`cs` says which may? A comparison of stored doubles computes none, nor does a literal's cast. -/
+`cs` says which may? A comparison of stored doubles computes none, nor does an exact literal
+(`exactLit`). Whether a value is NULL depends on none by itself, but a comparison inside may
+(`jumpsComputed`), so a decision asks `decidesComputed`. -/
 def computes (ks : List Kind) (cs : List Bool) : Expr → Bool
   | .lit _ | .un .isNull _ | .un (.raise _) _ => false
-  | .un .fneg (.lit _) | .un .itof (.lit _) | .un (.dtof _) (.lit _) | .un .widen (.lit _) => false
   | .field i => cs.getD i true
   | e@(.un f a) => computes ks cs a ||
-      (!UnFn.returnsPart f && (holdsDouble ks a || holdsDouble ks e))
+      (!UnFn.returnsPart f && !exactLit e && (holdsDouble ks a || holdsDouble ks e))
   | e@(.bin f a b) => computes ks cs a || computes ks cs b ||
       (!BinFn.returnsArg f && f.compared == .no &&
         (holdsDouble ks a || holdsDouble ks b || holdsDouble ks e))
@@ -2472,6 +2481,11 @@ def jumpsComputed (ks : List Kind) (cs : List Bool) : Expr → Bool
   | .ifThen c t f => jumpsComputed ks cs c || jumpsComputed ks cs t || jumpsComputed ks cs f
   | .hof _ l b => jumpsComputed ks cs l ||
       jumpsComputed (elemKind (l.kind ks) :: ks) (computes ks cs l :: cs) b
+
+/-- Does a decision that reads `e` read a computed double: in its value, or in what a function in
+it jumps in, as in `NULLIF(x * 0.1, 1) IS NULL`? -/
+def decidesComputed (ks : List Kind) (cs : List Bool) (e : Expr) : Bool :=
+  computes ks cs e || jumpsComputed ks cs e
 
 /-- `computes` of a measure. `COUNT` reads no value, and the least, the greatest and a picked
 value are among the argument's. -/
@@ -2497,7 +2511,7 @@ def computed (schemas : Write.Schemas) (cat : Catalog) : Rel → List Bool × Bo
   | r@(.read _) | r@(.values _ _) => (List.replicate (r.arity cat) false, false)
   | .filter r c =>
     let (cs, d) := computed schemas cat r
-    (cs, d || computes (kinds r) cs c)
+    (cs, d || decidesComputed (kinds r) cs c)
   | .project r es =>
     let (cs, d) := computed schemas cat r
     let ks := kinds r
@@ -2523,11 +2537,11 @@ def computed (schemas : Write.Schemas) (cat : Catalog) : Rel → List Bool × Bo
   | .join a b _ on =>
     let (as, d) := computed schemas cat a
     let (bs, e) := computed schemas cat b
-    (as ++ bs, d || e || computes (kinds a ++ kinds b) (as ++ bs) on)
+    (as ++ bs, d || e || decidesComputed (kinds a ++ kinds b) (as ++ bs) on)
   | .semi a b _ on =>
     let (as, d) := computed schemas cat a
     let (bs, e) := computed schemas cat b
-    (as, d || e || computes (kinds a ++ kinds b) (as ++ bs) on)
+    (as, d || e || decidesComputed (kinds a ++ kinds b) (as ++ bs) on)
   | .window r part sort fns =>
     let (cs, d) := computed schemas cat r
     let ks := kinds r
@@ -2535,12 +2549,12 @@ def computed (schemas : Write.Schemas) (cat : Catalog) : Rel → List Bool × Bo
       | .agg m _ _ => some m.arg
       | _ => none
     (cs ++ fns.map (·.computes ks cs),
-      d || (windowDecides part sort fns).any (computes ks cs) || args.any (jumpsComputed ks cs))
+      d || (windowDecides part sort fns).any (decidesComputed ks cs) || args.any (jumpsComputed ks cs))
   | .aggregate r gs ms =>
     let (cs, d) := computed schemas cat r
     let ks := kinds r
     (gs.map (computes ks cs) ++ ms.map (·.computes ks cs),
-      d || (gs ++ ms.flatMap Measure.decides).any (computes ks cs) ||
+      d || (gs ++ ms.flatMap Measure.decides).any (decidesComputed ks cs) ||
         ms.any fun m => jumpsComputed ks cs m.arg)
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
@@ -2556,7 +2570,15 @@ where
     .hof .filter (.field 2) (.bin .lt (.field 0) one)].all (!c ·) &&
   [.bin .fadd x one, .bin .fsub x one, .bin .fmul x one, .bin .fdiv x one, .un (.fmath .sqrt) x,
     .un .fneg x, .un .itof (.field 1), .un .ftoi x, .bin .lt (.bin .fmul x one) one,
-    .hof .transform (.field 2) (.bin .fmul (.field 0) one)].all c
+    .hof .transform (.field 2) (.bin .fmul (.field 0) one),
+    .bin .lt x (.un .itof (.lit (.int (2 ^ 53 + 1))))].all c
+
+-- `x * 1 IS NULL` reads no computed value; `NULLIF(x * 1, 1) IS NULL` compares one.
+#guard letI := Boxes.Ambient.none
+  let d (e : Expr) := decidesComputed [.float] [false] (.un .isNull e)
+  let one : Expr := .lit (.float FloatCode.one)
+  let y : Expr := .bin .fmul (.field 0) one
+  !d y && d (.ifThen (.bin .eq y one) (.lit .null) y)
 
 /-- `rowsExact` and `valuesExact` of the parsed plan on `engine`, one of `es`; one without a
 profile is asked `computedOn`. True without a plan. -/

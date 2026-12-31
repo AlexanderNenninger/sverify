@@ -108,7 +108,8 @@ def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(
 _ = ibis._
 D = ibis.table({"id": "int64", "g": "int64", "x": "float64", "y": "float64"}, name="t")
 SUMS = D.group_by("g").agg(s=D.x.sum(), a=D.x.mean(), d=D.x.std())
-WINDOW = D.mutate(w=D.x.sum().over(group_by="g"), r=ibis.row_number().over(order_by="x"))
+WINDOW = D.mutate(w=D.x.sum().over(group_by="g"))
+RANKED = D.mutate(r=ibis.row_number().over(order_by=["x", "id"]))
 #: Plans whose rows depend on a double the plan computes, and plans whose rows depend on a stored
 #: one alone (ruling 456, amendment A).
 COMPUTED = {
@@ -125,16 +126,23 @@ COMPUTED = {
     "avg": SUMS.filter(_.a < 1e6).select("g"),
     "stddev": SUMS.filter(_.d < 1e6).select("g"),
     "window sum": WINDOW.filter(_.w < 1e9).select("id"),
+    "null by a comparison": D.filter((D.x * 0.1).nullif(1.0).isnull()),
+    "null by a case": D.filter(ibis.cases((D.x * 0.1 > 1, 1)).notnull()),
+    "literal the engine rounds": D.filter(D.x > ibis.literal(2**53 + 1).cast("float64")),
+    "integer cast from a double": D.filter(D.x.cast("int64") > 3),
     "key": D.group_by(k=D.x * 0.1).agg(n=_.count()),
     "distinct": D.select(k=D.x * 0.1).distinct(),
     "sort": D.mutate(k=D.x * 0.1).order_by("k").limit(3).select("id"),
 }
 STORED = {
     "filter": D.filter(D.x > 3),
+    "integer literal": D.filter(D.x > ibis.literal(2**53).cast("float64")),
+    "folded literal": f"SELECT id FROM t WHERE x > {2**53 + 1}",
     "null": D.filter(D.x.notnull()),
+    "null of a computed double": D.filter((D.x * 0.1).isnull()),
     "key": D.group_by("x").agg(n=_.count()),
     "maximum": D.group_by("g").agg(m=D.x.max()).filter(_.m > 3),
-    "sort": WINDOW.filter(_.r <= 3).select("id"),
+    "sort": RANKED.filter(_.r <= 3).select("id"),
     "computed, and no decision": D.mutate(k=D.x * 0.1),
     "integers": D.filter(D.id + D.g > 3),
 }
@@ -163,7 +171,8 @@ def test_rows_that_depend_on_a_computed_double_need_a_profile(outside, name) -> 
 
 @pytest.mark.parametrize("name", STORED)
 def test_rows_that_depend_on_stored_doubles_need_none(outside, name) -> None:
-    report = sv.verify(STORED[name], requires=[*BOUNDED, sv.max_rows(1000)])
+    tables = {"t": dict(D.schema().items())} if isinstance(STORED[name], str) else None
+    report = sv.verify(STORED[name], tables=tables, requires=[*BOUNDED, sv.max_rows(1000)])
     route = report.route("outside")
     assert not route.refused, route.why
     assert route.evidence == "tested"
@@ -195,8 +204,9 @@ def test_a_postcondition_on_a_computed_double_needs_a_profile(outside, name) -> 
 
 @pytest.mark.parametrize("floats", ["exact", sv.within(rel=1e-9)], ids=str)
 def test_a_stated_tolerance_on_a_computed_double_needs_a_profile(outside, floats) -> None:
+    observed = sv.equivalent(floats=floats, zeros="canon")
     for query, refused in {D.select(z=D.x * 0.1): True, D.select("x"): False}.items():
-        report = sv.verify(query, requires=BOUNDED, ensures=[sv.equivalent(floats=floats)])
+        report = sv.verify(query, requires=BOUNDED, ensures=[observed])
         route = report.route("outside")
         assert route.refused is refused, route.why
         assert ("of z, which the plan computes" in route.why) is refused
