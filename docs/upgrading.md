@@ -25,7 +25,7 @@ A new table is computed from the source alone. With `arrives_within`, final buck
 
 ### Snowflake SQL that needs parentheses
 
-A Snowflake query, or a dbt model on Snowflake, with `IS` beside a comparison is refused until you write the parentheses ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)): `(a = b) IS NULL`, or `a = (b IS NULL)`. A dbt test on Snowflake or Spark with such a condition in an argument or its `where`, or with `a = b in (true)`, is no longer proved, and dbt runs it as before.
+A Snowflake query, or a dbt model on Snowflake, with `IS` beside a comparison is refused until you write the parentheses ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)): `(a = b) IS NULL`, or `a = (b IS NULL)`. A dbt test on Snowflake with such a condition in an argument or its `where` is no longer proved, and dbt runs it as before. The same goes for `a = b not in (true, false)` or `a = b = c`, on Snowflake and on Spark.
 
 ## From 0.13.1 to 0.13.2
 
