@@ -4,5 +4,9 @@
   "decided_by": "fable",
   "scope": "reference-semantics",
   "status": "in-force",
-  "summary": "An integer column's values lie in its declared width; a source value outside fails the read."
+  "summary": "An integer column's values lie in its declared width; a source value outside fails the read.",
+  "issues": [
+    6872
+  ],
+  "note": "The same check holds a DuckDB HUGEINT, read as DECIMAL(38, 0), to 38 digits (#6872; ruling 686, amendment A)."
 }

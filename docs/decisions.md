@@ -1517,6 +1517,10 @@ tables is verified on the schemas the engine reports for them, so it declares
 no type the data could exceed, and a view planned again after a schema change
 (`_replan`) likewise.
 
+DuckDB's `HUGEINT` is read as `DECIMAL(38, 0)`, whose values have at most 38
+digits, and holds larger ones. The same check fails the read of such a value,
+also inside a list or struct ([#6872](https://github.com/AlexanderNenninger/sverify/issues/6872)).
+
 Why: the docs state the width of results and said nothing of a source value
 outside the declared width. D32 settled the same gap for dates, and D46 has
 its shape. It adds no option, no raise on a computed value and no engine
