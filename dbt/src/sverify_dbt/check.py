@@ -154,7 +154,11 @@ class _Checker:
         """Per model, why its contract's table may hold other values than its SELECT."""
         self.older: dict[str, list[Relation]] = {}
         """Per model whose readers may meet other column types than `_ensure_relation`
-        gives them, the relations dbt does not make anew that they come from (`_mark`)."""
+        gives them, the relations dbt does not make anew that they come from (`_mark`), and
+        the refused models among them (`_stated_types`)."""
+        self.stated: dict[str, str] = {}
+        """Per refused model whose readers are checked over types that dbt does not enforce,
+        where the project states them."""
         self.settings = _changed_settings(project, self.engine)
         """Why no model is read: a hook changes a setting the reading assumes."""
         self.file_typed: set[str] = set()
@@ -319,7 +323,10 @@ class _Checker:
         if r.is_model:
             res = self.results.get(r.unique_id)
             if res is None or res.sql is None:
-                why = f"{r.ref} could not be read" + (f" ({res.refused})" if res else "")
+                types = self._stated_types(r)
+                failure = f"{self.engine.title} does not know the column types of {r.ref}"
+                if types is None or (why := self.engine.create(name, types, failure)):
+                    why = self._not_read(r, res, why)
             else:
                 types = self.engine.built(res.sql, res.types, self._cast_to(r, res))
                 why = self.engine.create(name, types, f"{self.engine.title} cannot plan {r.ref}")
@@ -352,12 +359,51 @@ class _Checker:
         self.created[r.unique_id] = why
         return why
 
+    def _stated_types(self, r: Relation) -> dict[str, str] | None:
+        """The column types the project states of the refused model `r`, over which its
+        readers are checked as over a source; None where it states none, and for an ephemeral
+        model, of which dbt builds no table. dbt creates a table with the types of its enforced
+        contract. Nothing holds the table to the types of the catalog or of the YAML alone, so
+        the readers' tests run (`_mark`, ruling 640)."""
+        if r.materialized == "ephemeral":
+            return None
+        if self._contract_table(r) and self.engine.creates_contract and r.language == "sql":
+            full = {self._name(c): c.data_type for c in r.columns.values()}
+            types = {c: t for c, t in full.items() if t and not self.engine.incomplete(t)}
+            if types and len(types) == len(r.columns):
+                return types
+        stated = self._declared(r)
+        if stated is not None:
+            self.older[r.unique_id] = [r]
+            listed = r.catalog and stated.keys() <= r.catalog.keys()
+            self.stated[r.unique_id] = "target/catalog.json" if listed else "its YAML"
+        return stated
+
+    def _not_read(self, r: Relation, res: ModelResult | None, why: str | None) -> str:
+        """Why no model can read the refused model `r`, whose stated types the engine does not
+        take (`why`) or are missing: with the reason of the model where the refusals start."""
+        text = f"{r.ref} could not be read"
+        if res is not None and res.refused:
+            root = self.results[res.cause] if res.cause else res
+            text += "" if root is res else f", as it depends on {root.ref}"
+            text += f" ({root.refused})"
+        if r.materialized == "ephemeral":
+            return text
+        if why:
+            return f"{text}, and {why}"
+        return (
+            f"{text}, and the project does not state its column types. To check the models that "
+            "read it, give each of its columns a data_type in its YAML, or run `dbt docs "
+            "generate` once it is built"
+        )
+
     def _declared(self, r: Relation) -> dict[str, str] | None:
         """The column types the project states of `r`, by the engine's column names. A type
         catalog.json gives without its digits (`NUMBER`) states no scale, so the YAML's
         stands for it, where that is complete. A seed that each build makes anew has the
         types of its `column_types`, whatever table the catalog describes. A source's
-        timestamp is read at the YAML's precision where the catalog gives none (F684)."""
+        timestamp, or a refused model's, is read at the YAML's precision where the catalog
+        gives none (F684)."""
         if r.resource_type == "seed" and self._made_anew(r):
             r = dataclasses.replace(r, catalog=None)
         types = r.declared_types()
@@ -370,7 +416,7 @@ class _Checker:
             if c not in (r.catalog or {}):  # the YAML's name, or a CSV header's
                 c = self.engine.name(c, quoted=col is not None and col.quoted)
             out[c] = self.engine.complete(t, col.data_type if col else None)
-            if r.resource_type == "source" and col is not None and col.data_type:
+            if r.resource_type in ("source", "model") and col is not None and col.data_type:
                 out[c] = self._at_precision(r, c, out[c], col)
         self.incomplete[r.unique_id] = {c: t for c, t in out.items() if self.engine.incomplete(t)}
         return out
@@ -690,6 +736,9 @@ class _Checker:
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
+                parent = self.results.get(r.unique_id)
+                if parent is not None and parent.refused:
+                    res.cause = parent.cause or r.unique_id
                 return self._refuse(res, m, why)
             if r.unique_id in self.file_typed:
                 res.notes.append(
@@ -785,7 +834,9 @@ class _Checker:
             if not self._hooks_beside([m.unique_id]) and (
                 m.contract or any(t.status == "proved" for t in res.tests)
             ):
-                res.notes += _older_types(older, self.writers, self.file_writers, self.engine)
+                res.notes += _older_types(
+                    older, self.writers, self.file_writers, self.engine, self.stated
+                )
         if not self._made_anew(m):
             self.older[m.unique_id] = [m]
         elif older and not (
@@ -1266,11 +1317,13 @@ def _older_types(
     writers: dict[str, Relation],
     file_writers: list[Relation],
     engine: adapters.Engine,
+    stated: dict[str, str],
 ) -> list[str]:
     """Why a model that reads `older`, directly or through other models, keeps its tests in
     `dbt build` (`_Checker._mark`), and what ends that on `engine`: one note for the sources
     over a table the project builds (`writers`), one for the sources that read a file where
-    the project writes files (`file_writers`), and one for the other relations."""
+    the project writes files (`file_writers`), one for the refused models with their types from
+    where `stated` says, and one for the other relations."""
     contract = (
         "An enforced contract on a model in between that is materialized as a table removes this"
     )
@@ -1286,7 +1339,7 @@ def _older_types(
             "stated types, and dbt build keeps running this model's tests. Read the table with "
             f"{refs} instead of source() to remove this"
         )
-    others = [r for r in older if r.unique_id not in writers]
+    others = [r for r in older if r.unique_id not in writers and r.unique_id not in stated]
     if files := [r for r in others if r.resource_type == "source"]:
         shown = ", ".join(r.ref for r in file_writers[:3]) + (
             f" and {len(file_writers) - 3} more" if len(file_writers) > 3 else ""
@@ -1313,7 +1366,23 @@ def _older_types(
             "that table anew in each build, so it may have older types, and dbt build keeps "
             "running this model's tests"
         )
-    notes[-1] = ". ".join([notes[-1], *ends])
+    if notes:
+        notes[-1] = ". ".join([notes[-1], *ends])
+    if refused := [r for r in older if r.unique_id in stated]:
+        refs = ", ".join(r.ref for r in refused)
+        places = list(dict.fromkeys(stated[r.unique_id] for r in refused))
+        one = len(refused) == 1
+        notes.append(
+            f"it reads {refs}, directly or through other models, which sverify could not read. "
+            f"The proofs assume the column types {' or '.join(places)} gives, and dbt build "
+            "keeps running this model's tests"
+            + (
+                f". An enforced contract on {refs if one else 'each of them'}, materialized as "
+                "a table, removes this"
+                if engine.creates_contract
+                else ""
+            )
+        )
     return notes
 
 

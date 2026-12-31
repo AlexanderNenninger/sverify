@@ -1761,10 +1761,11 @@ def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> No
         "a python model: sverify reads SQL models only; dbt still runs its tests"
     )
     assert statuses(res["scores"]) == {"not_null(id)": "not_checked"}
-    assert res["after"].refused == (
+    assert (res["after"].refused or "").startswith(
         "ref('scores') could not be read (a python model: sverify reads SQL models only; "
-        "dbt still runs its tests)"
+        "dbt still runs its tests), and the project does not state its column types."
     )
+    assert res["after"].cause == res["scores"].unique_id
     assert statuses(res["after"]) == {"not_null(id)": "not_checked"}
 
 
