@@ -84,13 +84,61 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
+@pytest.fixture
+def both_checkers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, str]]:
+    """The checker of `sverify-snowflake`, which this job uses, and sverify's own. CI's
+    `test (snowflake)` names the second in `SVERIFY_OWN_CHECKER`, and there it is no skip."""
+    own = os.environ.get("SVERIFY_OWN_CHECKER")
+    if own is None:
+        assert not os.environ.get("SVERIFY_REQUIRE_SNOWFLAKE"), "SVERIFY_OWN_CHECKER is not set"
+        pytest.skip("SVERIFY_OWN_CHECKER names no checker of sverify's own")
+    monkeypatch.setenv("SVERIFY_CACHE_DIR", str(tmp_path / "cache"))
+    yield str(_checker.checker_path()), own
+    _new_process()
+
+
 @needs_snowflake
-def test_snowflakes_checker_loads_another_packages_manifest(engines) -> None:
+def test_snowflakes_checker_states_the_model_of_sverifys_own(both_checkers) -> None:
+    """Ruling 683, amendment B: a manifest's proofs hold for one where they hold for the other."""
+    theirs, own = (
+        json.loads(subprocess.run([path, "--model"], capture_output=True, check=True).stdout)
+        for path in both_checkers
+    )
+    assert theirs == own
+    assert own["model"]["hash"]
+
+
+@needs_snowflake
+@pytest.mark.parametrize("vouched", [True, False], ids=["proved", "capped"])
+def test_snowflakes_checker_judges_another_packages_engine_as_sverifys_own(
+    engines, both_checkers, monkeypatch, vouched
+) -> None:
     """#6844: `sverify-snowflake` brings a checker of its own, which every engine then uses."""
-    engines(mydb=_copy("polars", "mydb"))
-    query = T.mutate(y=T.x + 1)
-    for semantics in ("mydb", "snowflake", "portable"):
-        assert sv.verify(query, requires=[ibis._.x < 100], semantics=semantics).verdict == "proved"
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"generated_proofs": vouched, "axioms": ["propext"]}
+    engines(mydb=_sealed(manifest))
+    found = []
+    for path in both_checkers:
+        monkeypatch.setenv("SVERIFY_CHECKER", path)
+        _new_process()
+        report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100], semantics="mydb")
+        assert sv.verify(T.select("id")).verdict == "proved"  # it names no engine
+        rows = _checker.lean_table("options")["observations"]["mydb"]
+        found.append((report.verdict, routes.verdict(report, "mydb"), rows))
+    assert found[0] == found[1]
+    _, answer, rows = found[0]
+    assert (answer or {})["evidence"] == ("proved" if vouched else "tested")
+    assert any("proved" in (r["row"]["evidence"] or {}) for r in rows) == vouched
+
+
+@needs_snowflake
+def test_snowflakes_checker_refuses_a_manifest_of_another_model(engines) -> None:
+    manifest = _copy("polars", "mydb")
+    manifest["header"]["model"] = {"hash": "0" * 64, "sverify": "9.9.9"}
+    engines(mydb=_sealed(manifest))
+    named = r"header\.model: sverify 9\.9\.9 \(0{12}\), and this checker's is sverify \d"
+    with pytest.raises(PluginConflictError, match=named):
+        _plugins.plugins()["mydb"]
 
 
 @pytest.mark.parametrize("query", [T.select("id"), T.mutate(y=T.x + 1)], ids=["no option", "+"])
