@@ -126,6 +126,42 @@ def test_a_change_is_written_with_the_mappings_field_ids(
     assert [f.metadata[b"PARQUET:field_id"] for f in fields] == [b"1", b"2"]
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("mode", ["name", "id"])
+def test_a_column_with_another_name_in_the_files_gets_its_values(
+    tmp_path: Path, engine: str, mode: str
+) -> None:
+    """The state in which 0.13.2 with deltalake 1.8.0 left a table (#6906): the sink's own
+    commit, and a column `b` that the files call `col-b`. Each change had NULL in it."""
+    job = Job(tmp_path / "out", engine)
+    job.map_columns(KNOWN, mode)
+    [file], rows = DeltaTable(str(job.path)).file_uris(), job.rows()
+    names = [(n, {b"PARQUET:field_id": i}) for n, i in (("a", b"1"), ("col-b", b"2"))]
+    fields = [pa.field(n, pa.int64(), metadata=m) for n, m in names]
+    pq.write_table(pa.table([rows["a"], rows["b"]], schema=pa.schema(fields)), file)
+    first, *others, last = sorted((job.path / "_delta_log").glob("*.json"))
+    [_, protocol, mapped] = [json.loads(x) for x in last.read_text().splitlines()]
+    last.unlink()
+    schema = json.loads(mapped["metaData"]["schemaString"])
+    schema["fields"][1]["metadata"]["delta.columnMapping.physicalName"] = "col-b"
+    mapped["metaData"]["schemaString"] = json.dumps(schema)
+    for entry in (first, *others):
+        actions = [json.loads(x) for x in entry.read_text().splitlines()]
+        for a in actions:
+            if "add" in a:
+                a["add"]["size"] = Path(file).stat().st_size
+                a["add"]["stats"] = a["add"]["stats"].replace('"b"', '"col-b"')
+        if entry == first:
+            actions = [a for a in actions if not {"protocol", "metaData"} & set(a)]
+            actions += [protocol, mapped]
+        entry.write_text("\n".join(map(json.dumps, actions)) + "\n")
+    assert job.state()[1] == rows.select(["a", "b"]).to_pydict()
+    for more in (4, 5):
+        job.held.append(more)
+        job.refresh(same)
+        assert job.state()[1] == job.rows().select(["a", "b"]).to_pydict()
+
+
 def test_a_mapped_quarantine_table_stays(tmp_path: Path) -> None:
     sink = DeltaSink(str(tmp_path / "out_quarantine"))
     rows = _quarantine.TABLE_SCHEMA.empty_table()
