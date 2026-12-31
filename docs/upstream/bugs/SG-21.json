@@ -4,6 +4,7 @@
   "kind": "bug",
   "version": "30.35.0",
   "status": "confirmed",
+  "status_note": "Reproduces on 30.35.0 (pinned) and on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for NOT beside a concatenation found none (2026-12-31).",
   "title": "`NOT b IS NULL || 'x'` parses as `(NOT b IS NULL) || 'x'`",
   "summary": "After a prefix `NOT` and an operand with `IS [NOT] NULL`, `ISNULL` or `NOTNULL`, a `||` takes the whole `NOT` as its left operand. `NOT` binds looser than `||` in DuckDB, so the text is `NOT ((b IS NULL) || 'x')`: a boolean, not a text. Without the `NOT`, `b IS NULL || 'x'` is a parse error in SQLGlot. The tree is written back without parentheses, so the difference doesn't show in the text.",
   "repro": [
@@ -23,9 +24,10 @@
     {
       "checked_at": "2026-12-31",
       "against": {
-        "sqlglot": "30.35.0",
+        "sqlglot": "30.41.0",
         "duckdb": "2.0.1"
-      }
+      },
+      "note": "the repro, on 30.35.0 (pinned) and 30.41.0"
     }
   ]
 }

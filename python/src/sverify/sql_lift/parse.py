@@ -1447,7 +1447,7 @@ def _check_predicate_precedence(s: Surface, tree: Any, query: str) -> None:
             raise SqlUnsupported(
                 f"{_shown(node)}: SQLGlot takes the NOT with its first operand alone, where "
                 f"{s.title} takes it with all of it",
-                hint="write the operand of NOT in parentheses",
+                hint="write (NOT b IS NULL) || 'x' to join the text to the NOT",
                 construct="NOT",
                 sql=_shown(node),
             )

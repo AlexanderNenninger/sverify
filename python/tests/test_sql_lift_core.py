@@ -467,8 +467,12 @@ def test_not_before_a_predicate_and_a_concatenation_is_refused(text, dialect):
     """`NOT` takes all of `c IS NULL || 'x'` in DuckDB, and SQLGlot gives it
     `c IS NULL` alone (SG-21, #6929)."""
     tables = {"t": ibis.table({"a": "int64", "c": "boolean"}, name="t")}
-    with pytest.raises(UnsupportedError, match="takes the NOT with its first operand alone"):
+    with pytest.raises(UnsupportedError, match="takes the NOT with its first operand alone") as e:
         sv.sql(f"SELECT {text} AS r FROM t", dialect=dialect, tables=tables)
+    form = "(NOT c IS NULL) || 'x'"  # the hint's
+    assert form.replace("c", "b") in str(e.value)
+    if dialect == "duckdb":  # Spark SQL's front end reads no strings yet (#3499)
+        sv.sql(f"SELECT {form} AS r FROM t", dialect=dialect, tables=tables)
 
 
 @pytest.mark.parametrize(
