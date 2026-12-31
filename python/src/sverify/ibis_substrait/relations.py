@@ -19,10 +19,11 @@ import ibis.expr.operations as ops
 import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import DuckDBType
 
-from sverify import _decorrelation
+from sverify import _decimals, _decorrelation
 from sverify._plan_read import function_names
 from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import (
+    AsIbis,
     Exprs,
     _common_exact,
     _field_exact,
@@ -33,6 +34,7 @@ from sverify.ibis_substrait._base import (
     register_rels,
     rel,
     same_type,
+    untyped,
 )
 from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.prune import drop_unmentioned, step_mentions
@@ -321,6 +323,24 @@ def _qualify(op: Any) -> Json:
     return emit_rel(kept, list(range(len(op.parent.schema))))
 
 
+def _pivoted(v: Any, to: Any) -> Any:
+    """`v`, a value of a `pivot_longer`, as Ibis's SQL casts it to `to`, the column's type.
+    Of a decimal the plan holds at other digits than Ibis's type for it, such as a product,
+    the cast rounds to Ibis's places and keeps the whole digits: DuckDB raises where they are
+    too many for `to`, and D74 has the plan give the value (#6782)."""
+    t = exact(v)
+    if same_type(t, v.dtype) and untyped(v) is None:
+        return v.to_expr().cast(to).op()
+    if not (to.is_decimal() and t.is_decimal() and untyped(v) is None):
+        # Not `.cast`, which drops a cast to Ibis's type of `v` (#6753).
+        return ops.Cast(v, to)
+    places = 3 if to.scale is None else to.scale  # DuckDB's default type is DECIMAL(18, 3)
+    if t.scale != places:
+        digits = min(t.precision - t.scale + 1 + places, _decimals.MAX_DIGITS)
+        v = ops.Cast(v, dt.Decimal(digits, places))
+    return AsIbis(v, to)
+
+
 def _pivot_longer(op: Any) -> Any | None:
     """Ibis's `pivot_longer` (#804) as the `UNION ALL` it means: Ibis writes
     a projection of `UNNEST([{name: 'q1', value: q1}, …])` read field by
@@ -356,8 +376,7 @@ def _pivot_longer(op: Any) -> Any | None:
     for s in structs:
         vals = {}
         for f, v in zip(s.names, s.values, strict=True):
-            # Not `.cast`, which drops a cast to Ibis's type of `v` (#6753).
-            vals[col[f]] = ops.Cast(v, elem.fields[f]).to_expr()
+            vals[col[f]] = _pivoted(v, elem.fields[f]).to_expr()
         branches.append(base.select(**others, **vals))
     union = ibis.union(*branches, distinct=False)
     u = union.op()

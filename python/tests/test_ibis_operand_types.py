@@ -8,6 +8,7 @@ import json
 from decimal import Decimal as D
 
 import ibis
+import ibis.selectors as s
 import pytest
 
 import sverify as sv
@@ -126,6 +127,43 @@ def test_mixed_operands_compute_as_ibiss_sql_does(issue, t, row, build):
 def test_types_ibis_and_its_sql_part_on_are_refused(build, message):
     with pytest.raises(Unsupported, match=message):
         to_substrait(build(TEMPORAL))
+
+
+PIVOTS = {
+    "d * d": lambda t: t.d * t.d,
+    "d * e": lambda t: t.d * t.e,
+    "d + e": lambda t: t.d + t.e,
+    "d * i": lambda t: t.d * t.i,
+    "d * 0.125": lambda t: t.d * D("0.125"),
+    "d": lambda t: t.d,
+}
+
+
+@pytest.mark.backend("duckdb", "polars", "spark")
+@pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
+@pytest.mark.parametrize("value", PIVOTS)
+def test_pivot_longer_rounds_a_product_as_ibiss_sql_does(engine, value, target):
+    """#6782: Ibis's SQL casts the values to the type it states for the column. The cast can't
+    overflow in the plan, so the report stays proved."""
+    t = ibis.table({"i": "int32", "d": "decimal(5, 2)", "e": "decimal(9, 4)"}, name="t")
+    rows = [(1, D("1.25"), D("0.5000")), (2, D("-3.10"), D("1.1111")), (3, D("0.05"), None)]
+    rows += [(4, None, D("2.0000")), (None, D("1.15"), D("0.0005"))]
+    long = t.select("i", v=PIVOTS[value](t), d=t.d).pivot_longer(s.cols("v", "d"))
+    con = connect("duckdb" if engine == "spark" else engine)
+    duck = connect()
+    limit = ibis.literal(D("1.56"), "decimal(5, 2)")
+    for q in (long, long.filter(ibis._.value > limit)):
+        report = sv.verify(q)
+        assert report.verdict == "proved"
+        for data in ([], rows):
+            for c in (con, duck):
+                c.create("t", t.schema(), data)
+            got, want = report.run(con, target).to_pylist(), duckdb_ibis(duck, q).to_pylist()
+            assert sorted(map(_values, got)) == sorted(map(_values, want))
+
+
+def _values(row):
+    return str((row["i"], row["name"], None if row["value"] is None else float(row["value"])))
 
 
 @pytest.mark.backend("duckdb", "polars", "spark")
