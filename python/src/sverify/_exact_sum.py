@@ -497,8 +497,8 @@ def attach(
     exact measure's `__s` finished from its limbs. Raises where a group has
     more values than the limbs hold, a value's split failed, a limb is NULL,
     a measure with no values has limbs that are not 0, or a limb row has no
-    own row of its group; with `check`, also where the written plan raises
-    a domain error. `CheckFired` where a measure of `raising` (by index) of a
+    own row of its group. `CheckFired` with `check` where the written plan raises
+    a domain error (#5874), and where a measure of `raising` (by index) of a
     touched group finishes to ±∞ from finite inputs, whether or not the
     view reads the measure (ruling 483, A4).
     Python reads the state's rows only, a chunk at a time: a group's rows and
@@ -544,7 +544,7 @@ def attach(
             mo = moments(e, own)
             value = finish(e.kind, mo, n, e.sample, e.sqrt)
             if check and (why := raises(e.kind, mo)):
-                raise ValueError(why)
+                raise CheckFired(why)
             if e.index in raising and overflows(e.kind, mo, value):
                 what = e.shown or f"measure {e.index}"
                 raise CheckFired(f"overflow to infinity: {what} stays finite on finite inputs")

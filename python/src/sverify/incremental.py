@@ -65,6 +65,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -3046,7 +3047,7 @@ class IncrementalView:
         """`_difference` to the view's recomputation on `new_tables`, for an audit: without
         the final buckets of the record where rows of them expired. A view that keeps every
         bucket holds those too, and its sources can't say what they were (#6673)."""
-        rows = self._difference(self._finished_on(new_tables), state)
+        rows = self._difference(self._finished_on(new_tables), state, new_tables)
         if not rows.num_rows or not self._may_lack_final():
             return rows
         assert self.past_retention is not None
@@ -3062,13 +3063,18 @@ class IncrementalView:
             return False
         return past["expired"] != 0 or bool(self._forgetful())
 
-    def _difference(self, want: pa.Table, state: State) -> pa.Table:
-        """The rows by which `state` differs from the view's rows `want`, over
+    def _difference(
+        self,
+        want: pa.Table,
+        state: State,
+        new_tables: Mapping[str, pa.Table | Native] = MappingProxyType({}),
+    ) -> pa.Table:
+        """The rows by which `state` differs from the view's rows `want` on `new_tables`, over
         the buckets the view maintains: weight 1 for a row only `want` has, -1
         for one only `state` has."""
         given = weighted(self._kept(fitted(want, self.schema)), 1)
         return self._differing_by_more(
-            arrow_of(self._merge(given, self.store.negated(self._kept(state))))
+            arrow_of(self._merge(given, self.store.negated(self._kept(state)))), new_tables
         )
 
     @property
@@ -3091,13 +3097,16 @@ class IncrementalView:
         rerun check refuses such a node before it has a sink (ruling 654, A2)."""
         return not self.deterministic or bool(self._rounded)
 
-    def _differing_by_more(self, rows: pa.Table) -> pa.Table:
+    def _differing_by_more(
+        self, rows: pa.Table, new_tables: Mapping[str, pa.Table | Native] = MappingProxyType({})
+    ) -> pa.Table:
         """Of the rows by which the stored ones differ from the view's, those
-        that the engine's order of adding doubles can't explain (ruling 545)."""
+        that the engine's order of adding doubles can't explain (ruling 545), with
+        the inputs at `new_tables`."""
         if not rows.num_rows or not (rounded := self._rounded):
             return rows
         rows = beyond_rounding(rows, dict.fromkeys(rounded, 0.0))
-        return beyond_rounding(rows, self._largest(rounded)) if rows.num_rows else rows
+        return beyond_rounding(rows, self._largest(rounded, new_tables)) if rows.num_rows else rows
 
     @functools.cached_property
     def _rounded(self) -> list[str]:
@@ -3128,11 +3137,14 @@ class IncrementalView:
             "computed now."
         )
 
-    def _largest(self, columns: Sequence[str]) -> dict[str, float]:
+    def _largest(
+        self, columns: Sequence[str], new_tables: Mapping[str, pa.Table | Native]
+    ) -> dict[str, float]:
         """For each of `columns`, the size of the largest finite double it is
-        computed from. A double that a column doesn't read says nothing about
-        how it was rounded, and would hide a lost row if it is large."""
-        tables = {t: _as_arrow(self.con.get(t)) for t in self.tables}
+        computed from, with the inputs at `new_tables` (#5830). A double that a
+        column doesn't read says nothing about how it was rounded, and would hide
+        a lost row if it is large."""
+        tables = {t: _as_arrow(new_tables.get(t, self.con.get(t))) for t in self.tables}
         names = {t: table.schema.names for t, table in tables.items()}
 
         @functools.cache
@@ -6878,7 +6890,7 @@ class Pipeline:
             elif v.touched is not None or (v.linear is not None and v.linear.regroup):
                 # It recomputes the touched groups on the new inputs.
                 read_new.update(v.tables)
-            if v.margins or (v.assumed and set(v.tables) & set(changes)):
+            if v.margins or (v.assumed and shifted & set(v.tables)):
                 # Its margins or assumed preconditions are checked on the new inputs.
                 read_new.update(v.tables)
         # A sealed source: the store adds the change to its rows, and a delete
@@ -6924,14 +6936,14 @@ class Pipeline:
             latest |= marks
         found = arrived + self._check_batch(changes, new_tables, facts or {}, compared)
         assumed: dict[str, str] = {}
-        for v in self._views:
-            if v.assumed and set(v.tables) & set(changes):
-                v._check_assumed(new_tables)
-                assumed[v.name] = _assumed_text(v.assumed)
         # Views read the *old* tables (and their inputs' changes), so nothing
         # is replaced until every view has its change.
         forced = set(stale)
         for v in self._views:
+            if v.assumed and shifted & set(v.tables):
+                # On the new rows of the views it reads too, which come before it (#5869).
+                v._check_assumed(new_tables)
+                assumed[v.name] = _assumed_text(v.assumed)
             if (
                 v.context is None
                 and v.name not in retied
