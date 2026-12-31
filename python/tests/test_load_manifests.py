@@ -28,6 +28,7 @@ import pytest
 
 import sverify as sv
 import sverify.engines
+from _pipelines import doubled, make_orders, paid
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
@@ -764,6 +765,24 @@ def test_an_engine_without_a_manifest_has_no_route(install_plugins, profile) -> 
     with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
         assert report.run(con, "mydb", unverified=True).num_rows == 2
     assert report.routes["mydb"].taken == "unverified"
+    assert "mydb" not in sv.contracts.semantics_names()
+    with pytest.raises(ValueError, match="semantics must be one of"):
+        sv.verify(T.select("id"), semantics="mydb")
+
+
+@pytest.mark.parametrize("profile", [None, Profile()], ids=["none", "empty"])
+def test_a_refresh_runs_unverified_on_an_engine_without_a_manifest(
+    install_plugins, tmp_path: Path, profile
+) -> None:
+    """As a report's run does; the refusal names what a refresh takes."""
+    store = _plugins.plugins()["polars"].store
+    install_plugins(("mydb", replace(_outside(profile), store=store)))
+    node = doubled(paid(make_orders(tmp_path / "orders", [(1, "ada", 5)])))
+    with pytest.raises(routes.RouteError, match=r"refresh\(unverified=True\)"):
+        node.refresh(engine="mydb")
+    with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
+        out = node.refresh(engine="mydb", unverified=True)
+    assert {r.route.taken for r in out.nodes if r.route} == {"unverified"}
 
 
 @pytest.mark.parametrize("words", ["", "its lowering"])

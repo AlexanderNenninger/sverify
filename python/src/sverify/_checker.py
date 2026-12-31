@@ -821,9 +821,11 @@ def need_profile(engine: str) -> None:
 
 
 def has_profile(engine: str, plugin: _plugins.EnginePlugin) -> bool:
-    """Whether `engine`'s record brings a profile: with a manifest, one that has a `table`."""
+    """Whether `engine`'s record brings a profile: with a manifest, one that has a `table`;
+    a record that names nothing to state it (`_plugins.unstated`), one only where the checker
+    in use knows its engine."""
     if plugin.profile is None or plugin.profile.manifest is None:
-        return plugin.profile is not None
+        return plugin.profile is not None and (not _plugins.unstated(plugin) or knows(engine))
     return engine in _options()["profiles"]
 
 
