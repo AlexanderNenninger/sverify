@@ -9,5 +9,5 @@
     6836
   ],
   "source": "fable-ruling-689-6836-a-report-runs-on-an-engine-only-under-the-manifest-it-was-made-with.md",
-  "note": "Applies F583 and F573. The report is neither checked again nor marked tested: it is a value. For sverify's own engines, whose ground is the checker's build, the architect has the question again (#6875). A report read back from JSON keeps no plan and never ran; its route is refused."
+  "note": "Applies F583 and F573. The report is neither checked again nor marked tested: it is a value. Amendment B withdraws amendment A: sverify's own engines get no such rule. A report read back from JSON keeps no plan and doesn't run, so the ruling reaches it at `Report.route` only."
 }
