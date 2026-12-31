@@ -508,7 +508,7 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     """A CHECK the checker cannot read proves nothing, and the others still
     prove theirs. It is read once per schema, and a precondition left to the
     data lists it (ruling 380, T5)."""
-    monkeypatch.setattr(contracts, "_unread", {})
+    contracts._told.cache_clear()
     con = sv.connect()
     con.put("t", pa.table({"a": [1, 2], "c": ["1234", "5678"], "b": [0, 1]}))
     t = con.table("t")
