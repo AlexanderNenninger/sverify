@@ -58,6 +58,22 @@ def _rows(mode: str, out: Mapping[str, Any], key: str, count: int, at: str = "")
                 raise malformed(mode, f"{where}.{flag} is {_shown(r[flag])}, not a boolean")
 
 
+def _issues(mode: str, rows: Any) -> None:
+    """Refuse the issues `rows` unless each is an object that names its kind, says
+    whether it is an error and, where it says so, whether a run checks it: a row that
+    says neither would let an error that may happen pass."""
+    if not isinstance(rows, list):
+        raise malformed(mode, f"issues is {_shown(rows)}, not a list")
+    for i, r in enumerate(rows):
+        if not isinstance(r, Mapping):
+            raise malformed(mode, f"issues[{i}] is {_shown(r)}, not an object")
+        if not isinstance(r.get("kind"), str):
+            raise malformed(mode, f"issues[{i}].kind is {_shown(r.get('kind'))}, not text")
+        for flag, x in (("error", r.get("error")), ("assumed", r.get("assumed", False))):
+            if not isinstance(x, bool):
+                raise malformed(mode, f"issues[{i}].{flag} is {_shown(x)}, not a boolean")
+
+
 def _transferred(mode: str, found: Any, at: str = "") -> None:
     """Refuse the transfer check `found` unless it is `{"ok": bool,
     "failures": [...]}` where a no names at least one failure and a yes none:
@@ -79,8 +95,8 @@ def _shown(x: Any) -> str:
 def contract(request: Mapping[str, Any], out: Any) -> dict[str, Any]:
     """`out`, the checker's parsed answer to the `--contract` `request`, once
     it has one result per postcondition and per key asked for, each saying
-    `true` or `false`, under an engine's own profile (`meaning`) too, and each
-    transfer check in it says why it fails.
+    `true` or `false`, under an engine's own profile (`meaning`) too, each issue
+    says whether it is an error, and each transfer check in it says why it fails.
 
     Raises:
         CheckerVersionError: It doesn't.
@@ -94,6 +110,8 @@ def contract(request: Mapping[str, Any], out: Any) -> dict[str, Any]:
     }
     for key, count in asked.items():
         _rows(mode, out, key, count)
+    if "issues" in out:  # who reads it raises where it is missing
+        _issues(mode, out["issues"])
     if (meaning := out.get("meaning")) is not None:
         if not isinstance(meaning, Mapping):
             raise malformed(mode, f"meaning is {_shown(meaning)}, not an object")

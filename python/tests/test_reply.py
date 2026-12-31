@@ -121,6 +121,34 @@ def test_a_no_without_its_reason_is_no_proof(monkeypatch, at, change):
         verify()
 
 
+NO_BOOLEANS = (None, 0, 1, "", "false", [], {})
+ISSUES = [
+    *(
+        (rf"issues\[0\]\.{k}", _set("issues", 0, k, to=x))
+        for k in ("error", "assumed")
+        for x in NO_BOOLEANS
+    ),
+    *((r"issues\[0\]\.kind", _set("issues", 0, "kind", to=x)) for x in (None, 0, [])),
+    (r"issues\[0\]\.error is null", lambda d: d["issues"][0].pop("error")),
+    (r"issues\[0\] is", _set("issues", 0, to="overflow")),
+    *(("issues is", _set("issues", to=x)) for x in (None, {}, "")),
+]
+
+
+@pytest.mark.parametrize(("at", "change"), ISSUES)
+def test_an_issue_that_does_not_say_whether_it_is_an_error_is_refused(monkeypatch, at, change):
+    """The sum may be NaN. With `error` null, the report said "proved_with_checks"."""
+    t = ibis.table({"k": "!int64", "f": "float64"}, name="t")
+
+    def verify() -> sv.Report:
+        return sv.verify(t.group_by("k").agg(s=_.f.sum()), counterexamples=0)
+
+    assert verify().verdict == sv.Verdict.UNPROVED
+    _answers(monkeypatch, change)
+    with pytest.raises(CheckerVersionError, match=f"--contract is malformed: {at}"):
+        verify()
+
+
 @pytest.mark.parametrize("found", [None, "x", [2], [-1], [True], ["0"], {"0": 1}])
 def test_the_entries_an_answer_names_are_entries_asked_about(found):
     """What a rewrite reads is named in its SQL's comment, so a lost entry would be a condition
