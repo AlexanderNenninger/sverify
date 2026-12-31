@@ -151,6 +151,7 @@ from sverify._weighted import (
     through,
     total,
     weighted,
+    weighted_schema,
 )
 from sverify.conditions import (
     ON_DATA,
@@ -3615,7 +3616,7 @@ class IncrementalView:
         if (delta := deltas.get(name)) is None:
             schema = self.con.schema(name)
             fields = [schema.field(c) for c in cols]
-            return pa.schema([*fields, pa.field(WEIGHT, pa.int64())]).empty_table()
+            return weighted_schema(pa.schema(fields)).empty_table()
         return self.store.consolidated(delta.select([*cols, WEIGHT]))
 
     def _after(
@@ -4011,8 +4012,8 @@ class IncrementalView:
 
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
-        weighted_schema = pa.schema([*schema, pa.field(WEIGHT, pa.int64())])
-        self._merge = Merger(self.con, weighted_schema, self.store, f"view `{self.name}`")
+        what = f"view `{self.name}`"
+        self._merge = Merger(self.con, weighted_schema(schema), self.store, what)
         """Adds up weighted tables of the view's rows by a plan Lean
         checked."""
 
@@ -4184,7 +4185,7 @@ class IncrementalView:
     def _weighted(self, result: pa.Table) -> pa.Table:
         """A delta plan's result (the view's columns, then the weight) as a
         weighted table in the view's schema."""
-        return fitted(result, pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())]))
+        return fitted(result, weighted_schema(self.schema))
 
     def _delta(self, deltas: Mapping[str, pa.Table]) -> pa.Table:
         """The view's change, from its delta plans, as a weighted table. The
@@ -4292,7 +4293,7 @@ class IncrementalView:
                 # it are the same without the batch.
                 scan, view = self._apart(read)
                 after = run(scan, new_tables)
-                schema = pa.schema([*after.schema, pa.field(WEIGHT, pa.int64())])
+                schema = weighted_schema(after.schema)
                 batch = self.store.consolidated(
                     *(to_schema(p.rename_columns(schema.names), schema) for p in parts)
                 )
@@ -4414,9 +4415,7 @@ class IncrementalView:
                 keep=self.store.keep,
             )
         self._group_schema = schema = init.schema
-        self._group_merge = Merger(
-            self.con, pa.schema([*schema, pa.field(WEIGHT, pa.int64())]), self.store
-        )
+        self._group_merge = Merger(self.con, weighted_schema(schema), self.store)
         return self._group_merge(self.store.weighted(init), keep=self.store.keep)
 
     def _groups_of(self, full: State, keys: pa.Table) -> pa.Table:
@@ -4888,7 +4887,7 @@ def _load_delta_table(con: Connection, t: str, change: pa.Table | None) -> None:
     """Table `t$delta`: `change` (a weighted table, None: no change) in the
     schema of `t` and the weight."""
     base = con.schema(t)
-    schema = pa.schema([*base, pa.field(WEIGHT, pa.int64())])
+    schema = weighted_schema(base)
     if change is None:
         change = schema.empty_table()
     put_table(con, t + _DELTA, to_schema(change.rename_columns(schema.names), schema))
@@ -5276,7 +5275,7 @@ class Pipeline:
             if (keep := self._kept_columns(t, table.schema.names)) is not None:
                 self.kept[t], self.stated[t] = keep, table.schema
                 table = self._pruned(t, table)
-            schema = pa.schema([*table.schema, pa.field(WEIGHT, pa.int64())])
+            schema = weighted_schema(table.schema)
             merge = Merger(self.con, schema, store, f"source `{t}`")
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
