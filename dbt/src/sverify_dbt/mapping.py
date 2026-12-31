@@ -184,7 +184,7 @@ def _fragment(sql: Any, dialect: str) -> Any:
         tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:
         raise ValueError(f"{sql!r} does not parse as {dialect} SQL") from e
-    _check_is(sql, tree, dialect)
+    _check_precedence(sql, tree, dialect)
     # SQLGlot drops a unary `+`, which casts a string in Spark (SG-12, #5295).
     plus = sum(t.token_type == TokenType.PLUS for t in sg.tokenize(sql, read=dialect))
     if plus != len(list(tree.find_all(sg.exp.Add))):
@@ -198,27 +198,49 @@ def _fragment(sql: Any, dialect: str) -> Any:
     return tree.sql(CONDITIONS)
 
 
-def _check_is(sql: str, tree: Any, dialect: str) -> None:
-    """Refuse `a = b IS NULL` where the parentheses decide what it means. SQLGlot reads it
-    as `a = (b IS NULL)` for some dialects, Snowflake's among them, whose documentation
-    gives no precedence, and as standard SQL's `(a = b) IS NULL` for the others (#6920)."""
+#: The operators whose precedence beside one another differs between engines, or isn't
+#: documented: comparisons, `IN` and `BETWEEN`.
+_COMPARED = (
+    sg.exp.EQ,
+    sg.exp.NEQ,
+    sg.exp.GT,
+    sg.exp.GTE,
+    sg.exp.LT,
+    sg.exp.LTE,
+    sg.exp.In,
+    sg.exp.Between,
+)
+
+
+def _check_precedence(sql: str, tree: Any, dialect: str) -> None:
+    """Refuse a comparison, `IN`, `BETWEEN` or `IS` beside another one where only
+    parentheses say which comes first: SQLGlot picks a reading that the engine may not
+    have, and a test would be proved under it (#6920). Spark reads `a = b IN (x)` as
+    `(a = b) IN (x)`, SQLGlot as `a = (b IN (x))`. Where SQLGlot binds `IS` tighter than a
+    comparison, as for Snowflake, it writes the parentheses of `a = (b IS NULL)` into the
+    tree itself, so there the text is read both ways and compared."""
     base: Any = sg.Dialect.get_or_raise(dialect)
     parser = type(base.parser())
-    if parser.IS_PREDICATE_PRECEDENCE == IsPredicatePrecedence.LOW:
+    trees = [tree]
+    if parser.IS_PREDICATE_PRECEDENCE != IsPredicatePrecedence.LOW:
+        low = type("Loose", (parser,), {"IS_PREDICATE_PRECEDENCE": IsPredicatePrecedence.LOW})
+        trees.append(low(dialect=base).parse(base.tokenize(sql), sql)[0])
+    if _unparenthesized(trees[0]) == _unparenthesized(trees[-1]) and not any(
+        isinstance(inner.this if isinstance(inner, sg.exp.Not) else inner, _COMPARED)
+        for outer in tree.find_all(*_COMPARED)
+        for inner in (outer.this, outer.args.get("expression"))
+    ):
         return
-    loose = type("Loose", (parser,), {"IS_PREDICATE_PRECEDENCE": IsPredicatePrecedence.LOW})
-    other = loose(dialect=base).parse(base.tokenize(sql), sql)[0]
-    if _unparenthesized(tree.copy()) != _unparenthesized(other):
-        raise ValueError(
-            f"IS beside a comparison without parentheses in {sql!r}: write (a = b) IS NULL, "
-            "or a = (b IS NULL)"
-        )
+    raise ValueError(
+        f"comparisons beside each other without parentheses in {sql!r}: write the ones you "
+        "mean, such as (a = b) IS NULL or a = (b IS NULL)"
+    )
 
 
 def _unparenthesized(tree: Any) -> Any:
     """`tree` with what its parentheses hold in their place."""
-    root = sg.exp.Paren(this=tree)
-    for paren in list(tree.find_all(sg.exp.Paren)):
+    root = sg.exp.Paren(this=tree.copy())
+    for paren in list(root.this.find_all(sg.exp.Paren)):
         paren.replace(paren.this)
     return root.this
 
