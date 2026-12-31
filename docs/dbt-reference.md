@@ -47,7 +47,7 @@ sources:
             data_type: number(12,2)
 ```
 
-A model that uses a column without a full type is refused. The refusal names the column, and lists every column of the table that lacks one. A model may still select such a column in a CTE and leave it out of its result. Every other type comes from the catalog, and a full type there wins over the YAML's.
+A model that uses a column without a full type is refused. The refusal names the column, and lists every column of the table that lacks one. A model may still select such a column in a CTE and leave it out of its result. Every other type but a timestamp's precision comes from the catalog, and a full type there wins over the YAML's.
 
 This query prints the YAML of a table's numbers. Run it in the table's database, with your schema and table:
 
@@ -59,7 +59,23 @@ WHERE table_schema = 'PUBLIC' AND table_name = 'ORDERS' AND data_type = 'NUMBER'
 ORDER BY ordinal_position
 ```
 
-Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing compares them with the table.
+The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone is read with nanoseconds, Snowflake's default, and few functions of such a column are read. If a source's column has no digits finer than a microsecond, say so with a `data_type` of `timestamp_ntz(6)` or a lower precision:
+
+```yaml
+          - name: placed_at
+            data_type: timestamp_ntz(6)
+```
+
+The proofs are wrong if the column does hold finer digits. Two times that Snowflake tells apart would then be one in the proof, so a test of a model that compares, joins or groups on the column may be reported as proved and still fail. The report names this assumption on each model that reads the column, and gives a test to add to it:
+
+```yaml
+            data_tests:
+              - dbt_utils.expression_is_true: {arguments: {expression: "= cast(placed_at as timestamp_ntz(6))"}}
+```
+
+With this test in place, a run of `dbt build` stops at such a value, and the report no longer names the assumption. If the catalog gives a finer precision than the YAML, a model that uses the column is refused.
+
+Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing else compares them with the table.
 
 ### Contracts
 
