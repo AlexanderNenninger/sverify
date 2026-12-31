@@ -2762,18 +2762,19 @@ def meet (cols : List Kind) (name : String) (args : List Expr) : J Unit :=
 /-- Parse an expression over input columns of kinds `cols`. -/
 partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (j : Json) :
     J Expr := do
-  -- List literals: their elements are literals (without the `literal` key).
+  -- List literals: their elements are literals (without the `literal` key). A value doesn't say
+  -- that it's an instant, so one would lose its time zone (#6817).
+  let part (e : Json) : J Value := do
+    if ["precisionTimestampTz", "timestampTz"].any (field? e · |>.isSome) then
+      throw (instantRefusal "a constant with a time zone in a list or struct")
+    return (← parseExpr fns [] [] (Json.mkObj [("literal", e)])).eval []
   if let some l := field? j "literal" then
     if let some lj := field? l "list" then
-      let vs ← (← arrD lj "values").mapM fun e => do
-        return (← parseExpr fns [] [] (Json.mkObj [("literal", e)])).eval []
-      return .lit (.list vs)
+      return .lit (.list (← (← arrD lj "values").mapM part))
     if (field? l "emptyList").isSome then return .lit (.list [])
     -- A struct is its fields, in order (#923).
     if let some sj := field? l "struct" then
-      let vs ← (← arrD sj "fields").mapM fun e => do
-        return (← parseExpr fns [] [] (Json.mkObj [("literal", e)])).eval []
-      return .lit (.struct vs)
+      return .lit (.struct (← (← arrD sj "fields").mapM part))
   -- An instant literal: the conversion at UTC of the timestamp literal (D53, `UnFn.atUtc`).
   if let some l := field? j "literal" then
     if let some t := field? l "precisionTimestampTz" then
