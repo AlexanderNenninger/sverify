@@ -524,6 +524,20 @@ def _result_schema(transform: Transform, schemas: Mapping[str, Any], semantics: 
     return transform.schema()
 
 
+def _typed_lists(transform: Transform, schemas: Mapping[str, Any], semantics: Semantics) -> Any:
+    """The result's list columns whose type its SQL gives (`Lifted.typed_lists`)."""
+    from sverify.ibis_substrait import SQLModel
+    from sverify.ibis_substrait.relations import _lift_alone, lifted
+
+    if isinstance(transform, str):
+        lift = _lift_alone(transform, schemas, semantics, SQL_DIALECT)
+    elif isinstance(op := transform.op(), SQLModel):
+        lift = lifted(op)
+    else:
+        return frozenset()
+    return getattr(lift, "typed_lists", frozenset())
+
+
 def _stated_labels(requires: Mapping[str, Sequence[Condition]]) -> dict[str, list[str]]:
     """The labels of the preconditions the caller stated, by input: on the
     context only those on its parameters, not its key (D80)."""
@@ -2193,7 +2207,8 @@ def _prove_once(
         for k in ("ensures", "keys")
     }
     result = _result_schema(transform, schemas, semantics)
-    dtypes = _checker_decimals(dict(result.items()), out.get("outputKinds"))
+    typed = _typed_lists(transform, schemas, semantics)
+    dtypes = _checker_decimals(dict(result.items()), out.get("outputKinds"), typed)
 
     def describe(f: dict) -> ColumnFacts:
         dtype = dtypes.get(f["name"])
@@ -2810,20 +2825,31 @@ def _checker_type(ty: Any, k: dict) -> Any:
             # A decimal with a double is a double, which Ibis declares as the
             # decimal (ruling 467, M34). A float32 column keeps its type.
             return dt.Float64(nullable=ty.nullable)
+        case "list" if "bits" in k and ty.is_array():
+            inner = {"kind": "list" if ty.value_type.is_array() else "int", "bits": k["bits"]}
+            if ty.value_type.is_array() or ty.value_type.is_integer():
+                return ty.copy(value_type=_checker_type(ty.value_type, inner))
     return ty
 
 
-def _checker_decimals(dtypes: dict[str, Any], kinds: Sequence[dict] | None) -> dict[str, Any]:
+def _checker_decimals(
+    dtypes: dict[str, Any], kinds: Sequence[dict] | None, typed: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     """`dtypes` as the run returns them (`outputKinds`, from `Write.relKinds`
     and `Rel.outBits`): a decimal `AVG` or `SUM` and an integer's width differ
     from Ibis's (a computed integer is 64 bits, a passed-through column keeps its
-    declared width, a cast has the width it names), a timestamp has
-    microseconds, and a decimal combined with a double is a double. A checker
+    declared width, a cast has the width it names, and the same goes for the
+    integers in a list), a timestamp has
+    microseconds, and a decimal combined with a double is a double. The lists in
+    `typed` keep their type (`_typed_lists`). A checker
     without the field, or with another number of columns, leaves Ibis's types
     as they are."""
     if kinds is None or len(kinds) != len(dtypes):
         return dtypes
-    return {name: _checker_type(ty, k) for (name, ty), k in zip(dtypes.items(), kinds, strict=True)}
+    return {
+        name: ty if name in typed else _checker_type(ty, k)
+        for (name, ty), k in zip(dtypes.items(), kinds, strict=True)
+    }
 
 
 def _int_bounds(facts: Sequence[dict], dtypes: Mapping[str, Any]) -> dict:

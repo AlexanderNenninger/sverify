@@ -509,3 +509,118 @@ def test_an_ibis_key_cast_to_a_bigint_is_one():
     t = table()
     by = t.group_by(o=t.b.cast("int64")).agg(n=t.count())
     assert sv.verify(by).output["o"].copy(nullable=True) == dt.int64
+
+
+#: Lists over a column `v` of the type `{t}` and a list `l` of it, and whether their integers
+#: keep that type.
+LISTS = {
+    "l": True,
+    "ll": True,
+    "CAST(l AS {t}[])": True,
+    "NULL::{t}[]": True,
+    "[1::{t}, 2::{t}]": True,
+    "[5::{t}, NULL]": True,
+    "[[5::{t}]]": True,
+    "[1::{t} + 1::{t}]": False,
+    "[CASE WHEN k > 1 THEN 1::{t} ELSE 0::{t} END]": False,
+    "CAST([v] AS {t}[])": True,
+    "CAST(coalesce(l, [v]) AS {t}[])": True,
+    "CAST([l] AS {t}[][])": True,
+    "[v]": False,
+    "[v, NULL]": False,
+    "[CAST(v AS {t})]": False,
+    "[[v]]": False,
+    "[l]": False,
+    "ll[1]": False,
+    "coalesce(l, [v])": False,
+    "CASE WHEN k > 1 THEN l END": False,
+}
+#: The same where the list is not a projection's.
+LIST_STEPS = {
+    "SELECT l AS o FROM t GROUP BY l": True,
+    "SELECT o FROM (SELECT k, l AS o FROM t) q WHERE k > 0": True,
+    "SELECT lag(l) OVER (ORDER BY k) AS o FROM t": True,
+    "SELECT l AS o FROM t UNION ALL SELECT l FROM t": True,
+    "SELECT o FROM (SELECT CAST([v] AS {t}[]) AS o FROM t) q": True,
+    "SELECT CAST(o AS {t}[]) AS o FROM (SELECT [v] AS o FROM t) q": True,
+    "SELECT CAST([v] AS {t}[]) AS o FROM t ORDER BY k": True,
+    "SELECT DISTINCT CAST([v] AS {t}[]) AS o FROM t": True,
+    "SELECT CAST([v] AS {t}[]) AS o FROM t GROUP BY 1": True,
+    "SELECT CAST([v] AS {t}[]) AS o FROM t UNION ALL SELECT [v] AS o FROM t": True,
+    "SELECT [v] AS o FROM t UNION ALL SELECT CAST([v] AS {t}[]) AS o FROM t": False,
+    "SELECT l AS o FROM t UNION ALL SELECT [v] AS o FROM t": True,
+    "SELECT [v] AS o FROM t GROUP BY 1": False,
+    "SELECT o FROM (SELECT [v] AS o FROM t)": False,
+    "SELECT any_value(l) AS o FROM t GROUP BY k": False,
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("t", TYPES)
+def test_a_computed_list_holds_int64_in_the_report_and_the_run(t, engine):
+    """Ruling 675 (#6737): 644's rule for what a list holds. Only a source's list, a constant
+    and a cast keep a narrow type."""
+    if engine == "spark":
+        from spark_session import session
+
+        session()  # skips without pyspark or a JVM
+    v = getattr(pa, TYPES[t])()
+    schema = pa.schema(
+        {"k": pa.int64(), "v": v, "l": pa.list_(v), "ll": pa.list_(pa.list_(v))},
+    )
+    rows = [
+        {"k": 1, "v": 7, "l": [1, None], "ll": [[2], None, []]},
+        {"k": 2, "v": None, "l": [], "ll": []},
+        {"k": 3, "v": -1, "l": None, "ll": None},
+    ]
+    queries = {f"SELECT k, {e.format(t=t)} AS o FROM t": kept for e, kept in LISTS.items()}
+    for query, kept in (queries | {q.format(t=t): kept for q, kept in LIST_STEPS.items()}).items():
+        report = sv.verify(query, tables={"t": schema}, requires={"t": [sv.unique("k")]})
+        declared = report.output["o"].to_pyarrow()
+        inner = declared
+        while pa.types.is_list(inner):
+            inner = inner.value_type
+        assert inner == (v if kept else pa.int64()), query
+        for data in (rows, []):
+            con = sv.connect()
+            con.put("t", pa.Table.from_pylist(data, schema=schema))
+            out = report.run(con, engine, unverified=True)["o"]
+            assert _items(out.type) == _items(declared), query
+            if query.startswith("SELECT k, "):
+                want = _wanted(query, con)
+                assert sorted(map(str, out.to_pylist())) == want, query
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_list_built_in_ibis_holds_int64(engine):
+    t = table()
+    report = sv.verify(t.select(o=ibis.array([t.b]), n=ibis.array([ibis.array([t.a])])))
+    assert report.output["o"].value_type == dt.int64
+    assert report.output["n"].value_type.value_type == dt.int64
+    # Ibis builds a list of constants as it does any other.
+    assert sv.verify(t.select(o=ibis.array([5, 6]))).output["o"].value_type == dt.int64
+    want = {c: t.copy(nullable=True) for c, t in report.output.items()}
+    assert dict(run_types(report, engine)) == want
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_cast_list_is_a_bigint_list_after_an_ibis_step(engine):
+    """The SQL step's plan is `[a]`'s, which is all that the step after it reads."""
+    step = sv.sql("SELECT a, CAST([a] AS TINYINT[]) AS o FROM t", tables={"t": table()})
+    for query, bits in ((step, dt.int8), (step.select("o"), dt.int64)):
+        report = sv.verify(query)
+        assert report.output["o"].value_type == bits
+        assert run_types(report, engine)["o"] == dt.Array(value_type=bits)
+
+
+def _items(t):
+    """The type without the names of the lists' items, which each engine chooses."""
+    return ("list", _items(t.value_type)) if pa.types.is_list(t) else t
+
+
+def _wanted(query, con):
+    import duckdb
+
+    db = duckdb.connect()
+    db.register("t", con.table("t").to_pyarrow())
+    return sorted(str(r[1]) for r in db.execute(query).fetchall())

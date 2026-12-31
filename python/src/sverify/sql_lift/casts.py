@@ -283,6 +283,10 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
             return lf.to(a, t, written=True)
     if a.constant and a.type.is_date() and t.is_timestamp():
         return lf.to(a, t, written=True)  # the timestamp at the date's midnight
+    if t.is_array() and _same(a.type, t):
+        # Only `Lifted.typed_lists` says that the query gives the type (ruling 675, #6737): a
+        # cast in the plan would be one of each element.
+        return E(a.json, t, declared=True)
     narrow = t.is_integer() and t.nbytes < 8 and _same(a.type, t)
     if narrow and not a.gives_type and range_of(a.json, scope) is Range.SOME:
         # `CAST(COALESCE(a, a) AS SMALLINT)` is a SMALLINT, and only the cast says so: a

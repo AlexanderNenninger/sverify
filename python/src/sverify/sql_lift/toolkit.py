@@ -423,7 +423,8 @@ class Column:
     definition (a table's column, an alias as written) (#3116)."""
     declared: bool = False
     """The report gives the column `type`: a table's column, or an output of a
-    SELECT that gives it (`E.gives_type`)."""
+    SELECT that gives it (`E.gives_type`). Of the lists only one that a cast types, which the
+    plan doesn't show (`Lifted.typed_lists`): the checker states the others' type."""
     range: Range = Range.NONE
     """What the checker knows of an integer column's values, or a list's elements (`range_of`)."""
 
