@@ -47,7 +47,7 @@ sources:
             data_type: number(12,2)
 ```
 
-A model that uses a column without a full type is refused. The refusal names the column, and lists every column of the table that lacks one. A model may still select such a column in a CTE and leave it out of its result. Every other type comes from the catalog, and a full type there wins over the YAML's.
+A model that uses a column without a full type is refused. The refusal names the column, and lists every column of the table that lacks one. A model may still select such a column in a CTE and leave it out of its result. Every other type but a timestamp's precision comes from the catalog, and a full type there wins over the YAML's.
 
 This query prints the YAML of a table's numbers. Run it in the table's database, with your schema and table:
 
@@ -59,7 +59,23 @@ WHERE table_schema = 'PUBLIC' AND table_name = 'ORDERS' AND data_type = 'NUMBER'
 ORDER BY ordinal_position
 ```
 
-Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing compares them with the table.
+The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone is read with nanoseconds, Snowflake's default, and few functions of such a column are read. If a source's column has no digits finer than a microsecond, say so with a `data_type` of `timestamp_ntz(6)` or a lower precision:
+
+```yaml
+          - name: placed_at
+            data_type: timestamp_ntz(6)
+```
+
+The proofs are wrong if the column does hold finer digits. Two times that Snowflake tells apart would then be one in the proof, so a test of a model that compares, joins or groups on the column may be reported as proved and still fail. The report names this assumption on each model that reads the column, and gives a test to add to it:
+
+```yaml
+            data_tests:
+              - dbt_utils.expression_is_true: {arguments: {expression: "= cast(placed_at as timestamp_ntz(6))"}}
+```
+
+With this test in place, a run of `dbt build` stops at such a value, and the report no longer names the assumption. If the catalog gives a finer precision than the YAML, a model that uses the column is refused.
+
+Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing else compares them with the table.
 
 ### Contracts
 
@@ -131,6 +147,8 @@ When the proof needs a precondition that no test states, such as a bound that ru
 A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-expectations' set test, which fail on it. `expect_column_values_to_be_null` fails on a non-NULL. A test's `where` config and dbt-expectations' `row_condition` limit the condition to the rows they keep. A test with an argument that sverify-dbt doesn't know, from a later version of a package say, is left to dbt, and the report names the argument.
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
+
+The `unique` test of a hash, such as a key from `dbt_utils.generate_surrogate_key`, isn't proved by a test of the columns it is computed from: two values can have the same hash. Its reason says so, and names those columns where the model has them all. A test of those columns may be proved, but it doesn't replace the key's own.
 
 ## Materializations
 
