@@ -577,7 +577,8 @@ def _check_windows(tree: Any) -> Any:
     the aggregates of `_WINDOWED` with one or without, and `ROWS` frames. Without a frame,
     `SUM` and `COUNT` take the rows up to the current one and its peers, as the shared lift
     does, and `FIRST_VALUE` and `LAST_VALUE` the whole partition, which SQLGlot's dialect
-    writes into the tree. Read `QUALIFY` only beside a window function, without which Snowflake rejects it."""
+    writes into the tree. Read `QUALIFY` only beside a window function, without which
+    Snowflake rejects it."""
     for w in tree.find_all(sge.Window):
         f, spec, ordered = w.this, w.args.get("spec"), w.args.get("order") is not None
         picks = isinstance(f, sge.FirstValue | sge.LastValue)
