@@ -17,6 +17,7 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import re
 import threading
 from collections.abc import (
     Callable,
@@ -1340,9 +1341,10 @@ def check_values_there(
     in it, whose elements are read as rows of their own. A map is a leaf, and a
     time-zoned timestamp gets no range (`typeEnv`).
 
-    With `computed`, each column's type in the proof, the `table` is a query. No stored type
-    holds its values, so integers and decimals are counted against their types too: DuckDB
-    computes the `SUM` of a `BIGINT` as a `HUGEINT`.
+    With `computed`, each column's type in the proof, the `table` is a query, and Ibis's type
+    needn't be the engine's. So each value has to be one of the proof's type: DuckDB computes
+    the `SUM` of a `BIGINT` as a `HUGEINT`, an average of decimals as a double, and a date plus
+    an interval as a timestamp.
 
     Raises:
         UnsupportedError: A value lies outside, or the backend has no form
@@ -1351,34 +1353,52 @@ def check_values_there(
     todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType]]]] = [
         (table, [(c, table[c], (computed or {}).get(c, table[c].type())) for c in columns])
     ]
-    text = ibis.get_backend(table).name == "sqlite"
+    backend = ibis.get_backend(table)
+    text = backend.name == "sqlite"
+    typed = computed is not None and _tells_types(backend)
     while todo:
         rows, values = todo.pop(0)
-        asked: list[tuple[str, str, Any]] = []
+        asked: list[tuple[str, str | None, Any]] = []
         measures: dict[str, Any] = {}
         while values:
             name, x, t = values.pop(0)
             if t.is_struct():
                 values += [(f"{name}.{f}", x[f], t[f]) for f in t.names]  # type: ignore[attr-defined]
-            elif t.is_array():
-                if _ranged_type(t, computed is not None):
+                continue
+            if t.is_array():
+                if computed is not None or _ranged_type(t):
                     items = rows.select(x=x.unnest())
                     todo.append((items, [(f"{name}[]", items.x, t.value_type)]))  # type: ignore[attr-defined]
-            elif what := _ranged_type(t, computed is not None):
+                continue
+            what = _ranged_type(t, computed is not None)
+            if computed is not None and not typed and t.is_decimal():
+                raise UnsupportedError(
+                    f"{name} is computed and has the type {t} in the proof, and sverify can't "
+                    f"see which type {backend.name} computes it in. {_ELSEWHERE}"
+                )
+            if what is None and not (typed and _kinds(t, text)):
+                continue
+            i = len(asked)
+            if typed and _kinds(t, text):
+                kind = x.typeof()
+                measures[f"k{i}"] = kind.min(where=x.notnull())
+                measures[f"l{i}"] = kind.max(where=x.notnull())
+            if what is not None:
                 if what == "numbers":
-                    bad, shown = _outside_type(x, t)
+                    # DuckDB's names give the scale, and SQLite has no decimals.
+                    bad, shown = _outside_type(x, t, named=backend.name in ("duckdb", "sqlite"))
                 else:
                     bad, shown = _outside_there(x, what, text=text)
-                measures[f"n{len(asked)}"] = rows.count(where=bad)
-                measures[f"x{len(asked)}"] = shown.min(where=bad)
-                asked.append((name, what, t))
+                measures[f"n{i}"] = rows.count(where=bad)
+                measures[f"x{i}"] = shown.min(where=bad)
+            asked.append((name, what, t))
         if not asked:
             continue
         try:
             found = rows.aggregate(**measures).to_pyarrow()
         except Exception as e:  # each backend raises its own driver's errors
             raise UnsupportedError(
-                f"sverify could not check on {ibis.get_backend(table).name} that "
+                f"sverify could not check on {backend.name} that "
                 f"{', '.join(f'{name} ({kind})' for name, _, kind in asked)} "
                 "lies in the range its proof takes from the type: "
                 "dates and timestamps in 0001–9999, whole numbers of at most 38 digits"
@@ -1386,19 +1406,73 @@ def check_values_there(
                 f"({e}). Leave the column out, or read the table into sverify.connect()"
             ) from e
         for i, (name, what, kind) in enumerate(asked):
-            if count := found[f"n{i}"][0].as_py():
+            for k in (f"k{i}", f"l{i}"):
+                theirs = found[k][0].as_py() if k in measures else None
+                if theirs and not re.search(_kinds(kind, text), theirs, re.IGNORECASE):
+                    raise UnsupportedError(
+                        f"{name} is computed and has the type {kind} in the proof, and "
+                        f"{backend.name} computes it as {theirs}. {_cast(kind, theirs)}"
+                        f"{_ELSEWHERE}"
+                    )
+            if what is not None and (count := found[f"n{i}"][0].as_py()):
                 example = found[f"x{i}"][0].as_py()
                 if what == "numbers":
                     raise UnsupportedError(
                         f"{name} is computed and has the type {kind} in the proof, and "
-                        f"{count} of its values lie outside that type's range, e.g. {example}: "
-                        f"{ibis.get_backend(table).name} computes in a wider one. If {name} is a "
+                        f"{count} of its values are none of that type, e.g. {example}: "
+                        f"{backend.name} computes in a wider one. If {name} is a "
                         "SUM, it probably passes its type: bound the values it adds up, or cast "
                         "them to a double"
                     )
                 if what == "integers":
                     raise _digits_error(name, count, example)
                 raise _calendar_error(name, what, count, example)
+
+
+_ELSEWHERE = "Leave the column out, or read the tables into sverify.connect()"
+
+
+def _tells_types(backend: Any) -> bool:
+    """Whether `backend` runs `typeof`. Ibis's Polars says that it has it, and refuses it."""
+    try:
+        backend.execute(ibis.literal(1).typeof())
+    except Exception:  # each backend raises its own driver's errors
+        return False
+    return True
+
+
+def _cast(t: dt.DataType, theirs: str) -> str:
+    """How to get a value of the proof's type `t` where the engine computes `theirs`."""
+    if t.is_date() and theirs.lower().startswith(("timestamp", "datetime")):
+        return 'Write `.cast("timestamp").cast("date")` after it. '
+    if t.is_decimal() and theirs.lower().startswith(("double", "float", "real")):
+        return 'Compute it from doubles, with `.cast("float64")` on its inputs. '
+    return ""
+
+
+def _kinds(t: dt.DataType, text: bool) -> str:
+    """The names, as a pattern, that an engine's `typeof` may give a computed value whose type
+    in the proof is `t`; empty for a type without a check. With `text`, SQLite's, which keeps
+    dates as text and booleans as integers."""
+    # Numbers of any width: `_outside_type` decides by the values.
+    if t.is_integer():
+        whole = r"u?(tiny|small|medium|big|huge)?int(eger|\d+)?\b"
+        return rf"^(nullable\()?({whole}|(big)?(decimal|num\w+)(\(\d+, ?0\)|$))"
+    if t.is_decimal():
+        return r"^(nullable\()?((big)?(decimal|num)|u?\w*int)"
+    if t.is_float32():
+        return r"^(nullable\()?(float(4|32)?\b|real)"
+    if t.is_floating():
+        return r"^(nullable\()?(float|double|real)"
+    if t.is_boolean():
+        return "^integer$" if text else r"^(nullable\()?bool"
+    if t.is_string():
+        return r"^(nullable\()?(text|string|(var)?char|character)"
+    if t.is_date():
+        return "^text$" if text else r"^(nullable\()?date(32)?\b"
+    if isinstance(t, dt.Timestamp) and t.timezone is None:
+        return "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz)"
+    return ""
 
 
 def _ranged_type(t: dt.DataType, computed: bool = False) -> str | None:
@@ -1443,18 +1517,22 @@ def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown
 
 
-def _outside_type(x: Any, t: dt.DataType) -> tuple[Any, Any]:
+def _outside_type(x: Any, t: dt.DataType, *, named: bool) -> tuple[Any, Any]:
     """`_outside_there` for a computed number and its type `t` in the proof: an integer's
-    bounds, or a decimal's digits before the point."""
+    bounds, or a decimal's digits before the point, and the digits after it. Where the engine's
+    name for the type gives its scale (`named`), `_kinds` keeps an integer whole."""
     shown = x.cast("string")
+    scale = 0 if t.is_integer() else t.scale or 0  # type: ignore[attr-defined]
+    finer = shown.re_search(rf"\.\d{{{scale}}}\d*[1-9]")
     if t.is_integer():
-        return (x < t.bounds.lower) | (x > t.bounds.upper), shown  # type: ignore[attr-defined]
-    whole = t.precision - (t.scale or 0)  # type: ignore[attr-defined]
+        outside = (x < t.bounds.lower) | (x > t.bounds.upper)  # type: ignore[attr-defined]
+        return (outside if named else outside | finer), shown
+    whole = t.precision - scale  # type: ignore[attr-defined]
     # As in `_outside_there`: a double decides, and the digits where it is the limit itself.
     size, limit = x.cast("float64").abs(), float(10**whole)
-    digits = shown.replace("-", "").split(".")[0].length()
+    digits = shown.replace("-", "").re_replace(r"\..*$", "").length()
     outside = (size > limit) | ibis.ifelse(size == limit, digits > whole, False)
-    return outside, x.cast("float64").cast("string")
+    return outside | finer, x.cast("float64").cast("string")
 
 
 def _field(i: int) -> Any:

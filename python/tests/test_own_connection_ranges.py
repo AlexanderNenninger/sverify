@@ -220,6 +220,15 @@ def wide():
     return con.table("w")
 
 
+def priced():
+    con = ibis.duckdb.connect()
+    con.raw_sql(
+        "CREATE TABLE p AS SELECT range AS id, 1.01::DECIMAL(8, 2) AS m, DATE '2024-01-05' AS d,"
+        " TIMESTAMP '2024-01-05 10:00:00' AS t, 'a' AS name FROM range(3)"
+    )
+    return con.table("p")
+
+
 @sv.transform(ensures=[f"s IS NULL OR s <= {PAST}"])
 def capped(t):
     return t.select("s")
@@ -272,6 +281,91 @@ def test_a_computed_argument_inside_its_types_runs():
     only_s(groups.aggregate(s=w.i.sum(), unused=w.h.sum()))
     only_s(groups.aggregate(s=w.i.collect()))
     only_s(w.mutate(s=w.i * 2))
+
+
+def test_a_value_of_another_type_than_the_proofs_is_refused():
+    """Ibis types these as the proof reads them, and DuckDB computes another type."""
+    w = priced()
+    double = r"decimal\(12, 6\) in the proof, and duckdb computes it as DOUBLE.*float64"
+    with pytest.raises(UnsupportedError, match=double):
+        only_s(w.aggregate(s=w.m.mean()))
+    only_s(w.aggregate(s=w.m.cast("float64").mean()))
+    stamp = 'date in the proof, and duckdb computes it as TIMESTAMP.*cast."date"'
+    for day in (w.d + ibis.interval(days=1), w.d.truncate("M")):
+        with pytest.raises(UnsupportedError, match=stamp):
+            only_s(w.mutate(s=day))
+        only_s(w.mutate(s=day.cast("timestamp").cast("date")))
+
+
+def test_common_computed_columns_run():
+    w = priced()
+    for s in (
+        w.m * w.m,
+        w.m + w.m,
+        w.m / 2,
+        w.id // 2,
+        w.id > 1,
+        w.d.year(),
+        w.t.truncate("D"),
+        w.name.upper(),
+        w.name.length(),
+        ibis.cases((w.id > 1, 1), else_=0),
+        ibis.row_number(),
+        ibis.null("int64"),
+    ):
+        only_s(w.mutate(s=s))
+    for s in (w.id.mean(), w.m.sum(), w.count(), w.name.collect(), w.d.max()):
+        only_s(w.group_by("id").aggregate(s=s))
+
+
+@pytest.mark.parametrize(
+    ("value", "kind", "found"),
+    [
+        ("1.255::DECIMAL(9, 3)", "decimal(9, 2)", "none of that type"),
+        ("1.250::DECIMAL(9, 3)", "decimal(9, 2)", None),
+        ("-0.001::DECIMAL(9, 3)", "decimal(9, 2)", "none of that type"),
+        ("5::BIGINT", "decimal(9, 2)", None),
+        ("5.0::DECIMAL(9, 1)", "int64", r"computes it as DECIMAL\(9,1\)"),
+        ("5::DECIMAL(9, 0)", "int64", None),
+        ("300::BIGINT", "int8", "none of that type"),
+        ("1.5::DOUBLE", "float32", "computes it as DOUBLE"),
+        ("1.5::FLOAT", "float64", None),
+        ("1", "boolean", "computes it as INTEGER"),
+        ("TIMESTAMPTZ '2024-01-01'", "timestamp", "WITH TIME ZONE"),
+        ("[1.5::DOUBLE]", "array<decimal(9, 2)>", r"x\[\] .*DOUBLE"),
+        ("{'a': 1.5::DOUBLE}", "struct<a: decimal(9, 2)>", r"x\.a .*DOUBLE"),
+        ("NULL::DOUBLE", "decimal(9, 2)", None),
+    ],
+)
+def test_a_computed_value_is_one_of_the_proofs_type(value, kind, found):
+    t = table(value)
+    types = {"x": ibis.dtype(kind)}
+    if found is None:
+        sv.engine.check_values_there(t, ["x"], types)
+    else:
+        with pytest.raises(UnsupportedError, match=found):
+            sv.engine.check_values_there(t, ["x"], types)
+
+
+def test_sqlites_dates_are_text_and_its_decimals_doubles():
+    con = ibis.sqlite.connect()
+    con.raw_sql("CREATE TABLE w (id BIGINT, m DECIMAL(8, 2), d DATE, b BOOLEAN)")
+    con.raw_sql("INSERT INTO w VALUES (1, 1.25, '2024-01-01', 1), (NULL, NULL, NULL, NULL)")
+    w = con.table("w")
+    only_s(w.aggregate(s=w.d.max()))
+    only_s(w.mutate(s=~w.b))
+    only_s(w.aggregate(s=w.id.sum()))
+    with pytest.raises(UnsupportedError, match="sqlite computes it as real"):
+        only_s(w.aggregate(s=w.m.sum()))
+
+
+def test_a_backend_that_does_not_tell_its_types_refuses_a_computed_decimal():
+    pl = pytest.importorskip("polars")
+    con = ibis.polars.connect({"w": pl.DataFrame({"id": [1, 2]})})
+    w = con.table("w")
+    only_s(w.aggregate(s=w.id.sum()))
+    with pytest.raises(UnsupportedError, match="can't see which type polars computes it in"):
+        only_s(w.mutate(s=w.id.cast("decimal(9, 2)")))
 
 
 def test_check_requires_false_skips_a_computed_argument():
