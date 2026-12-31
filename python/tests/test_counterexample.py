@@ -7,6 +7,7 @@ preconditions and the transformation breaks the postcondition on DuckDB.
 import json
 import math
 import subprocess
+from collections.abc import Sequence
 
 import ibis
 import ibis.expr.datatypes as dt
@@ -243,7 +244,7 @@ def test_a_candidate_that_raises_is_no_counterexample():
     assert cond.counterexample is None, str(cond.counterexample)
 
 
-def _cast_beside(xs: list[float | None]) -> tuple[dict, dict]:
+def _cast_beside(xs: Sequence[float | None]) -> tuple[dict, dict]:
     """`CAST('bad' AS BIGINT)`, which raises, where some `x` of `xs` has its sign bit set,
     and the condition that the cast is NULL."""
     with p.compiling() as c:
