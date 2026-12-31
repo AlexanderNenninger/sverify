@@ -124,10 +124,13 @@ def test_snowflakes_checker_judges_another_packages_engine_as_sverifys_own(
         report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100], semantics="mydb")
         assert sv.verify(T.select("id")).verdict == "proved"  # it names no engine
         rows = _checker.lean_table("options")["observations"]["mydb"]
-        found.append((report.verdict, routes.verdict(report, "mydb"), rows))
+        answer = dict(routes.verdict(report, "mydb") or {})
+        # Snowflake's checker also names its own engine there; the rest is compared.
+        answer["transfer"] = {e: v for e, v in answer["transfer"].items() if e != "snowflake"}
+        found.append((report.verdict, answer, rows))
     assert found[0] == found[1]
     _, answer, rows = found[0]
-    assert (answer or {})["evidence"] == ("proved" if vouched else "tested")
+    assert answer["evidence"] == ("proved" if vouched else "tested")
     assert any("proved" in (r["row"]["evidence"] or {}) for r in rows) == vouched
 
 
