@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
-from sverify import _lean_tables, routes
+from sverify import routes
 from sverify._checker import run_checker
 from sverify._scan import Scan
 from sverify.engine import written_plan
@@ -24,8 +24,8 @@ KEYS = "ContractCheck.keys_polars_runs_exact"
 
 
 def test_the_entry_names_the_theorems() -> None:
-    assert _lean_tables.exact_runs("polars") == (POST, KEYS)
-    assert _lean_tables.exact_runs("nope") is None
+    assert routes._exact_runs("polars") == (POST, KEYS)
+    assert routes._exact_runs("nope") is None
 
 
 @pytest.fixture

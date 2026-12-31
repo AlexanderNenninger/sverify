@@ -787,7 +787,7 @@ Sverify's words claim no more than these theorems give
      power-of-two literals, which are exact in IEEE arithmetic. Each row
      checks only the result's normal form: for a normal value, an integer
      mantissa below `2⁵³` and at least `2⁵²`. The finish refuses a row that
-     fails. `test_the_split_is_frexp` compares the split with `frexp` at
+     fails, inserted or deleted. `test_the_split_is_frexp` compares the split with `frexp` at
      every power of two and its predecessor on DuckDB, Polars and Spark.
   2. The limbs, read back for the touched groups, are the integer
      (`Σ v · 2^(32 j)`). This holds while a group has fewer than `2⁴¹`
