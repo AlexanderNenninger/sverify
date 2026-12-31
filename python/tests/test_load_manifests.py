@@ -718,7 +718,7 @@ def test_a_changed_manifest_is_one_of_another_seal(log: Path, engines) -> None:
     def changed(engine: str, **made: str) -> str | None:
         manifests = {e: {"package": None, "seal": seal} for e, seal in made.items()}
         report: Any = SimpleNamespace(_checker={"manifests": manifests} if made else {})
-        return routes.manifest_changed(report, engine)
+        return routes.outdated(report, engine)
 
     engines(mydb=_named("mydb"), broken=_named("broken", refused="no"))
     assert changed("mydb", mydb="seal-mydb") is None

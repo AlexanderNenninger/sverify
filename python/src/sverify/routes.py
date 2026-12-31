@@ -960,7 +960,7 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     return (report._engines or {}).get(engine)
 
 
-def manifest_changed(report: Report, engine: str) -> str | None:
+def outdated(report: Report, engine: str) -> str | None:
     """Why the report's answers on `engine` no longer count (ruling 689), or None: they
     come from the manifest the report names by its seal, and another one is loaded now,
     or one where there was none, or none where there was one. The portable verdict and the
@@ -1910,7 +1910,7 @@ def choose(
                 suggested=cap.suggested if cap else {},
             )
         return refuse(not_verified(report))
-    if (changed := manifest_changed(report, e)) is not None:
+    if (changed := outdated(report, e)) is not None:
         return refuse(changed)
     rerun_evidence: Evidence | None = None
     if reproducible is not None:
