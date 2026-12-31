@@ -668,7 +668,7 @@ class _Lift:
                     raise SqlUnsupported(
                         f"{c.table}.{c.name} has the type {c.type.copy(nullable=True)}, which "
                         "can't be carried from the left side of a FULL JOIN",
-                        hint="leave the column out of this SELECT",
+                        hint="drop the column from this SELECT",
                         construct="FULL JOIN",
                     )
         kept = [i for i in range(len(scope)) if i not in opaque]
