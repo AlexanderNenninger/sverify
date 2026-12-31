@@ -246,7 +246,7 @@ Where several ranges would do, the report shows one of them. For
   ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
   On Spark, sverify refuses an as-of join below a value the report assumes, such
   as a `SUM` it can't bound, unless the right side declares `(by, on)` unique.
-  Otherwise the check of that value and the run may match other rows
+  Without that declaration, the check of that value and the run may match other rows
   ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). With
   the right key, each left row matches one right row, and the report is
   deterministic

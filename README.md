@@ -31,8 +31,7 @@ project's tests and contracts ([sverify-dbt](dbt/README.md)), runs as a CI
 check and a pre-commit hook ([the command line](docs/how-to-command-line.md)),
 and verifies Ibis and SQL transforms before they reach DuckDB, Polars or Spark.
 It aims to cut the 3 a.m. pages over an unexpected NULL and the afternoons
-spent finding out why two engines disagree, so that the next team can trust the
-tables you hand them.
+spent finding out why two engines disagree.
 
 Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn't depend on it yet, as the API will change (sometimes drastically) between minor releases. It describes each engine as observed at pinned versions, without certifying or ranking it, and isn't affiliated with any engine's project or vendor.
 
