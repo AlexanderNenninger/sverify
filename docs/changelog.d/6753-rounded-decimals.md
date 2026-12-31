@@ -8,3 +8,7 @@ and for a cast to the decimal type that Ibis already gave the value but for its 
 decimal on every engine. On Spark, this needs a decimal of at most 18 digits. A list of such values, as `collect()`
 builds, is refused, since Ibis takes its elements for decimals: collect `(t.d + t.f).cast("float64")`. `pivot_longer`
 casts them to the decimal, as Ibis's SQL does.
+
+`pivot_longer` rounds the values to the decimal type that Ibis gives the column, as Ibis's SQL does. A product, such as
+`t.d * t.d` of a `decimal(5, 2)`, was 1.5625 where Ibis gives 1.56, in a proved report
+([#6782](https://github.com/AlexanderNenninger/sverify/issues/6782)). To keep its places, cast it to a wider decimal first.

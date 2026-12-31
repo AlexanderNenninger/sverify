@@ -134,7 +134,9 @@ and the nodes are always recomputed (#4294). A node that also reads a source
 whose old rows can go, such as `from_query`, then stops if a stored row isn't in
 the new result ([what a source forgets](how-to-custom-io.md#sources-whose-old-rows-are-purged)).
 `refresh(audit=True)` also compares the batch with the new snapshot and
-each node with a recompute, each before its own commit (`AuditError`). The first audit after a restart
+each node with a recompute, each before its own commit (`AuditError`). Where sverify keeps
+a source's rows itself, as for a source of your own, it keeps only the columns that the node
+and its preconditions read, and compares those. The first audit after a restart
 compares the rows that the sink stored too. Where the files of the version they were computed from are
 gone, it can't, and the report says so; the node is recomputed from the new version.
 
@@ -450,7 +452,7 @@ example, `requires amount_cents >= 0 (Delta constraint, trusted)`.
 Where the metadata contradicts itself, such as a NOT NULL column whose
 files count a NULL, it proves nothing, and every precondition is checked on
 the data. With `refresh(audit=True)`, the preconditions the metadata proved
-are checked on the data too, and a violation fails the audit
+are checked on every row of the table too, and a violation fails the audit
 ([the trusted base](trusted-base.md#the-trusted-parts-in-detail)).
 
 Iceberg tables with equality deletes are read by DuckDB, Polars and Spark,

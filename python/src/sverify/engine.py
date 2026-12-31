@@ -1004,28 +1004,14 @@ def run_plan(
     return cast(pa.Table, out)  # a table the engine holds only with `keep`, the internal runner's
 
 
-#: The `Rel` kinds of Substrait's protobuf JSON.
-REL_KEYS = frozenset({
-    "read", "filter", "fetch", "aggregate", "sort", "join", "project", "set", "cross",
-    "reference", "window", "extensionSingle", "extensionMulti", "extensionLeaf",
-})  # fmt: skip
+def _same_slots(written: str, plan_json: str) -> bool:
+    """Whether the marks of `plan_json` are for the slots of `written` too (`same_slots`)."""
+    from sverify.sql.core._base import Unsupported, read_plan, same_slots
 
-
-def _shape(plan_json: str) -> list[tuple[str, int]]:
-    """A plan's relations in order, each with its measures' count: what a
-    plan's marks (`Rel.marks`) are matched against node by node."""
-    out: list[tuple[str, int]] = []
-    stack: list[Any] = [json.loads(plan_json)]
-    while stack:
-        n = stack.pop()
-        if isinstance(n, dict):
-            for k, v in n.items():
-                if k in REL_KEYS:
-                    out.append((k, len(v.get("measures", ())) if isinstance(v, dict) else 0))
-            stack.extend(reversed(list(n.values())))
-        elif isinstance(n, list):
-            stack.extend(reversed(n))
-    return out
+    try:
+        return same_slots(read_plan(json.loads(written)), read_plan(json.loads(plan_json)))
+    except Unsupported:
+        return False
 
 
 def _refuse_unbound_context(con: Connection, plan_json: str) -> None:
@@ -1088,7 +1074,7 @@ def _run_plan(
     if (
         unchecked is not None
         and "unchecked" in inspect.signature(runner.run).parameters
-        and (written == plan_json or _shape(written) == _shape(plan_json))
+        and (written == plan_json or _same_slots(written, plan_json))
     ):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes

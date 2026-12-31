@@ -24,7 +24,8 @@ default, and the refresh commits nothing. To choose otherwise, set
   reason, and the node runs on the others.
 - `"hold"` commits nothing for the batch and holds the node at its
   versions. The next refresh reads the batch again, so a fix upstream lets it
-  through.
+  through. If the sink's write failed at the refresh before, a held refresh
+  writes that earlier batch.
 - `"error"` is the default.
 
 A run-time check of the plan that fires on a batch holds the node the same

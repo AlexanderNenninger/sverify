@@ -1629,9 +1629,20 @@ def content_digest(table: pa.Table) -> str:
 
 
 class ResumeRefused(PostconditionError):
-    """Stored rows break a guarantee their record doesn't carry (ruling 474), or hold a
-    column as another kind of value than the node gives (#5575): the node neither resumes
+    """Stored rows can't be gone on from: they hold a column as another kind of value than the
+    node gives (#5575), or break a guarantee (`StoredRowsBreak`). The node neither resumes
     nor recomputes over them."""
+
+
+class StoredRowsBreak(ResumeRefused):
+    """Stored rows break `broken`, one of the `guarantees` their record doesn't carry (ruling
+    474, N1). The sources may have corrected them since, so a node that starts is computed
+    again, and stops with this only where it may not replace them or gives such rows itself
+    (ruling 676)."""
+
+    def __init__(self, message: str, broken: Condition, guarantees: list[Condition]) -> None:
+        super().__init__(message)
+        self.broken, self.guarantees = broken, guarantees
 
 
 @dataclass
@@ -2989,25 +3000,33 @@ class IncrementalView:
         carry (ruling 474, N1). The rows may hold final buckets an earlier
         contract retired, which no precondition of this one bounds, so a new
         guarantee is proved of the live source only. A row that breaks one
-        refuses the resume; nothing is written. A guarantee the record
+        refuses the resume (`StoredRowsBreak`); nothing is written. A guarantee the record
         carries runs no check. It carries none about the table as a whole but a
         key, so another one that is in `resting` is checked (ruling 628)."""
         if stored.contract is None:
             return
         schema = self.table.schema()
         whole = [c for c in self.resting if _retention.whole(c) and not isinstance(c, Unique)]
-        for c in [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]:
+        lacks = [*stored.contract._unrecorded(self.guarantees, self.not_null, schema), *whole]
+        for c in lacks:
             if not violations(self.table, c, self.check_engine):
                 continue
             rows = violating_rows(self.table, c, limit=1)
             row = f" such as {rows.to_pylist()[0]}" if rows is not None and rows.num_rows else ""
-            raise ResumeRefused(
+            out = "Keep the guarantee out of `ensures`"
+            if not any(c is g for g in self.guarantees):
+                out = (
+                    "The guarantee isn't in the node's `ensures`: it follows from a precondition "
+                    "before it. Go back to the earlier conditions"
+                )
+            raise StoredRowsBreak(
                 f"{self.name}'s stored rows at {stored.location} break {label(c)}{row}, "
                 "which their record doesn't carry: the contract changed over rows it "
                 "doesn't bound, such as final buckets retired earlier or rows that a "
-                "source no longer returns. Keep the "
-                "guarantee out of `ensures`, or write the node to a new sink; nothing "
-                "was written"
+                f"source no longer returns. {out}, or write the node to a new sink; nothing "
+                "was written",
+                broken=c,
+                guarantees=lacks,
             )
 
     def _resting(self, stored: Stored) -> list[Condition]:
@@ -5846,7 +5865,9 @@ class Pipeline:
             self.requires.setdefault(t, []).extend(new)
 
     @contextmanager
-    def _bound(self, t: str, name: str, rows: pa.Table | None = None) -> Iterator[ir.Table]:
+    def _bound(
+        self, t: str, name: str, rows: pa.Table | Native | None = None
+    ) -> Iterator[ir.Table]:
         """Table `t`, or the plain `rows` of it, bound where a checked plan
         reads it as `name`: the pipeline's connection where that is `t` as
         it is, else an overlay holding the rows under `name` alone. The plan
@@ -5887,7 +5908,7 @@ class Pipeline:
     def _discharge(
         self,
         t: str,
-        rows: pa.Table | None,
+        rows: pa.Table | Native | None,
         conds: Sequence[Condition],
         facts: Sequence[Fact] | None,
         what: str,
@@ -6245,7 +6266,10 @@ class Pipeline:
 
         With `audit`, the batch is compared with the new snapshots and every
         view with its recomputation on the new tables, before anything is
-        committed (`AuditError`): a mismatch changes nothing. A view that
+        committed (`AuditError`): a mismatch changes nothing. The preconditions
+        on rows are checked on each table in full. A wrong value in a column that no
+        view or precondition reads isn't found where the pipeline keeps the rows
+        itself: it leaves that column out. A view that
         resumed from a sink is compared first, before its first batch, with
         its recomputation on the tables as they are (`Stored`).
 
@@ -6533,6 +6557,7 @@ class Pipeline:
             raise
         else:
             if audit:
+                self._audit_rules(pending.new_tables, snapshot_facts)
                 self._audit(pending)
         finally:
             self.latest = seen
@@ -6733,6 +6758,20 @@ class Pipeline:
         self.table_ids = ids
         self.kept, self.quarantined, self.digested = kept, quarantined, digested
 
+    def _audit_rules(
+        self,
+        new_tables: Mapping[str, pa.Table | Native],
+        facts: Mapping[str, Sequence[Fact]],
+    ) -> None:
+        """Check each source's row conditions and row caps on every row it has after the batch,
+        also those that the table's metadata proved (ruling 380), then or at an earlier refresh
+        that wasn't audited (#5916). `facts` are those of the new snapshots."""
+        for t, conds in self.requires.items():
+            if checked := [c for c in conds if not isinstance(c, Unique | ArrivesWithin)]:
+                known = facts[t] if t in facts else table_facts(self.con.table(t))
+                with audited(True):
+                    self._discharge(t, new_tables.get(t), checked, known, f"row(s) of {t}")
+
     def _audit(self, pending: _Commit) -> None:
         """Compare every view's new state with its recomputation on the new
         tables, before the commit."""
@@ -6902,8 +6941,7 @@ class Pipeline:
                 first, marks = self._first_watermarks(t, table)
             arrived += first
             latest |= marks
-        with audited(audit):
-            found = arrived + self._check_batch(changes, new_tables, facts or {}, compared)
+        found = arrived + self._check_batch(changes, new_tables, facts or {}, compared)
         assumed: dict[str, str] = {}
         for v in self._views:
             if v.assumed and set(v.tables) & set(changes):

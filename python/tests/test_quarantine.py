@@ -17,6 +17,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
@@ -345,6 +346,85 @@ def test_hold_over_a_static_source_written_to_a_sink_commits_nothing(tmp_path):
     assert r.outcome == "held" and r[node.name].held is not None
     assert DeltaTable(str(tmp_path / "paid")).version() == versions
     assert bag(node.to_arrow()) == Counter({(1, 30): 1})
+
+
+@pytest.mark.parametrize("restarts", [False, True])
+def test_a_held_batch_writes_nothing_of_a_node_that_reads_the_clock(tmp_path, restarts):
+    """#5926: such a node's sink is replaced at every refresh, a held one too."""
+    path = str(tmp_path / "stamped")
+    orders = StaticSource(table([(1, 30)]), name="orders")
+
+    @sv.transform(requires={"orders": [_.amount >= 0]}, on_violation="hold")
+    def stamped(orders):
+        return orders.mutate(at=ibis.now())
+
+    def job():
+        return orders.pipe(stamped).write(DeltaSink(path))
+
+    node = job()
+    node.refresh()
+    version, (before,) = DeltaTable(path).version(), node.to_arrow().to_pylist()
+    for bad in (-5, None):
+        orders.apply(Changes(inserts=table([(2, bad)])))
+        if restarts:
+            node = job()
+        r = node.refresh()
+        assert r.outcome == "held" and r.nodes[0].write is None
+        assert DeltaTable(path).version() == version
+        orders.apply(Changes(deletes=table([(2, bad)])))
+    assert node.refresh().outcome == "ok"
+    assert DeltaTable(path).version() > version
+    (after,) = node.to_arrow().to_pylist()
+    assert after["at"] > before["at"] and after | {"at": 0} == before | {"at": 0}
+
+
+def test_a_held_batch_writes_what_the_refresh_before_failed_to_write(tmp_path, monkeypatch):
+    path = str(tmp_path / "paid")
+    orders = StaticSource(table([(1, 30)]), name="orders")
+    node = orders.pipe(make(policy="hold")).write(DeltaSink(path))
+    node.refresh()
+    orders.apply(Changes(inserts=table([(2, 5)])))
+
+    def stop(*_args, **_kw):
+        raise OSError("stopped")
+
+    with monkeypatch.context() as m:
+        m.setattr(DeltaSink, "_write", stop)
+        with pytest.raises(OSError, match="stopped"):
+            node.refresh()
+    orders.apply(Changes(inserts=table([(3, -5)])))
+    written = []
+    for _again in range(2):
+        r = node.refresh()
+        assert r.outcome == "held"
+        written.append(r.nodes[0].write is not None)
+        assert bag(DeltaTable(path).to_pyarrow_table()) == Counter({(1, 30): 1, (2, 5): 1})
+    assert written == [True, False]
+
+
+@pytest.mark.parametrize("bad", [-5, None])
+@pytest.mark.parametrize("now", [[(1, 30), (2, 5)], [(1, 30), (2, -7)], []])
+def test_a_new_rule_holds_only_on_the_rows_the_source_has_now(tmp_path, bad, now):
+    """#5963: a job restarted with a stricter rule was held by a row of the version that its
+    sink recorded, although the source had corrected it since."""
+    src, out = str(tmp_path / "orders"), str(tmp_path / "paid")
+
+    def job(rule):
+        @sv.transform(requires={"orders": rule}, on_violation="hold")
+        def paid(orders):
+            return orders.select("id", "amount")
+
+        return DeltaSource(src, name="orders").pipe(paid).write(DeltaSink(out))
+
+    write_deltalake(src, table([(1, 30), (2, bad)]))
+    assert job([_.id > 0]).refresh().outcome == "ok"
+    write_deltalake(src, table(now), mode="overwrite")
+    corrected = (2, -7) not in now
+    for _restart in range(2):
+        r = job([_.id > 0, _.amount >= 0]).refresh()
+        assert r.outcome == ("ok" if corrected else "held")
+        want = now if corrected else [(1, 30), (2, bad)]
+        assert bag(DeltaTable(out).to_pyarrow_table()) == Counter(want)
 
 
 def test_hold_on_the_first_load_leaves_downstream_waiting(tmp_path):

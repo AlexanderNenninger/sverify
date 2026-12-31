@@ -23,9 +23,11 @@ from sverify import _decimals, _decorrelation
 from sverify._plan_read import function_names
 from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import (
+    BARE_DECIMAL,
     AsIbis,
     Exprs,
     _common_exact,
+    _definition,
     _field_exact,
     _sort_key,
     at_types,
@@ -334,7 +336,7 @@ def _pivoted(v: Any, to: Any) -> Any:
     if not (to.is_decimal() and t.is_decimal() and untyped(v) is None):
         # Not `.cast`, which drops a cast to Ibis's type of `v` (#6753).
         return ops.Cast(v, to)
-    places = 3 if to.scale is None else to.scale  # DuckDB's default type is DECIMAL(18, 3)
+    places: Any = BARE_DECIMAL.scale if to.scale is None else to.scale
     if t.scale != places:
         digits = min(t.precision - t.scale + 1 + places, _decimals.MAX_DIGITS)
         v = ops.Cast(v, dt.Decimal(digits, places))
@@ -727,19 +729,8 @@ def _set_op(op: Any) -> Json:
 
 
 def _fill_null(op: Any) -> Json:
-    # Ibis's rewrite (`fill_null_to_select`): COALESCE each column with its
-    # replacement; a scalar replaces in every nullable column.
-    if isinstance(op.replacements, Mapping):
-        mapping = op.replacements
-    else:
-        mapping = {n: op.replacements for n, t in op.parent.schema.items() if t.nullable}
-    x = Exprs({op.parent: 0})
-    exprs = []
-    for name in op.parent.schema.names:
-        col = ops.Field(op.parent, name)
-        value = mapping.get(name)
-        exprs.append(x(col if value is None else ops.Coalesce((col, value))))
-    return select(rel(op.parent), len(op.parent.schema), exprs)
+    x, names = Exprs({op.parent: 0}), op.schema.names
+    return select(rel(op.parent), len(names), [x(_definition(op, n)) for n in names])
 
 
 def _memtable(op: Any) -> Json:

@@ -90,6 +90,7 @@ from sverify.incremental import (
     Pipeline,
     ResumeRefused,
     Stored,
+    StoredRowsBreak,
     VersionedSource,
     _as_arrow,
     _checked_text,
@@ -872,15 +873,20 @@ class Node:
                 self._stage = None
             return out
         stage = self._stage
+        stage.owed |= out.held is None
         if out.report is not None:
             out.quarantine += out.report.quarantine
         held = stage.pipe.quarantined
         out.quarantined = sum(q.total for q in held.values())
-        if target is not None and (held or stage.pipe.seed):
+        asides = target is not None and bool(held or stage.pipe.seed)
+        if target is not None and asides:
             # Without a rule that sets rows aside, those of an earlier one leave the table.
             out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
+        if not stage.owed:
+            return out  # held: only what an earlier refresh failed to write is written (#5926)
+        if target is not None and asides:
             _write_quarantine(self, stage, target, stage.pipe.aside_since_sink())
         if sink is not None:
             out.write = sink._commit()
@@ -893,6 +899,7 @@ class Node:
         stage.pipe.release()
         # After the write: a sink keeps the buckets the state drops.
         out.retention = self._stage.pipe.retire()
+        stage.owed = False
         return out
 
     def _start(
@@ -1889,6 +1896,8 @@ class _Stage:
         """The node's quarantine table and its record, as last read or written."""
         self.aside_held: dict[str, Quarantined] | None = None
         """The rows that this stage last wrote there, or found there."""
+        self.owed = False
+        """Whether a refresh brought the stage to a state that isn't all written yet."""
 
     @staticmethod
     def build(
@@ -1925,9 +1934,15 @@ class _Stage:
             try:
                 at_record = {**versions, **stored.sources}
                 stage = _Stage._load(node, leaves, at_record, engine, stored, target=target)
-            except (Held, ResumeRefused, AuditError):
+            except StoredRowsBreak as e:
+                try:  # the sources may have corrected them since (#6763, ruling 676)
+                    return _Stage.build(node, leaves, versions, engine, sink, target, audit, gone=e)
+                except SinkKept:  # the sink may have the only copy of them
+                    raise e from None
+            except (ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
+                # A row of then may break a rule of now, and be corrected since (#5963).
                 gone = e
             else:
                 assert sink is not None
@@ -1953,13 +1968,23 @@ class _Stage:
                 # A table: the engine speaks of the read that failed. A source says it itself.
                 says = f"{lost} no longer keeps v{stored.sources[lost]}, which the sink recorded"
             why = f"could not resume from {stored.location}: {says}"
-        if found is not None and sink is not None and why is not None and not moved:
+            if isinstance(gone, StoredRowsBreak):
+                why = f"its stored rows break {label(gone.broken)}, which their record doesn't have"
+        # Its own record would bring rows back that break a guarantee.
+        own = not moved and not isinstance(gone, StoredRowsBreak)
+        if found is not None and sink is not None and why is not None and own:
             caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
             if isinstance(caught, _Stage):
                 caught.view.resumed = f"{caught.view.resumed}, and caught up from its own record"
                 return caught
             why = f"{why}; {caught}" if caught else why
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        if isinstance(gone, StoredRowsBreak):
+            from sverify.report import violations
+
+            view = stage.view
+            if any(violations(view.table, c, view.check_engine) for c in gone.guarantees):
+                raise gone  # a source says of its rows what doesn't hold of them
         if sink is None:
             return stage
         if found is None:

@@ -3376,9 +3376,23 @@ class _Parser:
                 raise WriterUnsupported(
                     "a lambda that reads more than its element is not supported"
                 )
-        # What a `transform`'s elements are isn't kept: nothing here asks for it.
         kind: LeanKind = "bool" if name in ("any_match", "all_match") else Lst("other")
+        if name == "filter" and lists:
+            kind = lean_expr_kind(lists[0], cols.lean)
+        elif name == "transform" and lists:
+            kind = Lst(self.body_kind(args[-1]))
         return self.no_sql("lambdas have no SQL form yet (#348)", tuple(lists), kind)
+
+    def body_kind(self, j: Any) -> LeanKind:
+        """The kind of what the lambda `j` gives for an element, which a cast or a sum of it
+        asks for (#6738): its body's, with its parameters as the columns."""
+        fn = _field(j, "lambda") or {}
+        params = [_type_kinds(t) for t in _arr(_field(fn, "parameters") or {}, "types")]
+        cols = _Cols([lean for lean, _sql in params], [sql for _lean, sql in params])
+        try:
+            return lean_expr_kind(self.expr(_req(fn, "body"), cols), cols.lean)
+        except Unsupported:  # such as a TRY_CAST to a decimal
+            return "other"
 
     def expr(self, j: Any, cols: _Cols) -> Expr:
         """`parseExpr`."""
@@ -5646,6 +5660,30 @@ def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
 
     walk(r, marks)
     return out
+
+
+def same_slots(a: Rel, b: Rel) -> bool:
+    """Whether `a` and `b` have the same nodes, each with as many slots, so that the marks
+    which fit one (`unchecked_slots`) name the same slots in the other. It compares the
+    model's nodes: one JSON `project` is an `Emit`, or an `Emit` of a `Project` (#6768). A
+    measure of another function, or with a filter of its own, has another slot."""
+    todo = [(a, b)]
+    while todo:
+        x, y = todo.pop()
+        match x, y:
+            case Project(exprs=es), Project(exprs=fs):
+                same = len(es) == len(fs)
+            case Aggregate(measures=ms), Aggregate(measures=ns):
+                same = [(m.fn, m.filter is None) for m in ms] == [
+                    (n.fn, n.filter is None) for n in ns
+                ]
+            case _:
+                same = type(x) is type(y)
+        below = inputs(x), inputs(y)
+        if not same or len(below[0]) != len(below[1]):
+            return False
+        todo += zip(*below, strict=True)
+    return True
 
 
 ORD = "o"

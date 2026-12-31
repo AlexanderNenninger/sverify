@@ -22,7 +22,7 @@ import ibis.expr.operations as ops
 import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
-from sverify import _decimals, _functions
+from sverify import _decimals, _enums, _functions
 from sverify._unsupported import DECIMAL_MOD_38
 from sverify.ibis_substrait._constructs import class_construct, op_construct, op_label
 from sverify.plan_json import (
@@ -413,6 +413,15 @@ def _definition(rel: Any, name: str) -> Any:
     if isinstance(rel, ops.TableUnnest) and name == rel.column_name:
         # Its `values` hold the list under this name.
         return ops.Unnest(rel.column)
+    if isinstance(rel, ops.FillNull):
+        # Ibis's rewrite (`fill_null_to_select`): a scalar replaces in every nullable column.
+        value: Any = rel.replacements
+        if isinstance(value, Mapping):
+            value = value.get(name)
+        elif not rel.parent.schema[name].nullable:
+            value = None
+        column = ops.Field(rel.parent, name)
+        return column if value is None else ops.Coalesce((column, value))
     for attr in ("values", "groups", "metrics"):
         v = getattr(rel, attr, None)
         if v is not None and name in v:
@@ -763,6 +772,72 @@ def refuse_nested(op: Any, *elements: Any) -> None:
         )
 
 
+#: The type of a constant without its own in Ibis's SQL: DuckDB's default decimal (IB-25).
+BARE_DECIMAL = dt.Decimal(18, 3)
+
+
+def _at_sql_type(op: Any, kwargs: Any) -> Any:
+    """`op`, a node of an expression whose operands are `kwargs`, at its type in Ibis's SQL on
+    DuckDB where the plan reads a decimal at another one: the default type of a constant
+    without its own (IB-25), a `TINYINT` for a sign, a double for a mean (IB-20) and the places
+    of the finest bound for a clip."""
+    windowed = isinstance(op, ops.WindowFunction) and isinstance(op.func, ops.Mean)
+    # A window takes no cast for its function, and a mean is a double whatever it is of.
+    new = op.__recreate__(kwargs) if kwargs and not windowed else op
+    if isinstance(op, ops.FillNull):
+        # It holds its constants as plain values.
+        names: Any = op.schema
+        filled = {n: _definition(new, n) for n in names}
+        return ops.Project(
+            new.parent,
+            {
+                n: ops.Coalesce((v.arg[0], _at_sql_type(v.arg[1], None)))
+                if isinstance(v, ops.Coalesce)
+                else v
+                for n, v in filled.items()
+            },
+        )
+    if not isinstance(op, ops.Value) or not op.dtype.is_decimal() or not exact(op).is_decimal():
+        return new
+    to: Any = None
+    match new:
+        case ops.Literal(value=v) if v is not None and op.dtype.precision is None:
+            to = BARE_DECIMAL
+        case ops.Sign():
+            to = dt.Decimal(1, 0)
+        case ops.Mean() | ops.WindowFunction(func=ops.Mean()):
+            to = dt.float64
+        case ops.Clip():
+            bounds = [b for b in (new.lower, new.upper) if b is not None]
+            return AsIbis(ops.Least((new.arg, *bounds)), op.dtype)
+    return new if to is None else AsIbis(ops.Cast(new, to), op.dtype)
+
+
+def refuse_text(op: Any) -> None:
+    """Refuse the text of a decimal, or of a list of them, that has other decimal places in
+    Ibis's SQL (`_at_sql_type`): `sign` gives `'1.00'` in the plan and `'1'` there (#6774)."""
+    if isinstance(op, ops.ArrayIndex):
+        op = op.arg
+    if op.dtype.is_array():
+        for n in op.find(lambda n: isinstance(n, ops.Value) and n.dtype.is_array()):
+            for a in n.__args__:
+                for e in a if isinstance(a, tuple) else (a,):
+                    if isinstance(e, ops.Value) and e.dtype.is_decimal():
+                        refuse_text(e)
+        return
+    if not (t := exact(op)).is_decimal() or (there := op.replace(_at_sql_type)) == op:
+        return
+    if untyped(there) is None and (u := exact(there)).is_decimal() and u.scale == t.scale:
+        return
+    raise ProducerUnsupported(
+        "the text of a decimal that Ibis's SQL on DuckDB computes at another type is not supported",
+        "cast the number to a decimal type of your choice first, other than the one Ibis gives "
+        'it, such as .cast("decimal(18, 2)")',
+        construct="CAST",
+        issue=6774,
+    )
+
+
 def _unary(name: str) -> Callable[[Exprs, Any], Json]:
     return lambda x, op: call(name, [x(op.arg)])
 
@@ -866,6 +941,63 @@ def _undeclared(v: Any) -> bool:
     return v.dtype.is_floating() and (t.is_decimal() or v.dtype.is_float32() and t.is_float64())
 
 
+def returned_as_interval(v: Any) -> bool:
+    """Whether the engines return the interval `v` as one: it's the time between two
+    timestamps, or taken from such values alone. The plan computes every other interval as an
+    integer, its microseconds."""
+    todo, seen = [v], set()  # a list, not recursion: a pipeline may have hundreds of steps
+    while todo:
+        if (v := todo.pop()) in seen:
+            continue
+        seen.add(v)
+        match v:
+            case ops.TimestampDiff():
+                of = None
+            case ops.Field(rel=rel, name=name):
+                parent = getattr(rel, "parent", None)
+                if (value := _definition(rel, name)) is not None:
+                    of = [value]
+                elif isinstance(rel, ops.Set):
+                    of = [ops.Field(rel.left, name), ops.Field(rel.right, name)]
+                elif isinstance(parent, ops.Relation) and name in parent.schema:
+                    of = [ops.Field(parent, name)]
+                else:
+                    of = []
+            case ops.ScalarSubquery():
+                schema: Any = v.rel.schema
+                of = [ops.Field(v.rel, schema.names[0])]
+            case ops.WindowFunction(func=func):
+                of = [func]
+            case ops.NullIf(arg=arg):
+                of = [arg]
+            case _:
+                of = [
+                    a for a in v.__children__ if isinstance(a, ops.Value) and a.dtype.is_interval()
+                ]
+        if of is None:
+            continue
+        if not of:
+            return False
+        todo += of
+    return True
+
+
+def _refuse_integer_intervals(op: Any) -> None:
+    """Refuse an output column that Ibis types an interval and that a run would return as an
+    integer (#6739), and one that holds intervals in a list, which are integers too."""
+    for name, t in op.schema.items():
+        if t.is_interval() and returned_as_interval(ops.Field(op, name)):
+            continue
+        if _enums.holds(t, lambda x: x.is_interval()):
+            raise ProducerUnsupported(
+                f"an output column that holds an interval, {name}, is not supported unless it is "
+                "the time between two timestamps",
+                hint="select a number of one unit in its place, such as n for n.as_interval('D'), "
+                'or b.delta(a, unit="day") for the days between two dates',
+                construct="INTERVAL",
+            )
+
+
 def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
@@ -881,6 +1013,7 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     try:
         with compiling(semantics) as compiler:
             op: Any = expr.op()
+            _refuse_integer_intervals(op)
             return plan(compiler, _at_schema(op), list(op.schema.names))
     finally:
         _TYPES.reset(memo)
