@@ -17,6 +17,7 @@ import pytest
 
 import sverify as sv
 from sverify.engine import put_table
+from sverify.errors import UnsupportedError
 from sverify.incremental import Pipeline
 from sverify.io import Changes
 from sverify.plan_json import Unsupported
@@ -72,7 +73,7 @@ def test_a_hugeint_of_more_than_38_digits_is_refused(engine, value):
     """#6872: the proofs give a `DECIMAL(38, 0)` 38 digits, and a HUGEINT holds more."""
     con = sv.connect(engine)
     con.put("t", hugeints("5::HUGEINT"))
-    with pytest.raises(Unsupported, match=rf"^h holds integers of more .*\(1, e\.g\. {value}\)"):
+    with pytest.raises(UnsupportedError, match=rf"^h holds integers .*\(1, e\.g\. {value}\)"):
         con.put("t", hugeints(f"('{value}')::HUGEINT"))
     assert con.rows("t") == [(1, 5)]
 
@@ -96,7 +97,7 @@ def test_a_hugeint_of_38_digits_runs(engine, value):
     ],
 )
 def test_a_nested_hugeint_of_more_than_38_digits_is_refused(value, path):
-    with pytest.raises(Unsupported, match=rf"^{re.escape(path)} holds integers of more"):
+    with pytest.raises(UnsupportedError, match=rf"^{re.escape(path)} holds integers of more"):
         sv.connect().put("t", hugeints(value))
 
 
@@ -105,9 +106,55 @@ def test_a_hugeint_that_an_in_place_update_inserts_is_refused_and_nothing_change
     con.put("t", hugeints("5::HUGEINT"))
     pipe = Pipeline(con, "duckdb")
     view = pipe.view("v", WHOLE.select("k", "h"))
-    with pytest.raises(Unsupported, match="h holds integers of more"):
+    with pytest.raises(UnsupportedError, match="h holds integers of more"):
         pipe.apply({"t": Changes(inserts=hugeints(f"('{10**38}')::HUGEINT", 2))})
     assert view.rows() == [(1, 5)]
+
+
+@pytest.mark.parametrize("statistics", [True, False])
+def test_a_scan_with_a_hugeint_of_more_than_38_digits_is_refused(tmp_path, statistics):
+    """A Parquet writer stores all 39 digits under `DECIMAL(38, 0)`. The files' statistics
+    decide where they are there, and the rows otherwise."""
+    import pyarrow.parquet as pq
+
+    from sverify._scan import Scan
+
+    def scan(name: str, value: str) -> Scan:
+        path = tmp_path / f"{name}.parquet"
+        pq.write_table(data := hugeints(value), path, write_statistics=statistics)
+        return Scan(files=(str(path),), schema=data.schema)
+
+    con = sv.connect("duckdb")
+    for value in (10**38 - 1, 1 - 10**38):
+        con.put("t", scan("ok", f"('{value}')::HUGEINT"))
+        assert con.rows("t") == [(1, value)]
+    for value in (2**127 - 1, -(2**127), 10**38):
+        with pytest.raises(UnsupportedError, match=rf"^h holds integers .*e\.g\. {value}\)"):
+            con.put("t", scan("bad", f"('{value}')::HUGEINT"))
+    if statistics:
+        con.put("n", scan("n", f"[('{10**38 - 1}')::HUGEINT]"))
+    with pytest.raises(UnsupportedError, match=r"DECIMAL\(38, 0\) values inside h "):
+        con.put("n", scan("nested", f"[('{10**38}')::HUGEINT]"))
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("first", [True, False], ids=["first load", "batch"])
+def test_a_delta_table_with_a_hugeint_of_more_than_38_digits_is_refused(tmp_path, engine, first):
+    deltalake = pytest.importorskip("deltalake")
+    from sverify.io import DeltaSource
+
+    @sv.transform(ensures=[f"h <= {10**38 - 1}.0"])
+    def positive(t):
+        return t.filter(t.h > 0)
+
+    path, big = str(tmp_path / "t"), hugeints(f"('{2**127 - 1}')::HUGEINT", 2)
+    deltalake.write_deltalake(path, big if first else hugeints("5::HUGEINT"))
+    node = DeltaSource(path).pipe(positive)
+    if not first:
+        node.refresh(engine=engine)
+        deltalake.write_deltalake(path, big, mode="append")
+    with pytest.raises(UnsupportedError, match="h holds integers of more than 38 digits"):
+        node.refresh(engine=engine)
 
 
 @pytest.mark.parametrize(
@@ -123,7 +170,7 @@ def test_run_sharded_checks_the_values_of_each_shard(value, dtype, refusal):
 
     t = ibis.table({"k": "int64", "h": dtype}, name="t")
     plan = sv.verify(t.select("k", "h")).to_substrait()
-    with pytest.raises(Unsupported, match=refusal):
+    with pytest.raises(UnsupportedError, match=refusal):
         run_sharded(plan, [{"t": hugeints(value)}])
 
 
