@@ -1,6 +1,7 @@
 """Delta Lake tables as change sources (CDF), sources of preconditions and
 sinks, on local tables in temporary directories."""
 
+import json
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -901,6 +902,14 @@ def test_double_statistics_give_a_minimum_only(tmp_path):
     )
     rows = [{"id": 1, "price": 0.5}, {"id": 2, "price": float("nan")}, {"id": 3, "price": 2.5}]
     write_deltalake(tmp_path / "t", pa.Table.from_pylist(rows, schema=schema))
+    # As deltalake wrote them up to 1.7.0: from 1.8.0 it gives a column with a NaN no bounds.
+    log = tmp_path / "t" / "_delta_log" / f"{0:020}.json"
+    actions = [json.loads(line) for line in log.read_text().splitlines()]
+    [add] = [a["add"] for a in actions if "add" in a]
+    stats = json.loads(add["stats"])
+    stats["minValues"]["price"], stats["maxValues"]["price"] = 0.5, 2.5
+    add["stats"] = json.dumps(stats)
+    log.write_text("\n".join(map(json.dumps, actions)) + "\n")
     facts = [f.condition for f in DeltaSource(str(tmp_path / "t")).snapshot().facts]
     # NaN is above every double and Delta does not count NaNs: no maximum.
     assert '"price" IS NOT NULL AND "price" >= 0.5' in facts

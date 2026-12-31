@@ -118,6 +118,18 @@ def _mapping(dt: DeltaTable) -> str:
     return dt.metadata().configuration.get("delta.columnMapping.mode", "none")
 
 
+def _refuse_mapped(dt: DeltaTable, location: str) -> None:
+    """Refuse to replace the rows of a column-mapped table. The new schema would lack the
+    mapping's annotations (#5526), or, from deltalake 1.8.0, get a mapping that delta-rs
+    chooses. Up to 1.7.0 delta-rs refused it, and sverify left the check to it."""
+    if (mode := _mapping(dt)) != "none":
+        raise DeltaError(
+            f"{location}: the table is column-mapped (delta.columnMapping.mode = {mode!r}), and "
+            "sverify can't replace the rows of such a table; nothing was written. Write to a new "
+            "table, or drop this one if its rows can be computed again"
+        )
+
+
 def _physical(dt: DeltaTable) -> dict[str, str]:
     """Each column's name in the files and the log's statistics and partition
     values: the column mapping's physical name, or the column's own."""
@@ -397,6 +409,33 @@ def _basename(uri: str) -> str:
     if _is_catalog(uri):
         return base.rsplit(".", 1)[-1]
     return base.replace(".", "_")
+
+
+#: The writer features under which sverify commits files of its own (`_takes_files`). delta-rs
+#: refuses a feature that it doesn't implement, but one that a later release implements in its
+#: own writer, such as row tracking, would say nothing of these files.
+_NATIVE_WRITES = {
+    "appendOnly",
+    "catalogManaged",
+    "changeDataFeed",
+    "checkConstraints",
+    "checkpointProtection",
+    "deletionVectors",
+    "domainMetadata",
+    "generatedColumns",
+    "inCommitTimestamp",
+    "invariants",
+    "timestampNtz",
+    "v2Checkpoint",
+    "vacuumProtocolCheck",
+}
+
+
+def _takes_files(dt: DeltaTable) -> bool:
+    """Whether sverify may commit files that an engine wrote to the table `dt`. Else delta-rs
+    writes them: the engine's have a mapped table's logical names and no field ids."""
+    features = set(dt.protocol().writer_features or ()) - {"columnMapping"}
+    return _mapping(dt) == "none" and features <= _NATIVE_WRITES
 
 
 # Reader features `_native` reads: deletion vectors itself, the others change no
@@ -1396,8 +1435,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         return _quarantine.Found(names, not dt.file_uris(), record, first == 0)
 
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
+        dt = self._table()
+        if dt is not None:
+            _refuse_mapped(dt, self.location)
         write_deltalake(
-            self.uri,
+            self.uri if dt is None else dt,
             rows,
             mode="overwrite",
             schema_mode="overwrite",
@@ -1414,7 +1456,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         for c in _history(dt):
             if _quarantine.RECORD_KEY in c:
                 record = _quarantine.read_record(json.loads(c[_quarantine.RECORD_KEY]))
-                return dt.to_pyarrow_table(), record
+                return _read(dt), record
         return None
 
     def _write(self, change: SinkChange) -> SinkWrite:
@@ -1559,6 +1601,8 @@ class DeltaSink(_TableSink[DeltaTable]):
         )
 
     def _opened(self, table: DeltaTable, created: bool, change: SinkChange) -> DeltaTable:
+        if change.replace and not created:
+            _refuse_mapped(table, self.location)
         dt = table if created else self._set_properties(table)
         self._missing, self._stale = self._constraints(
             dt, change.contract, replace=created or change.replace
@@ -1613,7 +1657,7 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _write_native(self, table: DeltaTable, change: SinkChange) -> SinkWrite | None:
         root = local_path(self.uri)
-        if root is None:
+        if root is None or not _takes_files(table):
             return None
         commit = self._commit_properties(change.contract)
         done = self._commit_files(table, root, change, self._missing, commit)
@@ -1645,9 +1689,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         if root is None:
             return None
         if not created:
-            if _mapping(table) != "none":
-                # The new schema would lack the mapping's annotations, and
-                # nobody could open the table (#5526). delta-rs refuses.
+            if not _takes_files(table):
                 return None
             # `create_write_transaction` writes the new schema and leaves the
             # protocol: nobody could open the table again (#5503). The Arrow
@@ -1734,6 +1776,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         commit = self._commit_properties(contract)
         read = self._read
         mode: Literal["created", "overwrite", "merge"]
+
         if not created and not change.replace:
             mode = "merge"
             if missing:
@@ -1818,7 +1861,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         # The rows to insert must meet every constraint the table holds after
         # the commit: a proof can rest on a source fact the files contradict
         # (#3122). DuckDB checks them in one scan; where it cannot read one,
-        # the Arrow path writes, and delta-rs checks them.
+        # the Arrow path writes, and checks them (`SinkChange._broken`).
         broken = writer.breaking(writer.inserts_sql(delta, schema), row_checks(change.contract))
         if broken is None:
             return None
