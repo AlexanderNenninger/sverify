@@ -63,6 +63,9 @@ def test_epsilon_names_every_double_output(case):
 NO_PROFILE = {
     "avg-range": "the postcondition",
     "having-stddev": "the plan's rows depend",
+    # The margin check runs only on an engine with a profile.
+    "having-sum": "the plan's rows depend",
+    "having-avg": "the plan's rows depend",
     "control-int-sum": None,
     "control-int-having": None,
 }
