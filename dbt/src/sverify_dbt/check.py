@@ -156,9 +156,9 @@ class _Checker:
         """Per model whose readers may meet other column types than `_ensure_relation`
         gives them, the relations dbt does not make anew that they come from (`_mark`), and
         the refused models among them (`_stated_types`)."""
-        self.stated: dict[str, str] = {}
+        self.stated: dict[str, tuple[str, str]] = {}
         """Per refused model whose readers are checked over types that dbt does not enforce,
-        where the project states them."""
+        where the project states them, and what would make dbt enforce them."""
         self.settings = _changed_settings(project, self.engine)
         """Why no model is read: a hook changes a setting the reading assumes."""
         self.file_typed: set[str] = set()
@@ -367,16 +367,28 @@ class _Checker:
         the readers' tests run (`_mark`, ruling 640)."""
         if r.materialized == "ephemeral":
             return None
-        if self._contract_table(r) and self.engine.creates_contract and r.language == "sql":
+        ends = f"An enforced contract on {r.ref}, materialized as a table, removes this"
+        if r.contract and r.materialized == "table" and r.language == "sql":
             full = {self._name(c): c.data_type for c in r.columns.values()}
             types = {c: t for c, t in full.items() if t and not self.engine.incomplete(t)}
-            if types and len(types) == len(r.columns):
+            if not self._contract_table(r):
+                ends = (
+                    f"The contract of {r.ref} doesn't remove this, as "
+                    f"`{self.p.materializations['table']}` overrides its materialization"
+                )
+            elif len(types) < len(full):
+                lack = ", ".join(c for c in full if c not in types)
+                ends = (
+                    f"The contract of {r.ref} removes this once its YAML gives the full type of "
+                    f"{lack}, a number's with its precision and scale"
+                )
+            elif types and self.engine.creates_contract:
                 return types
         stated = self._declared(r)
         if stated is not None:
             self.older[r.unique_id] = [r]
             listed = r.catalog and stated.keys() <= r.catalog.keys()
-            self.stated[r.unique_id] = "target/catalog.json" if listed else "its YAML"
+            self.stated[r.unique_id] = ("target/catalog.json" if listed else "its YAML", ends)
         return stated
 
     def _not_read(self, r: Relation, res: ModelResult | None, why: str | None) -> str:
@@ -1317,13 +1329,13 @@ def _older_types(
     writers: dict[str, Relation],
     file_writers: list[Relation],
     engine: adapters.Engine,
-    stated: dict[str, str],
+    stated: dict[str, tuple[str, str]],
 ) -> list[str]:
     """Why a model that reads `older`, directly or through other models, keeps its tests in
     `dbt build` (`_Checker._mark`), and what ends that on `engine`: one note for the sources
     over a table the project builds (`writers`), one for the sources that read a file where
     the project writes files (`file_writers`), one for the refused models with their types from
-    where `stated` says, and one for the other relations."""
+    where `stated` says and what ends that, and one for the other relations."""
     contract = (
         "An enforced contract on a model in between that is materialized as a table removes this"
     )
@@ -1370,18 +1382,12 @@ def _older_types(
         notes[-1] = ". ".join([notes[-1], *ends])
     if refused := [r for r in older if r.unique_id in stated]:
         refs = ", ".join(r.ref for r in refused)
-        places = list(dict.fromkeys(stated[r.unique_id] for r in refused))
-        one = len(refused) == 1
+        places = list(dict.fromkeys(stated[r.unique_id][0] for r in refused))
+        ends = [stated[r.unique_id][1] for r in refused] if engine.creates_contract else []
         notes.append(
             f"it reads {refs}, directly or through other models, which sverify could not read. "
             f"The proofs assume the column types {' or '.join(places)} gives, and dbt build "
-            "keeps running this model's tests"
-            + (
-                f". An enforced contract on {refs if one else 'each of them'}, materialized as "
-                "a table, removes this"
-                if engine.creates_contract
-                else ""
-            )
+            + ". ".join(["keeps running this model's tests", *ends])
         )
     return notes
 
