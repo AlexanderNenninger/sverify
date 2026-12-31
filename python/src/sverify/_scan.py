@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote, urlparse
@@ -106,6 +106,11 @@ class Native:
     def to_arrow(self) -> pa.Table:
         """The rows as an Arrow table in the table's schema."""
         raise NotImplementedError
+
+    def _values(self, columns: Sequence[str]) -> pa.Table:
+        """Those `columns` as an Arrow table that holds at least the values of the rows, for
+        `sverify.engine.check_values`."""
+        return self.to_arrow().select(list(columns))
 
     def readable(self) -> bool:
         """Whether the rows can still be read."""

@@ -509,6 +509,13 @@ class PartsState(Native):
     def to_arrow(self) -> pa.Table:
         return self.backend.arrow(self.view(), self.schema)
 
+    def _values(self, columns: Sequence[str]) -> pa.Table:
+        """Read from the parts as they lie, not added up: each row left is a row of a part."""
+        schema = pa.schema([self.schema.field(c) for c in columns])
+        if not self.parts:
+            return schema.empty_table()
+        return self.backend.arrow(self.backend.read(self.parts, schema), schema)
+
     def readable(self) -> bool:
         return all(os.path.isdir(p.path) for p in self.parts)
 
@@ -574,6 +581,9 @@ class Expanded(Native):
 
     def to_arrow(self) -> pa.Table:
         return self.backend.arrow(self.view(), self.schema)
+
+    def _values(self, columns: Sequence[str]) -> pa.Table:
+        return self.state._values(columns)
 
     def readable(self) -> bool:
         """Whether its parts can still be read here: a Spark state on an

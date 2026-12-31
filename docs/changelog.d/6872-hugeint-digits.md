@@ -5,3 +5,5 @@ sverify reads a DuckDB `HUGEINT` column as `DECIMAL(38, 0)`, and its proofs give
 The check reads each `HUGEINT` or `DECIMAL(38, 0)` column once, when the table is put. The two types look the same in Arrow. A Parquet or Delta table that the engine reads from its files is checked too, since writers store all 39 digits under `DECIMAL(38, 0)`: from the files' statistics, or else by a query over the column. In dbt nothing of sverify's reads the data, so sverify-dbt can still prove such a test wrongly. The same goes for a transform called on a table of your own DuckDB connection.
 
 `run_sharded` now also refuses a date or timestamp outside the years 1 to 9999, as `Connection.put` does. It returned such rows before.
+
+A node or view whose result has a list of dates or timestamps can be refreshed again, and so can one with a top-level date on Polars without DuckDB. sverify refused its own stored rows there, with advice about files ([#6891](https://github.com/AlexanderNenninger/sverify/issues/6891)). It now reads those columns and checks them.
