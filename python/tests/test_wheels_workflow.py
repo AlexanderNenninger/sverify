@@ -3,6 +3,10 @@ this checkout stamps the nightly's version on it first."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -50,6 +54,46 @@ def test_every_wheel_test_runs_on_a_stamped_checkout():
 
 
 @needs_repo
+def test_the_whole_suite_runs_on_one_wheel() -> None:
+    """The whole suite runs once, on x86 Linux and the newest Python, in parts that make up
+    all of it. The other platforms run the tests that a platform can change."""
+    jobs = _jobs()
+    (step,) = jobs["test-matrix"]["steps"]
+    script = step["run"].split("<<'PY'\n")[1].split("\nPY")[0]
+    out = subprocess.run(
+        [sys.executable, "-c", script],
+        env={**os.environ, "PYTHONS": '["3.14", "3.15", "3.13"]'},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    rows = [tuple(row.values()) for row in json.loads(out.removeprefix("include="))]
+    first_cases = "--fast --one-case -n 4 --dist worksteal"
+    assert rows == [
+        ("ubuntu-latest", "3.15", "--shard 1/2"),
+        ("ubuntu-latest", "3.15", "--shard 2/2"),
+        ("ubuntu-latest", "3.13", first_cases),
+        ("ubuntu-latest", "3.14", first_cases),
+        ("ubuntu-24.04-arm", "3.15", "--platform"),
+        ("macos-15", "3.15", "--platform"),
+    ]
+    runs = [s.get("run", "") for s in jobs["test-pythons"]["steps"]]
+    assert sum("${{ matrix.tests }}" in run for run in runs) == 1
+    builds = [
+        s["run"] for s in jobs["build"]["steps"] if "wheel_tests.sh --wheel" in s.get("run", "")
+    ]
+    assert [run.rstrip().endswith("--platform") for run in builds] == [True]
+
+
+@needs_repo
+def test_the_modules_a_platform_can_change_exist() -> None:
+    """A renamed module would drop out of `PLATFORM` without a word."""
+    from _suite import PLATFORM
+
+    assert [p for p in sorted(PLATFORM) if not (REPO / p).is_file()] == []
+
+
+@needs_repo
 def test_the_wheel_tests_give_spark_the_heap_ci_gives_it() -> None:
     """Spark's default 1 GB heap ran out in the nightly's wheel tests (OutOfMemoryError,
     12-21), as it did in CI before `PYSPARK_SUBMIT_ARGS` (#4238): both set one value."""
@@ -86,16 +130,3 @@ def test_the_wheels_snapshot_is_compared_before_any_test() -> None:
     gate = script.index("_lean_tables.export(flag)")
     tests = script.index("  pytest -p no:cacheprovider")
     assert script.index("env -u SVERIFY_CHECKER") < gate < tests
-
-
-@needs_repo
-def test_only_outside_repo_runs_one_case_of_each_test() -> None:
-    """The Wheels workflow runs every case against the wheel, which is what lets
-    `outside-repo` run one (`EVERY_CASE` in `_suite.py`)."""
-    passing = [
-        path.name
-        for path in sorted((REPO / ".github" / "workflows").glob("*.yml"))
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if "--one-case" in line or "SVERIFY_ONE_CASE" in line
-    ]
-    assert passing == ["ci.yml"]

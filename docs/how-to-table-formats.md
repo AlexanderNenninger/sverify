@@ -160,7 +160,9 @@ table with a `where`, or with many deleted positions, since the driver's
 files are out of its reach.
 
 A Delta table's partition values come from its log. Its column mapping by
-name or by id is followed, so a renamed column is found. Iceberg files are
+name or by id is followed, so a renamed column is found. A `DeltaSink` goes on with
+a table that another tool has mapped, and refuses to replace its rows, for example after
+the query has changed ([#5526](https://github.com/AlexanderNenninger/sverify/issues/5526)). Iceberg files are
 read by field id, and equality deletes apply to the files written before
 them.
 
