@@ -128,13 +128,16 @@ def _sweep(parent: str, prefix: str) -> None:
 def _run_dir(parent: str, prefix: str) -> str:
     """A new run directory `<prefix>...` in `parent`, its lock held by this
     process. It is locked under a name no sweep matches and only then
-    renamed, so no sweep sees it unlocked."""
+    renamed, so no sweep sees it unlocked. Where the lock fails (NFS can run out
+    of them) it is `unlocked-<prefix>...`, which no sweep matches either: another
+    process whose locks work would take this one for crashed (#5826)."""
     global _HELD
     hidden = tempfile.mkdtemp(prefix=f".{prefix}", dir=parent)
     with open(os.path.join(hidden, _LOCK), "wb"):
         pass
     _HELD = _locked(hidden)
-    path = os.path.join(parent, os.path.basename(hidden)[1:])
+    name = os.path.basename(hidden)[1:]
+    path = os.path.join(parent, name if _HELD is not None else f"unlocked-{name}")
     os.rename(hidden, path)
     return path
 
