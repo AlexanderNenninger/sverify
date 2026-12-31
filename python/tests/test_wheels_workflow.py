@@ -3,6 +3,10 @@ this checkout stamps the nightly's version on it first."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
