@@ -2382,3 +2382,43 @@ def test_a_suggestion_with_a_multiline_reason_stays_a_comment(make_project) -> N
     for own in (None, set()):  # pasteable, and a comment that says where it would go
         data = yaml.safe_load(suggestions_yaml([s], own))
         assert data is None or isinstance(data, dict)
+
+
+@pytest.mark.parametrize(
+    ("hint", "kept"),
+    [
+        ("write this step in Ibis", ""),
+        ("compute it in Ibis", ""),
+        ("tracked in #1 (u); until then, write this step in Ibis", "tracked in #1 (u)"),
+        ("cast it to a NUMBER, or compute it in Ibis", "cast it to a NUMBER"),
+        ("use INTERVAL 7 DAY or INTERVAL 3 MONTH, or write it in Ibis",)
+        + ("use INTERVAL 7 DAY or INTERVAL 3 MONTH",),
+        ("write the step in Ibis, or compute it from other aggregates",)
+        + ("compute it from other aggregates",),
+        ("cast a string constant, or cast the column in Ibis", "cast a string constant"),
+        ("leave the column out", "leave the column out"),
+    ],
+)
+def test_no_refusal_of_a_model_points_to_ibis(hint: str, kept: str) -> None:
+    from sverify.errors import UnsupportedError
+
+    from sverify_dbt import adapters
+    from sverify_dbt.check import _refusal
+
+    got = _refusal(UnsupportedError("x", hint=hint, why="why"), adapters.engine("duckdb"))
+    assert got == "sverify cannot check it: why" + (f"; {kept}" if kept else "")
+
+
+def test_every_reason_of_a_refusal_on_duckdb(make_project) -> None:
+    """#6915: DuckDB plans the SQL, so it is the check that refuses it."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/m.sql": (
+                "select damerau_levenshtein(kind, 'y') as a, jaccard(kind, 'x') as b"
+                " from {{ source('raw', 'ledger') }}\n"
+            ),
+        }
+    )
+    m = sverify_dbt.check(root, counterexamples=0)["m"]
+    assert len(m.blockers) == 2 and m.refused == m.blockers[0]

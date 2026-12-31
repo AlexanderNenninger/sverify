@@ -59,6 +59,49 @@ WHERE table_schema = 'PUBLIC' AND table_name = 'ORDERS' AND data_type = 'NUMBER'
 ORDER BY ordinal_position
 ```
 
+For a project with many sources, let `dbt docs generate` write the numbers' types in full instead. Put this file into the project's `macros` directory. It replaces the query by which dbt-snowflake reads the columns, for sources and models alike:
+
+```sql
+{% macro snowflake__get_catalog(information_schema, schemas) %}
+  {% set where = snowflake__get_catalog_schemas_where_clause_sql(schemas) %}
+  {{ return(catalog_with_digits(information_schema, where)) }}
+{% endmacro %}
+
+{% macro snowflake__get_catalog_relations(information_schema, relations) %}
+  {% set where = snowflake__get_catalog_relations_where_clause_sql(relations) %}
+  {{ return(catalog_with_digits(information_schema, where)) }}
+{% endmacro %}
+
+{% macro catalog_with_digits(information_schema, where) %}
+  {% set query %}
+    with tables as (
+      {{ snowflake__get_catalog_tables_sql(information_schema) }}
+      {{ where }}
+    ),
+    columns as (
+      select
+        table_catalog as "table_database",
+        table_schema as "table_schema",
+        table_name as "table_name",
+        column_name as "column_name",
+        ordinal_position as "column_index",
+        iff(
+          data_type = 'NUMBER',
+          'NUMBER(' || numeric_precision || ',' || numeric_scale || ')',
+          data_type
+        ) as "column_type",
+        comment as "column_comment"
+      from {{ information_schema }}.columns
+      {{ where }}
+    )
+    {{ snowflake__get_catalog_results_sql() }}
+  {% endset %}
+  {{ return(run_query(query)) }}
+{% endmacro %}
+```
+
+The macros it calls are dbt-snowflake 1.12's.
+
 The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone is read with nanoseconds, Snowflake's default, and few functions of such a column are read. If a source's column has no digits finer than a microsecond, say so with a `data_type` of `timestamp_ntz(6)` or a lower precision:
 
 ```yaml
@@ -153,7 +196,7 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
 ## Materializations
 
 - A table or view is checked.
-- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
+- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. It also refuses a model that reads `{{ this }}` elsewhere, since its rows depend on those of the run before. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - The tests of a model that reads an incremental model, directly or through other models, are never skippable ([#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)). An incremental run inserts into the table that is there, which keeps its old column types under `on_schema_change: ignore` (dbt's default) and `append_new_columns`. Sverify-dbt proves the reader's tests over the types of the incremental model's current SQL, or of its contract, so a proved test can fail on the older table. The tests are listed as proved of the reader's SELECT, with a note that names the incremental model, and `dbt build` still runs them. The same goes for the readers of a model whose materialization is overridden or is one sverify-dbt doesn't know: only the default `table` and `view` make the relation anew in each build.
 - The tests of a model that reads a seed or a snapshot, directly or through other models, are never skippable either, with or without `target/catalog.json` ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). A plain `dbt build` loads a seed into the table that is there, which keeps its old column types when `column_types` changes, and dbt never makes a snapshot's table anew. A catalog describes the table of an earlier build.
@@ -180,6 +223,8 @@ dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `uniqu
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no `ref` or `source`;
   - its inputs have no column types.
+
+  The report lists the reasons it finds. To look for the next one, sverify-dbt reads the SQL again with a `NULL` in place of what it couldn't read. That ends at a refusal of a join or another part that is no expression, so there may be more.
 - Sverify tracks a column's strings while they are few (up to 64). It learns them from constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`, and proves `accepted_values` from them. Sverify does not track what is inside a string (`LIKE`, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through ([the contracts guide](how-to-contracts.md#contracts)).
 - Sverify reads no regex flags, so a regex test with `flags` is not checked.
 

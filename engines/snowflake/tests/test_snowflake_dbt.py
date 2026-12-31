@@ -1029,3 +1029,78 @@ def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: 
     assert "CURRENT_TIMESTAMP() is not read here" in stg.refused
     assert "'{{ run_started_at.date() }}'::date" in stg.refused
     assert "timestamptz" not in stg.refused  # the front-end refuses it
+
+
+# -- what a refusal tells (#6915) -----------------------------------------------
+
+WIDE = {"id": "number(38,0)", "status": "varchar", "doc": "variant", "placed": "date"}
+
+
+def _refused(root: Path, sql: str, **kw: Any) -> Any:
+    return _check(root, [_model("m", sql, SRC, **kw)], yaml=WIDE, catalog=None)["m"]
+
+
+def test_a_refused_model_lists_every_reason(tmp_path: Path) -> None:
+    m = _refused(
+        tmp_path,
+        "with src as (select * from RAW.PUBLIC.orders) select to_varchar(id) as t, doc:colour as c,"
+        " trim(split_part(status, '-', 1)) as p, placed::varchar as d from src"
+        " where split_part(status, '-', 1) = 'a'",
+    )
+    shown = [
+        "TO_VARCHAR(id) is",
+        "doc:colour is",
+        "SPLIT_PART(status, '-', 1) is",
+        "AS VARCHAR) gives string from date",
+    ]
+    assert len(m.blockers) == 4 and m.blockers[0] == m.refused
+    assert all(sum(s in why for why in m.blockers) == 1 for s in shown)
+    assert not any("Ibis" in why for why in m.blockers)
+
+
+def test_a_column_that_only_a_star_reads_is_a_reason_too(tmp_path: Path) -> None:
+    m = _refused(
+        tmp_path,
+        "with src as (select * from RAW.PUBLIC.orders) select * from src"
+        " where split_part(status, '-', 1) = 'a'",
+    )
+    assert ["SPLIT_PART" in m.blockers[0], "the column DOC of" in m.blockers[1]] == [True, True]
+    assert len(m.blockers) == 2
+
+
+def test_a_reason_the_search_makes_itself_is_left_out(tmp_path: Path) -> None:
+    """`||` with a date is refused for the NULL that stands for `SPLIT_PART` too."""
+    m = _refused(
+        tmp_path, "select split_part(status, '-', 1) || placed as a from RAW.PUBLIC.orders"
+    )
+    assert len(m.blockers) == 1 and "SPLIT_PART" in m.blockers[0]
+
+
+def test_an_inherited_refusal_names_the_model_where_it_starts(tmp_path: Path) -> None:
+    read = "select t from ANALYTICS.PUBLIC."
+    models = _check(
+        tmp_path,
+        [
+            _model("a", "select to_varchar(id) as t from RAW.PUBLIC.orders", SRC),
+            _model("b", read + "a", "model.shop.a"),
+            _model("c", read + "b", "model.shop.b"),
+            _model("d", read + "c", "model.shop.c"),
+        ],
+        yaml=WIDE,
+        catalog=None,
+    )
+    assert [m.cause for m in models.values()] == [None, *["model.shop.a"] * 3]
+    why = models["a"].refused
+    assert models["b"].refused == f"ref('a') could not be read ({why})"
+    assert models["d"].refused == (f"ref('c') could not be read, as it depends on ref('a') ({why})")
+
+
+@pytest.mark.parametrize("materialized", ["table", "incremental"])
+def test_a_model_that_reads_its_own_table(tmp_path: Path, materialized: str) -> None:
+    m = _refused(
+        tmp_path,
+        "select id from RAW.PUBLIC.orders where id > (select max(id) from ANALYTICS.PUBLIC.m)",
+        materialized=materialized,
+    )
+    assert "its rows depend on those of the run before" in m.refused
+    assert ("--full-refresh" in m.refused) is (materialized == "incremental")

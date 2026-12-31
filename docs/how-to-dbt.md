@@ -184,7 +184,9 @@ Sverify-dbt reads `target/manifest.json` from the project's directory (`.` by de
 - `refused`: all of that, and exit 3 for a refused model, when nothing exits 1 first;
 - `never`: always 0.
 
-With `--format json`, `exit` is what `--fail-on` decided and `status` is what was proved. After an exit 0, `status` is `proved` only if every test and constraint is. It's `not_proved` if one isn't, and `unsupported` if the only thing missing is a model that sverify can't read.
+With `--format json`, `exit` is what `--fail-on` decided and `status` is what was proved. After an exit 0, `status` is `proved` only if every test and constraint is, and `ok` if the project has none. It's `not_proved` if one isn't, and `unsupported` if the only thing missing is a model that sverify can't read.
+
+Each refused model has its reasons under `blockers`; `refused` is the first. If a model is refused because of another one, `cause` is the unique id of the model where that starts. Fix the causes that the most models share first.
 
 ## Map the verdicts to dbt tests
 

@@ -99,6 +99,10 @@ class ContractIssue:
     problem: str
 
 
+#: The start of a refusal that sverify's reading of the SQL gives.
+CANNOT = "sverify cannot check it: "
+
+
 @dataclass(kw_only=True)
 class ModelResult:
     """Everything `check` found about one model."""
@@ -108,7 +112,13 @@ class ModelResult:
     path: str | None
     ref: str
     refused: str | None = None
-    """Why the model was not checked at all."""
+    """Why the model was not checked at all: the first of `blockers`."""
+    blockers: list[str] = field(default_factory=list)
+    """Each reason found why sverify does not read the model. A refusal of a join or of
+    another part that is no expression ends the search, so there may be more."""
+    cause: str | None = None
+    """The unique id of the refused model this one's refusal comes from, through any number
+    of models between them; None where the reason is the model's own."""
     enforced: bool = False
     """Whether the model has an enforced contract."""
     tests: list[TestResult] = field(default_factory=list)
@@ -142,6 +152,7 @@ class ModelResult:
 
     def refuse(self, why: str) -> ModelResult:
         self.refused = why
+        self.blockers = self.blockers or [why]
         for t in self.tests + self.constraints:
             if t.status == "pending":
                 t.skip("the model was refused")
@@ -363,7 +374,9 @@ class CheckResult:
         # Exit 0 says only that the gate passed. The status says what was proved, in the
         # words of the strictest gate's exit (#6325).
         found = exit_code or self._exit("refused")
-        status = "proved" if self.models and not found else EXIT_STATUS.get(found, "error")
+        status = EXIT_STATUS.get(found, "error")
+        if not found and any(map(_promises, self.models)):
+            status = "proved"
 
         items = []
         for m in self.models:
@@ -491,6 +504,9 @@ def _model_lines(m: ModelResult) -> list[str]:
     head = f"{m.name}" + (f" ({m.path})" if m.path else "")
     if m.refused:
         out = [head, f"  refused: {m.refused}"]
+        if len(m.blockers) > 1:
+            out.append("  and for these reasons:")
+            out += [f"    {why.removeprefix(CANNOT)}" for why in m.blockers[1:]]
         if m.constraints:
             out.append("  contract constraints, not checked as the model was refused:")
             out += [f"    {c.label}" for c in m.constraints]
@@ -680,11 +696,22 @@ def _test_lines(tests: list[Suggestion], pad: str) -> list[str]:
 EXIT_STATUS = {c.value: c.status for c in ExitCode}
 
 
+def _promises(m: ModelResult) -> bool:
+    """Whether `m` has anything to prove: a test, a constraint or an enforced contract."""
+    return bool(m.tests or m.constraints or m.contract is not None)
+
+
 def _item(m: ModelResult) -> dict[str, Any]:
     """A model as an item of `cli.schema.json`: `proved` when every test and
-    constraint is, `refused` when sverify cannot read it, else `not_proved`."""
+    constraint is, `ok` when it was read and has none and no enforced contract, `refused`
+    when sverify cannot read it, else `not_proved`."""
     rest = [t for t in m.tests + m.constraints if t.status != "proved"]
-    status = "refused" if m.refused else "not_proved" if rest or m.contract else "proved"
+    if m.refused:
+        status = "refused"
+    elif rest or m.contract:
+        status = "not_proved"
+    else:
+        status = "proved" if _promises(m) else "ok"
     return {
         "name": m.name,
         "nodes": [m.name],

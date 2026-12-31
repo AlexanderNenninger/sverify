@@ -1787,9 +1787,11 @@ class _Lift:
             e = dataclasses.replace(e, type=marked(e.type))
         values = self.surface.values
         if values is not None and not values(type(node).__name__, operands, e.type):
+            took = " and ".join(dict.fromkeys(str(t) for t in operands))
             raise SqlUnsupported(
-                f"{_shown(node)} is a {e.type}, a type {self.surface.title} SQL is not read "
-                "with yet",
+                f"{_shown(node)} gives {e.type}"
+                + (f" from {took}" if took else "")
+                + f", which is not read in {self.surface.title} SQL yet",
                 issue=self.surface.issue,
                 construct=_category(node),
             )

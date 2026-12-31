@@ -49,6 +49,13 @@ QUERIES = [
     "SELECT * FROM orders ANTI JOIN customers ON customers.name = orders.customer",
     "SELECT o.id, c.name FROM orders o RIGHT JOIN customers c ON c.name = o.customer",
     "SELECT o.id, c.name FROM orders o FULL JOIN customers c ON c.name = o.customer",
+    # #6914: a column named with its table in QUALIFY, beside an output alias of its name.
+    "SELECT o.id, coalesce(o.customer, 'z') AS customer FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1",
+    "SELECT nullif(o.id, 2) AS id, o.customer AS amount FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id DESC) = 1 AND o.amount > 1",
+    "SELECT DISTINCT coalesce(o.customer, 'z') AS customer FROM orders o"
+    " QUALIFY rank() OVER (ORDER BY o.customer) < 4 ORDER BY customer LIMIT 2",
     # ORDER BY expressions over output columns.
     "SELECT customer, sum(amount) AS s FROM orders GROUP BY customer"
     " ORDER BY CASE WHEN s > 6 THEN customer END, customer",
@@ -512,8 +519,18 @@ def test_sorts_put_nulls_last_unless_told():
             "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY id) = 1",
             "QUALIFY reads id",
         ),
+        # Named with its table it is the input column (#6914), but these can't carry it.
         (
-            "SELECT -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "SELECT *, -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT -o.id AS id, o.id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT -o.id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY amount) = 1"
+            " AND o.amount IN (SELECT o.id FROM orders o)",
             "QUALIFY reads o.id",
         ),
         (

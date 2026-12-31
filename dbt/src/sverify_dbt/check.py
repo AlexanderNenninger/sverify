@@ -12,6 +12,7 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
+import re
 import warnings
 from collections import Counter
 from collections.abc import Callable, Container, Iterable
@@ -26,8 +27,10 @@ from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
 from sverify_dbt.adapters import first_line as _first_line
+from sverify_dbt.blockers import blockers
 from sverify_dbt.manifest import Column, Hook, Project, Relation, Test, load, writers_named
 from sverify_dbt.result import (
+    CANNOT,
     CheckResult,
     ContractIssue,
     ModelResult,
@@ -319,7 +322,11 @@ class _Checker:
         if r.is_model:
             res = self.results.get(r.unique_id)
             if res is None or res.sql is None:
-                why = f"{r.ref} could not be read" + (f" ({res.refused})" if res else "")
+                why = f"{r.ref} could not be read"
+                if res is not None:
+                    root = self.results.get(res.cause or "", res)
+                    through = "" if root is res else f", as it depends on {root.ref}"
+                    why += f"{through} ({root.refused})"
             else:
                 types = self.engine.built(res.sql, res.types, self._cast_to(r, res))
                 why = self.engine.create(name, types, f"{self.engine.title} cannot plan {r.ref}")
@@ -460,6 +467,15 @@ class _Checker:
     def _name(self, c: Column) -> str:
         """The name the engine gives the column `c` of a YAML."""
         return self.engine.name(c.name, quoted=c.quoted)
+
+    def _blockers(self, sql: str, inputs: list[Relation], e: BaseException) -> list[str]:
+        """The reasons sverify can't read `sql`, which it refused with `e`, the first."""
+        found: list[Any] = [e]
+        if isinstance(e, UnsupportedError):
+            tables = self.engine.ibis_tables([self.names[r.unique_id] for r in inputs])
+            found = blockers(e, sql, tables, self.dialect, self.engine.read)
+        whys = [self._digits_wanted(inputs, b) or _refusal(b, self.engine) for b in found]
+        return list(dict.fromkeys(whys))
 
     def _digits_wanted(self, inputs: list[Relation], e: Exception) -> str | None:
         """The refusal of a model that uses a column whose type lacks its digits: it lists
@@ -687,15 +703,23 @@ class _Checker:
         inputs = self._inputs(m)
         unordered = self._read_by_name(tree, inputs)
         inputs += unordered
+        unread = []
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
-                return self._refuse(res, m, why)
+                unread.append(why)
+                parent = self.results.get(r.unique_id)
+                if res.cause is None and parent is not None and parent.refused:
+                    res.cause = parent.cause or r.unique_id
+                continue
             if r.unique_id in self.file_typed:
                 res.notes.append(
                     f"{r.ref} has the column types {self.engine.title} reads from "
                     f"{r.relation_name}, since its YAML gives none"
                 )
+        if unread:
+            res.blockers = unread
+            return self._refuse(res, m, unread[0])
         if why := self._finer(inputs, tree):
             return self._refuse(res, m, why)
         res.notes += self._rests_on_precision(inputs, tree)
@@ -704,6 +728,7 @@ class _Checker:
                 m.compiled_code,
                 {r.relation_name: self.names[r.unique_id] for r in inputs if r.relation_name},
                 own=m.relation_name,
+                incremental=m.materialized == "incremental",
                 dialect=self.dialect,
                 tree=tree,
                 fold=self.engine.name,
@@ -717,8 +742,9 @@ class _Checker:
             res.sql = None
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
+            res.blockers = self._blockers(res.sql, inputs, e)
             res.sql = None
-            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e, self.engine))
+            return self._refuse(res, m, res.blockers[0])
         res.types = _contract_order(selected, m)
         override = self.p.materializations.get(m.materialized or "view")
         if override and list(res.types) != list(selected):
@@ -735,7 +761,7 @@ class _Checker:
         tables = {n: self.engine.columns(n) for n in names}
         requires, res.not_assumed = self._requires(inputs)
         ensures = self._ensures(m, res)
-        report = self._verify(res, tables, requires, ensures)
+        report = self._verify(res, tables, requires, ensures, inputs)
         if report is not None:
             self._read(report, m, res, ensures)
             self._blame_nulls(res, inputs, tables, requires, ensures)
@@ -1031,7 +1057,14 @@ class _Checker:
                     out.append((tr, conditions))
         return out
 
-    def _verify(self, res: ModelResult, tables: dict, requires: dict, ensures: list) -> Any:
+    def _verify(
+        self,
+        res: ModelResult,
+        tables: dict,
+        requires: dict,
+        ensures: list,
+        inputs: list[Relation] | None = None,
+    ) -> Any:
         """`sv.verify` of the model; a condition sverify cannot read is
         dropped with its reason, and a model it cannot read is refused."""
 
@@ -1059,7 +1092,8 @@ class _Checker:
             except (UnsupportedError, *_AS_WRITTEN) as e:
                 report = self._isolate(go, res, requires, ensures, e)
                 if report is None:
-                    res.refuse(_refusal(e, self.engine))
+                    res.blockers = self._blockers(res.sql or "", inputs or [], e)
+                    res.refuse(res.blockers[0])
                 return report
 
     @staticmethod
@@ -1534,6 +1568,7 @@ def _rewrite(
     *,
     dialect: str,
     own: str | None = None,
+    incremental: bool = False,
     tree: sg.exp.Expr | None = None,
     fold: Callable[..., str] = str,
 ) -> str:
@@ -1583,10 +1618,17 @@ def _rewrite(
             )
         name = wanted.get(_parts(t, fold))
         if name is None and own_parts and _parts(t, fold) == own_parts:
+            if not incremental:
+                raise _Unreadable(
+                    "it reads its own table, `{{ this }}`, so its rows depend on those of the "
+                    "run before, which sverify does not read"
+                )
             raise _Unreadable(
-                "it reads its own table, `{{ this }}`: this compile rendered the "
-                "`is_incremental()` branch, since the model has run; compile with "
-                "`dbt compile --full-refresh`"
+                "it reads its own table, `{{ this }}`. If this compile rendered the "
+                "`is_incremental()` branch, as one does once the model has run, compile with "
+                "`dbt compile --full-refresh`. If you did, the model reads `{{ this }}` outside "
+                "that branch too, so its rows depend on those of the run before, which sverify "
+                "does not read"
             )
         if name is None:
             unknown.append(t.sql(dialect))
@@ -1714,12 +1756,24 @@ def _refusal(e: BaseException, engine: adapters.Engine) -> str:
     never its message's words (#4945). Another exception keeps all of its
     message."""
     if not isinstance(e, UnsupportedError):
-        return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
+        return f"{CANNOT}{' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
     hint = engine.clock_hint if e.reads_clock else e.hint
     why = " ".join(e.why.split()) or type(e).__name__
-    return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
+    hint = _in_sql(" ".join(hint.split())) if hint else None
+    return f"{CANNOT}{why}" + (f"; {hint}" if hint else "")
+
+
+#: The part of a refusal's hint that names Ibis, with the word that joins it to the rest.
+_IBIS = re.compile(
+    r"(?:^|(?:; until then)?,? (?:or )?)(?:write|compute|cast)(?: \w+){1,3} in Ibis(?:, or )?"
+)
+
+
+def _in_sql(hint: str) -> str:
+    """`hint` without the advice to use Ibis, since a dbt model is SQL."""
+    return _IBIS.sub("", hint)
 
 
 _WHY = {

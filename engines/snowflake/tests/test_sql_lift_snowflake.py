@@ -613,8 +613,11 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT CONCAT_WS(status, 'a', 'b') AS e FROM orders",
         "a constant only",
     ),
-    "|| of a date": ("SELECT status || d AS e FROM orders", "not read with yet"),
-    "|| of a double": ("SELECT 'a' || x AS e FROM raw", "not read with yet"),
+    "|| of a date": (
+        "SELECT status || d AS e FROM orders",
+        "which is not read in Snowflake SQL yet",
+    ),
+    "|| of a double": ("SELECT 'a' || x AS e FROM raw", "which is not read in Snowflake SQL yet"),
     "|| beside a sum without parentheses": (
         "SELECT 'a' || id + 1 AS e FROM orders",
         r"in parentheses only; write \(",
@@ -1281,6 +1284,50 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
     lift_snowflake("SELECT a FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
         lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+
+
+CRATES = {
+    "crates": {
+        "crate_no": "number(38,0)",
+        "tag": "varchar",
+        "doc": "variant",
+        "ripe": "boolean",
+        "picked_on": "date",
+    }
+}
+
+
+@pytest.mark.parametrize(
+    ("select", "message"),
+    [
+        ("to_varchar(crate_no)", "TO_VARCHAR(crate_no) is not read"),
+        ("to_char(crate_no)", "TO_CHAR(crate_no) is not read"),
+        ("trim(to_varchar(crate_no))", "TO_VARCHAR(crate_no) is not read"),
+        ("split_part(to_varchar(crate_no), '-', 1)", "SPLIT_PART(TO_VARCHAR(crate_no), '-', 1)"),
+        ("doc:colour", "doc:colour is not read"),
+        ("get_path(doc, 'colour')", "GET_PATH(doc, 'colour') is not read"),
+        ("picked_on::varchar", "gives string from date, which is not read"),
+        ("ripe is true", "ripe IS TRUE is not read in Snowflake SQL yet; write COALESCE(ripe, "),
+        ("ripe is not false", "ripe IS FALSE is not read in Snowflake SQL yet; write COALESCE(NOT"),
+    ],
+)
+def test_a_refusal_shows_the_querys_own_sql(select: str, message: str) -> None:
+    with pytest.raises(Unsupported) as e:
+        sv.verify(f"SELECT {select} AS a FROM crates", tables=CRATES, dialect="snowflake")
+    assert message in str(e.value)
+    assert e.value.sql is not None
+
+
+@pytest.mark.parametrize("key", ["c.name", "name"])
+def test_qualify_reads_the_column_beside_an_alias_of_its_name(key: str) -> None:
+    query = (
+        "SELECT id, UPPER(c.name) AS name FROM cust c"
+        f" QUALIFY ROW_NUMBER() OVER (PARTITION BY {key} ORDER BY id) = 1"
+    )
+    plan = lift_snowflake(query, SCHEMAS, "portable").plan
+    given = {"cust": [(D(1), "a"), (D(2), "A"), (D(3), "a")]}
+    got = lean_values(json.dumps(with_tables(plan, given)))
+    assert sorted(got) == [(D(1), "A"), (D(2), "A")]
 
 
 # -- the clock (ruling 632) ---------------------------------------------------

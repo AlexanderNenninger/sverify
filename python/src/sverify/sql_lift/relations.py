@@ -642,6 +642,8 @@ def _group_all(tree: sge.Expr) -> sge.Expr:
 
 
 _QUALIFY_COLUMN = "_sverify_qualify"
+#: The start of the names `_name_inputs` gives, which `_qualify` renames as it does `_w`.
+_QUALIFY_INPUT = "_w_in"
 
 
 def _qualify(tree: sge.Expr) -> sge.Expr:
@@ -660,6 +662,7 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
                 construct="QUALIFY",
             )
         _check_qualify_names(tree, sel)
+        _name_inputs(sel)
     filters = len(list(tree.find_all(sge.Where)))
     for sel in reversed(qualified):  # an inner one before the select around it
         own = len(sel.expressions)
@@ -669,6 +672,11 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
         new = eliminate_qualify(sel.copy())
         inner = new.args["from_"].this.this
         added = [e.alias for e in inner.expressions[own:]]
+        # The columns `_name_inputs` carries are of the inner select alone.
+        for e in list(new.expressions):
+            if e.name.startswith(_QUALIFY_INPUT):
+                e.pop()
+        added += [e.alias for e in inner.expressions[:own] if e.alias.startswith(_QUALIFY_INPUT)]
         renamed = {a: _QUALIFY_COLUMN + a.removeprefix("_w") for a in added}
         for i in new.find_all(sge.Identifier):
             if i.name in renamed:
@@ -688,13 +696,54 @@ def _qualify(tree: sge.Expr) -> sge.Expr:
     return tree
 
 
+def _is_output(col: sge.Column, out: sge.Expr) -> bool:
+    """Whether `out`, the value of an output alias of `col`'s name, is `col` itself."""
+    return (
+        isinstance(out, sge.Column)
+        and out.name.lower() == col.name.lower()
+        and (not col.table or not out.table or col.table.lower() == out.table.lower())
+    )
+
+
+def _own_input(col: sge.Column, sel: sge.Select) -> bool:
+    """Whether `col`, in `sel`'s QUALIFY, can only be an input column of `sel`, which
+    `_name_inputs` can carry: it has its table, and `sel` no `*` and no second output of
+    its name."""
+    return (
+        bool(col.table)
+        and col.find_ancestor(sge.Select) is sel
+        and not any(e.is_star for e in sel.expressions)
+        and sum(e.alias_or_name.lower() == col.name.lower() for e in sel.expressions) == 1
+    )
+
+
+def _name_inputs(sel: sge.Select) -> None:
+    """Give an input column that QUALIFY names with its table, and an output alias of `sel`
+    repeats, an alias of its own: `eliminate_qualify` reads the name as the output's."""
+    outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
+    found = [
+        col
+        for col in sel.args["qualify"].find_all(sge.Column)
+        if (out := outputs.get(col.name.lower())) is not None
+        and not _is_output(col, out)
+        and _own_input(col, sel)
+    ]
+    carried: dict[tuple[str, str], str] = {}
+    for col in found:
+        key = (col.table.lower(), col.name.lower())
+        if key not in carried:
+            carried[key] = f"{_QUALIFY_INPUT}{len(carried)}"
+            sel.select(sge.alias_(col.copy(), carried[key]), copy=False)
+        col.replace(sge.column(carried[key]))
+
+
 def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
     """Refuse a name in `sel`'s QUALIFY that is an output alias and may be an
     input column too, unless both are the same column. DuckDB reads such a name
     as the input column, and the output alias only when no input column has the
-    name; `eliminate_qualify` reads it as the alias (#4351, L11). A qualified
-    name is an input column. One a `* REPLACE` or `* RENAME` makes is refused
-    outside a window (#5337)."""
+    name; `eliminate_qualify` reads it as the alias (#4351, L11). A name
+    with its table is an input column, which `_name_inputs` carries if it can. One a `* REPLACE` or
+    `* RENAME` makes is refused outside a window (#5337)."""
     made = star_names(sel)
     for col in sel.args["qualify"].find_all(sge.Column):
         if col.name.lower() in made and col.find_ancestor(sge.Window, sge.Qualify) is sel.args.get(
@@ -710,11 +759,7 @@ def _check_qualify_names(tree: sge.Expr, sel: sge.Select) -> None:
     for col in sel.args["qualify"].find_all(sge.Column):
         name = col.name.lower()
         out = outputs.get(name)
-        if out is None or (
-            isinstance(out, sge.Column)
-            and out.name.lower() == name
-            and (not col.table or not out.table or col.table.lower() == out.table.lower())
-        ):
+        if out is None or _is_output(col, out) or _own_input(col, sel):
             continue
         if not col.table:
             if inputs is None:

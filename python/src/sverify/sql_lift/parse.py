@@ -48,6 +48,7 @@ from sverify.sql_lift.surface import (
     context_column,
     full_name,
     named_schema,
+    note_spelling,
 )
 from sverify.sql_lift.toolkit import (
     _AGGREGATES,
@@ -444,6 +445,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
             f"{s.title} runs it, or write the step in Ibis",
             construct="SQL SYNTAX",
         ) from e
+    note_spelling(tree, query)
     # A query in parentheses is the query: `(SELECT …)`, and `TABLE t`
     # alone, which the shorthand writes so (#4351, L65).
     while isinstance(tree, sge.Subquery) and all(
