@@ -877,10 +877,14 @@ def _fits(x: Any, hint: Any) -> bool:
 
 def _mistyped(record: Any, at: str = "") -> str | None:
     """The first field of `record`, or of a part of it, that isn't what its
-    annotation says, as a refusal says it, or None (#6838)."""
-    for f in fields(record):
+    annotation says, as a refusal says it, or None (#6838). Of a plugin's subclass,
+    the fields that sverify's own class declares: it reads no other."""
+    own = next((c for c in type(record).__mro__ if c.__module__ == __name__), None)
+    if own is None:
+        return None
+    for f in fields(own):
         x = getattr(record, f.name)
-        if not _fits(x, _type_hints(type(record))[f.name]):
+        if not _fits(x, _type_hints(own)[f.name]):
             return f"states {at}{f.name} as {type(x).__name__}, not {f.type}"
         if is_dataclass(x) and not isinstance(x, type) and (why := _mistyped(x, f"{f.name}.")):
             return why
@@ -1194,7 +1198,11 @@ def plugins() -> dict[str, EnginePlugin]:
         e = plugin.engine
         if isinstance(e, str) and _reserved(e):
             continue
-        if reason := _invalid(plugin) or _misnamed(ep.name, e):
+        try:
+            reason = _invalid(plugin) or _misnamed(ep.name, e)
+        except Exception as err:  # a record whose own code raises must not break sverify
+            reason = f"can't be checked: {err!r}"
+        if reason:
             warnings.warn(
                 f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) {reason}: skipped",
                 EnginePluginWarning,

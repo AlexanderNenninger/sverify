@@ -8,7 +8,7 @@ import subprocess
 import sys
 import warnings
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +68,48 @@ def test_a_list_is_taken_for_a_tuple() -> None:
     )
     with sv.engines.installed(record):
         assert _plugins.plugins()["acme"] is record
+
+
+@dataclass(frozen=True)
+class _PooledRunner(Runner):
+    pool: Pool | None = None  # type: ignore[name-defined]  # noqa: F821 # pyrefly: ignore[unknown-name]
+
+
+@dataclass(frozen=True)
+class _PooledPlugin(EnginePlugin):
+    pool: Pool | None = None  # type: ignore[name-defined]  # noqa: F821 # pyrefly: ignore[unknown-name]
+
+
+def test_a_subclass_may_annotate_its_own_field_as_it_likes() -> None:
+    """A type imported only for a type checker, as `Pool` would be, stopped every engine."""
+
+    def run(*_: Any) -> Any:
+        pytest.fail("ran")
+
+    record = _PooledPlugin(engine="acme", built_for=PLUGIN_API, runner=_PooledRunner(run=run))
+    with sv.engines.installed(record):
+        assert _plugins.plugins()["acme"] is record
+    wrong = replace(record, runner=_PooledRunner(run=None))  # type: ignore[arg-type]
+    with (
+        pytest.warns(EnginePluginWarning, match="states runner.run as NoneType"),
+        sv.engines.installed(wrong),
+    ):
+        assert "acme" not in _plugins.plugins()
+
+
+class _Raises(dict[str, tuple[str, str]]):
+    def items(self) -> Any:
+        raise RuntimeError("no items")
+
+
+def test_a_record_whose_own_code_raises_is_skipped_alone() -> None:
+    record = _acme(refuses=_Raises(md5=("no MD5", "")))
+    with (
+        pytest.warns(EnginePluginWarning, match="can't be checked: RuntimeError.*: skipped"),
+        sv.engines.installed(record),
+    ):
+        assert "acme" not in _plugins.plugins()
+        assert _plugins.plugins()["duckdb"].engine == "duckdb"
 
 
 def test_a_failed_check_is_made_again(monkeypatch: pytest.MonkeyPatch) -> None:
