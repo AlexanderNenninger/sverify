@@ -1,0 +1,13 @@
+{
+  "id": "F686",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6860: under dbt, a date or timestamp column that a model reads from a source or a model counts as inside 0001-01-01 to 9999-12-31 only where a test on that column states it, a range with both ends inside. Without the test, the tests of a model that uses the column stay proved and run in `dbt build`, with a note per column that offers the test. It holds on every engine. Assuming the range and saying so in the docs is declined, since a test on the bound would stay proved wrongly.",
+  "issues": [
+    6860
+  ],
+  "source": "fable-ruling-686-dbt-a-date-or-timestamp-read-has-the-calendars-range-only-where-a-dbt-test-states-it.md",
+  "note": "Applies F477, F631 (B1, D) and D32; related F684 (B2, B6) and F685. The checker still grants the range to every read; dropping the grant where nothing checks it is a later narrowing, which returns the skip to the tests that don't read the column. Not covered: `sv.verify` without a run, whose verdict is under the read's own check."
+}

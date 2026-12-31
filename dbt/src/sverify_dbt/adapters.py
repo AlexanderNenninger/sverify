@@ -206,6 +206,18 @@ class Engine:
         got = self._reads(t) if getattr(self.types, "_omits_precision", False) else None
         return got is not None and got.is_timestamp() and "(" not in t
 
+    def dated(self, t: str) -> str | None:
+        """What a column of type `t` holds of dates: "date", "timestamp", or "nested" for
+        either inside a list, map or struct; None where it holds none."""
+        got = self._reads(t)
+        if got is None:  # a type sverify doesn't read, so no proof rests on its values
+            return None
+        if got.is_date():
+            return "date"
+        if got.is_timestamp():
+            return "timestamp"
+        return "nested" if _holds_dates(got) else None
+
     def changed_settings(self, sql: str) -> list[str]:
         """The settings the front-end assumes (`SQLFrontEnd.assumes`) that `sql`, a
         hook, names, but for one it sets to the assumed value. `SET TIME ZONE` names
@@ -508,6 +520,17 @@ class LiftedEngine(Engine):
 
     def proved_name(self, t: Any) -> str:
         return self.types.to_string(t)
+
+
+def _holds_dates(t: Any) -> bool:
+    """Whether the Ibis type `t` is a date or timestamp, or has one inside."""
+    if t.is_array():
+        return _holds_dates(t.value_type)
+    if t.is_map():
+        return _holds_dates(t.key_type) or _holds_dates(t.value_type)
+    if t.is_struct():
+        return any(map(_holds_dates, t.types))
+    return t.is_date() or t.is_timestamp()
 
 
 def _is_number(t: Any) -> bool:

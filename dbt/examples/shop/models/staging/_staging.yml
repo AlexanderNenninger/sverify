@@ -7,6 +7,12 @@ models:
         data_tests: [not_null, unique]
       - name: customer_id
         data_tests: [not_null]
+      - name: order_ts
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: "timestamp '0001-01-01 00:00:00'"
+                max_value: "timestamp '9999-12-31 23:59:59.999999'"
       - name: status
         data_tests:
           - accepted_values:

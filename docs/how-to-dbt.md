@@ -34,6 +34,7 @@ stg_orders (models/staging/stg_orders.sql)
     not_null(order_id)
     unique(order_id)
     not_null(customer_id)
+    dbt_utils.accepted_range(order_ts)
     accepted_values(status)
     dbt_utils.accepted_range(amount)
 
@@ -59,7 +60,7 @@ subscription_arr (models/marts/subscription_arr.sql)
 
 A test compares each model's block with a real run ([`test_check.py`](../dbt/tests/test_check.py)). Read the output model by model:
 
-- `stg_orders`: five tests are proved. `dbt build` may skip them.
+- `stg_orders`: six tests are proved. `dbt build` may skip them.
 - `customer_revenue_by_category`: the `books` range is not proved, because DuckDB leaves the order of a sum of doubles open. `dbt build` still runs it. The contract matches, and its `primary_key` is proved, since the key reads no sum.
 - `org_depth`: the model is refused, and the message names the construct.
 
@@ -124,7 +125,18 @@ dbt build --exclude selector:sverify_proved
 
 A test that `dbt build` may skip holds on every run whose inputs pass their tests, as long as the project's engine (DuckDB here) computes as its profile states ([what is trusted](trusted-base.md)). Under Spark's profile a test the portable route proves can stay unproved where Spark's profile leaves an option of the model open, with the reason `profile_open` ([adapters](dbt-reference.md#adapters)).
 
-Some proofs assume something of the data: that a `SUM` fits its type, or that an aggregate of doubles stays finite. On Spark that goes for arithmetic on doubles too. sverify checks that when it runs a query itself, but dbt doesn't. DuckDB returns a wider integer for an integer `SUM` there and an infinity for a double, and the build goes on. The selector therefore leaves out the tests whose proof relies on it, and `dbt build` still runs them. Those are the tests that read the sum or the double and, where a filter, a join, a key or a sort with a `LIMIT` reads it, every test on the rows. The report lists these tests as proved of the model's SELECT, with a note that names the assumption. An `accepted_range` test on the columns the model reads can rule it out, for a `SUM` together with a cap on the rows, and the tests become skippable. On jaffle_shop, every proved test is skipped once ranges are declared ([measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions), [materializations](dbt-reference.md#materializations)).
+Some proofs assume something of the data: that a `SUM` fits its type, or that an aggregate of doubles stays finite. On Spark that goes for arithmetic on doubles too. sverify checks that when it runs a query itself, but dbt doesn't. DuckDB returns a wider integer for an integer `SUM` there and an infinity for a double, and the build goes on. The selector therefore leaves out the tests whose proof relies on it, and `dbt build` still runs them. Those are the tests that read the sum or the double and, where a filter, a join, a key or a sort with a `LIMIT` reads it, every test on the rows. The report lists these tests as proved of the model's SELECT, with a note that names the assumption. An `accepted_range` test on the columns the model reads can rule it out, for a `SUM` together with a cap on the rows, and the tests become skippable. On jaffle_shop, every proved test was skipped once ranges were declared, in a measurement from before dates needed one ([measurements](dbt-measurements.md#jaffle_shop-with-source-assumptions), [materializations](dbt-reference.md#materializations)).
+
+The proofs also assume that every date and timestamp a model reads lies in the years 1 to 9999, and an engine's own dates can go further: DuckDB has the year 10000 and `infinity`. So `dbt build` keeps running a model's tests until a test on each such column of the source, seed or model it reads states the range. The report names each column that lacks one and prints the test to add. For a `DATE` column of a source it is:
+
+```yaml
+          - name: ordered_on
+            data_type: date
+            data_tests:
+              - dbt_utils.accepted_range: {arguments: {min_value: "date '0001-01-01'", max_value: "date '9999-12-31'"}}
+```
+
+A range you already test, such as from `'2015-01-01'` to `current_date`, does the same. Both ends must be given, each a date or timestamp written as text, or the clock. A test with a `where` doesn't count.
 
 The selector holds for the SQL it was checked against, and only in a build that tests the inputs first. Write it in the same job as the build, right before it:
 

@@ -4,6 +4,8 @@ version: 2
 # sverify-dbt assumes: `dbt build` runs them first and skips the models downstream of a
 # failure. The models read them with ref(): a source over a table the project builds itself
 # would have no edge to its seed, and dbt could test it before the seed is loaded.
+# The proofs assume that a date lies in the years 1 to 9999. DuckDB's dates go further, so
+# each date and timestamp a model reads has a test that says so, here and on the models.
 seeds:
   - name: orders
     config:
@@ -17,6 +19,11 @@ seeds:
         data_tests: [not_null]
       - name: order_ts
         data_type: timestamp
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: "timestamp '0001-01-01 00:00:00'"
+                max_value: "timestamp '9999-12-31 23:59:59.999999'"
       - name: status
         data_type: varchar
         data_tests:
@@ -98,6 +105,7 @@ seeds:
           - not_null
           - dbt_utils.accepted_range:
               arguments:
+                min_value: "timestamp '0001-01-01 00:00:00'"
                 max_value: "timestamp '9999-12-31'"
                 inclusive: false
 
@@ -109,6 +117,11 @@ seeds:
         data_type: bigint
       - name: event_ts
         data_type: timestamp
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: "timestamp '0001-01-01 00:00:00'"
+                max_value: "timestamp '9999-12-31 23:59:59.999999'"
       - name: event_name
         data_type: varchar
       - name: page
@@ -135,8 +148,20 @@ seeds:
       - name: customer_id
         data_type: bigint
         data_tests: [not_null]
-      - {name: start_date, data_type: date}
-      - {name: end_date, data_type: date}
+      - name: start_date
+        data_type: date
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: "date '0001-01-01'"
+                max_value: "date '9999-12-31'"
+      - name: end_date
+        data_type: date
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: "date '0001-01-01'"
+                max_value: "date '9999-12-31'"
       - name: mrr
         data_type: bigint
         data_tests:

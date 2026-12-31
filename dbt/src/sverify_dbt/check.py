@@ -431,6 +431,39 @@ class _Checker:
                 return c
         return None
 
+    def _outside_calendar(self, inputs: list[Relation], tree: Any) -> list[str]:
+        """A note on each date or timestamp column that the model may read from `inputs`,
+        where no test there holds it to the years 1 to 9999. The proofs give every such column
+        that range, which a run of sverify's own checks on the data. Under dbt nothing does,
+        and an engine's type holds other dates too, such as DuckDB's `infinity` (F686)."""
+        notes = []
+        for r in inputs:
+            types = self.engine.columns(self.names[r.unique_id])
+            dated = {c: t for c, t in types.items() if self.engine.dated(t)}
+            tested = {
+                t.column.strip('"`').lower()
+                for t in self.tests_by.get(r.unique_id, [])
+                if t.column and self._holds(t) and mapping.in_calendar(t)
+            }
+            # `"d"` beside `D` on Snowflake: which of the two a test is on isn't told apart here.
+            tested -= {n for n, k in Counter(c.lower() for c in types).items() if k > 1}
+            for c in _used(tree, dated, self.engine.name):
+                if c.lower() in tested:
+                    continue
+                kind = self.engine.dated(dated[c])
+                notes.append(
+                    f"it reads {c} of {r.ref}, and the proofs assume that its dates lie in the "
+                    "years 1 to 9999, which dbt does not check: dbt build keeps running this "
+                    "model's tests. "
+                    + (
+                        "No test of dbt's packages states it for dates inside a list, map or struct"
+                        if kind == "nested"
+                        else "This test on the column removes that: "
+                        + mapping.calendar_test(timestamp=kind == "timestamp")
+                    )
+                )
+        return notes
+
     def _finer(self, inputs: list[Relation], tree: Any) -> str | None:
         """Why a model isn't checked that uses a source's timestamp whose precision is finer
         in catalog.json than in the YAML."""
@@ -739,6 +772,10 @@ class _Checker:
         if report is not None:
             self._read(report, m, res, ensures)
             self._blame_nulls(res, inputs, tables, requires, ensures)
+        if outside := self._outside_calendar(inputs, tree):
+            self._keep(res)
+            if any(t.must_run and t.status == "proved" for t in res.tests + res.constraints):
+                res.notes += outside
         self._mark(m, res, inputs)
         self._settle(m, res, unordered)
         return res
@@ -768,6 +805,14 @@ class _Checker:
                 t.must_run = True
             if t.status == "proved" and t.test:
                 (self.select_only if t.must_run else self.proved).add(t.test)
+
+    def _keep(self, res: ModelResult) -> None:
+        """Keep the tests of a model whose proof assumes what dbt does not check in the build:
+        all with a condition on the rows. The readers' proofs assume none of them."""
+        for t in res.tests + res.constraints:
+            if t.conditions:
+                t.must_run = True
+        self.unchecked.update(t.test for t in res.tests if t.must_run and t.test)
 
     def _mark(self, m: Relation, res: ModelResult, inputs: list[Relation]) -> None:
         """Keep `m`'s tests in the build where it reads, directly or through other models,
@@ -1328,10 +1373,17 @@ def _used(tree: Any, columns: Iterable[str], fold: Callable[..., str]) -> list[s
         )
         # `orders AS o (a, b)` gives the columns other names.
         or any(t.args.get("alias") and t.args["alias"].columns for t in tree.find_all(sg.exp.Table))
+        # DuckDB's `COLUMNS('d.*')`, and `SELECT o FROM orders o`, the row as one value.
+        or any(tree.find_all(sg.exp.Columns, sg.exp.PositionalColumn, sg.exp.Pivot))
+        or {t.alias_or_name.lower() for t in tree.find_all(sg.exp.Table)}
+        & {c.name.lower() for c in tree.find_all(sg.exp.Column) if not c.table}
     ):
         return list(columns)
-    named = {fold(i.name, quoted=i.args.get("quoted")) for i in tree.find_all(sg.exp.Identifier)}
-    return [c for c in columns if c in named]
+    # In any case: DuckDB and Spark read a name so, and on Snowflake this only finds more.
+    named = {
+        fold(i.name, quoted=i.args.get("quoted")).lower() for i in tree.find_all(sg.exp.Identifier)
+    }
+    return [c for c in columns if c.lower() in named]
 
 
 def _precision_condition(column: str) -> str:
