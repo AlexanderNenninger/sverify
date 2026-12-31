@@ -178,7 +178,7 @@ class Connection:
       another.
 
     Args:
-        engine: `"duckdb"` or `"polars"`. Default: the engine
+        engine: As `sverify.connect` takes it. Default: the engine
             `SVERIFY_ENGINE` names, or else the only one installed.
 
     Attributes:
@@ -192,7 +192,7 @@ class Connection:
         plugin = _plugins.find(engine if engine is not None else _engines.default())
         if plugin is None or plugin.runner is None or not plugin.runner.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
-                f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
+                _no_engine(engine, plugin)
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
@@ -363,12 +363,28 @@ class Connection:
 _UNASKED: Any = object()
 
 
+def _no_engine(engine: Any, plugin: Any) -> str:
+    """Why nothing runs plans on `engine`: no `plugin` is installed, it brings no runner,
+    or a connection was asked for and its runner isn't local (#6855)."""
+    if plugin is None:
+        why = f"unknown engine {engine!r}"
+    elif plugin.runner is None:
+        why = f"the package of the engine {plugin.engine!r} brings no runner, so it runs no plan"
+    else:
+        why = (
+            f"a connection can't run its plans on {plugin.engine!r} by default, since its runner "
+            f"isn't local (`Runner.local`): name it in a run, `report.run(con, {plugin.engine!r})`"
+        )
+    return f"{why}; expected one of {_engines.LOCAL}"
+
+
 def connect(engine: Engine | None = None) -> Connection:
     """A new, empty connection whose plans run on `engine`.
 
     Args:
-        engine: `"duckdb"` or `"polars"` (see
-            `sverify.engines.ENGINES`). Default: the engine
+        engine: `"duckdb"`, `"polars"`, or an installed engine from outside
+            sverify whose runner is local (`sverify.engines.ENGINES` lists
+            them). Default: the engine
             `SVERIFY_ENGINE` names, or else the only one installed.
 
     Returns:
@@ -1064,9 +1080,7 @@ def _run_plan(
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     if plugin is None or runner is None:
-        raise _engines.not_installed(engine) or ValueError(
-            f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
-        )
+        raise _engines.not_installed(engine) or ValueError(_no_engine(engine, plugin))
     _refuse_unbound_context(con, plan_json)
     written = writer_plan(plan_json, plugin)
     # A session of the caller's (Spark's) runs the plan there; a name, on the

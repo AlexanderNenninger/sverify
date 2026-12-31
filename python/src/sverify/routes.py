@@ -507,6 +507,8 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     Raises:
         EngineVersionError: The version is outside the range.
     """
+    from sverify import _plugins
+
     prof = profiles().get(engine)
     if prof is None or not prof.versions:
         return None
@@ -524,7 +526,7 @@ def check_version(engine: str, version: str | None = None) -> str | None:
             f"whose facts were probed at {probed}: {fix} in "
             f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
-            f"needs its facts probed again (engines/{engine}/facts/)"
+            f"needs its facts probed again ({_plugins.facts_of(engine)})"
         )
     # A stated range reaches past the last probed version: that one is the nearest known.
     known = (
