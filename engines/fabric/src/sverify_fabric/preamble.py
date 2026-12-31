@@ -22,6 +22,7 @@ differs from the declared one (G2) and a `T` the catalog lacks (G4).
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -67,8 +68,11 @@ def script(query: str) -> list[Any] | None:
     opening = _opening(query)
     if opening is None or opening.lower() not in ("declare", "if"):
         return None
-    if any(t.token_type == TokenType.PIPE_GT for t in sqlglot.tokenize(query, read="tsql")):
-        return None  # pipe syntax, which T-SQL lacks: the lift refuses it as written (SG-19)
+    # Pipe syntax, and two strings side by side: SQLGlot's tree no longer shows them, and the
+    # lift refuses them as written (SG-19, SG-22).
+    kinds = [t.token_type for t in sqlglot.tokenize(query, read="tsql")]
+    if TokenType.PIPE_GT in kinds or (TokenType.STRING,) * 2 in itertools.pairwise(kinds):
+        return None
     return [s for s in sqlglot.parse(query, read="tsql") if s is not None]
 
 

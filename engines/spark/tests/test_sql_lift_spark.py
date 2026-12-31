@@ -1540,6 +1540,14 @@ def test_pipe_syntax_is_refused(query: str) -> None:
     assert e.value.construct == "PIPE SYNTAX"
 
 
+@pytest.mark.parametrize("strings", ["'a' 'b'", "'a'\n'b'", "'a''b'", "'a' \"b\""])
+def test_two_strings_side_by_side_are_refused(strings: str) -> None:
+    """#6937: Spark joins them, as no fact states yet."""
+    with pytest.raises(Unsupported, match="side by side") as e:
+        lift_spark(f"SELECT a FROM t WHERE 'ab' = {strings}", SCHEMAS)
+    assert e.value.construct == "ADJACENT STRINGS"
+
+
 @pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2), ("*, a", 3)])
 def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
     spark, arg: str, want: int
