@@ -84,29 +84,25 @@ def _build(root: Path, dtype: str, value: str) -> dict[str, str]:
     return {r["unique_id"].split(".")[2]: r["status"] for r in ran}
 
 
-CASES = [
-    pytest.param(
-        "date", "select id, d from", "d", _range(None, DATES[1]), "date '9999-12-31' + 1", id="past"
-    ),
-    pytest.param(
-        "date",
-        "select id, d from",
-        "d",
-        _range(DATES[0], None),
-        "date '0044-03-15 (BC)'",
-        id="before",
-    ),
-    pytest.param(
-        "date", "select id, year(d) as d from", "d", "not_null", "date 'infinity'", id="infinite"
-    ),
-    pytest.param(
-        "timestamp",
-        "select id, d from",
-        "d",
-        _range(None, TIMES[1]),
+PAST = {
+    "date": ("date '9999-12-31' + 1", "date '0044-03-15 (BC)'", "date 'infinity'"),
+    "timestamp": (
         "timestamp '9999-12-31 00:00:00' + interval 1 day",
-        id="timestamp",
+        "timestamp '0044-03-15 (BC) 00:00:00'",
+        "timestamp 'infinity'",
     ),
+}
+#: Each value with a test it breaks: the bound it is past, or `not_null` of the year, which
+#: DuckDB has none of for an infinite date.
+CASES = [
+    pytest.param(dtype, sql, "d", test, value, id=f"{dtype}-{name}")
+    for dtype, (lo, hi) in (("date", DATES), ("timestamp", TIMES))
+    for name, value, sql, test in (
+        ("past", PAST[dtype][0], "select id, d from", _range(None, hi)),
+        ("before", PAST[dtype][1], "select id, d from", _range(lo, None)),
+        ("infinite", PAST[dtype][2], "select id, d from", _range(None, hi)),
+        ("infinite-year", PAST[dtype][2], "select id, year(d) as d from", "not_null"),
+    )
 ]
 
 
