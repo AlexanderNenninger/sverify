@@ -17,6 +17,7 @@ import dataclasses
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import sqlglot as sg
@@ -256,6 +257,68 @@ def _range(
     if together:
         return f"coalesce(({' AND '.join(parts)}), TRUE)"
     return " AND ".join(f"coalesce(({p}), TRUE)" for p in parts)
+
+
+#: The tests of a column's range between `min_value` and `max_value`.
+_RANGES = ("dbt_utils.accepted_range", "dbt_expectations.expect_column_values_to_be_between")
+
+
+def in_calendar(test: Test) -> bool:
+    """Whether a test of a column's range keeps every value but NULL within the years 1 to
+    9999: both bounds are given, each a date or timestamp of those years or the clock."""
+    if (
+        test.kind not in _RANGES
+        or _unread_argument(test)
+        or not test.column
+        or test.column_is_expression
+        or test.where is not None
+        or test.kwargs.get("row_condition")
+    ):
+        return False
+    return all(_of_calendar(test.kwargs.get(b), test.dialect) for b in ("min_value", "max_value"))
+
+
+def _of_calendar(bound: Any, dialect: str) -> bool:
+    """Whether `bound`, a test's SQL, is a constant date or timestamp of the years 1 to 9999
+    or the engine's clock."""
+    if not isinstance(bound, str):
+        return False
+    try:
+        e = sg.parse_one(bound, dialect=dialect)
+    except sg.errors.SqlglotError:
+        return False
+    while isinstance(e, sg.exp.Paren) or (  # `DATE '…'` is a cast too
+        isinstance(e, sg.exp.Cast) and e.to.is_type(*sg.exp.DataType.TEMPORAL_TYPES)
+    ):
+        e = e.this
+    if isinstance(e, (sg.exp.CurrentDate, sg.exp.CurrentTimestamp)):
+        return e.this is None
+    if not (isinstance(e, sg.exp.Literal) and e.is_string and _WRITTEN_AT.fullmatch(e.this)):
+        return False
+    try:
+        datetime.fromisoformat(e.this)
+    except ValueError:  # no such day or time
+        return False
+    return True
+
+
+#: A date or timestamp as every engine reads it. In Spark, a cast of a text it can't read
+#: may be NULL, and a range test with a NULL bound passes every row.
+_WRITTEN_AT = re.compile(r"\d{4}-\d\d-\d\d( \d\d:\d\d:\d\d(\.\d{1,9})?)?")
+
+#: The bounds of `calendar_test`, by the column's kind (`Engine.dated`).
+_CALENDAR = {
+    "date": ("date '0001-01-01'", "date '9999-12-31'"),
+    "timestamp": ("timestamp '0001-01-01 00:00:00'", "timestamp '9999-12-31 23:59:59.999999'"),
+    # The days that 64 bits of nanoseconds hold whole: DuckDB raises for a bound past them.
+    "timestamp_ns": ("timestamp '1677-09-22 00:00:00'", "timestamp '2262-04-11 00:00:00'"),
+}
+
+
+def calendar_test(kind: str) -> str:
+    """The YAML of a test on a date or timestamp column that `in_calendar` accepts."""
+    lo, hi = _CALENDAR[kind]
+    return f'dbt_utils.accepted_range: {{arguments: {{min_value: "{lo}", max_value: "{hi}"}}}}'
 
 
 def test_conditions(

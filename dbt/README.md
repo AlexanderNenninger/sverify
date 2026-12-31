@@ -50,6 +50,7 @@ stg_orders (models/staging/stg_orders.sql)
     not_null(order_id)
     unique(order_id)
     not_null(customer_id)
+    dbt_utils.accepted_range(order_ts)
     accepted_values(status)
     dbt_utils.accepted_range(amount)
 ```

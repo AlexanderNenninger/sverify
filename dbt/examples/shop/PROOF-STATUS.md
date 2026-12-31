@@ -24,6 +24,12 @@ of double arithmetic), which proved one test each.
 |---|---|---|
 | `ref('subscriptions').mrr`: `accepted_range` `max_value: 1000000` | sverify suggested `max_value: 700000000000000000, inclusive: false`, since `mrr * 12` overflows otherwise. A shop would cap a subscription's monthly revenue far lower, and a tighter bound proves the same. | `subscription_arr`: `accepted_range(arr)` |
 
+Since 2026-12-31 each date and timestamp a model reads also has an `accepted_range` within the
+years 1 to 9999, on the seeds and on `stg_orders` and `customer_history`. The proofs assume that
+range, and without the tests `dbt build` would run 15 of the 22 proved tests
+([#6860](https://github.com/AlexanderNenninger/sverify/issues/6860)). With three such tests on
+the models, 25 of 29 data tests are proved, and `dbt build` may skip all 25.
+
 `sverify-dbt suggest` proposes nothing more: none of the tests left
 unproved has a suggestion (`Postcondition.suggested` is empty for each).
 One more test of a seed is there for sverify's sake: `customer_updates.updated_at`
