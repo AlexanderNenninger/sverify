@@ -28,6 +28,7 @@ import pytest
 
 import sverify as sv
 import sverify.engines
+from _snowflake import needs_snowflake
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
@@ -81,6 +82,15 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     templates = _checker.lean_table("lowering-table")
     assert templates["mydb"] == templates["polars"]
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
+
+
+@needs_snowflake
+def test_snowflakes_checker_loads_another_packages_manifest(engines) -> None:
+    """#6844: `sverify-snowflake` brings a checker of its own, which every engine then uses."""
+    engines(mydb=_copy("polars", "mydb"))
+    query = T.mutate(y=T.x + 1)
+    for semantics in ("mydb", "snowflake", "portable"):
+        assert sv.verify(query, requires=[ibis._.x < 100], semantics=semantics).verdict == "proved"
 
 
 @pytest.mark.parametrize("query", [T.select("id"), T.mutate(y=T.x + 1)], ids=["no option", "+"])

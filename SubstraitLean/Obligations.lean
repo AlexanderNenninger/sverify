@@ -332,8 +332,15 @@ def Choice.behaviours : Choice → List Behaviour
   | .asked bs dflt => bs ++ dflt
   | .any => []
 
+/-- Is a list the choice draws from empty? The engine would then do none of the things the option asks
+about, and any claim about all of them would hold (#6845). -/
+def Choice.empty : Choice → Bool
+  | .oneOf bs | .loose bs => bs.isEmpty
+  | .asked bs dflt => bs.isEmpty || dflt.isEmpty
+  | .any => false
+
 /-- The first option, group, behaviour or function `e`'s tables name that this sverify does not know,
-under its key in a manifest. -/
+or option they state no behaviour for where the core has one, under its key in a manifest. -/
 def EngineProfile.unknown? (e : EngineProfile) : Option String :=
   let at_ (key : String) (g? : Option String) (o : String) : Option String :=
     if (OptionSpec.find? o).isNone then some s!"{key}: {o}: an option this sverify does not know"
@@ -342,7 +349,8 @@ def EngineProfile.unknown? (e : EngineProfile) : Option String :=
       | none => none
   let behaviour (key o : String) (c : Choice) : Option String :=
     let core := ((OptionSpec.find? o).map (·.core)).getD []
-    (c.behaviours.find? (!core.contains ·)).map fun b =>
+    if c.empty && !core.isEmpty then some s!"{key}: {o}: no behaviour"
+    else (c.behaviours.find? (!core.contains ·)).map fun b =>
       s!"{key}: {b}: a behaviour of {o} this sverify does not know"
   let named := (Functions.all ++ Functions.casts).map (·.name)
   let checks : List (Unit → Option String) := [
@@ -393,6 +401,8 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => unless' e.elemBounded
       s!"profile.elemUlps: no bound for {", ".intercalate
         (e.elemNoBound.filter (!elemOptional.contains ·))}: state sameLibm or their elemUlps",
+    fun _ => unless' (!(e.table.version :: e.alsoProbed).contains "")
+      "header.versions: no version that the facts were probed at",
     fun _ => rangeProblem? e.versionRange (e.table.version :: e.alsoProbed),
     fun _ => unless' (e.exactKeys.isNone || e.exactRuns.isSome)
       "profile.exactKeys: a theorem for the keys of an exact run, and profile.exactRuns names none",
