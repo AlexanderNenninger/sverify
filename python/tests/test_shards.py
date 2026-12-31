@@ -48,9 +48,8 @@ def test_the_committed_tables_split_the_way_ci_does():
     files = json.loads((shard_durations.DUCKDB_REPLAY).read_text())
     spark = json.loads((shard_durations.SPARK).read_text())
     ways = dict(CI_TESTS)
-    assert tests["n"] == ways["core"] and set(tests["shard"].values()) == {1, 2, 3}
-    assert spark["n"] == ways["spark"] and set(spark["shard"].values()) == {1, 2, 3}
-    assert files["n"] == 2 and set(files["shard"].values()) == {1, 2}
+    for table, n in ((tests, ways["core"]), (spark, ways["spark"]), (files, 2)):
+        assert table["n"] == n and set(table["shard"].values()) == {*range(1, n + 1)}
 
 
 @pytest.mark.parametrize("workers", [0, 2])

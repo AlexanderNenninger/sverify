@@ -191,8 +191,10 @@ uv run python -m sverify_dev.bench --notebooks --budgets --json ../bench.json
 
 ## CI's shards
 
-CI splits the `core` and the `spark` tests three ways each
-(`SVERIFY_SHARD`; Spark's third shard also runs the golden-file replays), and the DuckDB replay two ways (`--shard`).
+CI splits the `core` tests three ways and the `spark` tests four ways
+(`SVERIFY_SHARD`, counted in `CI_TESTS` of
+[`python/tests/_backends.py`](../python/tests/_backends.py); Spark's first
+shard also runs the golden-file replays), and the DuckDB replay two ways (`--shard`).
 [`python/tests/shards.json`](../python/tests/shards.json),
 [`spark_shards.json`](../python/tests/spark_shards.json)
 and [`duckdb_replay_shards.json`](../python/tools/sverify_dev/duckdb_replay_shards.json)
