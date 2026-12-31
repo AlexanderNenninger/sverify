@@ -447,6 +447,7 @@ def _is_stored(rel: Any, name: str) -> bool:
 def _field_exact(rel: Any, name: str) -> Any:
     """The exact type of column `name` of `rel`, from the expression that
     computes it."""
+    rel, name = _source(rel, name)
     schema: Any = rel.schema
     if (value := _definition(rel, name)) is not None:
         return exact(value)
@@ -457,10 +458,22 @@ def _field_exact(rel: Any, name: str) -> Any:
             sides.append(ops.Field(rel.right, name))
             rel = rel.left
         return _common_exact([ops.Field(rel, name), *reversed(sides)], schema[name])
-    parent = getattr(rel, "parent", None)
-    if isinstance(parent, ops.Relation) and name in parent.schema:
-        return exact(ops.Field(parent, name))
     return schema[name]
+
+
+def _source(rel: Any, name: str) -> tuple[Any, str]:
+    """The step that computes column `name` of `rel`, or its table, and the column's
+    name there: past the steps that only hand it on. A loop, not recursion: a pipeline
+    may have hundreds of them (#6745)."""
+    while True:
+        value = _definition(rel, name)
+        parent = getattr(rel, "parent", None)
+        if isinstance(value, ops.Field):
+            rel, name = value.rel, value.name
+        elif value is None and isinstance(parent, ops.Relation) and name in parent.schema:
+            rel = parent
+        else:
+            return rel, name
 
 
 def _branches(op: Any) -> list[Any]:
@@ -591,6 +604,12 @@ def exact(op: Any) -> Any:
             return _decimal(*_decimals.sum_digits((a.precision, a.scale)))
         case ops.Mean() if t.is_decimal() and (a := exact(op.arg)).is_decimal():
             return _decimal(*_decimals.avg_digits((a.precision, a.scale)))
+        # A function of doubles, and a sum or mean of them: Ibis's type is its decimal
+        # argument's, and its SQL's value a double (#6753).
+        case ops.MathUnary() | ops.Variance() | ops.StandardDev() if t.is_decimal():
+            return dt.float64
+        case ops.Sum() | ops.Mean() if t.is_decimal():
+            return dt.float64
     return _common_exact(branches, t) if branches else t
 
 
@@ -740,15 +759,19 @@ def _moves(own: Any, to: Any) -> bool:
 
 
 def refuse_nested(op: Any, *elements: Any) -> None:
-    """Refuse a list of float32s, or of computed decimals, that Ibis types
-    float64: a later use of an element would not see DuckDB's type."""
-    if any(
-        e.dtype.is_floating() and exact(e).is_decimal() and not isinstance(e, ops.Literal)
-        for e in elements
-    ):
+    """Refuse a list whose elements the plan computes at another type than Ibis's: float32s
+    or decimals that Ibis types float64, or doubles that it types decimals (#6753). A later use
+    of an element would not see DuckDB's type."""
+    for e in elements:
+        decimal, exactly = e.dtype.is_decimal(), exact(e)
+        if isinstance(e, ops.Literal) or not (
+            exactly.is_floating() if decimal else e.dtype.is_floating() and exactly.is_decimal()
+        ):
+            continue
+        computed, typed = ("doubles", "decimals") if decimal else ("decimals", "float64")
         raise ProducerUnsupported(
-            f"{op_label(type(op).__name__)} of numbers that DuckDB computes as decimals and Ibis "
-            "types float64 is not supported",
+            f"{op_label(type(op).__name__)} of numbers that DuckDB computes as {computed} and Ibis "
+            f"types {typed} is not supported",
             FLOAT_FIX,
             construct=op_construct(op),
         )
@@ -1005,6 +1028,12 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
             op: Any = expr.op()
             _refuse_integer_intervals(op)
             return plan(compiler, _at_schema(op), list(op.schema.names))
+    except RecursionError:
+        raise Unsupported(
+            "the pipeline has more steps than fit in one plan; store a step in the middle "
+            "as a table and read it",
+            construct="NESTING DEPTH",
+        ) from None
     finally:
         _TYPES.reset(memo)
 

@@ -87,17 +87,34 @@ def breaking(sql: str, conditions: dict[str, str]) -> dict[str, int] | None:
     over its columns, by name), in one scan: a row breaks one where it is
     not TRUE, as Delta's CHECK constraints read it. Only the conditions with
     such rows are in the result; None if DuckDB cannot evaluate one of them."""
-    if not conditions:
-        return {}
     with _cursor() as db:
         return _breaking(db, sql, conditions)
+
+
+def _signed(condition: str) -> str:
+    """`condition` with `len` for `CARDINALITY`, which is signed in the SQL a contract is
+    written in and unsigned in DuckDB: `~CARDINALITY([1, 2])` is 18446744073709551613 there
+    (`duckdb-length-types`, #6795)."""
+    if "CARDINALITY(" not in condition:
+        return condition
+    import sqlglot as sg
+
+    tokens = sg.tokenize(condition, read="duckdb")
+    for name, after in reversed(list(zip(tokens, tokens[1:], strict=False))):
+        if after.text == "(" and condition[name.start : name.end + 1] == "CARDINALITY":
+            condition = f"{condition[: name.start]}len{condition[name.end + 1 :]}"
+    return condition
 
 
 def _breaking(
     db: duckdb.DuckDBPyConnection, sql: str, conditions: dict[str, str]
 ) -> dict[str, int] | None:
+    if not conditions:
+        return {}
     names = list(conditions)
-    counts = ", ".join(f"count(*) FILTER (WHERE ({conditions[n]}) IS NOT TRUE)" for n in names)
+    counts = ", ".join(
+        f"count(*) FILTER (WHERE ({_signed(conditions[n])}) IS NOT TRUE)" for n in names
+    )
     try:
         row = db.execute(f"SELECT {counts} FROM ({sql})").fetchall()[0]
     except duckdb.Error:  # a condition DuckDB cannot read
@@ -107,8 +124,6 @@ def _breaking(
 
 def breaking_rows(rows: pa.Table, conditions: dict[str, str]) -> dict[str, int] | None:
     """`breaking` over the rows of an Arrow table."""
-    if not conditions:
-        return {}
     name = f"sverify_rows_{uuid.uuid4().hex}"
     with _cursor() as db:  # one: only the cursor that a table is registered on reads it
         db.register(name, rows)

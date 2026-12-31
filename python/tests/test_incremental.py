@@ -19,7 +19,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 import sverify as sv
-from _engines import DUCKDB_POLARS
+from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import connect_with, doubled, paid, random_batch
 from sverify.engine import connect
 from sverify.engines import ENGINES
@@ -184,6 +184,30 @@ def test_a_column_named_as_the_weight_is_refused():
         ValueError, match="a table has a column named .__weight., which sverify reserves"
     ):
         kept(from_frame(lambda: table, name="a")).refresh()
+
+
+_WEIGHT_NAMED = {
+    "delta rules": lambda t: t.filter(t.a > 0),
+    "state per group": lambda t: t.group_by("a").aggregate(s=t.x.sum()),
+    "recomputed": lambda t: t.mutate(d=ibis.today()).filter(lambda s: s.a > 0).drop("d"),
+    "only read": lambda t: t.select("a"),
+    "in the result": lambda t: t.select("a", **{"__Weight": t.x}),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("name", ["__weight", "__Weight"])
+@pytest.mark.parametrize("query", _WEIGHT_NAMED)
+def test_a_column_named_as_the_weight_in_any_case_is_refused(query, name, engine):
+    """#6778: a source column `__Weight` was read as the weight, and a refresh stored each row
+    as many times as it said."""
+    from sverify.io import StaticSource
+
+    column = "plain" if query == "in the result" else name
+    table = pa.table({"a": [1, 1, 2], "x": [5, 6, 7], column: pa.array([10, None, 30], pa.int64())})
+    node = sv.transform()(_WEIGHT_NAMED[query])(StaticSource(table, name="t"))
+    with pytest.raises(ValueError, match="(?i)has a column named .__weight..*rename it"):
+        node.refresh(engine=engine)
 
 
 def test_a_view_that_reads_no_column_is_maintained():

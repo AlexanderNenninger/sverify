@@ -385,7 +385,7 @@ statically. With values in `[-m, m]` and at most `n` rows in a group,
 | Topic | Portable | Status |
 |---|---|---|
 | Widths | `i8`, `i16`, `i32` and `i64` have their declared widths. A column's values lie in its width by its type, and the run refuses a source value outside it ([D46](decisions.md#d46-an-integer-columns-values-lie-in-its-declared-width)). `Rel.eval`'s integers are mathematical; a result outside the declared width is an overflow error. | ✓ An overflow at the declared width is an error; a call's declared output type gives its width. |
-| Result types | A result column has the type `Report.output` declares, and `Report.run` returns it on every engine, so one plan has one schema whichever dialect its SQL came from. An integer column has a narrow type where it is a source's column passed through, a constant by itself, or where the outermost expression for it is a cast to that type; every other computed integer is a `BIGINT`, a `CASE` or `COALESCE` of narrow integers too. Ibis drops a cast to the type it already gives an expression, so `ibis.coalesce(t.a, t.a).cast("int16")` of an `int16` column is a `BIGINT`; `.cast("int32").cast("int16")` gives the `int16`. In SQL, a cast to the type DuckDB already gives is dropped where the checker finds no range for the integer, such as around a scalar subquery or a value read from text, and the column has the type it has without the cast ([#6545](https://github.com/AlexanderNenninger/sverify/issues/6545)). This is the type in the report, in the run and in a new table that a sink creates, also for a number inside a list, a struct or a map; an existing table keeps its column's type where the report's type fits in it ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
+| Result types | A result column has the type `Report.output` declares, and `Report.run` returns it on every engine, so one plan has one schema whichever dialect its SQL came from. An integer column has a narrow type where it is a source's column passed through, a constant by itself, or where the outermost expression for it is a cast to that type; every other computed integer is a `BIGINT`, a `CASE` or `COALESCE` of narrow integers too. The same holds for the integers in a list: `[n]` of an `INTEGER` `n` is a `BIGINT[]`, while `CAST([n] AS INTEGER[])` and SQL's constant list `[5::INTEGER, 6::INTEGER]` are `INTEGER[]`s ([#6737](https://github.com/AlexanderNenninger/sverify/issues/6737)). Ibis drops a cast to the type it already gives an expression, so `ibis.coalesce(t.a, t.a).cast("int16")` of an `int16` column is a `BIGINT`; `.cast("int32").cast("int16")` gives the `int16`. In SQL, a cast to the type DuckDB already gives is dropped where the checker finds no range for the integer, such as around a scalar subquery or a value read from text, and the column has the type it has without the cast ([#6545](https://github.com/AlexanderNenninger/sverify/issues/6545)). This is the type in the report, in the run and in a new table that a sink creates, also for a number inside a list, a struct or a map; an existing table keeps its column's type where the report's type fits in it ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
 | `overflow` omitted or `ERROR` | `+ - *`, negate, `abs`, `sum`: an error when the result doesn't fit the declared width. | ✓ An integer `sum` that may overflow is an assumption checked on the data (above). |
 | `overflow: SILENT` / `SATURATE` | Wrap-around / clamp at the declared width, when the plan asks. | ✓ for integer `+ - *` and negation: `UnFn.fit` on the exact result. DuckDB runs them through the generated lowering (128-bit arithmetic); Polars, Spark and Snowflake refuse them. `sum`, `abs` and decimals accept only `ERROR`. |
 | `divide` | Truncates toward zero (`Int.tdiv`). | ✓ |
@@ -424,6 +424,10 @@ one is. With `on_division_by_zero: IEEE`, `0.0 / 0.0` raises too, as a
 division by zero. Only a profile that lets a NaN be created, DuckDB's,
 gives the NaN
 ([no operation creates a NaN](decisions.md#d37-no-operation-creates-a-nan)).
+For a sum or an average of `+∞` and `-∞`, that takes a step in SQL: under
+`semantics="duckdb"`, SQL's `sum(x)` and `avg(x)` give DuckDB's NaN, and Ibis's
+`x.sum()` and `x.mean()` raise under every semantics
+([what an Ibis expression means](#the-ibis-frontend)).
 
 #### Overflow to infinity
 
@@ -922,10 +926,17 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   `QUALIFY`;
 - the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
   leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
+- `||` and `CONCAT` with a text on one side at least, and numbers and booleans beside it as
+  their text, and `CONCAT_WS` with a constant separator: NULL where a value is. Arithmetic
+  beside `||` needs parentheses, `'n' || (id + 1)`;
+- `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `LIKE` with a constant pattern that has no
+  backslash, `MD5` and `SHA2` of 256 bits, in hexadecimal, and `SUBSTR` at constant
+  positions from the start of the text, where Snowflake's profile leaves `substring_range`
+  open;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
 - `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
@@ -988,6 +999,13 @@ producer (`sverify.ibis_substrait`), and Ibis's SQL for a backend plays no
 part. A proof is about the plan that producer writes, under `Rel.eval`. So
 the meaning is the same whichever Ibis backend the expression came from.
 
+Under an engine's own semantics, an Ibis expression still means the portable
+semantics' functions, except where the producer has a rule for that engine.
+There are two such rules: under `semantics="polars"`, every `%` floors, as
+Polars's does; under `semantics="duckdb"`, an operand of `&`
+or `|` doesn't guard the ones after it, so each may raise. To get the engine's
+own value elsewhere, write the step in the engine's SQL.
+
 Ibis's own `execute` or `to_pyarrow` of an expression a transform returned runs
 Ibis's SQL, not the proved plan. On DuckDB, Ibis rounds a Python `Decimal` with
 more than three decimals: it reads `t.price >= Decimal("1.1234")` as
@@ -1023,6 +1041,7 @@ meaning.
 | `d.sign().cast("string")`, also of `d.mean()`, of `d + Decimal("0.5")` and of a `clip` to a finer bound | refused: cast the number to a decimal type first, `d.sign().cast("decimal(4, 1)")` | the text at the SQL's own type: `'1'` for a sign ([IB-30](upstream/bugs/IB-30.json)) | not checked |
 | `n * 0.1`, also `+`, `-` and `%`, with an integer `n` | the exact decimal, given as the double nearest it: `4 + 0.1` is `4.1`. A later step of the same query computes with the decimal; one that reads a stored node starts from the double. | the same decimal ([IB-27](upstream/bugs/IB-27.json)); `to_pyarrow` gives a double that can differ in the last digit, `4.1000000000000005` | computed as a double: `3 * 0.1` is `0.30000000000000004` |
 | `(n * 0.1).mean()` | averages the doubles nearest the decimals: of 0, 1 and 2 it is `0.1`, up to the engine's [summation order](decisions.md#d35-engine-summation-orders-are-bounded-sets) (`0.10000000000000002` on DuckDB) | averages the decimals, and can differ in the last digit: `0.09999999999999999` | averages doubles |
+| `(~a) % 5`, `~(a & b)`, `p == a.identical_to(b)`, `(~p) < q`, `(a < b).isin([False])` | the expression as you build it: `(~4) % 5` is `0` | another expression: Ibis's SQL leaves the parentheses out ([IB-31](upstream/bugs/IB-31.json)), and `(~4) % 5` is `-5`. For Ibis's own run, put the operand in a call, `ibis.coalesce(~a) % 5` | same |
 | `f == 0.1` with a float32 `f` | compared as a float32: true for the float32 0.1. With an exponent (`1e-05`) the constant is a double | same ([IB-27](upstream/bugs/IB-27.json)) | compared as a double: false. `f.cast("float64") == 0.1` and `f == ibis.literal(0.1).cast("float32")` mean the same on both, and on Spark |
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |

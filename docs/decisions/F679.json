@@ -1,0 +1,13 @@
+{
+  "id": "F679",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6786: a Delta table that stores a CHECK constraint sverify wrote wrongly stops the job with nothing written, and sverify doesn't drop the constraint; a condition that delta-rs would store as another one is refused, as for DL-6. An Iceberg table's job resumes, its record gets the right text, and the right condition is checked on the stored rows.",
+  "issues": [
+    6786
+  ],
+  "source": "fable-ruling-679-6786-a-delta-table-that-stores-a-check-sverify-wrote-wrongly-stops-and-sverify-does-not-drop-it.md",
+  "note": "Applies F573, F474 and F676; amends none. The stop's message names an older release only by the constraint's name, `sverify_<n>`, and compares no texts. The delta-rs fault is DL-8."
+}

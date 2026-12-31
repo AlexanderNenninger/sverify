@@ -1026,7 +1026,8 @@ def _refuse_misread(
 ) -> None:
     """Refuse CHECK constraints delta-rs would store as another condition
     (DL-6: it drops a decimal literal's scale, so `price >= 1.50` on a
-    decimal(12, 2) column is stored as `price >= 150`). They are added to an
+    decimal(12, 2) column is stored as `price >= 150`. DL-8: it drops the
+    parentheses of `q = (p IS NOT DISTINCT FROM r)`). They are added to an
     empty table of `schema` first, in a scratch directory, and read back, so
     nothing is written to the sink."""
     if not checks:
@@ -1048,7 +1049,8 @@ def _refuse_misread(
         said = "; ".join(f"{v} as {stored.get(k)}" for k, v in wrong.items())
         raise UnsupportedError(
             f"{location}: delta-rs would store the CHECK constraint {said}, another "
-            "condition (DL-6, docs/upstream/bugs/DL-6.json); nothing was written. Compare "
+            "condition (DL-6 for a decimal literal, DL-8 for lost parentheses, "
+            "docs/upstream/bugs/); nothing was written. Compare "
             "the column with a literal of another type, such as a double, or drop the "
             "condition from the view's `ensures`",
             construct="CHECK constraint",
@@ -1954,9 +1956,16 @@ class DeltaSink(_TableSink[DeltaTable]):
         ours = _added_constraints(dt, stale, self._epoch_of(dt)) if replace and stale else set()
         foreign = {k: v for k, v in stale.items() if k not in ours}
         if foreign:
+            old = [k for k in foreign if re.fullmatch(r"sverify_\d+", k)]
+            wrote = (
+                f". An older release of sverify may have written {', '.join(old)} for a condition "
+                f'of this view: then drop it, `DeltaTable(...).alter.drop_constraint("{old[0]}")`'
+                if old
+                else ""
+            )
             raise ValueError(
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "
-                "add them to the view's `ensures`, or drop them from the table"
+                "add them to the view's `ensures`, or drop them from the table" + wrote
             )
         return {k: v for k, v in contract.checks.items() if k not in have or k in stale}, list(
             stale

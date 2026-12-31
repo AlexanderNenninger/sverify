@@ -1,0 +1,16 @@
+{
+  "id": "F677",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#6779: D74 gains one row, by cause: the operands whose parentheses Ibis leaves out of its DuckDB SQL. The frontend gives the value of the expression as built, and Ibis on DuckDB the value of the text as DuckDB reads it. Listed, not refused.",
+  "issues": [
+    6779
+  ],
+  "amends": [
+    "D74"
+  ],
+  "source": "fable-ruling-677-6779-d74-lists-the-operands-whose-parentheses-ibis-leaves-out-of-its-duckdb-sql-as-one-row.md",
+  "note": "Applies F297 and F558. Conditions: a test per form that fails when Ibis writes the parentheses, a census of the pairs of operations as a test, the fuzz recognises the forms by shape, and the remedy tested in Ibis's own run. IB-31 is the upstream record. Related: #6786, where sverify itself used Ibis's text."
+}

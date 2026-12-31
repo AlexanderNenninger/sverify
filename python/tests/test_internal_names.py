@@ -10,8 +10,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
+from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
@@ -24,7 +26,7 @@ from sverify.openlineage import contract_facet
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
 
-from sverify.io import Changes, DeltaSource, StaticSource  # noqa: E402
+from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource  # noqa: E402
 from sverify.io._common import drift  # noqa: E402
 
 DATA = Path(__file__).parent / "data" / "internal_names"
@@ -284,3 +286,61 @@ def test_a_middle_step_named_like_the_weight_selects_the_node(name: str, known: 
 
 def _keys() -> StaticSource:
     return StaticSource(pa.table({"k": [1, 2, 3]}), name="keys")
+
+
+#: The names of the columns that sverify and its engine packages add to a table, but
+#: `__weight`, which no user's column may have. Each goes through `fresh`, or stays in a query
+#: that a user's names don't reach. The first three play a part in the queries below.
+_TEXT = """__n0 __s0 __t0
+__sverify_filename __sverify_s __sverify_p __sverify_file __sverify_pos __sverify_n
+__sverify_rid __sverify_r __sverify_row __sverify_one __sverify_hit __sverify_qi __sverify_op
+__sverify_old __sverify_new __sverify_digest __sverify_b0 __copy __n __k0 __d_0
+__x0 __y0 __ok0 __shift __val __pos __k __r __i __slot __hi __lo __sv_m0 __sv_v0 __sv_kl0
+__sv_kr0 __sv_g0 __sq0_k0 __sq0_a0 _asof_row _asof_rank _change_type _commit_version
+_commit_timestamp file_row_number filename file file_path pos copies conditions source"""
+OWN_NAMES = _TEXT.split()
+
+_OVER_ALL: dict[str, Any] = {
+    "delta rules": lambda t, k, a, *_: t.filter(t.id > 0),
+    "state per group": lambda t, k, a, b, c: t.group_by(a).aggregate(
+        n=t.count(), **{b: t[b].sum(), c: t[c].cast("float64").mean()}
+    ),
+    "semi join": lambda t, k, a, *_: t.semi_join(k, t[a] == k.k),
+    "recomputed": lambda t, k, a, *_: t.mutate(d=ibis.today()).filter(lambda s: s.id > 0).drop("d"),
+    "window": lambda t, k, a, *_: t.mutate(n=t.id.sum().over(ibis.window(group_by=a))),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("query", _OVER_ALL)
+def test_a_user_may_have_sverifys_own_names_in_capitals(
+    tmp_path: Path, query: str, engine: str
+) -> None:
+    """#6778: a column with such a name has its own values in the sink and the quarantine
+    table. The tables have all the names at once, and the same rows under plain names."""
+
+    def result(at: str, names: list[str]) -> tuple[Any, Any]:
+        def write(ids: list[int]) -> None:
+            cols = {"id": pa.array(ids, pa.int64())}
+            for i, name in enumerate(names):
+                cols[name] = pa.array([None if n == 3 else n % 2 + i for n in ids], pa.int64())
+            cdf = {"delta.enableChangeDataFeed": "true"}
+            write_deltalake(str(tmp_path / at), pa.table(cols), mode="append", configuration=cdf)
+
+        write([1, 2, 3, 99])
+        made = sv.transform(requires={"t": [_.id < 90]}, on_violation="quarantine")(
+            lambda t, k: _OVER_ALL[query](t, k, *names[:3])
+        )
+        keys = StaticSource(pa.table({"k": pa.array([0, 1], pa.int64())}), name="k")
+        out = DeltaSink(str(tmp_path / f"{at}_out"))
+        node = made(DeltaSource(str(tmp_path / at), name="t"), keys).write(out)
+        node.refresh(engine=engine)
+        write([4, 5, 98])
+        DeltaTable(str(tmp_path / at)).delete("id = 2")
+        node.refresh(engine=engine)
+        aside = [tuple(r.values())[: 1 + len(names)] for r in node.quarantined().to_pylist()]
+        return stored(tmp_path, f"{at}_out"), sorted(aside, key=str)
+
+    plain = result("plain", [f"c{i}" for i in range(len(OWN_NAMES))])
+    assert plain[0] and len(plain[1]) == 2
+    assert result("own", [n.upper() for n in OWN_NAMES]) == plain

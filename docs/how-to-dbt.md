@@ -96,7 +96,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `/`, `%`, `FLOOR` and other number functions but `ROUND`, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
 - `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`, `LAG` and `LEAD`, and these two with a number as the default, such as `LAG(amount, 1, 0)`;
-- text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
+- text functions such as `INITCAP`, `REPLACE`, `LEFT`, `SPLIT_PART` and the `REGEXP` ones, `ILIKE`, and `LIKE` with an `ESCAPE` or a pattern from a column. `||`, `CONCAT`, `TRIM`, `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `MD5`, `SHA2` and other `LIKE`s are read. So are `UPPER`, `LOWER` and `SUBSTR`, but [no test of a model with them is proved](dbt-reference.md#what-is-read);
 - date functions such as `DATE_TRUNC`, `DATEDIFF`, `MONTH` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
 - `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
@@ -110,6 +110,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
+- **A key made by `MD5`.** Two texts can have the same hash, so the `unique` test of a surrogate key, such as `dbt_utils.generate_surrogate_key` makes, always runs. Its `not_null` test can be proved, and so can the tests of the other columns. A `dbt_utils.unique_combination_of_columns` test of the columns the key is made from can be proved too, where the model selects them. It doesn't replace the key's own test.
 - **An ephemeral model.** Its tests are left to dbt.
 
 ## Skip the proved tests

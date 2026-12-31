@@ -49,6 +49,13 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   batch, minus two hours. The first refresh checks that `ts` has no NULLs.
   Every later batch is checked at refresh, and a late row rejects the batch
   with `PreconditionError`, so nothing is applied.
+- Retention needs a sink that keeps what the state drops. `DeltaSink` does,
+  and a custom sink that does sets `keeps_retired = True`. With a sink that
+  may rewrite its whole table, such as `IcebergSink` or `sink_from`, the node
+  keeps every bucket and none is final: rows that the source deletes leave the
+  sink too, however old they are. If the sink is to be the only copy of old
+  buckets, write to a `DeltaSink`. A node without a sink holds only its open
+  buckets.
 - If the source table is dropped and created again, the watermark starts anew
   from the new table's rows, in a running job as after a restart, and the
   report says so. None of the rows it reads first is late. A sink with final
@@ -123,10 +130,6 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   timestamp column of the source, under filters and projections that read
   only their own row. Calendar units (weeks, months), and time zones other
   than UTC for hours and days, keep every bucket, and the report says why.
-- Retention needs a sink that keeps what the state drops. `DeltaSink` does,
-  and a custom sink that does sets `keeps_retired = True`. With a sink that
-  may rewrite its whole table, such as `sink_from`, the node keeps every
-  bucket. A node without a sink holds only its open buckets.
 - A restarted job resumes from the sink with every bucket, takes the
   watermark from the source's largest `ts`, and drops the final buckets at
   the end of its first refresh. The watermark never falls below the one

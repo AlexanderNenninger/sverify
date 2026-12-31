@@ -531,7 +531,8 @@ def delta_plans(plan_json: str) -> list[str]:
     The delta plan reads the view's input tables `t` at their old contents
     and their changes as tables `t$delta`, which have the columns of `t` and
     an extra `__weight` column (+1 for an inserted row, -1 for a deleted
-    one). Its output has the view's columns and a weight column likewise.
+    one). Its output has the view's columns and a weight column likewise: the last
+    one, also where the view has a column of that name.
 
     Args:
         plan_json: A Substrait plan as protobuf JSON, as
@@ -545,7 +546,8 @@ def delta_plans(plan_json: str) -> list[str]:
     Raises:
         sverify.errors.NotIncrementalError: The plan has an operator without a
             verified delta rule.
-        ValueError: The checker rejects the plan.
+        ValueError: The checker rejects the plan, or a table or a column of a
+            table has a name that the changes use.
     """
     code, out, err = run_checker(("--delta",), plan_json)
     if code == 3:

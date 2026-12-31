@@ -163,8 +163,8 @@ class SQLFrontEnd:
     lift: Callable[[str, Mapping[str, Any], str], Lifted]
     """`lift(query, schemas, semantics)`: the `Lifted` query, its plan over
     the Ibis schemas `schemas` (by table name) under the profile `semantics`
-    names, with its `plan`, `schema`, `differences`, `context` and
-    `partial_sums`. Sverify calls it with `semantics` the plugin's engine or
+    names, with its `plan`, `schema`, `differences`, `context`,
+    `partial_sums` and `typed_lists`. Sverify calls it with `semantics` the plugin's engine or
     `"portable"` and refuses any other before the lift; the lift may refuse
     `"portable"` (`Unsupported`), never by reading the query as another
     dialect."""
@@ -201,6 +201,10 @@ class Lifted:
     """The partial sums the plan states (`Surface.partial_sums`), by the width
     they raise past (`64 bits`, `38 digits`): the aggregate's name, the engine
     and the fact, by which a report names their issue (ruling 400)."""
+    typed_lists: frozenset[str] = frozenset()
+    """The list columns whose type the query gives, as `CAST([n] AS INTEGER[])` does, though the
+    plan may not show it. The report gives any other computed list as a list of BIGINTs, and
+    so for every column of a lift that leaves this out (ruling 675)."""
 
 
 @dataclass(frozen=True)

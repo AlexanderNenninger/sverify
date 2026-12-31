@@ -1,3 +1,0 @@
-### sverify-dbt keeps the tests of a file source's readers in the build where the project writes files
-
-A dbt-duckdb source may read a file that an `external` model of the same project writes. dbt's graph has no edge between the two, so `dbt build` can test the source on the old file, write the new one and then run the models that read it. `sverify_proved` could then hold a test that fails. 0.13.0 has this bug too. Now, in a project with an `external` model, every test of a model that reads a source from a file or through a plugin runs in `dbt build`, and so do the tests of the models after it ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)).

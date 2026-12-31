@@ -748,13 +748,21 @@ partial def leafTypes (ty : Json) : List Json :=
 def listOf (w : Nat) : Nat :=
   if w == 32 || w == 64 then 100 + w else if w == 132 || w == 164 then w else 64
 
+/-- The width of a list whose integers have the type that the front-end gives it, where the plan
+has none to read: a constant (`Rel.outBits`). -/
+def asDeclared : Nat := 100
+
 /-- The width of a column of type `ty`: with `floats`, a list or a struct has that of the doubles
-in it, where they have one (#5859). -/
+in it, where they have one (#5859); without, a list has that of its integers. -/
 def columnBits (floats : Bool) (ty : Json) : Nat :=
   if (field? ty "list").isNone && (field? ty "struct").isNone then intBits ty else
-  match ((leafTypes ty).filter (typeKind · == .float)).map intBits with
-  | w :: ws => if floats && ws.all (· == w) then listOf w else 64
-  | [] => 64
+  if floats then
+    match ((leafTypes ty).filter (typeKind · == .float)).map intBits with
+    | w :: ws => if ws.all (· == w) then listOf w else 64
+    | [] => 64
+  else match field? ty "list", leafTypes ty with
+    | some _, [t] => if typeKind t == .int then intBits t else 64
+    | _, _ => 64
 
 /-- The declared widths of a schema's columns. -/
 def schemaBits (floats : Bool) (schema : Json) : List Nat :=
@@ -1036,23 +1044,39 @@ def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
   r.bitsBy Expr.colBits true tables.schema? (tablesCatalog tables) (·.kinds tables)
     (declaredProjectBits tables Expr.colBits)
 
+/-- The width that a cast to a narrow integer names, or a cast of each element of a list. -/
+def _root_.Substrait.Expr.castBits? : Expr → Option Nat
+  | .un (.narrow n) _ | .un (.narrowOrNull n) _ => some n
+  | .hof .transform _ b => b.castBits?
+  | _ => none
+
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
 and `Report.run` casts the result to it), and every other computed integer is 64 bits (the
-model's integers are 64-bit and the written plan types them so). -/
+model's integers are 64-bit and the written plan types them so). The width of a list is that of
+its integers (ruling 675). -/
 def _root_.Substrait.Expr.outBits (cols : List Nat) : Expr → Nat
   | .field i => cols.getD i 64
-  | .un (.narrow n) _ | .un (.narrowOrNull n) _ => n
-  | _ => 64
+  | .lit _ => asDeclared
+  | e => e.castBits?.getD 64
+
+/-- May a value of the kind be a list of integers, at any depth? -/
+def _root_.Substrait.Kind.listsInt : Kind → Bool
+  | .list k => k matches .int | .other || k.listsInt
+  | _ => false
 
 /-- The width of each column of the result as the written plan and its run give it
 (`Report.output`'s integers, #1484): a projected cast or literal keeps the width the source
 plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, #1772). Of the
 functions that return an argument's value only `MIN` and `MAX` have its width here (ruling
-551, R3). -/
+551, R3). A list has the width of its integers, or `asDeclared`. -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
+  let bits := r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
     (·.kinds tables) (declaredProjectBits tables (fun _ => Expr.outBits) (result := true))
+  if !bits.contains asDeclared then bits else
+  let ks := r.kinds tables
+  bits.zipIdx.map fun (n, i) =>
+    if n == asDeclared && !(ks.getD i .other).listsInt then 64 else n
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
 checked as a column is (#4441 W39), and a constant list by each of its elements: its kind
@@ -1178,7 +1202,8 @@ partial def branchBits (j : Json) : Nat :=
       list (list (ty "fp64")), struct [ty "fp32", ty "i32"], list (struct [ty "fp64", ty "fp64"]),
       struct [ty "fp32", list (ty "fp64")], struct [ty "i32"]].map (columnBits true) ==
         [32, 64, 32, 132, 164, 64, 164, 132, 164, 64, 64] &&
-    columnBits false (list (ty "fp32")) == 64
+    [list (ty "fp32"), list (list (ty "i16")), struct [ty "i32"]].map (columnBits false) ==
+      [64, 16, 64]
 
 -- A `DOUBLE` for certain: a column, and what returns one; no literal.
 #guard letI := Boxes.Ambient.none
@@ -2416,13 +2441,6 @@ def _root_.Substrait.Kind.isOpen : Kind → Bool
   | .list k => k.isOpen
   | _ => false
 
-/-- Is the value read out of a list, also in a `CASE`? One without a kind is of a `NULL` list,
-whose type the plan alone has. -/
-def _root_.Substrait.Expr.isElement : Expr → Bool
-  | .un (.listElement _) _ => true
-  | .ifThen _ t e => t.isElement || e.isElement
-  | _ => false
-
 /-- The kind that the reference segments `seg` read out of a value of kind `k` (`segments`). -/
 partial def segmentKind (k : Kind) (seg : Json) : Kind :=
   let (k', child) := match field? seg "structField", field? seg "listElement", k with
@@ -2460,12 +2478,22 @@ partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
   else if let some f := field? j "scalarFunction" then
     match typeKind ((field? f "outputType").getD .null) with
     | .other =>
-      let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).map baseName
-      let args := (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList
-      if name.any (arithmeticFns ++ ["coalesce", "nullif", "greatest", "least",
-          "greatest_skip_null", "least_skip_null", "nanvl", "round", "floor", "ceil"]).contains &&
-          args.any fun a => declaredKind fns ((field? a "value").getD .null) == .float then .float
-      else .other
+      let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).elim "" baseName
+      let picks := ["coalesce", "nullif", "greatest", "least", "greatest_skip_null",
+        "least_skip_null", "list_concat", "list_prepend"].contains name
+      if !picks && !(arithmeticFns ++ ["nanvl", "round", "floor", "ceil"]).contains name then
+        .other else
+      let given : List Json :=
+        (((field? f "arguments").bind (·.getArr? |>.toOption)).getD #[]).toList
+      let args : List Kind := given.map fun a => declaredKind fns ((field? a "value").getD .null)
+      let args : List Kind := match name, args with
+        | "list_prepend", k :: ks => Kind.list k :: ks
+        | _, ks => ks
+      if args.contains .float then .float else
+      -- The writer states no type for these: one of `NULL`s has its arguments' (#6709).
+      match args.filter (!Kind.isOpen ·) with
+      | k :: ks => if picks && ks.all (· == k) then k else .other
+      | [] => .other
     | k => k
   else if let some i := field? j "ifThen" then
     let ifs := (((field? i "ifs").bind (·.getArr? |>.toOption)).getD #[]).toList
@@ -3305,6 +3333,13 @@ def checkDecimalAvgWidth (p s : Nat) (dbl : Bool) : J Unit := do
 #guard (checkDecimalAvgWidth 34 4 false).toBool && (checkDecimalAvgWidth 38 4 true).toBool
 #guard (checkDecimalAvgWidth 35 0 false).toBool == false && (checkDecimalAvgWidth 20 35 true).toBool == false
 
+/-- The aggregates that only pick, order or count values. The result of any other depends on the
+width of `FLOAT` (fp32) values: a sum, a mean, a moment, an interpolated quantile (ruling 186
+P5). -/
+def floatFreeAggs : List String :=
+  ["count", "min", "max", "first", "last", "any_value", "mode", "arg_min", "arg_max", "array_agg",
+    "quantile_disc"]
+
 /-- One `AggregateRel` measure. `AVG` of integers averages their conversions
 to double; `COUNT(*)` may come with no argument. -/
 def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (mj : Json) :
@@ -3350,11 +3385,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
       | _ => pure (none, a :: rest)
     | _, js => pure (none, js)
   let args ← argJs.mapM fun a => field a "value"
-  -- An aggregate whose result depends on the width of FLOAT (fp32) values: a
-  -- sum, a mean, a moment, an interpolated quantile (ruling 186 P5). The ones
-  -- below only pick, order or count values.
-  if !["count", "min", "max", "first", "last", "any_value", "mode", "arg_min", "arg_max",
-      "array_agg", "quantile_disc"].contains name then
+  if !floatFreeAggs.contains name then
     for j in args do
       let e ← parseExpr fns cols bits j
       if e.kind cols == .float then
@@ -3419,9 +3450,7 @@ def parseMeasure (fns : List (Nat × String)) (cols : List Kind) (bits : List Na
   -- A double constant is its code, which `Expr.kind` calls an integer (#205).
   let valueArgs := if ["string_agg", "quantile_cont", "quantile_disc", "arg_min", "arg_max"].contains name
     then args.take 1 else args
-  -- An element of a `NULL` list has no kind, and the writer of a measure can't state one (#6591).
-  let k : Kind := if valueArgs.any (doubleJ fns) && !(arg.isElement && arg.kind cols == .other)
-    then .float else arg.kind cols
+  let k : Kind := if valueArgs.any (doubleJ fns) then .float else arg.kind cols
   -- An instant takes `MIN`, `MAX` and `COUNT` (#1725).
   if k.isStrictTime && !instantMeasures.contains name then
     throw (strictRefusal k s!"{name} of {k.timeName}")
@@ -4418,6 +4447,91 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
       -- A list of `NULL`s alone (#6591).
       | k' => if k'.isOpen && !k.isOpen then k else .other
 
+/-- How many of its first arguments a call of an aggregate or window function reads as values
+whose type its result shows: none of a count's or of `ntile`'s. The others must stay constants,
+such as an offset, a default, a separator or a fraction. -/
+def typedArity (fns : List (Nat × String)) (call : Json) : Nat :=
+  let name := (fns.lookup ((natD call "functionReference").toOption.getD 0)).elim "" baseName
+  if ["count", "ntile"].contains name then 0
+  else if ["arg_min", "arg_max", "covar_samp", "covar_pop", "corr"].contains name then 2 else 1
+
+/-- `f` on each value that the call reads (`typedArity`). -/
+def mapArgs (fns : List (Nat × String)) (f : Json → Json) (call : Json) : Json :=
+  match field? call "arguments" with
+  | some (.arr args) => call.setObjVal! "arguments" (.arr (args.mapIdx fun i a =>
+      match field? a "value" with
+      | some v => if i < typedArity fns call then a.setObjVal! "value" (f v) else a
+      | none => a))
+  | _ => call
+
+/-- The values that the calls read (`typedArity`). -/
+def typedArgs (fns : List (Nat × String)) (calls : List Json) : List Json :=
+  calls.flatMap fun call =>
+    (((arrD call "arguments").toOption.getD []).take (typedArity fns call)).filterMap
+      (field? · "value")
+
+/-- Is the kind a struct's, or a list's of them at any depth? -/
+def _root_.Substrait.Kind.holdsStruct : Kind → Bool
+  | .struct _ => true
+  | .list k => k.holdsStruct
+  | _ => false
+
+/-- The expression of `j` over the columns `over`, where only `j` states its type: a `NULL`, or
+what is read out of a list of them (#6709). A struct's stays where it is: the SQL writer has no
+form for a column of it. -/
+def typedNull? (fns : List (Nat × String)) (over : InputKinds) (bits : List Nat) (j : Json) :
+    Option Expr :=
+  let k := declaredKind fns j
+  if k.isOpen || k.holdsStruct then none else
+  match over.read fun ks => return (ks, ← parseExpr fns ks bits j) with
+  | .ok (ks, e) => if (e.kind ks).isOpen then some e else none
+  | .error _ => none
+
+/-- `j` with `DOUBLE` for every `FLOAT` type. -/
+partial def floatsAsDoubles : Json → Json
+  | .obj kvs => Json.mkObj (kvs.toList.map fun (k, v) =>
+      (if k == "fp32" then "fp64" else k, floatsAsDoubles v))
+  | .arr vs => .arr (vs.map floatsAsDoubles)
+  | j => j
+
+/-- The call with `NULL::DOUBLE` for a `NULL::FLOAT` whose width its result would depend on
+(`floatFreeAggs`): it is `NULL` at either, and a `FLOAT`'s is refused. -/
+def widenNulls (fns : List (Nat × String)) (over : InputKinds) (bits : List Nat) (call : Json) :
+    Json :=
+  let name := (fns.lookup ((natD call "functionReference").toOption.getD 0)).elim "" baseName
+  if (floatFreeAggs ++ ["lag", "lead", "first_value", "last_value", "nth_value"]).contains name then
+    call
+  else mapArgs fns (fun j => if (typedNull? fns over bits j).isSome then floatsAsDoubles j else j) call
+
+/-- The input of an aggregate or a window with a column for each typed `NULL` among `js`, its keys
+and arguments, and the reference that takes its place. A projection records its expressions'
+types (`recordDeclaredKinds`), which a key or an argument has no place for (#6709). Projections of
+the same expressions share that record, and every `NULL` is the same expression, so the first
+column is repeated until no projection of other types has these. -/
+def bindNulls (fns : List (Nat × String)) (inp : Rel) (js : List Json) :
+    P (Rel × (Json → Json)) := do
+  let over := inputKinds (← get) [inp]
+  let bits := inp.bits (← get)
+  let bound := js.eraseDups.filterMap fun j => (typedNull? fns over bits j).map (j, ·)
+  if bound.isEmpty then return (inp, id)
+  let tables ← get
+  let record (bound : List (Json × Expr)) : P Unit := do
+    recordDeclaredKinds fns over.kinds bound.unzip.1 bound.unzip.2
+    recordDeclaredBits fns bits bound.unzip.1 bound.unzip.2
+  let apart (bound : List (Json × Expr)) : Bool :=
+    [projectKey bound.unzip.2, projectBitsKey bound.unzip.2].all fun key =>
+      match tables.lookup key, (record bound).run (tables.filter (·.1 != key)) with
+      | none, _ => true
+      | some old, .ok (_, new) => new.lookup key == some old
+      | _, .error _ => false
+  let bound := ((List.range (tables.length + 1)).map fun n =>
+    bound ++ (List.replicate n (bound.take 1)).flatten).find? apart |>.getD bound
+  record bound
+  let (ejs, es) := bound.unzip
+  return (.project inp es, fun j => match ejs.idxOf? j with
+    | some i => fieldJson (over.kinds.length + i)
+    | none => j)
+
 /-! ### Guarded columns beyond the cap (D50-d, #1719)
 
 The frontends write `AND` and `OR` as `sverify_and` and `sverify_or` at every
@@ -4598,7 +4712,20 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let k := (ejs.flatMap (nodesIn "subquery")).length
       if !(ejs.flatMap windowsIn).isEmpty then
         if k != 0 then throw "a projection with window functions and subqueries is not supported"
-        over.read fun ks => parseWindowProject fns inp ks bits ejs
+        let calls := (ejs.flatMap windowsIn).map (widenNulls fns over bits)
+        let (bound, place) ← bindNulls fns inp (typedArgs fns calls)
+        let over := inputKinds (← get) [bound]
+        let n := over.kinds.length
+        if n == cols.length then over.read fun ks => parseWindowProject fns inp ks bits ejs else
+        let calls := (calls.map fun w => Json.mkObj [("windowFunction", mapArgs fns place w)]).toArray
+        let (ejs, _) := (ejs.mapM (replaceWindows (calls.getD · .null))).run 0
+        let bits := bound.bits (← get)
+        let r ← over.read fun ks => parseWindowProject fns bound ks bits ejs
+        -- Without the columns of the `NULL`s.
+        let keep := List.range cols.length ++ (List.range ejs.length).map (n + ·)
+        pure (match r with
+          | .emit r m => .emit r (keep.map (m.getD · 0))
+          | r => .emit r keep)
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
@@ -4674,11 +4801,8 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       pure (.orderBy inp (← (← arrD r "sorts").mapM fun k => (parseSortKey fns cols k true : J SortKey)))
     | "aggregate" =>
       let inp ← input "input"
-      let over := inputKinds (← get) [inp]
-      let cols := over.kinds
-      let bits := inp.bits (← get)
       let measures ← arrD r "measures"
-      let groups ← match ← arrD r "groupings" with
+      let keys ← match ← arrD r "groupings" with
         | [] => pure (some [])
         | [g] =>
           onlyFields "a grouping" g ["expressionReferences", "groupingExpressions"]
@@ -4688,20 +4812,30 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
             pure (if measures.isEmpty then none else some [])
           else
             let top ← arrD r "groupingExpressions"
-            let exprs ← match field? g "expressionReferences" with
-              | some _ => (← arrD g "expressionReferences").mapM fun i => do
-                  let k ← getNat i
-                  match top[k]? with
-                  | some e => pure e
-                  | none => throw s!"grouping expression {k} does not exist"
-              | none => arrD g "groupingExpressions"
-            let gs ← exprs.mapM fun e => over.read fun ks => parseExpr fns ks bits e
-            pure (some (exprs.zip gs))
+            match field? g "expressionReferences" with
+            | some _ => some <$> (← arrD g "expressionReferences").mapM fun i => do
+                let k ← getNat i
+                match top[k]? with
+                | some e => pure e
+                | none => throw s!"grouping expression {k} does not exist"
+            | none => some <$> arrD g "groupingExpressions"
         | _ => throw "grouping sets are not supported"
-      let (inp, groups) ← match groups with
+      let tables ← get
+      let measures := measures.map fun m => match field? m "measure" with
+        | some call => m.setObjVal! "measure"
+            (widenNulls fns (inputKinds tables [inp]) (inp.bits tables) call)
+        | none => m
+      let (inp, place) ← bindNulls fns inp
+        (keys.getD [] ++ typedArgs fns (measures.filterMap (field? · "measure")))
+      let over := inputKinds (← get) [inp]
+      let cols := over.kinds
+      let bits := inp.bits (← get)
+      let (inp, groups) ← match keys with
         | none => pure (inp, none)
-        | some gs =>
-          let (inp, gs) ← wideKeys fns inp cols.length bits gs
+        | some keys =>
+          let keys := keys.map place
+          let gs ← keys.mapM fun e => over.read fun ks => parseExpr fns ks bits e
+          let (inp, gs) ← wideKeys fns inp cols.length bits (keys.zip gs)
           pure (inp, some gs)
       let columns (gs : List Expr) : Option (List Nat) :=
         gs.mapM fun | .field i => some i | _ => none
@@ -4715,6 +4849,9 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         | none => pure (.aggregate inp gs [])
       | some gs, ms =>
         let parsed ← ms.mapM fun m =>
+          let m := match field? m "measure" with
+            | some call => m.setObjVal! "measure" (mapArgs fns place call)
+            | none => m
           over.read fun ks => parseMeasure fns ks bits m
         pure (decimalAvgs inp gs parsed)
     | "extensionSingle" =>

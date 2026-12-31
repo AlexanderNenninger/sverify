@@ -1,0 +1,30 @@
+{
+  "id": "IB-32",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on Ibis 12.0.0 with DuckDB 2.0.1. Ibis's issues weren't searched for a duplicate, and Ibis main wasn't checked.",
+  "title": "A map's length is unsigned on DuckDB, though Ibis types it int64",
+  "summary": "Ibis writes a map's `.length()` as DuckDB's `CARDINALITY`, a UBIGINT, with no cast, and types it `int64`. `~` of it, a minus and a difference below zero are then computed unsigned: `~m.length()` of a map of two is 18446744073709551613, and `-m.length()` raises. A list's length is `ARRAY_LENGTH`, a BIGINT, and is right.",
+  "repro": "```python\nimport ibis\nm = ibis.map({'x': 1, 'y': 2})\ncon = ibis.duckdb.connect()\ncon.execute((~m.length()) < 0)  # False; ~2 is -3\ncon.execute(-m.length())  # Out of Range Error: Overflow in negation of numeric value!\n```",
+  "handling": "A plan refuses a map's length. For a condition that Ibis runs, `_run` (`ibis_substrait/numbers.py`) casts it to `int64`.",
+  "found_by": "the review of #6794, and #6795",
+  "issues": [
+    6795
+  ],
+  "files": [
+    "python/src/sverify/ibis_substrait/numbers.py",
+    "python/tests/test_condition_parentheses.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-31",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above"
+    }
+  ]
+}
