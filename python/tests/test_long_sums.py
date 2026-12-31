@@ -65,9 +65,12 @@ def test_each_operand_is_parsed_once(monkeypatch, chain, dialect):
 
 
 @pytest.mark.parametrize("chain", CHAINS)
-def test_the_checker_parses_each_operand_once(chain):
-    plan, path = to_substrait_json(CHAINS[chain]), str(_checker.checker_path())
-    done = subprocess.run([path], input=plan, text=True, capture_output=True, timeout=60)
+def test_the_checker_parses_each_operand_once(tmp_path, chain):
+    """In a process of its own, since only that can be stopped."""
+    plan = tmp_path / "plan.json"
+    plan.write_text(to_substrait_json(CHAINS[chain]), encoding="utf-8")
+    args = [str(_checker.checker_path()), "--rows", str(plan)]
+    done = subprocess.run(args, text=True, capture_output=True, timeout=60)
     assert done.returncode == 0, done.stdout + done.stderr
 
 
