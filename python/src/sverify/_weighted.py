@@ -64,6 +64,12 @@ def weightless(rows: pa.Table) -> pa.Table:
     return rows
 
 
+def weighted_schema(schema: pa.Schema) -> pa.Schema:
+    """`schema` with the weight as its last column; refuses as `weightless`."""
+    refuse_weight(schema.names)
+    return pa.schema([*schema, pa.field(WEIGHT, pa.int64())])
+
+
 def weighted(rows: pa.Table, weight: int) -> pa.Table:
     """`rows` with the weight `weight` on every row; refuses as `weightless`."""
     weights = pa.repeat(pa.scalar(weight, pa.int64()), rows.num_rows)
