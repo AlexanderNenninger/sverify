@@ -6,7 +6,15 @@
 
 The sinks of 0.13.0 to 0.13.2 resume without being computed again. The [release page](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.13.3) lists the known issues.
 
-<!-- DELTA: the fragments of #6908 -->
+### Column-mapped Delta tables with deltalake 1.8.0
+
+A `DeltaSink` refuses to replace the rows of a table for which another tool has switched on column mapping, for example after a change of the query. The check was delta-rs's own until deltalake 1.8.0, which replaces them. A refresh on DuckDB then stored `NULL` in a renamed or added column of such a table ([#6906](https://github.com/AlexanderNenninger/sverify/issues/6906)). sverify now checks this itself, also for a quarantine table, and leaves the files of a mapped table to delta-rs on every engine.
+
+### Deletion vectors on Delta tables
+
+Another tool may delete rows of a `DeltaSink`'s table with a deletion vector, as Spark and Databricks do, while the job goes on. The next refresh on DuckDB then stored the other rows of that file twice and brought the deleted ones back ([#6909](https://github.com/AlexanderNenninger/sverify/issues/6909)). delta-rs now writes the changes of such a table, as it did on Polars and Spark.
+
+A `DeltaSource` whose table gets such rows back, for example by a `RESTORE`, no longer reports the batch as one of 0 rows.
 
 ### Snowflake: a run's temporary tables are its own
 

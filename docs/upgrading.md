@@ -11,7 +11,17 @@ names the engine fact or upstream record behind its soundness fixes.
 
 0.13.3 fixes wrong results of 0.13.2 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
 
-<!-- DELTA: a changed query over a column-mapped table stops; stored NULLs and doubled rows stay; final buckets -->
+### Column-mapped Delta sinks
+
+On a Delta table for which another tool has switched on column mapping (`delta.columnMapping.mode`), a `DeltaSink` now stops with a `DeltaError` if it has to replace the rows, for example after you change the query. With deltalake 1.8.0, earlier releases replaced them ([#6906](https://github.com/AlexanderNenninger/sverify/issues/6906)). Write the changed query to a new table. A node whose query stays the same goes on.
+
+If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for `NULL` in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can't give, write the node to a new table: a refresh leaves them in rows that don't change.
+
+### Delta sinks with deletion vectors
+
+If another tool deleted rows of a `DeltaSink`'s table between two refreshes of one process, with `delta.enableDeletionVectors` on, and the node runs on DuckDB, check the table for rows stored twice and for deleted rows that came back ([#6909](https://github.com/AlexanderNenninger/sverify/issues/6909)). They stay after the update. Write the node to a new table to get rid of them.
+
+A new table is computed from the source alone. With `arrives_within`, final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and `VACUUM` it.
 
 ## From 0.13.1 to 0.13.2
 

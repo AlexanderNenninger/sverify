@@ -1783,7 +1783,6 @@ class DeltaSink(_TableSink[DeltaTable]):
         commit = self._commit_properties(contract)
         read = self._read
         mode: Literal["created", "overwrite", "merge"]
-
         if not created and not change.replace:
             mode = "merge"
             if missing:
@@ -1868,7 +1867,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         # The rows to insert must meet every constraint the table holds after
         # the commit: a proof can rest on a source fact the files contradict
         # (#3122). DuckDB checks them in one scan; where it cannot read one,
-        # the Arrow path writes, and checks them (`SinkChange._broken`).
+        # the Arrow path writes, and delta-rs checks them.
         broken = writer.breaking(writer.inserts_sql(delta, schema), row_checks(change.contract))
         if broken is None:
             return None
