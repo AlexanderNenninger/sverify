@@ -452,6 +452,40 @@ def test_is_written_in_parentheses_means_what_duckdb_computes(condition):
     assert result.ok, result.detail
 
 
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "NOT c IS NULL || 'x'",
+        "NOT c IS NOT NULL || ''",
+        "NOT a + 1 IS NULL || 'x'",
+        "c AND NOT c IS NULL || 'x' = 'truex'",
+        "CASE WHEN NOT c IS NULL || '' THEN 1 END",
+    ],
+)
+def test_not_before_a_predicate_and_a_concatenation_is_refused(text, dialect):
+    """`NOT` takes all of `c IS NULL || 'x'` in DuckDB, and SQLGlot gives it
+    `c IS NULL` alone (SG-21, #6929)."""
+    tables = {"t": ibis.table({"a": "int64", "c": "boolean"}, name="t")}
+    with pytest.raises(UnsupportedError, match="takes the NOT with its first operand alone"):
+        sv.sql(f"SELECT {text} AS r FROM t", dialect=dialect, tables=tables)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "(NOT c IS NULL) || 'x'",
+        "'x' || (NOT c IS NULL)",
+        "NOT c IS NULL AND a || 'x' = '1x'",
+        "NOT (c IS NULL) = c",
+        "c IS NOT NULL IS NULL",
+    ],
+)
+def test_not_beside_a_concatenation_reads_with_parentheses(condition):
+    result = check(f"SELECT {condition} AS r FROM t", _FLAGS)
+    assert result.ok, result.detail
+
+
 def _parenthesised(tree: Any) -> Any:
     """`tree` with every operand that is not a name or a literal in parentheses:
     SQLGlot's reading written so that DuckDB cannot read it otherwise."""

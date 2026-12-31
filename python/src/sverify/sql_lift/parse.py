@@ -1440,6 +1440,17 @@ def _check_predicate_precedence(s: Surface, tree: Any, query: str) -> None:
                 construct=_keywords(inner),
                 sql=_shown(node),
             )
+    # `NOT b IS NULL || s` is `(NOT b IS NULL) || s` to SQLGlot, and `NOT (b IS NULL || s)`
+    # to the engines, as `NOT` binds looser than all but AND and OR (SG-21, #6929).
+    for node in tree.find_all(sge.Binary):
+        if isinstance(node.this, sge.Not) and not isinstance(node, sge.Connector | sge.Predicate):
+            raise SqlUnsupported(
+                f"{_shown(node)}: SQLGlot takes the NOT with its first operand alone, where "
+                f"{s.title} takes it with all of it",
+                hint="write the operand of NOT in parentheses",
+                construct="NOT",
+                sql=_shown(node),
+            )
 
 
 def _check_using(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
