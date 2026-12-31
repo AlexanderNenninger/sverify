@@ -3,13 +3,15 @@
 pyiceberg reads none (`plan_files` raises), so the reference here is the rule
 of the table spec written in plain Python: a row is deleted when a delete file
 of a higher sequence number has a row equal on the delete's columns, NULL equal
-to NULL."""
+to NULL. Also a data file that is no Parquet, which pyiceberg reads and an
+engine's scan doesn't (#5843)."""
 
 import uuid
 import warnings
 from pathlib import Path
 
 import pyarrow as pa
+import pyarrow.orc as orc
 import pyarrow.parquet as pq
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -259,3 +261,46 @@ def test_equality_deletes_under_a_name_mapping_are_refused_with_the_reason(catal
     delete_where_equal(t, ["id"], rows([2]))
     with pytest.raises(ValueError, match="equality deletes.*default name mapping"):
         IcebergSource(catalog, "db.t").snapshot()
+
+
+@pytest.mark.parametrize("deletes", [False, True], ids=["no deletes", "an equality delete"])
+def test_a_data_file_that_is_no_parquet(catalog, deletes):
+    """An engine would read it as Parquet and stop: pyiceberg reads it instead, and beside
+    an equality delete, which pyiceberg reads none of, the refusal says why (#5843)."""
+    t = catalog.create_table("db.t", schema=rows([1]).schema)
+    t.append(rows([1, 2], ["a", "b"]))
+    more = rows([3, 4], ["a", None])
+    ids = pa.schema(
+        [
+            pa.field(f.name, f.type, metadata={"iceberg.id": str(i)})
+            for i, f in enumerate(more.schema, 1)
+        ]
+    )
+    name = t.location_provider().new_data_location("more.orc")
+    with t.io.new_output(name).create() as f:
+        orc.write_table(more.cast(ids), f)
+    data = DataFile.from_args(
+        content=DataFileContent.DATA,
+        file_path=name,
+        file_format=FileFormat.ORC,
+        partition=Record(),
+        record_count=more.num_rows,
+        file_size_in_bytes=len(t.io.new_input(name)),
+        lower_bounds={},
+        upper_bounds={},
+        spec_id=t.spec().spec_id,
+        column_sizes={},
+        value_counts={},
+        null_value_counts={},
+        nan_value_counts={},
+    )
+    with t.transaction() as tx, tx.update_snapshot().fast_append() as append:
+        append.append_data_file(data)
+    src = IcebergSource(catalog, "db.t")
+    if deletes:
+        delete_where_equal(t, ["k"], pa.table({"k": pa.array(["a"], pa.string())}))
+        with pytest.raises(ValueError, match="equality deletes.*a file is not Parquet"):
+            src.snapshot()
+        return
+    assert src._native() is None
+    assert bag(src.snapshot().table) == [(1, "a"), (2, "b"), (3, "a"), (4, None)]
