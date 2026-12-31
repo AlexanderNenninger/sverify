@@ -169,6 +169,30 @@ def test_rows_that_depend_on_stored_doubles_need_none(outside, name) -> None:
     assert route.evidence == "tested"
 
 
+#: A column, a condition that holds of it, and whether the plan computes the column's double.
+HELD = {
+    "divide": (D.x / 49, _.z <= 3, True),
+    "multiply": (D.x * 0.1, _.z <= 10, True),
+    "add": (D.x + D.y, _.z <= 200, True),
+    "multiply and add": (D.x * D.y + D.x, _.z <= 10100, True),
+    "integer cast to a double": (D.id.cast("float64"), _.z <= 9, True),
+    "stored": (D.x, _.z <= 100, False),
+    "greatest": (ibis.greatest(D.x, D.y), _.z <= 100, False),
+    "coalesce": (ibis.coalesce(D.x, D.y), _.z <= 100, False),
+}
+
+
+@pytest.mark.parametrize("name", HELD)
+def test_a_postcondition_on_a_computed_double_needs_a_profile(outside, name) -> None:
+    """The bound of zero that sverify's own engines have there says nothing of another."""
+    column, condition, refused = HELD[name]
+    report = sv.verify(D.select(z=column), requires=BOUNDED, ensures=[condition])
+    assert report.verdict == "proved"
+    route = report.route("outside")
+    assert route.refused is refused, route.why
+    assert ("reads z, which the plan computes" in route.why) is refused
+
+
 @pytest.mark.parametrize("floats", ["exact", sv.within(rel=1e-9)], ids=str)
 def test_a_stated_tolerance_on_a_computed_double_needs_a_profile(outside, floats) -> None:
     for query, refused in {D.select(z=D.x * 0.1): True, D.select("x"): False}.items():
