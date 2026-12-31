@@ -257,6 +257,7 @@ stages (`SqlWriter.aggregate`), where it is measured to pay on the engine and ev
 | [decimal_to_wide()](#decimal_to_wide) | `dtrunc` in 128 bits, for a `narrow` that checks the 64-bit range after it |
 | [epoch_us()](#epoch_us) | `UnFn.epochUs`: a timestamp's microseconds since 1970-01-01 (#809). |
 | [fit_int()](#fit_int) | `overflow` = [mode](sql.Dialect.md#sverify.sql.Dialect.mode) (`SILENT` or `SATURATE`) of [op](types.Needed.md#sverify.types.Needed.op) (`+`, `-`, `*`, or |
+| [float_abs()](#float_abs) | IEEE's absolute value (D57): a zero of either sign is `0.0`, NaN stays NaN. An |
 | [float_ceil()](#float_ceil) | Exact; NaN/±inf stay. |
 | [float_eq()](#float_eq) | Equality of doubles: NaN = NaN (IEEE has NaN \<\> NaN). |
 | [float_extreme()](#float_extreme) | `AggFn.min`/`max` ([fn](sql.Dialect.md#sverify.sql.Dialect.fn) is `MIN` or `MAX`) of the doubles of `v`, over |
@@ -1106,6 +1107,25 @@ fit_int(mode, bits, op, args)
 
 
 `-` negating one argument) at `bits` bits (`UnFn.fit`, \#241).
+
+
+------------------------------------------------------------------------
+
+
+#### float_abs()
+
+
+IEEE's absolute value (D57): a zero of either sign is `0.0`, NaN stays NaN. An
+
+
+Usage
+
+``` python
+float_abs(a)
+```
+
+
+engine whose own `ABS` gives it, by a fact, writes that.
 
 
 ------------------------------------------------------------------------

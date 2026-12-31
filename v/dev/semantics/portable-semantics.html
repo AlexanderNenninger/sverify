@@ -87,7 +87,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -2126,156 +2126,162 @@ main section.level2 {
 <td>a double inside an expression, <code>0.33</code> at the result</td>
 </tr>
 <tr class="odd">
+<td><code>d.sign().cast("string")</code>, also of <code>d.mean()</code>, of <code>d + Decimal("0.5")</code> and of a <code>clip</code> to a finer bound</td>
+<td>refused: cast the number to a decimal type first, <code>d.sign().cast("decimal(4, 1)")</code></td>
+<td>the text at the SQL’s own type: <code>'1'</code> for a sign (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-30.json">IB-30</a>)</td>
+<td>not checked</td>
+</tr>
+<tr class="even">
 <td><code>n * 0.1</code>, also <code>+</code>, <code>-</code> and <code>%</code>, with an integer <code>n</code></td>
 <td>the exact decimal, given as the double nearest it: <code>4 + 0.1</code> is <code>4.1</code>. A later step of the same query computes with the decimal; one that reads a stored node starts from the double.</td>
 <td>the same decimal (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>); <code>to_pyarrow</code> gives a double that can differ in the last digit, <code>4.1000000000000005</code></td>
 <td>computed as a double: <code>3 * 0.1</code> is <code>0.30000000000000004</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>(n * 0.1).mean()</code></td>
 <td>averages the doubles nearest the decimals: of 0, 1 and 2 it is <code>0.1</code>, up to the engine’s <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d35-engine-summation-orders-are-bounded-sets">summation order</a> (<code>0.10000000000000002</code> on DuckDB)</td>
 <td>averages the decimals, and can differ in the last digit: <code>0.09999999999999999</code></td>
 <td>averages doubles</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>f == 0.1</code> with a float32 <code>f</code></td>
 <td>compared as a float32: true for the float32 0.1. With an exponent (<code>1e-05</code>) the constant is a double</td>
 <td>same (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>)</td>
 <td>compared as a double: false. <code>f.cast("float64") == 0.1</code> and <code>f == ibis.literal(0.1).cast("float32")</code> mean the same on both, and on Spark</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>f.fill_null(0.1)</code>, <code>coalesce</code>, <code>ifelse</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a> with a float32 <code>f</code> and a constant</td>
 <td>the constant as a float32: 0.10000000149011612, typed <code>float64</code></td>
 <td>same (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-27.json">IB-27</a>)</td>
 <td>the double 0.1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>f / 2</code>, <code>f + 0.1</code> with a float32 <code>f</code></td>
 <td>refused: cast <code>f</code> with <code>.cast("float64")</code> (<a href="https://github.com/AlexanderNenninger/sverify/issues/417">#417</a>)</td>
 <td>computed as a float32</td>
 <td>computed as a double</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>x.round(2)</code> of a double</td>
 <td>the double product rounded half away from zero: <code>2.675</code> is <code>2.68</code></td>
 <td>the exact product decides: <code>2.67</code>; <code>semantics="duckdb"</code> refuses these digits</td>
 <td>half to even: <code>2.68</code>, and <code>0.125</code> is <code>0.12</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>(a * b).cast("decimal(9, 2)")</code>, a cast to the type Ibis states for a product of two decimals</td>
 <td>the product, unrounded: Ibis itself drops the cast (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-28.json">IB-28</a>), and <code>Report.output</code> shows more decimal places than the cast asked for. Cast to a type with more whole digits than both factors have together, <code>(a * b).cast("decimal(12, 2)")</code> for a <code>decimal(9, 2)</code> and a <code>decimal(4, 2)</code>, and it is rounded: <code>1.15 * 1.15</code> is <code>1.32</code></td>
 <td>same inside an expression, <code>1.3225</code>; <code>1.32</code> at the result</td>
 <td>the product itself has two places: <code>1.32</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>d * f</code>, a decimal and a double</td>
 <td>the double: <code>0.75 * 0.5</code> is <code>0.375</code>, typed <code>float64</code></td>
 <td>the double rounded to the decimal Ibis declares: <code>0.38</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-21.json">IB-21</a>)</td>
 <td>same as DuckDB</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.corr(w)</code> with the default <code>how="sample"</code></td>
 <td>the correlation</td>
 <td>error: only <code>how="pop"</code> is implemented</td>
 <td>the correlation</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>n.cast("interval('s')")</code> with <code>n</code> past 32 bits</td>
 <td>the interval</td>
 <td>error: the count is cast to a 32-bit integer (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-22.json">IB-22</a>)</td>
 <td>the interval</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>e.as_timestamp("us")</code></td>
 <td>the instant</td>
 <td>error: the unit is refused (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-23.json">IB-23</a>)</td>
 <td>the instant</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>rows_window(preceding=3, following=-1)</code></td>
 <td>the offset on the other side: <code>3 PRECEDING</code> to <code>1 PRECEDING</code></td>
 <td>error: a negative <code>FOLLOWING</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-4.json">IB-4</a>); write <code>preceding=(3, 1)</code></td>
 <td>error: no translation of a window function</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>x &lt;&lt; 1</code> with <code>x = -3</code></td>
 <td><code>-6</code>: the bits shifted out are dropped</td>
 <td>error: a left shift of a negative number</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.corr(w)</code> of one pair, or a side with no spread</td>
 <td>NULL</td>
 <td>NaN</td>
 <td>NaN</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>v.sign()</code> with <code>v = NaN</code></td>
 <td>NaN</td>
 <td><code>0</code></td>
 <td>NaN</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>x.argmin(y)</code>, <code>x.argmax(y)</code></td>
 <td>skips a row with a NULL on either side: <code>7</code> from rows <code>(NULL, 1.0)</code> and <code>(7, 2.0)</code></td>
 <td>keeps the NULL <code>x</code>, and gives a value where every <code>y</code> is NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/IB-3.json">IB-3</a>)</td>
 <td>keeps the NULL <code>x</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>s.find(t, start)</code></td>
 <td><a href="../reference/types.SourceRefresh.html#sverify.types.SourceRefresh.start" class="gdls-link gdls-code">start</a> is a non-negative integer constant; another start is refused, since a negative start has no agreed meaning</td>
 <td>same for such a start</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v == 0.0</code> with <code>v = -0.0</code></td>
 <td>true: one zero</td>
 <td>true</td>
 <td>true</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>x == ibis.null()</code></td>
 <td><code>x IS NULL</code> (TRUE for NULL rows)</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>ibis.row_number()</code></td>
 <td>0-based</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>order_by(...)</code></td>
 <td>NULLs last in both directions</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>window with <code>order_by</code>, no frame</td>
 <td>the whole partition</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>64-bit overflow of <code>+ - *</code></td>
 <td>an error at the declared width</td>
 <td>error</td>
 <td>wraps</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>v.max()</code> of doubles</td>
 <td>NaN, the greatest double</td>
 <td>NaN</td>
 <td>skips NaN</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ts.day_of_week.index()</code></td>
 <td>Monday = 0</td>
 <td>same</td>
 <td>same</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>s.upper()</code>, <code>s.lower()</code>, <code>re_search</code></td>
 <td>the case mapping DuckDB, Polars and Spark agree on (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on">D51</a>) and <code>regex</code> classes; SQL engines raise on the scalars they map differently, and a class on non-ASCII text</td>
 <td>utf8proc, RE2</td>

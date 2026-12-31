@@ -15,7 +15,29 @@ main section.level2 {
 }
 </style>
 
-Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
+
+
+# From 0.13.1 to 0.13.2
+
+0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+
+## Some stated tolerances are no longer proved
+
+A query that states `floats="exact"` or a tolerance for a sum, a mean or a variance of doubles can go from proved to unproved, and its run is then refused ([\#6654](https://github.com/AlexanderNenninger/sverify/issues/6654)). This affects `semantics="duckdb"` and, under every semantics, such a sum used as a group key or held in a list. If the report names a tolerance that holds, state that one. Otherwise state `floats="plan"`, which claims nothing about that column.
+
+
+## A renamed time bucket column, or a removed [arrives_within](../reference/arrives_within.md#sverify.arrives_within), stops the refresh
+
+If you rename or drop the time bucket column of a node with [arrives_within](../reference/arrives_within.md#sverify.arrives_within), such as `hour` to `h` or to a count per day, and its sink already holds final buckets, the refresh now stops with [SinkKept](../reference/errors.SinkKept.md#sverify.errors.SinkKept) and writes nothing ([\#6666](https://github.com/AlexanderNenninger/sverify/issues/6666)). Before, the node was computed again. It also stops if you remove [arrives_within](../reference/arrives_within.md#sverify.arrives_within) in the same step. Keep the earlier name in the node and rename the column where you read the sink, or write the node to a new sink and keep the old one as the record.
+
+With `on_violation="quarantine"`, removing [arrives_within](../reference/arrives_within.md#sverify.arrives_within) also stops with [SinkKept](../reference/errors.SinkKept.md#sverify.errors.SinkKept) if the refresh would change a final bucket. 0.13.1 went on and could lose the bucket.
+
+
+## Wrong rows that are already stored
+
+The upgrade computes no stored table again. A deleted row that DuckDB kept ([\#6604](https://github.com/AlexanderNenninger/sverify/issues/6604)) or a wrong count from Polars ([\#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)) stays until a source of the node next changes. Rows that a Polars query without an aggregate lost, such as `t.select(k=ibis.literal(1))`, can stay missing after that too. Check the table with `refresh(audit=True)`, which stops with an [AuditError](../reference/errors.AuditError.md#sverify.errors.AuditError) if it is wrong. To have the table right at once, write the node to a new sink and keep the old one. sverify doesn't look for final buckets that have already left a sink.
 
 
 # From 0.13.0 to 0.13.1
@@ -1221,7 +1243,7 @@ If you want the decimal places, state them, `CAST(y AS DECIMAL(10,3)[])`: the st
 
 # From 0.12.0 to 0.12.1
 
-0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an [UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a query that the SQL lift used to read wrongly, and a few plans read differently. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/CHANGELOG.md) lists the cases.
+0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify's API needs to change. A pipeline that ran on 0.12.0 may now stop with an [UnsupportedError](../reference/errors.UnsupportedError.md#sverify.errors.UnsupportedError) for a query that the SQL lift used to read wrongly, and a few plans read differently. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md) lists the cases.
 
 
 ## Stored tables that 0.12.1 doesn't correct
@@ -1279,7 +1301,7 @@ Run the queries of your pipelines again with 0.12.1. A query is refused, or read
 - `ROLLUP`, `CUBE` or `GROUPING SETS` that names one column in two ways, as in `ROLLUP (b, t.b)`, also an expression, as in `ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))`: write each column once, under one name. Some of these gave the right rows under 0.12.0 and are refused too.
 - A `PIVOT` or `UNPIVOT` directly on a `VALUES`: put the `VALUES` in a CTE and, for an `UNPIVOT`, label the columns, `UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))`.
 - On Spark, `rank(sum(a)) OVER (…)`: write `rank()`, since Spark's `rank` ignores the argument.
-- A cast to an `ENUM` written in the query: rank the text instead, as the known issue of [0.12.0](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/CHANGELOG.md#0120-2026-12-23) says.
+- A cast to an `ENUM` written in the query: rank the text instead, as the known issue of [0.12.0](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md#0120-2026-12-23) says.
 - A name in a star's `EXCLUDE`, `EXCEPT` or `REPLACE` that is no column of the star: correct the name. `report.output` lists the columns a plan gives.
 
 A grouping set with a column in parentheses, or with quotes in one place only, now gives the column's value where 0.12.0 gave NULL, as in `GROUPING SETS ((a, b), ("a"))` and `GROUPING SETS (((a), b), (a))`. Nothing is refused there, so a table that 0.12.0 stored from such a query holds the NULLs: run the plan again and compare.
@@ -1829,11 +1851,11 @@ These changes correct a proof or a value that 0.11 gave wrongly. The tables name
 
 | Changelog entry (0.12.0) | What you may have got | Decision |
 |----|----|----|
-| [abs](../reference/types.Within.md#sverify.types.Within.abs) of a double clears the sign (#3774) | value | [D57](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d57-a-doubles-abs-clears-the-sign) |
-| A virtual table's timestamp cells have their column's precision (#4077) | misread | [D61](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d61-timestamp-precisions) |
-| `log(+∞, +∞)` is a domain error (#4441) | value | [D37](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d37-no-operation-creates-a-nan) |
-| A left join's condition no longer guards an expression above the join (#3993, \#4019): a report could leave out that the expression may raise | proof | [D81](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition) |
-| A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215) | value | [D82](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits) |
+| [abs](../reference/types.Within.md#sverify.types.Within.abs) of a double clears the sign (#3774) | value | [D57](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d57-a-doubles-abs-clears-the-sign) |
+| A virtual table's timestamp cells have their column's precision (#4077) | misread | [D61](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d61-timestamp-precisions) |
+| `log(+∞, +∞)` is a domain error (#4441) | value | [D37](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d37-no-operation-creates-a-nan) |
+| A left join's condition no longer guards an expression above the join (#3993, \#4019): a report could leave out that the expression may raise | proof | [D81](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition) |
+| A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215) | value | [D82](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits) |
 
 The tables below list the other fixes, by area.
 
@@ -2072,7 +2094,7 @@ becomes
 
 # From 0.9 to 0.10
 
-0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/python/tests/test_breaking_0_10.py) runs each one.
+0.10.0 keeps no deprecated alias: an old spelling raises, and [`tests/test_breaking_0_10.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/python/tests/test_breaking_0_10.py) runs each one.
 
 
 ## `ProfilePendingWarning` is gone
@@ -2165,11 +2187,11 @@ Each soundness fix of 0.10.0 that refuses or changes a proof, with the engine fa
 
 | Changelog entry (0.10.0) | Evidence |
 |----|----|
-| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/engines/duckdb/facts/duckdb-round-digits-3.json) |
-| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
+| `round(x, d)` on DuckDB 2.0.1 gives the portable profile's value at a midpoint (#2825) | [`duckdb-round-digits-3`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/duckdb/facts/duckdb-round-digits-3.json) |
+| `atan2` of a zero and a non-positive `x` raises (#2787) | [`polars-atan2`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/polars/facts/polars-atan2.json), [D76](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result) |
 | Each engine states what a rerun gives (#2628) | each statement's facts, for example `duckdb-window-sum-order`, `polars-corr-degenerate-ungrouped`, `spark-zero-sign` |
 | A zero result is the engine's own member of the class (#2510) | `polars-zero-add`, `polars-min-max-zero`, `polars-zero-order`, `polars-zero-sign-streaming` |
-| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/engines/polars/facts/polars-literal-sign.json), ruling 367 |
+| A double `SUM` or `AVG` of zeros on Polars is the portable profile's `+0.0` (#3029) | [`polars-sum-negative-zero`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/polars/facts/polars-sum-negative-zero.json), [`polars-literal-sign`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/polars/facts/polars-literal-sign.json), ruling 367 |
 | Polars raises on non-ASCII text where engines differ (#2857) | the R3 probes in \#2857 |
 
 These rest on sverify's own reading of a plan, so no engine fact applies:
@@ -2182,9 +2204,9 @@ These rest on sverify's own reading of a plan, so no engine fact applies:
 
 # From 0.8 to 0.9
 
-Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
+Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md)'s 0.9.0 section lists the changes, and [Stability in 1.x](stability.md#the-python-api) states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.
 
-0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/python/tests/test_breaking_0_9.py) runs each old spelling.
+0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (`sverify.types.Observation`) and a removed flag also said what replaced them. After 0.10 they raise Python's own `AttributeError`, `ImportError` or argument error, and the notes below name the replacement ([\#3390](https://github.com/AlexanderNenninger/sverify/issues/3390)). A sink that sets `_keeps_retired` still raises a `TypeError` naming [keeps_retired](../reference/io.Sink.md#sverify.io.Sink.keeps_retired). [`tests/test_breaking_0_9.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/python/tests/test_breaking_0_9.py) runs each old spelling.
 
 
 ## Install
@@ -2507,7 +2529,7 @@ sverify-dbt check . --format json
 
 ## Soundness fixes and their evidence
 
-Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.13.1/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.13.1/docs/upstream/bugs).
+Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under [`engines/<engine>/facts/`](https://github.com/AlexanderNenninger/sverify/tree/v0.13.2/engines), upstream records under [`docs/upstream/bugs/`](https://github.com/AlexanderNenninger/sverify/tree/v0.13.2/docs/upstream/bugs).
 
 | Changelog entry (0.9.0) | Evidence |
 |----|----|

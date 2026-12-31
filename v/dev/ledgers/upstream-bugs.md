@@ -2807,6 +2807,38 @@ Found by \#5651.
 - Checked 2026-12-25 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above
 
 
+## IB-30: Ibis declares `d.sign()` of a `decimal(5, 2)` as `decimal(5, 2)`
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+Ibis declares `d.sign()` of a `decimal(5, 2)` as `decimal(5, 2)`. Its DuckDB SQL is `SIGN(d)`, a `TINYINT`. The number is the same, and its text is not: `d.sign().cast('string')` is `'1'` where the declared type has `'1.00'`.
+
+Reproduction:
+
+- ``` python
+  import decimal, ibis, pyarrow as pa
+  t = ibis.memtable(pa.table({'d': pa.array([decimal.Decimal('1.25')], pa.decimal128(5, 2))}))
+  t.d.sign().type()  # Decimal(precision=5, scale=2)
+  con = ibis.duckdb.connect()
+  con.execute(t.select(x=t.d.sign().cast('string')))  # '1'
+  con.raw_sql('SELECT typeof(sign(1.25::DECIMAL(5, 2)))').fetchall()  # [('TINYINT',)]
+  ```
+
+How sverify handles it:
+
+- The Ibis frontend reads the sign at the declared type, whose value is the same, and refuses its text (`refuse_text`). A cast to a decimal type of another precision or scale first makes both agree.
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. A search of the open and closed issues for the sign of a decimal found none; [ibis-project/ibis#12209](https://github.com/ibis-project/ibis/issues/12209) (open) is the same cause for `mean` and products. Not checked against Ibis main.
+
+See: issues [\#6774](https://github.com/AlexanderNenninger/sverify/issues/6774); files [`python/src/sverify/ibis_substrait/_base.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/_base.py), [`python/tests/test_ibis_decimal_texts.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_decimal_texts.py).
+
+Found by the review of \#6759.
+
+- Checked 2026-12-30 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above, and test_ibis_decimal_texts.py
+
+
 # Polars
 
 

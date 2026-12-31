@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="177 facts: what the engine does, with provenance">
+<meta name="description" content="178 facts: what the engine does, with provenance">
 
 <title>Polars facts – sverify (dev)</title>
 <style>
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Polars facts – sverify (dev)">
-  <meta property="og:description" content="177 facts: what the engine does, with provenance">
+  <meta property="og:description" content="178 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/polars-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Polars facts – sverify (dev)">
-  <meta name="twitter:description" content="177 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="178 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    177 facts: what the engine does, with provenance
+    178 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html" aria-current="page">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="177 facts: 108 settled, 30 handled by sverify, 39 open"><span class="lg-g-settled" style="width: 61.02%"></span><span class="lg-g-handled" style="width: 16.95%"></span><span class="lg-g-open" style="width: 22.03%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>108</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>30</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>39</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="178 facts: 109 settled, 30 handled by sverify, 39 open"><span class="lg-g-settled" style="width: 61.24%"></span><span class="lg-g-handled" style="width: 16.85%"></span><span class="lg-g-open" style="width: 21.91%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>109</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>30</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>39</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">5</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">11</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">16</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">4</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">10</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">5</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 11 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-bitwise">polars-bitwise</a></th><td>Integer &amp;, |, ^ are 64-bit two's complement, as the reference's</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1002,7 +1002,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-nan-is-null">polars-nan-is-null</a></th><td>IS NULL, NOT, AND and OR of a NaN: value-blind</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-null-keys">polars-null-keys</a></th><td>NULL keys: one group; joins skip them by default</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 4 facts in nulls</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-nested"><h2 id="overview-nested" class="anchored">nested <span class="lg-sub">· 9 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-nested"><h2 id="overview-nested" class="anchored">nested <span class="lg-sub">· 10 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-explode">polars-explode</a></th><td>explode keeps a row for a NULL list and drops an empty list</td><td><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-list-any-null">polars-list-any-null</a></th><td>list.any and list.all skip NULL elements</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-list-constructor">polars-list-constructor</a></th><td>pl.list keeps NULL elements in place, the order and type of its elements, and nests elements that are lists; pl.concat_list flattens those</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -1012,7 +1012,8 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#polars-list-order-2">polars-list-order-2</a></th><td>Lists sort, and min and max of lists pick, with NULL elements lowest; no &lt; on lists</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-nested-equality">polars-nested-equality</a></th><td>Lists and structs: NULL elements and fields compare equal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-opaque-carry">polars-opaque-carry</a></th><td>A binary or map column is carried unchanged through project, filter, join, sort, UNION ALL and LIMIT</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 9 facts in nested</button></p></section>
+<tr><th scope="row"><a class="lg-id" href="#polars-struct-with-fields">polars-struct-with-fields</a></th><td>A field added by struct.with_fields holds a value once for the fields after it</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 10 facts in nested</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-aggregates"><h2 id="overview-aggregates" class="anchored">aggregates <span class="lg-sub">· 33 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#polars-arg-min-max">polars-arg-min-max</a></th><td>arg_min, arg_max: the first index of a tie in memory and in a list, any tied row on streaming</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#polars-avg-int">polars-avg-int</a></th><td>mean and median of integers: Float64</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -2446,18 +2447,20 @@ Provenance
 </div>
 <p>Verdict: <code>x / (y * (1.0 - x.is_null().cast(Float64)))</code> is IEEE’s quotient however Polars holds <code>x</code> and <code>y</code></p>
 <p>Polars divides two or more rows by one value through its reciprocal (polars-double-scalar-divisor). Two things follow. A quotient past the largest double can stay finite: <code>49 * 2^1018 / 0.765625</code> is infinite, and Polars gives 1.7976931348623157e308, so a check of the result for infinity doesn’t fire. And the last digits depend on how many rows are computed together: a frame of no more rows than threads streams one row at a time, which divides exactly.</p>
-<p>The factor <code>1.0 - x.is_null().cast(Float64)</code> is a column of the dividend’s length, 1.0 wherever <code>x</code> has a value. The product with <code>y</code> has that length too, so Polars takes the kernel for equal lengths, which divides row by row. Where <code>x</code> is NULL the quotient is NULL whatever the divisor is. A NaN, an infinity, both zeros and a subnormal as <code>y</code> keep their bits through a product by 1.0. If <code>x</code> is itself one value over one row, both sides are one row, which is exact.</p>
+<p>The factor <code>1.0 - x.is_null().cast(Float64)</code> is a column of the dividend’s length, 1.0 wherever <code>x</code> has a value. The product with <code>y</code> has that length too, so Polars takes the kernel for equal lengths, which divides row by row. Where <code>x</code> is NULL the quotient is NULL whatever the divisor is. A NaN, an infinity, both zeros and each subnormal as <code>y</code> keep their bits through a product by 1.0. If <code>x</code> is itself one value over one row, both sides are one row, which is exact.</p>
+<p>By a divisor of at most 2^-1024, a subnormal, the reciprocal is infinite, and plain <code>/</code> by one value gives an infinity or NaN for every dividend. The form gives IEEE’s quotient: <code>1e-300 / 1e-310</code> is 1e10 up to its last digits, and <code>1.0 / 1e-310</code> is infinite, which the check of the result stops.</p>
 <p>The rules of the optimizer: none turns <code>is_null</code>, or <code>+ - *</code> of a column and a literal, into a literal, also not where a column is known to hold no NULL. <code>is_null</code> of such a column, and of a column held as one value, is a mask of the full length. The one rewrite of <code>is_null</code> by a null count is <code>is_null().sum()</code>.</p>
 <p>Forms that fail: <code>when(x.is_null()).then(None).otherwise(y)</code> and <code>y + repeat(0.0, len)</code> are held as one value where the divisor is; <code>y - is_null(x)</code> divides exactly and gives a divisor <code>-0.0</code> or <code>0.0</code> the wrong sign.</p>
+<p>Inside a list’s evaluation (<code>list.eval</code>, where a lambda’s body runs) the form is exact too: on an element by a literal, by a <code>CASE</code> of literals and by itself, for one value by an element, and in a list of lists, with NULL and empty lists and lists of NULLs only. A plain <code>/</code> by a literal takes the reciprocal there. <code>list.eval</code> puts the elements of all its lists into one column and gives that column to <code>pl.element()</code>, so the element’s <code>is_null</code> is a mask of their number, and the factor and the product with a literal have that length too: equal lengths take the kernel that divides row by row. Where the dividend is a literal, it is one value by the elements, which is exact.</p>
 <p>sverify reads 32-bit doubles as 64-bit ones, so no 32-bit division reaches Polars.</p>
 <p>Cost over 40 million rows on Linux x86-64: a sum of quotients took 16 ms for 10 ms, and 106 ms for 85 ms from Parquet.</p>
 <p>The writer’s own divisions of doubles take the same form: <code>percent_rank</code> and <code>cume_dist</code> (a rank by the size of its partition, which Polars holds as one value where there is one partition, #6039), the mean over a window’s frame, and the fraction between two rows in <code>quantile_cont</code>. With plain <code>/</code>, a table of one partition gave a wrong last digit at 274 of 596 sizes and engines for <code>cume_dist</code> and at 273 for <code>percent_rank</code>; with three partitions both forms are exact.</p>
-<p>These need no such form. <code>avg</code>, <code>var_*</code>, <code>std_*</code>, <code>cov_*</code> and <code>corr</code> of a group are Polars’s own aggregates, which divide a group’s state by its own count: a group gives the same bits alone, beside other groups and without a <code>GROUP BY</code>, and the mean of whole numbers is IEEE’s quotient. <code>log</code> with a base divides each row in its kernel (polars-log-base), and <code>round</code> to digits scales each row in its own: one row alone gives the bits it has in the table, as do the casts between doubles, integers and decimals, and a decimal cast to a double is the nearest one. A decimal’s <code>AVG</code> and division, integer <code>AVG</code>, and <code>//</code> and <code>%</code> divide integers, which is exact however the divisor is held.</p>
+<p>The functions that the writer calls and that divide inside need no such form. A group’s <code>mean</code> (polars-mean-float-streaming, polars-avg-int), <code>var</code> and <code>std</code> (polars-var-std, polars-var-std-streaming), <code>cov</code> and <code>corr</code> (polars-corr-2) divide a group’s state by its own count: a group gives the same bits alone, beside other groups and without a <code>GROUP BY</code>, and the mean of whole numbers is IEEE’s quotient. <code>log</code> with a base divides each row in its kernel (polars-log-base), and <code>round</code> to digits scales each row in its own (polars-round-digits): one row alone gives the bits it has in the table, as do the casts between doubles, integers and decimals, and a decimal cast to a double is the nearest one. A decimal’s <code>AVG</code> and division, integer <code>AVG</code>, and the writer’s <code>//</code> and <code>%</code> divide integers, which is exact however the divisor is held. The writer calls no <code>truediv</code>, <code>floordiv</code> or <code>mod</code>.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
 <dd>
-<code>divide</code> of doubles is IEEE’s quotient, rounded once, and an infinite quotient of finite values raises (<code>float_overflow</code>). <code>sverify_polars.expr.fdiv</code> writes the form at every double division, the query’s and the writer’s own. The plan’s bound stays the reciprocal’s, an overestimate, and <code>%</code> and <code>//</code> by a constant stay refused (ruling 574 R6).
+<code>divide</code> of doubles is IEEE’s quotient, rounded once, and an infinite quotient of finite values raises (<code>float_overflow</code>). <code>sverify_polars.expr.fdiv</code> writes the form at every double division, the query’s and the writer’s own, so the plan’s bound takes no error for a quotient and a decision on one is allowed (ruling 673). Under <code>semantics="polars"</code>, <code>%</code> and <code>//</code> mean Polars’s own (polars-double-modulus), whose floor may be one lower by a divisor held as one value: the bound there stays the reciprocal’s, and they stay refused.
 </dd>
 <dt>Options</dt>
 <dd>
@@ -2477,7 +2480,7 @@ Provenance
 </dd>
 <dt>See</dt>
 <dd>
-upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/upstream-bugs.md#PL-3">PL-3</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5996">#5996</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6039">#6039</a>
+upstream ledger <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/upstream-bugs.md#PL-3">PL-3</a>; issues <a href="https://github.com/AlexanderNenninger/sverify/issues/5996">#5996</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6039">#6039</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6687">#6687</a>
 </dd>
 </dl>
 </div>
@@ -2515,6 +2518,16 @@ Provenance
 <li>2026-12-26, probe, by Claude session lean-codex-fixes-b32ddc (#6039, ruling 574 amendment D): Polars 2.2.0, macOS arm64 and Linux x86-64, 2 threads each, with the same counts. The list is from reading every module of <code>sverify_polars</code> for <code>/</code>, <code>//</code> and the functions that divide.
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/own_divisions.py"><code>engines/polars/probes/own_divisions.py</code></a> the divisions that the writer adds and those inside the functions it calls, in memory and streaming: 298 partition sizes, 31 functions of one row on 4,000 rows against 400 of them alone, and 8 aggregates over 300 group sizes</li>
+</ul></li>
+<li>2026-12-30, probe, by Claude session silly-jang-f0eb09 (#6687, ruling 673): Polars 2.2.0, macOS arm64 and Linux x86-64.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/exact_division.py"><code>engines/polars/probes/exact_division.py</code></a> the earlier shapes again, and five inside a list’s evaluation: about 6,700 lists of 0 to 6 elements that hold the same 20,000 dividends, by 16 divisors. Five of these are subnormal: the least (5e-324), its negation, the greatest (2.225073858507201e-308), 1e-310 and -1e-310; the same five are dividends, beside the largest double, so that quotients are infinite, zero and subnormal. In memory and streaming, 1 and 4 threads, default and 64-row morsels: IEEE’s bits in every shape. Plain <code>/</code> differs in the lists in each configuration.</li>
+</ul></li>
+<li>2026-12-30, source-reading, by Claude session silly-jang-f0eb09 (#6687, ruling 673): Read at py-2.2.0.
+<ul>
+<li><a href="https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/expressions/eval.rs#L314-L320" class="uri">https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/expressions/eval.rs#L314-L320</a> <code>list.eval</code> of an elementwise expression: evaluated once over the elements of all lists, and only the result is brought to their number</li>
+<li><a href="https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/expressions/element.rs#L17-L27" class="uri">https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/expressions/element.rs#L17-L27</a> <code>pl.element()</code> is that column of all elements, at its full length</li>
+<li><a href="https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/expressions/literal.rs#L33" class="uri">https://github.com/pola-rs/polars/blob/py-2.2.0/crates/polars-expr/src/expressions/literal.rs#L33</a> a literal is one value, so without the factor the divisor has length 1 against the elements</li>
 </ul></li>
 </ul>
 </details>
@@ -6684,6 +6697,46 @@ Provenance
 <li>2026-11-30, manual-repro, by Claude session for #2900 (Polars 2.2.0 facts): polars 2.2.0 from PyPI beside 2.1.0, one script for both, macOS arm64: The same output on 2.2.0 as on 2.1.0.
 <ul>
 <li>the repros of this fact’s earlier provenance, rerun on 2.1.0 and on 2.2.0 by one script, in memory and streaming where the fact says so</li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="polars-struct-with-fields" class="level2">
+<h2 class="anchored" data-anchor-id="polars-struct-with-fields">polars-struct-with-fields: A field added by <code>struct.with_fields</code> holds a value once for the fields after it</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Polars 2.2.0</span> <span class="lg-tag">nested</span></p>
+</div>
+<p>Verdict: the bits of the value written out, on columns and inside a list’s evaluation</p>
+<p><code>pl.struct(x.alias("e")).struct.with_fields(f(pl.field("e")).alias("a"))</code> adds the field <code>a</code>, which reads <code>e</code>, and a later <code>with_fields</code> reads both. The last field gives the same bits as the expression with <code>f(x)</code> written out at each place: on a column, in <code>list.eval</code> over the elements, in its <code>filter</code>, and in a list of lists, with NULL, NaN, infinities, both zeros, a subnormal, NULL lists and empty ones.</p>
+<p>Polars computes every copy of an expression it is given, since sverify turns off its elimination of common subexpressions (#2210). An operand written twice doubles the size with each level of nesting (#6713).</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+<code>Exprs.lambda_body</code> binds a repeated operand in a lambda this way, where a query’s node adds a column (<code>Exprs.bind</code>).
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>lambda</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"engine": ["in-memory", "streaming"]}</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6713">#6713</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2026-12-30, probe, by Claude session silly-jang-f0eb09 (#6713): Polars 2.2.0, macOS arm64, and Linux x86-64 on a GitHub runner: the same result.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/probes/struct_with_fields.py"><code>engines/polars/probes/struct_with_fields.py</code></a> two bound values, the second reading the first, over 20,000 doubles as a column, in 6,665 lists, in a filter’s condition and in lists of lists; in memory and streaming, 1 and 4 threads, default and 64-row morsels</li>
 </ul></li>
 </ul>
 </details>

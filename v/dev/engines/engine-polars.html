@@ -123,7 +123,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.1&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -376,7 +376,7 @@ main section.level2 {
 <section id="shims" class="level1">
 <h1>Shims</h1>
 <!-- shims:start -->
-<p>Polars gives the portable profile’s value natively for 27 options. For the rest, the translation applies 16 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
+<p>Polars gives the portable profile’s value natively for 27 options. For the rest, the translation applies 17 shims, each giving the portable profile’s value, by a theorem or by tests (the <a href="../ledgers/realizability.html#shims">realizability table</a> says which, row by row):</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -418,66 +418,72 @@ main section.level2 {
 <td>fp.round: <code>rounding</code></td>
 </tr>
 <tr class="even">
+<td><code>exact_division</code></td>
+<td>divides doubles row by row, where Polars multiplies by the reciprocal of a divisor held as one value</td>
+<td>expression</td>
+<td>fp.div: <code>rounding</code></td>
+</tr>
+<tr class="odd">
 <td><code>max_nan_greatest</code></td>
 <td>makes NaN the greatest value of an ordered aggregate</td>
 <td>expression</td>
 <td>agg.order: <code>nan_order</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>substring from the slice</code></td>
 <td>turns Polars’s 0-based string positions into the portable profile’s 1-based ones</td>
 <td>expression</td>
 <td><code>substring_range</code>, str.sub: <code>string_positions</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>corr_degenerate_null</code></td>
 <td>writes degenerate correlations as the portable semantics states them</td>
 <td>expression</td>
 <td><code>stat_algo</code>, agg.stat: <code>stat_degenerate</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>avg_int_declared</code></td>
 <td>writes an integer mean as the portable semantics states it</td>
 <td>expression</td>
 <td><code>avg_int_result</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>quantile_guard</code></td>
 <td>guards a quantile’s interpolation</td>
 <td>sort</td>
 <td><code>quantile_interp</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>null_order</code></td>
 <td>writes the NULL placement of every sort key</td>
 <td>argument</td>
 <td><code>null_order</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>sort on the keys</code></td>
 <td>sorts on the keys where the plan needs rows clustered</td>
 <td>sort</td>
 <td><code>clustered</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>sum_empty_null</code></td>
 <td>writes a sum of no values as the portable semantics states it</td>
 <td>expression</td>
 <td><code>empty_group_aggregates</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>collect_nulls_empty</code></td>
 <td>writes list aggregates over NULLs and empty groups as the portable semantics states them</td>
 <td>expression</td>
 <td>agg.list: <code>agg_nulls</code>, agg.list: <code>empty_group_aggregates</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>agg_nulls</code></td>
 <td>writes <code>FIRST</code> over NULLs as the portable semantics states it</td>
 <td>expression</td>
 <td>agg.first: <code>agg_nulls</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>strpos from the split</code></td>
 <td>turns Polars’s 0-based string positions into the portable profile’s 1-based ones</td>
 <td>expression</td>
@@ -492,7 +498,7 @@ main section.level2 {
 <h1>Known engine differences</h1>
 <ul>
 <li>A float <code>SUM</code> on the streaming engine adds in the order the scheduler delivers, so a grouped result can vary between runs (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sum-float-streaming.json">sum-float-streaming</a>). Sums, means and variances of doubles are checked within the plan’s float bound (<a href="../design/float-bounds.html">float bounds</a>).</li>
-<li>Dividing a double column by a one-row divisor multiplies by the divisor’s reciprocal, which rounds differently (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">scalar-divisor</a>). sverify gives each divisor of <code>/</code> the column’s length, so its quotients are exact (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exact-division.json">exact-division</a>). Its bounds don’t use that yet. They count a grouping key, arithmetic over one, and any divisor over a relation of at most one row as exact; a table’s column isn’t, since a caller’s frame or a partition can hold it as one value (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-materialized-divisor.json">materialized-divisor</a>). Every other divisor carries the reciprocal’s bound, and sverify refuses <code>%</code> and <code>//</code> of doubles by it under <code>semantics="polars"</code> (<a href="../design/float-bounds.html">float bounds</a>).</li>
+<li>Dividing a double column by a one-row divisor multiplies by the divisor’s reciprocal, which rounds differently (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-scalar-divisor.json">scalar-divisor</a>). sverify gives each divisor of <code>/</code> the column’s length, so its quotients are exact (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exact-division.json">exact-division</a>), also inside a lambda, and a filter, a comparison or <code>floor</code> may decide on one. Under <code>semantics="polars"</code>, <code>%</code> and <code>//</code> mean Polars’s own, whose results differ from the exact quotient’s. There a grouping key, arithmetic over one, and any divisor over a relation of at most one row count as exact; a table’s column doesn’t, since a caller’s frame or a partition can hold it as one value (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-materialized-divisor.json">materialized-divisor</a>). By every other divisor sverify refuses <code>%</code> and <code>//</code> of doubles there, and a decision on a quotient (<a href="../design/float-bounds.html">float bounds</a>).</li>
 <li><code>x ** n</code> with a literal integer <code>n</code> from 2 to 9 multiplies <code>x</code> by itself <code>n − 1</code> times, up to <code>n − 1</code> ulp from the portable profile’s <code>pow</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-ulp-arith.json">ulp-arith</a>). Every <code>pow</code> on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.</li>
 <li>Streaming <code>sort</code> is unstable above the partition threshold without <code>maintain_order</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-sort-stability-streaming.json">sort-stability-streaming</a>); the translation orders ties as the portable semantics allows.</li>
 <li>Streaming hands some operations to the in-memory engine (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-streaming-fallback.json">exec-streaming-fallback</a>), and a strict cast raises on the rows left after predicate pushdown (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-exec-predicate-pushdown.json">exec-predicate-pushdown</a>).</li>

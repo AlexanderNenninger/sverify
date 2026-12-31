@@ -149,14 +149,16 @@ means.lenses.equal(duckdb_result, polars_result)  # True
 
 Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `1.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
 
-Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/core-semantics.md#the-default-observation)):
+Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/core-semantics.md#the-default-observation)):
 
 - rows and list elements are multisets;
 - one zero and one NaN are read;
 - doubles are within the plan's bound;
 - other values are exact.
 
-`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
+`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine, or on DuckDB alone under `semantics="duckdb"`. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
+
+A stated [floats](../reference/types.Lenses.md#sverify.types.Lenses.floats) judges the doubles in the result. It says nothing of which rows the result has. Under `semantics="duckdb"`, a filter on a window's `SUM` of doubles, or a `LIMIT` after a sort by a `SUM`, keeps the rows that DuckDB's own sum gives. The exact sum may keep others, and so may the next run. `reproducible=sv.equivalent()` refuses such a run.
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. [equal](../reference/types.Lenses.md#sverify.types.Lenses.equal) still takes every NaN as equal to every other. A plan meets it only where it [fixes the member](#fixing-a-zeros-or-a-nans-member). `sv.equivalent` also takes:
 
@@ -243,4 +245,4 @@ assert sorted(totals.to_arrow().to_pylist(), key=str) == [
 
 Pass inputs by their SQL names in one mapping, for example `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's portable semantics (`semantics="portable"`, the default) or DuckDB's (`semantics="duckdb"`). It reads a subset of SQL so far ([what the SQL lift reads](../semantics/portable-semantics.md#what-the-sql-lift-reads)).
 
-`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/dbt/README.md).
+`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/dbt/README.md).

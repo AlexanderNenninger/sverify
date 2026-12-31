@@ -51,7 +51,7 @@ The transform's tolerance must be at least the plan's bound, each run's distance
 
 Exact doubles on a rerun need doubles that are exact on the engine, so sverify refuses `sv.equivalent()` over a double `SUM` or `AVG`. The default (`floats="plan"`) or a tolerance with a row cap is met.
 
-`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the portable semantics leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
+`sv.equivalent()` also reads the sign of each zero (`zeros="exact"`). Where the portable semantics leaves the class open ([D47](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d47-raise-value-or-open-where-engines-differ)), an engine may give either zero. Where the engine's zero can change from run to run, sverify refuses a rerun under `zeros="exact"`. That covers `MIN`, `MAX`, keys of doubles, and a double `SUM`, `AVG` or `QUANTILE_CONT`, on every engine. On Polars it also covers `+` and `-` of doubles, whose literal kernels pick the zero by morsel.
 
 `zeros="canon"` meets these cases. `zeros="exact"` meets them once a tie-down above the pick fixes its member on the engine ([fixing a zero's or a NaN's member](how-to-engines-and-sql.md#fixing-a-zeros-or-a-nans-member)).
 
@@ -93,7 +93,7 @@ A profile's facts were probed under the engine's default settings, at a pinned v
 
 - The settings read are recorded on the route ([Route.settings](../reference/types.Route.md#sverify.types.Route.settings), the report JSON's [settings](../reference/types.Route.md#sverify.types.Route.settings)), so a run's record says what it ran under.
 
-- An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
+- An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
   An engine that is a service may state a wider range in its profile ([version_range](../reference/engines.Profile.md#sverify.engines.Profile.version_range)), because you don't choose the version it runs: there an unprobed release warns too. A published package can't know what a later release of the service changed. If one changes a value that sverify relies on, the next release of the package lowers the range and its changelog says so.
 
@@ -138,7 +138,7 @@ Installing sverify registers a pytest plugin, so your suite can test its transfo
 - The fixture `sv_source(rows, schema, name=...)` is an in-memory source.
 - The fixture `sv_engine` runs a test once per installed engine that runs in your process, as [assert_engines_agree](../reference/testing.assert_engines_agree.md#sverify.testing.assert_engines_agree) does (`--sv-engines=duckdb,polars` picks them).
 
-[`python/tests/test_plugin_example.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/python/tests/test_plugin_example.py) is an example test file, and [`python/tests/test_tour.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.1/python/tests/test_tour.py) tests the tour's transforms the same way.
+[`python/tests/test_plugin_example.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/python/tests/test_plugin_example.py) is an example test file, and [`python/tests/test_tour.py`](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/python/tests/test_tour.py) tests the tour's transforms the same way.
 
 A test of a transform, in one file:
 

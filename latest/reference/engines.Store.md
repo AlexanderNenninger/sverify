@@ -693,7 +693,7 @@ widen(rows, schema)
 ```
 
 
-of [schema](Node.schema.md#sverify.Node.schema), a column [prune](engines.Store.md#sverify.engines.Store.prune) dropped as NULL: here, [rows](io.Fact.md#sverify.io.Fact.rows) as they are.
+of [schema](Node.schema.md#sverify.Node.schema), a column [prune](engines.Store.md#sverify.engines.Store.prune) dropped as NULL: here, [rows](io.Fact.md#sverify.io.Fact.rows) as they are. [schema](Node.schema.md#sverify.Node.schema) says that such a column may be NULL.
 
 
 ------------------------------------------------------------------------

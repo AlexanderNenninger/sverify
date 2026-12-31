@@ -34,7 +34,7 @@ from sverify.io import DeltaSink, DeltaSource
 A batch that breaks a precondition on a source raises [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) by default, and the refresh commits nothing. To choose otherwise, set [on_violation](../reference/ContractedTransform.md#sverify.ContractedTransform.on_violation) on the transform or on the source:
 
 - `"quarantine"` sets the rows that break a precondition aside, with the reason, and the node runs on the others.
-- `"hold"` commits nothing for the batch and holds the node at its versions. The next refresh reads the batch again, so a fix upstream lets it through.
+- `"hold"` commits nothing for the batch and holds the node at its versions. The next refresh reads the batch again, so a fix upstream lets it through. If the sink's write failed at the refresh before, a held refresh writes that earlier batch.
 - `"error"` is the default.
 
 A run-time check of the plan that fires on a batch holds the node the same way, whatever the setting. A product that overflows to infinity is one such check. Nothing is committed, and [Refresh.alert()](../reference/types.Refresh.md#sverify.types.Refresh.alert) names the check, with no rows. To remove the check, state the bound it needs in `requires=`.
@@ -104,9 +104,24 @@ A stored node writes the rows it sets aside to a table next to its sink, where t
 
 Each write replaces the table's rows, so sverify only writes to a table of its own, which it knows by the record of an earlier write. If something else holds that name, the refresh raises `ValueError` and writes nothing. Name another table, or move that one away. Two nodes can't share one quarantine table.
 
-The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions. Sverify writes the table before the node's sink, so the table never lags the data it explains. A row that passes again leaves the table after the sink's write; if a job stops in between, the row is in both, with no conditions here, until the next refresh. If only some of its copies leave, they have a row of their own until then. The table's format is stable within 1.x ([1.x stability](../semantics/stability.md)).
+The table has one row per distinct row set aside. Each row holds the source, the row as JSON, its copies, the conditions it breaks, the reason, the source version that set it aside, when, and the node. Each write records the node's epoch and source versions. Sverify writes the table before the node's sink, so the table never lags the data it explains. A row that passes again leaves the table after the sink's write; if a job stops in between, the row is in both, with no conditions here, until the next refresh. The table's format is stable within 1.x ([1.x stability](../semantics/stability.md)).
 
-The table may have the only copy of a row, if its source no longer returns it: a query over a table that is purged, or a folder whose old files are removed. A restarted job keeps such a row in quarantine, as a running job does. If you change the rules, it's judged by the new ones like any other row, and goes to the node if it passes. To remove a row for good, delete it from the quarantine table while the job isn't running.
+If the source may purge rows, a row can have up to three more rows in the table between those two writes, so sum [copies](../reference/engines.parts.Backend.md#sverify.engines.parts.Backend.copies) if you count them:
+
+- Copies that this refresh set aside, beside ones that were there already, with the later source version.
+- Copies that pass now.
+- Copies that the source deleted, with a reason that says so.
+
+A job that restarts there tells by them what the sink has, and what this refresh had read. Once the sink is written, the table has one row for each again.
+
+The table may have the only copy of a row, if its source no longer returns it: a query over a table that is purged, or a folder whose old files are removed. A restarted job keeps such a row in quarantine, as a running job does. If you change the rules, it's judged by the new ones like any other row, and goes to the node if it passes. To remove a row for good, delete it from the quarantine table while the job isn't running. That also holds for a row that the source still returns and that passes now: a restarted job doesn't look for it.
+
+One case needs that. A job stops between its two writes, and a source of your own deletes a row that this refresh had just read, before the restart. If the source's next batch doesn't mention the row, the job can't tell it from a purged one. It keeps the row, and the refresh says how many it kept. If that refresh stops too, the next one doesn't say it again.
+
+If the source did delete the row, stop the job first, because a running job writes the row back. Then remove it, and start the job again:
+
+- If the row is in the sink, delete it there. If the node aggregates, delete the row of its group, and the restarted job computes the group again. Or write the node to a new sink, if the source still has all its rows.
+- If it's in quarantine, delete its entry, and no other. A row that clashed with it stays in quarantine. To move that one to the node, have the source delete it in one refresh and add it again in the next.
 
 After a restart, a new row can have the [key of a stored row](how-to-custom-io.md#sources-whose-old-rows-are-purged) that the source no longer returns. The new row is then set aside alone, and the stored one stays. If a job stopped between its two writes, the quarantine table can list the stored row too, although the sink still has it. The new row's entry has the same key, so compare all the columns that the sink has. Delete the entry that equals the stored row while the job isn't running, and keep the other: it may be the only copy of the new row. If you can't tell them apart, leave both. The extra entry does no harm.
 
