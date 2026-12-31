@@ -93,12 +93,16 @@ def _loses_parentheses(node: Any, first: bool, operand: Any) -> bool:
             return bits or isinstance(operand, ops.BitwiseNot)
         case ops.IdenticalTo():
             null_test = isinstance(operand, (ops.IsNull, ops.NotNull))
-            return isinstance(operand, _LOOSE) and not (first and null_test)
+            # `NOT p = q IS NOT DISTINCT FROM r` negates it all.
+            negates = isinstance(operand, ops.Comparison) and any(
+                isinstance(x, ops.Not) for x in operand.args
+            )
+            return negates or (isinstance(operand, _LOOSE) and not (first and null_test))
         case ops.Xor():
             return first and isinstance(operand, ops.Xor)
         case ops.InValues() | ops.Between():
             # `x IN (1) IN (2)` is read from the left.
-            chained = first and isinstance(node, ops.InValues) and isinstance(operand, ops.InValues)
+            chained = first and isinstance(operand, ops.InValues)
             return isinstance(operand, _LOOSER) and not chained
         case ops.Comparison():
             # `NOT p = q` has the value of `(NOT p) = q`.
@@ -189,8 +193,10 @@ def exact_text(table: ir.Table) -> sge.Expr:
     with localcontext(EXACT):
         tree = sg.parse_one(ibis.to_sql(marked, dialect=SQL_DIALECT), read=SQL_DIALECT)
     for mark in list(tree.find_all(sge.Coalesce)):
-        if not mark.expressions:
-            mark.replace(mark.this if isinstance(mark.this, sge.Paren) else sge.paren(mark.this))
+        if not mark.expressions:  # not a copy, which the marks inside it wouldn't be in
+            mark.replace(
+                mark.this if isinstance(mark.this, sge.Paren) else sge.paren(mark.this, copy=False)
+            )
     for cast in list(tree.find_all(sge.Cast)):
         number, to = cast.this, cast.to
         negative = isinstance(number, sge.Neg)
