@@ -1,2 +1,2 @@
-# The checker the Outside engine workflow copies beside the package.
-/src/sverify_toysql/toysql-check
+# The manifest the Lean package prints for one sverify (`lake run manifest toysql`).
+/src/sverify_toysql/toysql.json
