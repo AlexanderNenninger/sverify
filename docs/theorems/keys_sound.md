@@ -17,7 +17,7 @@ promise that the output has one too. Sverify follows the key through the
 plan: a filter keeps it, a projection keeps it while the columns stay, and a
 join keeps the left side's key when each left row has at most one partner.
 If the plan loses the key, Sverify does not prove the promise and names
-where it went. Every key it does derive holds on the output, for any data
+where the plan loses it. Every key it does derive holds on the output, for any data
 that meets the preconditions.
 
 ## The statement, line by line
@@ -35,9 +35,9 @@ theorem Rel.keys_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AVal
   is well formed.
 - `A`, `hA`: what the checker knows of the values of each table's columns,
   as a set per column (whether it may be NULL, an integer interval, which
-  booleans, a set of strings, lists and structs), from the schema and the
-  stated ranges, such as a range or a column that is never NULL, and the
-  assumption that every row of the data lies in those sets.
+  booleans, a set of strings, lists and structs), and the assumption that
+  every row of the data lies in those sets. The sets come from the schema and
+  the stated ranges, such as a range or a column that is never NULL.
 - `F`, `hF`: the facts between columns or about a whole row that follow from
   the preconditions: the difference of two columns lies in a bound, a column
   is never equal to a constant, the `SUM` and `COUNT` of a decimal `AVG`, and

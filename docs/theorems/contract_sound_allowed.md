@@ -104,5 +104,5 @@ print(report.lenses.floats)
 ```
 
 The observation is the plan's own bound: `report.lenses` prints the
-tolerance (`≤ abs=1.2e-07, rel=2.3e-13`) within which every allowed sum
-lies of the portable profile's.
+tolerance (`≤ abs=1.2e-07, rel=2.3e-13`). Every allowed sum is within it of
+the portable profile's.

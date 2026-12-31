@@ -65,8 +65,8 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
 - Where a vacuum removed the source files that a running job read last, the
   table's change feed tells an old row from a late one. If the feed can't, the
   Delta log may still show that rows were only added, and none before the
-  watermark: the refresh trusts the log's file statistics and goes on.
-  Otherwise a row before the watermark rejects the batch. Keep the source's old
+  watermark. If the log shows that, the refresh trusts its file statistics and
+  goes on. If it doesn't, a row before the watermark rejects the batch. Keep the source's old
   files longer than the longest gap between refreshes. A refresh that stopped
   before it wrote its sinks doesn't end a gap.
 - A bucket that ends at or before the watermark is final. A Lean theorem
@@ -168,16 +168,16 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   resumes on a sink that 0.11 wrote and keeps them as 0.11 computed them. They
   can't be computed again, and they aren't checked against the fixes since:
   each refresh warns of it, and the report and the sink's record say it, for
-  the life of the sink. The [upgrading page](upgrading.md) lists the fixes.
-  The build raises the `ValueError` instead where 0.10.1 or earlier last wrote
-  the sink, where a fix is known to touch the node's plan or sverify reads the
-  query into another plan since 0.11, where a `where` on the source or a
-  quarantining condition decides its rows, where the source is a `from_query`,
-  where the engine or its version changed too and the plan leaves a value open,
-  and where the node dropped buckets under 0.11 and keeps every one now (its
-  report says `retention off`). A change of the node's plan
-  is refused too, now and later. The way out is a new sink, with the old one
-  kept as the record.
+  as long as the sink exists. The [upgrading page](upgrading.md) lists the fixes.
+  The build raises the `ValueError` instead in each of these cases: 0.10.1 or
+  earlier last wrote the sink; a fix is known to touch the node's plan, or
+  sverify reads the query into another plan since 0.11; a `where` on the source
+  or a quarantining condition decides its rows; the source is a `from_query`;
+  the engine or its version changed too and the plan leaves a value open; the
+  node dropped buckets under 0.11 and keeps every one now (its report says
+  `retention off`). A change of the node's plan
+  is refused too, now and later. Write the node to a new sink and keep the
+  old one as the record.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
   record lacks against the stored rows. If a stored row breaks one, the node is

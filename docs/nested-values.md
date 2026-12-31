@@ -30,14 +30,14 @@ inductive Value where
   `[] < [1] < [1, 2] < [1, NULL] < [NULL]`. NULL moves to the end of the type
   order (booleans < integers < strings < lists < NULL).
 
-  Only nested NULLs see that position. Sort keys place top-level NULLs by
+  That position applies only to nested NULLs. Sort keys place top-level NULLs by
   `NULLS FIRST/LAST` before comparing values, and `MIN`/`MAX` skip them.
   `Value.le` stays a total order, proved by mutual recursion over values and
   lists (`Value.le_trans`, `Value.le_total`, `Value.le_antisymm`).
 - The comparison operators `<` and `<=` on lists are three-valued. `MIN` and
   `MAX` of lists order them as `ORDER BY` does
   ([Nested lists and structs](portable-semantics.md#nested-lists-and-structs)).
-  DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
+  In DuckDB, `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
 
 ## Abstract values
 
@@ -119,8 +119,8 @@ not decomposable, so it is neither sharded nor maintained incrementally.
 ## Unnest
 
 Substrait has no standard relation for unnest (`table_functions.md` is
-unfinished). The plan carries it as an `ExtensionSingleRel` with sverify's
-own detail:
+unfinished). In the plan it is an `ExtensionSingleRel` with sverify's own
+detail:
 
 ```json
 {"extensionSingle": {"input": …, "detail": {
@@ -229,7 +229,7 @@ The functions that renumber a row's columns also renumber a body under one
 binder (`mapFields`, `shift`, `subst`, `dropCols`). The analyses read a body
 over the element in front of the row, that is, over the list's elements,
 without facts. Ibis's `contains(v)` still takes a constant `v`. Polars runs
-lambdas that read only their parameter, since `pl.element()` sees nothing
+lambdas that read only their parameter, since `pl.element()` refers to nothing
 else, and refuses the others.
 
 - Errors: the body runs on every element, so its issues on any element are

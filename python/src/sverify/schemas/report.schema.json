@@ -626,6 +626,13 @@
                     "null"
                   ]
                 },
+                "hash_of": {
+                  "description": "With ruleId not_a_key, for a unique of one column that is a hash: the result's columns the hash is computed from, and an empty list where the result leaves one out. Absent: the column is not known to be a hash.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "open_measure": {
                   "description": "With ruleId open_measure: why the proof covers one result of the plan's open measures (QUANTILE_CONT, a black box) and not every result the portable semantics allows, one clause per measure.",
                   "type": "string"

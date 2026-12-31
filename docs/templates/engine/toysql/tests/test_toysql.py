@@ -5,13 +5,14 @@ sverify and runs these tests with DuckDB's manifest under Toy SQL's name. The
 Outside engine workflow runs them with the manifest its Lean build prints.
 """
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
 import sverify as sv
 from sverify import engines
 from sverify.engines.plan import settings_of
-from sverify.errors import SecretError, UnsupportedError
+from sverify.errors import EngineVersionError, SecretError, UnsupportedError
 from sverify_toysql.dialect import lift_toysql
 
 SCHEMAS = {"orders": ibis.schema({"id": "int64", "amount": "int64"})}
@@ -95,3 +96,19 @@ def test_a_verified_query_runs_on_toysql(monkeypatch: pytest.MonkeyPatch) -> Non
     # `amount + 1` overflows at the top of int64: the run checks the bound on the data.
     report = sv.verify(step, requires={"orders": ["amount < 1000"]}, semantics="toysql")
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
+
+
+def test_a_run_compares_duckdbs_version_with_the_probed_ones(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TOYSQL_TOKEN", "a-token")
+    con = sv.connect("toysql")  # type: ignore[arg-type]
+    con.put("orders", pa.table({"id": [1], "amount": [5]}))
+    step = sv.sql(
+        "SELECT id FROM orders", dialect="toysql", tables={"orders": con.table("orders")}
+    )
+    report = sv.verify(step)
+    assert report.run(con).to_pylist() == [{"id": 1}]
+    monkeypatch.setattr(duckdb, "__version__", "1.0.0")
+    with pytest.raises(EngineVersionError, match=r"toysql 1\.0\.0 .* probed at 2\."):
+        report.run(con)
