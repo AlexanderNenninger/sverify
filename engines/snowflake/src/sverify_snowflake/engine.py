@@ -11,17 +11,19 @@ A connection this module opens gets the session parameters the profile is
 stated for (`SESSION`); one the caller passes is checked against the profile's settings
 and refused where it differs, as Spark's session is.
 
-Tables are temporary tables named as the plan names them: no other session
-sees them, and none outlives the session. Each run loads them again.
+Tables are temporary tables under names of the run's own, which no other session
+sees. Each run loads them again and drops them when it ends.
 """
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import functools
 import json
 import os
 import re
+import uuid
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
@@ -171,16 +173,20 @@ def literal(v: Any, t: pa.DataType) -> str:
     raise TypeError(f"no Snowflake literal for {t} here")
 
 
-def load(cur: Any, name: str, table: pa.Table, batch: int = 500) -> None:
+def load(
+    cur: Any, name: str, table: pa.Table, batch: int = 500, *, called: str | None = None
+) -> None:
     """Table `name` as a temporary table of the session, replacing one of
-    that name. The names are quoted as the written SQL quotes them."""
+    that name. The names are quoted as the written SQL quotes them. An error calls the
+    table `called`, the user's name for it, where that is not `name`."""
     from sverify_snowflake.dialect import SNOWFLAKE as d
 
     for f in table.schema:
         if pa.types.is_binary(f.type) or pa.types.is_large_binary(f.type):
             raise TypeError(
-                f"the column {f.name} of {name} holds {f.type} values, which a run on Snowflake "
-                "does not load yet: leave the column out of the table, or store it as text"
+                f"the column {f.name} of {called or name} holds {f.type} values, which a run "
+                "on Snowflake does not load yet: leave the column out of the table, or store it "
+                "as text"
             )
     cols = ", ".join(f"{d.quote(f.name)} {sql_type(f.type)}" for f in table.schema)
     cur.execute(f"CREATE OR REPLACE TEMPORARY TABLE {d.quote(name)} ({cols})")
@@ -305,20 +311,29 @@ def run(
     finite: Any = True,
 ) -> pa.Table:
     """Run a Substrait JSON plan on Snowflake over `tables`, loaded as
-    temporary tables of the plan's names. `conn` is a `snowflake.connector`
-    connection; default `connection()`. A qualified name (`a.b`) is one identifier
-    here: the plan's tables are this session's, not a schema's."""
+    temporary tables. `conn` is a `snowflake.connector` connection; default
+    `connection()`. The tables have names that only this run uses and are dropped when it
+    ends: a temporary table is the session's, so under the plan's name it would replace
+    that of a run beside it, or the caller's own (#6832)."""
     from sverify.engines.plan import rename_tables
     from sverify.sql.core import kinds, parse_plan, to_sql
     from sverify_snowflake.dialect import SNOWFLAKE
 
     # A copy to rename; `copy.deepcopy` recurses too deep on a long union.
     parsed = json.loads(plan if isinstance(plan, str) else json.dumps(plan))
-    rename_tables(parsed, {})
+    names = {name: f"__sverify_{uuid.uuid4().hex}" for name in tables}
+    rename_tables(parsed, names)
     sql = to_sql(parsed, SNOWFLAKE, deterministic=deterministic, finite=finite)
     outputs = kinds(parse_plan(parsed, SNOWFLAKE).root)
     cur = (conn or connection()).cursor()
-    for name, table in tables.items():
-        load(cur, name, table)
-    cur.execute(sql)
-    return _arrow(cur, outputs)
+    try:
+        for name, table in tables.items():
+            load(cur, names[name], table, called=name)
+        cur.execute(sql)
+        return _arrow(cur, outputs)
+    finally:
+        # A drop that fails, as on a session that is gone, hides neither the result nor
+        # the run's own error; the session's end drops what is left.
+        with contextlib.suppress(Exception):
+            for name in names.values():
+                cur.execute(f"DROP TABLE IF EXISTS {SNOWFLAKE.quote(name)}")
