@@ -93,8 +93,8 @@ To start small, check one model and the models above it with `sverify-dbt check 
 
 A model is refused if its SQL uses one of these, and so is every model that reads a refused one. The report names the first construct that stopped each model:
 
-- `/`, `%`, `FLOOR` and other number functions but `ROUND`, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
-- `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
+- `%`, `FLOOR` and other number functions but `ROUND`, `GREATEST` and `LEAST`, `DIV0NULL`, `/` of a number with more than 6 digits after the point, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
+- `SUM` and `AVG` of a `FLOAT`, `AVG` over a window, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
 - window functions other than `ROW_NUMBER`, `LAG` and `LEAD`, and these two with a number as the default, such as `LAG(amount, 1, 0)`;
 - text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
 - date functions such as `DATE_TRUNC`, `DATEDIFF`, `MONTH` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
@@ -103,12 +103,13 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
-[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` of days, `YEAR`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
+[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` of days, `YEAR`, `/`, `AVG`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
 
 ### Why a test can stay unproved
 
 - **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
+- **A division whose divisor may be 0.** Snowflake raises there. The tests of a model with `amount / quantity` or `DIV0(amount, quantity)` are proved only where a bound on `quantity` rules out 0, such as a `dbt_utils.accepted_range` with `min_value: 1`. `amount / 100`, `amount / NULLIF(quantity, 0)` and `CASE WHEN quantity = 0 THEN … ELSE amount / quantity END` need none.
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
 - **An ephemeral model.** Its tests are left to dbt.
 

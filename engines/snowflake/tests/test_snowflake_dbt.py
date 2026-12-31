@@ -741,6 +741,31 @@ def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
 # -- the clock ----------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("price", "proved"),
+    [
+        ("amount / 100", [True, True]),
+        ("greatest(amount, 0)", [True, True]),
+        ("amount / nullif(quantity, 0)", [True, False]),
+        # Nothing says that quantity isn't 0, where Snowflake raises.
+        ("amount / quantity", [False, False]),
+    ],
+)
+def test_the_tests_of_a_model_with_a_quotient(
+    tmp_path: Path, price: str, proved: list[bool]
+) -> None:
+    yaml = {**YAML, "status": "text", "quantity": "number(9,0)"}
+    tests = [
+        *KEYS,
+        _test(SRC, "not_null", "amount"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "price"),
+    ]
+    models = [_model("stg_orders", f"select id, {price} as price from RAW.PUBLIC.orders", SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=None).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
     """The stamp reaches the model's readers through each `select *` (ruling 632)."""
     stamped = (

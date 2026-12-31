@@ -26,8 +26,9 @@ from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
+from sverify.sql_lift import RULES as SHARED
 from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
-from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
+from sverify_snowflake.sql import RULES, SYNTAX, TRANSLATIONS, lift_snowflake
 
 SCHEMAS = {
     "orders": ibis.schema(
@@ -191,6 +192,46 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (2, None, None, 1),
             (3, 2024, 202401, 1),
             (4, 2024, 202401, 1),
+        ],
+    ),
+    "a quotient has 6 more places": (
+        "SELECT id, amount / 7 AS a, id / 7 AS b, amount / 0.35 AS c, amount / amount AS e"
+        " FROM orders WHERE id < 4",
+        [
+            (1, Decimal("0.21428571"), Decimal("0.142857"), Decimal("4.28571429"), Decimal(1)),
+            (2, Decimal("-0.35714286"), Decimal("0.285714"), Decimal("-7.14285714"), Decimal(1)),
+            (3, None, Decimal("0.428571"), None, None),
+        ],
+    ),
+    "a quotient is rounded half away from zero": (
+        "SELECT 3 / 2000000 * 1000000 AS a, -3 / 2000000 * 1000000 AS b, ROUND(7 / 8, 2) AS c",
+        [(Decimal(2), Decimal(-2), Decimal("0.88"))],
+    ),
+    "a divisor that isn't zero": (
+        "SELECT id, amount / NULLIF(id - 1, 0) AS a, DIV0(amount, id - 1) AS b,"
+        " CASE WHEN id = 1 OR id - 1 = 0 THEN 9 ELSE amount / (id - 1) END AS c"
+        " FROM orders WHERE id <> 3",
+        [
+            (1, None, Decimal(0), Decimal(9)),
+            (2, Decimal("-2.5"), Decimal("-2.5"), Decimal("-2.5")),
+            (4, Decimal("0.01666667"), Decimal("0.01666667"), Decimal("0.01666667")),
+        ],
+    ),
+    "avg": (
+        "SELECT cust, AVG(amount) AS a, AVG(id) AS b,"
+        " AVG(DISTINCT CASE WHEN flag THEN 4 ELSE 5 END) AS c"
+        " FROM orders WHERE id < 4 GROUP BY cust",
+        [(D(10), D("-0.5"), D("1.5"), D("4.5")), (D(20), None, D(3), D(5))],
+    ),
+    "avg of nothing": ("SELECT AVG(amount) AS a FROM orders WHERE id > 9", [(None,)]),
+    "greatest and least are NULL with a NULL": (
+        "SELECT id, GREATEST(id, 2) AS a, LEAST(amount, id, 1) AS b,"
+        " GREATEST(d, DATE '2024-02-01') = d AS c FROM orders",
+        [
+            (1, 2, D(1), False),
+            (2, 2, D("-2.5"), None),
+            (3, 3, None, True),
+            (4, 4, D("0.05"), False),
         ],
     ),
     # `::` binds tighter than the minus: -(1.5::INT)
@@ -557,7 +598,16 @@ REFUSED: dict[str, tuple[str, str]] = {
     "a date plus a number": ("SELECT CURRENT_DATE + 1 AS a FROM orders", "(?i)(date|arithmetic)"),
     "a chain of comparisons": ("SELECT id = cust < 3 AS a FROM orders", "chains"),
     "IS TRUE": ("SELECT flag IS TRUE AS a FROM orders", "IS TRUE|not read"),
-    "GREATEST": ("SELECT GREATEST(id, 2) AS a FROM orders", "GREATEST"),
+    "GREATEST of a text": ("SELECT GREATEST(status, 'a') AS a FROM orders", "GREATEST"),
+    "a division by zero": ("SELECT amount / 0 AS a FROM orders", "divides by zero"),
+    "a division of a double": ("SELECT x / 2 AS a FROM raw", "write a NUMBER on both sides"),
+    "a dividend with 7 places": (
+        "SELECT amount::NUMBER(20, 7) / 3 AS a FROM orders",
+        "more than 6 digits after the point",
+    ),
+    "DIV0NULL": ("SELECT DIV0NULL(amount, id) AS a FROM orders", r"write DIV0\(a, b\)"),
+    "AVG of a double": ("SELECT AVG(x) AS a FROM raw", "float64"),
+    "AVG over a window": ("SELECT AVG(id) OVER () AS a FROM orders", "over a window"),
 }
 
 
@@ -568,23 +618,14 @@ def test_what_snowflake_reads_otherwise_is_refused(name: str) -> None:
         lift_snowflake(query, SCHEMAS, "portable")
 
 
-@pytest.mark.parametrize(
-    "item",
-    [
-        "id / 2",
-        "amount / 100",
-        "DIV0(amount, id)",
-        "AVG(id)",
-        "AVG(amount)",
-        "amount % 2",
-    ],
-)
-def test_no_division_reaches_the_shared_lift(item: str) -> None:
-    """The shared lift divides as doubles, and Snowflake as decimals: `/` and `AVG` are
-    refused by name (F577)."""
-    assert not {"Div", "Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
+def test_no_division_reaches_the_shared_lift() -> None:
+    """The shared lift divides as doubles, and Snowflake as decimals (F577)."""
+    assert TRANSLATIONS[sge.Div] is not SHARED[sge.Div]
+    assert not {"Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
     with pytest.raises(Unsupported, match="is not read in Snowflake SQL yet"):
-        lift_snowflake(f"SELECT {item} AS v FROM orders", SCHEMAS, "portable")
+        lift_snowflake("SELECT amount % 2 AS v FROM orders", SCHEMAS, "portable")
+    plan = str(lift_snowflake("SELECT AVG(id / 3) AS v FROM orders", SCHEMAS, "portable").plan)
+    assert "fp64" not in plan
 
 
 @pytest.mark.parametrize(

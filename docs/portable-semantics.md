@@ -979,9 +979,16 @@ error in the portable semantics, and a guarantee is proved only where none can o
 `id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`,
 or a column type of fewer digits.
 
+`a / b` and `AVG(a)` of numbers are read at 6 more digits after the point than `a` has,
+rounded half away from zero, so `NUMBER(12,2) / 100` is a `NUMBER(18,8)`. More than 6 digits
+after the point in `a` are refused. The plan raises where `b` is 0, and where the
+division needs more than 38 digits. `DIV0(a, b)` is 0 where `b` is, but a NULL `a` over 0 raises in
+the plan, since sverify doesn't state what Snowflake gives there. `GREATEST` and `LEAST` of
+numbers or dates are NULL where an argument is.
+
 The report names the versions and parameters the reading assumes.
 
-The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming
+The Snowflake frontend refuses the rest, `%` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 ### The Ibis frontend
