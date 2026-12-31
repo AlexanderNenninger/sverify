@@ -332,6 +332,8 @@ def test_common_computed_columns_run():
         ("1.5::FLOAT", "float64", None),
         ("1", "boolean", "computes it as INTEGER"),
         ("TIMESTAMPTZ '2024-01-01'", "timestamp", "WITH TIME ZONE"),
+        ("TIMESTAMPTZ '2024-01-01'", "timestamp('UTC')", None),
+        ("TIMESTAMP '2024-01-01'", "timestamp('UTC')", "computes it as TIMESTAMP"),
         ("[1.5::DOUBLE]", "array<decimal(9, 2)>", r"x\[\] .*DOUBLE"),
         ("{'a': 1.5::DOUBLE}", "struct<a: decimal(9, 2)>", r"x\.a .*DOUBLE"),
         ("NULL::DOUBLE", "decimal(9, 2)", None),
@@ -418,7 +420,8 @@ def test_polars_schema_gives_the_kind_of_a_computed_column(form):
 def test_a_stored_timestamp_of_polars_is_counted_by_its_year():
     pl = pytest.importorskip("polars")
     past = 253402300800000000  # 10000-01-01, in microseconds
-    for stamp, inside in ((past - 1, True), (past, False), (-62135596800000001, False)):
+    first = -62135596800000000  # 0001-01-01
+    for stamp, inside in ((past - 1, True), (past, False), (first, True), (first - 1, False)):
         frame = pl.DataFrame({"id": [1], "x": pl.Series([stamp]).cast(pl.Datetime("us"))})
         t = ibis.polars.connect({"t": frame}).table("t")
         if inside:
@@ -428,12 +431,15 @@ def test_a_stored_timestamp_of_polars_is_counted_by_its_year():
                 both(t)
 
 
-def test_a_backend_that_does_not_tell_its_types_refuses_a_computed_decimal(monkeypatch):
+def test_a_backend_that_cannot_state_its_types_refuses_a_computed_column(monkeypatch):
     monkeypatch.setattr("sverify.engine._tells_types", lambda backend: False)
     w = priced()
-    only_s(w.aggregate(s=w.id.sum()))
-    with pytest.raises(UnsupportedError, match="can't see which type duckdb computes it in"):
-        only_s(w.aggregate(s=w.m.sum()))
+    for s in (w.id.sum(), w.m.sum(), w.name.upper().max(), w.id.collect()):
+        with pytest.raises(UnsupportedError, match="duckdb can't state which type it computes"):
+            only_s(w.aggregate(s=s))
+    only_s(w.select(s="id"))  # passed on from the table
+    only_s(w.aggregate(s=w.name.max()))  # one of the table's values
+    only_s(w.mutate(s=w.id, unused=w.id + 1))
 
 
 def test_check_requires_false_skips_a_computed_argument():

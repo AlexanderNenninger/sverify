@@ -1384,10 +1384,10 @@ def check_values_there(
                     todo.append((items, [(f"{name}[]", items.x, of, theirs)]))
                 continue
             what = _ranged_type(t, computed is not None)
-            if computed is not None and not typed and theirs is None and t.is_decimal():
+            if computed is not None and not typed and theirs is None:
                 raise UnsupportedError(
-                    f"{name} is computed and has the type {t} in the proof, and sverify can't "
-                    f"see which type {backend.name} computes it in. {_ELSEWHERE}"
+                    f"{name} is computed and has the type {t} in the proof, and {backend.name} "
+                    f"can't state which type it computes. {_ELSEWHERE}"
                 )
             if what is None and not (typed and _kinds(t, text)):
                 continue
@@ -1504,7 +1504,9 @@ def _kinds(t: dt.DataType, text: bool) -> str:
         return r"^(nullable\()?(text|string|(var)?char|character)"
     if t.is_date():
         return "^text$" if text else r"^(nullable\()?date(32)?\b"
-    if isinstance(t, dt.Timestamp) and t.timezone is None:
+    if isinstance(t, dt.Timestamp) and t.timezone is not None:
+        return "^text$" if text else r"^(nullable\()?timestamp.*(with time zone|tz|\(')"
+    if isinstance(t, dt.Timestamp):
         return (
             "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz|\(')"
         )
