@@ -2,7 +2,7 @@
 
 ## 0.13.3 (2027-01-01)
 
-0.13.3 fixes wrong results of 0.13.2 and adds no feature. A `DeltaSink` on DuckDB could store `NULL` in a column, bring deleted rows back or store rows twice, if another tool had changed the table in one of two ways. Two Snowflake runs at once could read each other's rows. Upgrade if Spark, Databricks or another tool also writes to a sink's Delta table, or if you run plans on Snowflake. [Upgrading](upgrading.md#from-0132-to-0133) says what to do about wrong rows that are already stored.
+0.13.3 fixes wrong results of 0.13.2 and adds no feature. A `DeltaSink` on DuckDB could store `NULL` in a column, bring deleted rows back or store rows twice, if another tool had changed the table in one of two ways. Two Snowflake runs at once could read each other's rows, and a Snowflake condition such as `a = b IS NULL` was read one way without a warning. Upgrade if Spark, Databricks or another tool also writes to a sink's Delta table, or if you use sverify with Snowflake. [Upgrading](upgrading.md#from-0132-to-0133) says what to do about wrong rows that are already stored.
 
 The sinks of 0.13.0 to 0.13.2 resume without being computed again. The [release page](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.13.3) lists the known issues.
 
@@ -21,6 +21,10 @@ A `DeltaSource` whose table gets such rows back, for example by a `RESTORE`, no 
 Two runs at once on one Snowflake connection could read each other's rows, under a report that says "proved": both loaded their inputs as temporary tables of the plan's names, in one session. A run without a connection of its own was affected too, since all of those share one ([#6832](https://github.com/AlexanderNenninger/sverify/issues/6832)). Each run now loads its inputs under names that no other run uses, and drops them when it ends.
 
 A run on a connection you pass also no longer replaces your own temporary table of the same name.
+
+### Snowflake SQL: IS beside a comparison
+
+With `dialect="snowflake"`, a condition such as `a = b IS NULL`, without parentheses, is now refused ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)). It was read as `a = (b IS NULL)`. Standard SQL reads `(a = b) IS NULL`, and Snowflake's documentation doesn't say which it is, so a proof over such a condition could be wrong. The same goes for `IS NOT NULL`, `IS TRUE` and `IS DISTINCT FROM`. Write the parentheses that you mean.
 
 ## 0.13.2 (2026-12-30)
 

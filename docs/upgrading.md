@@ -23,6 +23,10 @@ If another tool deleted rows of a `DeltaSink`'s table between two refreshes of o
 
 A new table is computed from the source alone. With `arrives_within`, final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and `VACUUM` it.
 
+### Snowflake SQL that needs parentheses
+
+A Snowflake query, or a dbt model on Snowflake, with `IS` beside a comparison is refused until you write the parentheses ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)): `(a = b) IS NULL`, or `a = (b IS NULL)`.
+
 ## From 0.13.1 to 0.13.2
 
 0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
