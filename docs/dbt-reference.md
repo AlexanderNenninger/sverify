@@ -150,6 +150,8 @@ A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-exp
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
+The `unique` test of a hash, such as a key from `dbt_utils.generate_surrogate_key`, isn't proved by a test of the columns it is computed from: two values can have the same hash. Its reason says so, and names those columns where the model has them all. A test of those columns may be proved, but it doesn't replace the key's own.
+
 ## Materializations
 
 - A table or view is checked.

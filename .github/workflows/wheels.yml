@@ -691,9 +691,12 @@ jobs:
           # Python apart from the checker, so a middle version rarely fails
           # alone.
           newest = pythons[-1]
-          include = [{"os": os_, "python": p, "full": p == newest}
-                     for os_ in ("ubuntu-latest", "ubuntu-24.04-arm") for p in pythons]
-          include += [{"os": "macos-15", "python": p, "full": p == newest} for p in edges]
+          runs = [(os_, p) for os_ in ("ubuntu-latest", "ubuntu-24.04-arm") for p in pythons]
+          runs += [("macos-15", p) for p in edges]
+          # The whole suite takes up to 150 minutes, so it runs in two parts.
+          include = [{"os": os_, "python": p, "full": p == newest, "shard": shard}
+                     for os_, p in runs
+                     for shard in (("1/2", "2/2") if p == newest else ("1/1",))]
           print("include=" + json.dumps(include))
           PY
 
@@ -705,7 +708,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.test-matrix.outputs.include) }}
     runs-on: ${{ matrix.os }}
-    # 3.13 and 3.14 take 20 to 35 minutes, 3.15 about 90. A hang once took GitHub's six hours.
+    # On 2026-12-31, 3.13 and 3.14 took 41 to 76 minutes and the whole suite on 3.15
+    # 131 to over 150, before it was split in two. A hang once took GitHub's six hours.
     timeout-minutes: 150
     steps:
       - *checkout
@@ -747,7 +751,7 @@ jobs:
           if [ "$FULL" != true ]; then fast=(--fast); fi
           bash python/scripts/release/wheel_tests.sh --wheel wheelhouse/*.whl --engine-wheel dist-polars/*.whl \
             --engine-wheel dist-spark/*.whl --engine-wheel dist-duckdb/*.whl \
-            --python ${{ matrix.python }} ${fast[@]+"${fast[@]}"}
+            --python ${{ matrix.python }} --shard ${{ matrix.shard }} ${fast[@]+"${fast[@]}"}
 
       # Without extras: no optional package is installed or imported, a refresh
       # names the extra that runs it, `sverify check` runs, and `import sverify` stays
