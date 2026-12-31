@@ -33,13 +33,13 @@ timestamp 2⁶³ - 1 µs is DuckDB's `infinity` (and its range starts in 290309
 BC), which `date_trunc` leaves as it is.
 """
 
-import functools
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, ClassVar, Literal
 
+from sverify._checker import per_install
 from sverify.black_box import BlackBox
 from sverify.engines.plan import stop_message
 from sverify.sql.core import (
@@ -106,7 +106,7 @@ def _call(name: str, xs: list[str]) -> str | None:
     return None
 
 
-@functools.cache
+@per_install(maxsize=1)
 def _dtrunc_entry() -> Any:
     tmpl = entry("duckdb", "Substrait.UnFn.dtrunc", 0)
     assert tmpl is not None, "DuckDB's table has a dtrunc entry at every scale"
@@ -118,7 +118,7 @@ def _dtrunc(x: str, width: str = "HUGEINT") -> str:
     (`Lowering.dtruncEntry`): `dtrunc k (x − x % 10ᵏ)`, the cast as a
     HUGEINT, which never raises on 38 digits, or as a BIGINT where the caller has the bound
     that it cannot fail (`width`). The template has one shape at every scale, so it is read
-    at 0, once a process."""
+    at 0, once."""
     from sverify.sql import lowering
 
     assert width in ("HUGEINT", "BIGINT"), width

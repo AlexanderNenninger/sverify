@@ -521,7 +521,7 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     a, b = discharge(t, "t", [_.a >= 0, _.b >= 0], None, facts, "rows")
     assert (a.source, a.trusted) == ("Delta constraint", True)
     assert b.source == f"checked on data; unread: {unread} (Delta constraint)"
-    assert list(contracts._unread) == [(str(t.schema()), unread)]
+    assert list(contracts._told()[1]) == [(str(t.schema()), unread)]
     # The schema stage, then the constraints: read, then again without it.
     assert len(calls) == 3
     calls.clear()

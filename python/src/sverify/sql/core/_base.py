@@ -29,6 +29,7 @@ from sverify import (
     _support,
     black_box,
 )
+from sverify._checker import per_install
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
 from sverify._threads import holding, locked
@@ -5058,7 +5059,7 @@ def _div_by_zero_mode(f: dict) -> str:
     return _option(f, "on_division_by_zero", "ERROR")
 
 
-@functools.cache
+@per_install(maxsize=64)
 def var_guard_free(engine: str) -> bool:
     """Does `engine`'s profile state its `agg.var` `stat_algo` row without the
     NaN guard (`Stat.nanGuard_varStat`, DD-3)? Lean's table decides; no row
@@ -8202,7 +8203,7 @@ def to_sql(
         dialect = dialect_of(dialect)
     if rows is None:
         rows = dialect.rows
-    from sverify._checker import checker_build
+    from sverify._checker import installed_at
 
     text = plan if isinstance(plan, str) else json.dumps(plan)
     key = (
@@ -8215,7 +8216,7 @@ def to_sql(
         rows,
         frozenset((t, frozenset(cs)) for t, cs in (enums or {}).items()),
         PRUNE_COLUMNS,
-        checker_build(),
+        installed_at(),
     )
     if (kept := _kept(key)) is not None:
         return kept
@@ -8236,10 +8237,11 @@ def to_sql(
 #: The SQL `to_sql` wrote, least recently used first, by every input the
 #: writer reads (#4359): the dialect (a frozen dataclass, so its class and
 #: fields), a digest of the plan's text, each option, the `PRUNE_COLUMNS`
-#: switch, and the build of the checker, which answers for the plan's as-of
-#: joins and for the engine's NULLs (`asof_sites`, `keeps_nulls`,
-#: `observations`). The writer reads no environment variable itself. A route's
-#: dry run (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: switch, and what is installed (`installed_at`): the engine's record says what
+#: it refuses, and the checker answers for the plan's as-of joins and for the
+#: engine's NULLs (`asof_sites`, `keeps_nulls`, `observations`). The writer
+#: reads no environment variable itself. A route's dry run
+#: (`Dialect.refuse_plan`) and the run that follows write once, and an
 #: incremental view's delta plans once for every batch.
 _WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
 

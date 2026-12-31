@@ -166,7 +166,7 @@ Install the package, in the environment you run sverify in:
 pip install -e .
 ```
 
-Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with engines.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
+Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with engines.installed(PLUGIN):` the record counts as installed, engine lists included. Sverify keeps a lifted query until a record, a manifest file or the checker changes, so a lift gives one plan for one query, schema and semantics. In a new Python process, check that sverify finds the plugin:
 
 ```python
 from sverify import engines

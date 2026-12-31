@@ -93,7 +93,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
-from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
+from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double, per_install  # noqa: F401
 from sverify._checker import _no_profile as _no_profile
 from sverify._enums import listed
 from sverify._hooks import COLLECTING, Collected
@@ -3379,11 +3379,12 @@ def table_facts(table: ir.Table) -> list[Fact] | None:
     return None if con is None else con._facts.get(op.name)
 
 
-_proved_from: dict[tuple, tuple[bool, ...]] = {}
-_unread: dict[tuple[str, str], str] = {}
-"""The facts the checker cannot read, by the table's schema and the fact's
-SQL, with why: each is read once per snapshot, and drops alone (ruling 380,
-T5)."""
+@per_install(maxsize=1)
+def _told() -> tuple[dict[tuple, tuple[bool, ...]], dict[tuple[str, str], str]]:
+    """What `_prove_from` was told by the engines installed: what it proved, and the
+    facts the checker cannot read, by the table's schema and the fact's SQL, with why.
+    Each is read once per snapshot, and drops alone (ruling 380, T5)."""
+    return {}, {}
 
 
 def _prove_from(
@@ -3391,9 +3392,10 @@ def _prove_from(
 ) -> tuple[bool, ...]:
     """For each of `conds`, in order, whether Lean proves it about every row
     of `table` from its schema and `facts`. A fact the checker cannot read
-    proves nothing and drops alone, into `_unread`; the others still count.
+    proves nothing and drops alone, into `_told`; the others still count.
     Memoized by what the conditions state (`condition_key`), never by their
     labels (#3087)."""
+    _proved_from, _unread = _told()
     name = table.op().name  # type: ignore[attr-defined]
     schema = str(table.schema())
     keys = tuple(condition_key(c) for c in conds)
@@ -3526,7 +3528,7 @@ def discharge(
         unread = [
             f"{f.condition} ({f.source})"
             for f in facts
-            if f.rows is None and (schema, f.condition) in _unread
+            if f.rows is None and (schema, f.condition) in _told()[1]
         ]
         if unread:
             on_data = f"{on_data}; unread: {', '.join(unread)}"
