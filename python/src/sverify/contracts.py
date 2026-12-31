@@ -3204,7 +3204,7 @@ def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | No
             # sum fits, and Lean proves it.
             return None
         return (
-            f"SUM of {what}: it is in [{lo}, {hi}]. The job checks the sum as it runs; "
+            f"SUM of {what}: it is in [{lo}, {hi}]. A run by sverify checks the sum; "
             f"{capped(rows)}, and any group of up to {rows:,} rows fits 64 bits"
         )
     col = origin[1] if origin else "x"
@@ -3216,7 +3216,7 @@ def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | No
     largest = max(SUM_BOUND, abs(lo or 0), abs(hi or 0))
     rows = (2**63 - 1) // largest
     return (
-        f"SUM of {what}: the job checks the sum as it runs. To prove it, bound it in {where}, "
+        f"SUM of {what}: a run by sverify checks the sum. To prove it, bound it in {where}, "
         f"for example {' and '.join(proposed)}; then {capped(rows)}, and any group of up to "
         f"{rows:,} rows fits 64 bits"
     )
@@ -4201,18 +4201,33 @@ class ContractedTransform:
         outside the range that the proof takes from its column's type (#6890, ruling 686
         C5): the read's check of an `sverify.connect()` table (`check_values`), of the
         columns that the plan or a condition mentions."""
-        from sverify.ibis_substrait._base import leaves
         from sverify.ibis_substrait.prune import EVERYTHING
 
         names: set[str] | None = None
-        for op in leaves(body.op()).values():
-            table = op.to_expr()
-            if not is_bound(table) or connection_of(table) is not None:
-                continue
+        for table in _callers_tables(body):
             if names is None:
                 names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
             every = EVERYTHING in names
             check_values_there(table, [c for c in table.columns if every or c.casefold() in names])
+
+    def _warn_assumed(self, value: ir.Table, report: Report, stacklevel: int) -> None:
+        """Warn where `report` assumes that a sum fits or a double stays finite, and `value`
+        reads a table on an Ibis backend of the caller's: sverify runs no plan there, so nothing
+        checks it (ruling 686 D4)."""
+        if not report.assumed or not (tables := _callers_tables(value)):
+            return
+        named = ", ".join(dict.fromkeys(map(str, report.assumed)))
+        where = ibis.get_backend(tables[0]).name
+        cap = "" if all(i.kind != "SUM overflow" for i in report.assumed) else " and a row cap"
+        warnings.warn(
+            _SverifyWarning(
+                f"{self.name}: the proof assumes that this does not happen: {named}. sverify "
+                f"does not run the query on {where}, your own connection, so nothing checks it "
+                f"there. Bounds on the inputs{cap} in `requires` remove the assumption; so does "
+                "reading the tables into sverify.connect() and running the report there"
+            ),
+            stacklevel=stacklevel + 1,
+        )
 
     def _semantics(self, body: Transform) -> Semantics:
         """The semantics `body` is verified under: the transformation's, or
@@ -4308,6 +4323,7 @@ class ContractedTransform:
             return out
         if prov is None:
             out.output = report.output
+            self._warn_assumed(value, report, stacklevel=4)
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
         unproved = [c for c, e in _paired(needed, report) if not report._holds(e)]
@@ -4670,6 +4686,7 @@ class ContractedTransform:
                 warnings.warn(UnprovedWarning(_warning_text(error), report), stacklevel=3)
             else:
                 raise _VerificationError(report)
+        self._warn_assumed(result, report, stacklevel=3)
         if entry is not None:
             entry.report = report
             entry.params = {t: p for t, (p, _) in {**bound_inputs, **plain}.items()}
@@ -4765,6 +4782,14 @@ def _marked_checked(report: Report) -> Report:
     return replace(report, ensures=ensures)
 
 
+def _callers_tables(expr: ir.Table) -> list[ir.Table]:
+    """The tables `expr` reads on an Ibis backend of the caller's, not `sverify.connect()`'s."""
+    from sverify.ibis_substrait._base import leaves
+
+    tables = [op.to_expr() for op in leaves(expr.op()).values()]
+    return [t for t in tables if is_bound(t) and connection_of(t) is None]
+
+
 def _check_options(
     on_unproved: Any, on_inferred: Any, on_violation: Any, check_requires: bool
 ) -> None:
@@ -4828,7 +4853,9 @@ def transform(
             run it unverified, each with an `UnverifiedRunWarning`
             (`refresh(unverified=True)`).
         check_requires: Whether to check preconditions on the data of bound
-            inputs at call time. Default True. False with an
+            inputs at call time, and that their dates, timestamps and
+            `HUGEINT`s lie in the range the proof takes from the type.
+            Default True. False with an
             `on_violation` other than `"error"` raises `ValueError`: that
             setting acts on those checks.
         check_engine: Where checks on data run, each condition's plan as

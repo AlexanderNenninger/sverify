@@ -138,3 +138,71 @@ def test_a_backend_that_cannot_run_the_check_refuses_by_name(monkeypatch):
     monkeypatch.setattr(type(ibis.get_backend(t)), "to_pyarrow", fails)
     with pytest.raises(UnsupportedError, match=r"could not check on duckdb that x \(date\) lies"):
         both(t)
+
+
+SQLITE = [
+    ("'9999-12-31'", "'9999-12-31 23:59:59.999999'", None),
+    ("'0001-01-01'", "'0001-01-01T00:00:00'", None),
+    ("NULL", "NULL", None),
+    ("'10000-01-01'", "NULL", "x holds dates outside"),
+    ("'infinity'", "NULL", "x holds dates outside"),
+    ("'0000-12-31'", "NULL", "x holds dates outside"),
+    ("'-0044-03-15'", "NULL", "x holds dates outside"),
+    ("NULL", "'10000-01-01 00:00:00'", "y holds timestamps outside"),
+    ("NULL", "'0000-12-31 00:00:00'", "y holds timestamps outside"),
+]
+
+
+@pytest.mark.filterwarnings("ignore:The 'future.infer_string' option")
+@pytest.mark.parametrize(("x", "y", "refusal"), SQLITE)
+def test_sqlite_compares_dates_as_text(x, y, refusal):
+    """There '10000-01-01' is below '9999-12-31', so the text's form decides."""
+    con = ibis.sqlite.connect()
+    con.raw_sql("CREATE TABLE t (x DATE, y TIMESTAMP)")
+    con.raw_sql(f"INSERT INTO t VALUES ({x}, {y})")
+
+    @sv.transform()
+    def keep(t):
+        return t.select("x", "y")
+
+    if refusal is None:
+        keep(con.table("t"))
+    else:
+        with pytest.raises(UnsupportedError, match=refusal):
+            keep(con.table("t"))
+
+
+def numbers():
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE n AS SELECT 1::BIGINT AS id, 9223372036854775807::BIGINT AS x")
+    return con.table("n")
+
+
+@sv.transform()
+def total(t):
+    return t.group_by("id").aggregate(x=t.x.sum())
+
+
+def test_an_assumed_sum_is_named_in_one_warning():
+    """sverify runs nothing on the caller's connection, so nothing checks that the sum fits."""
+    n = numbers()
+    with pytest.warns(sv.errors.SverifyWarning) as seen:
+        total(n)
+    [w] = [w for w in seen if w.category is sv.errors.SverifyWarning]
+    assert str(w.message).startswith("total: ")
+    assert all(part in str(w.message) for part in ("sum(x)", "on duckdb", "a row cap"))
+    assert w.filename == __file__
+
+
+@pytest.mark.filterwarnings("error::sverify.errors.SverifyWarning")
+def test_no_warning_where_the_sum_is_proved_or_sverify_runs_it():
+    @sv.transform(requires=["x BETWEEN 0 AND 9", sv.max_rows(9)])
+    def bounded(t):
+        return t.group_by("id").aggregate(x=t.x.sum())
+
+    n = numbers()
+    bounded(n.filter(n.x < 5))
+    con = sv.connect("duckdb")
+    con.put("n", n.to_pyarrow())
+    total(con.table("n"))
+    total(ibis.table({"id": "int64", "x": "int64"}, name="n"))

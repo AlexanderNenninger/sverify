@@ -740,7 +740,7 @@ def test_a_truncation_hint_names_the_bounds_that_clear_it(expr, col, low, high):
 def test_a_sum_hint_proposes_a_bound_and_the_largest_group():
     expr = SAMPLES.group_by("host").aggregate(total=_.cpu.sum())
     [hint] = sv.verify(expr)._hints
-    assert hint.startswith("SUM of `cpu`: the job checks the sum as it runs. To prove it, bound it")
+    assert hint.startswith("SUM of `cpu`: a run by sverify checks the sum. To prove it, bound it")
     assert "in `requires` of samples" in hint
     assert "`_.cpu <= 1_000_000_000` and `_.cpu >= -1_000_000_000`" in hint
     assert "up to 9,223,372,036 rows" in hint

@@ -1343,6 +1343,7 @@ def check_values_there(table: ir.Table, columns: Collection[str]) -> None:
             for the check.
     """
     todo: list[tuple[ir.Table, list[tuple[str, Any]]]] = [(table, [(c, table[c]) for c in columns])]
+    text = ibis.get_backend(table).name == "sqlite"
     while todo:
         rows, values = todo.pop(0)
         asked: list[tuple[str, str, Any]] = []
@@ -1357,7 +1358,7 @@ def check_values_there(table: ir.Table, columns: Collection[str]) -> None:
                     items = rows.select(x=x.unnest())
                     todo.append((items, [(f"{name}[]", items.x)]))
             elif what := _ranged_type(t):
-                bad, shown = _outside_there(x, what)
+                bad, shown = _outside_there(x, what, text=text)
                 measures[f"n{len(asked)}"] = rows.count(where=bad)
                 measures[f"x{len(asked)}"] = shown.min(where=bad)
                 asked.append((name, what, t))
@@ -1394,9 +1395,10 @@ def _ranged_type(t: dt.DataType) -> str | None:
     return "integers" if t.is_decimal() and (t.precision, t.scale) == (38, 0) else None  # type: ignore[attr-defined]
 
 
-def _outside_there(x: Any, what: str) -> tuple[Any, Any]:
+def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     """Whether the Ibis value `x` lies outside the range of `_ranged_type`'s `what`, and `x` as
-    a value that Ibis can fetch."""
+    a value that Ibis can fetch. With `text`, the backend keeps dates as text and compares them
+    as text, where `10000-01-01` comes before `9999-12-31`: their form decides."""
     if what == "integers":
         # DuckDB casts a HUGEINT to compare it with a DECIMAL, which fails on just the values
         # looked for. So a double decides, and the digits do where 38 and 39 of them round to
@@ -1406,8 +1408,13 @@ def _outside_there(x: Any, what: str) -> tuple[Any, Any]:
         return (size > most) | ibis.ifelse(size == most, digits > 38, False), x.cast("float64")
     # As text, since Arrow has none for an infinite date.
     shown = x.cast("string")
+    if text and what == "dates":
+        return ~shown.re_search(r"^\d{4}-\d\d-\d\d$") | (shown < "0001"), shown
     if what == "dates":
         return (x < ibis.date("0001-01-01")) | (x > ibis.date("9999-12-31")), shown
+    if text:
+        ok = shown.re_search(r"^\d{4}-\d\d-\d\d([ T]\d\d:\d\d(:\d\d(\.\d+)?)?)?$")
+        return ~ok | (shown < "0001"), shown
     first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
     x = x.cast("timestamp(6)")
     return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown
