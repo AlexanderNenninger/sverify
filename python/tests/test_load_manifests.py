@@ -114,11 +114,12 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert sv.verify(T.select("id")).verdict == "proved"
 
 
-def test_a_function_the_manifest_refuses_is_refused(engines) -> None:
+def test_a_function_the_manifest_refuses_is_refused(install_plugins, tmp_path: Path) -> None:
     """#6842: with the manifest's reason, for a scalar function and an aggregate."""
     manifest = _copy("duckdb", "mydb")
     manifest["functions"]["refused"] = [["add", "it adds in decimals"], ["sum", "it rounds"]]
-    engines(mydb=_sealed(manifest))
+    _write(path := tmp_path / "mydb.json", _sealed(manifest))
+    install_plugins(("mydb", _run_as("mydb", "duckdb", path)[0]))
     for query, why in ((T.mutate(y=T.x + 1), "in decimals"), (T.agg(s=T.x.sum()), "it rounds")):
         with pytest.raises(UnsupportedError, match=why):
             plan = json.loads(written_plan(to_substrait_json(query)))
