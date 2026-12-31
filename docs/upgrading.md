@@ -7,6 +7,12 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.13.2 to 0.13.3
+
+0.13.3 fixes wrong results of 0.13.2 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+<!-- DELTA: a changed query over a column-mapped table stops; stored NULLs and doubled rows stay; final buckets -->
+
 ## From 0.13.1 to 0.13.2
 
 0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.

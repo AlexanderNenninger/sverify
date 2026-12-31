@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.3 (unreleased)
+
+0.13.3 fixes wrong results of 0.13.2 and adds no feature. A `DeltaSink` on DuckDB could store `NULL` in a column, bring deleted rows back or store rows twice, if another tool had changed the table in one of two ways. Two Snowflake runs at once could read each other's rows. Upgrade if Spark, Databricks or another tool also writes to a sink's Delta table, or if you run plans on Snowflake. [Upgrading](upgrading.md#from-0132-to-0133) says what to do about wrong rows that are already stored.
+
+The sinks of 0.13.0 to 0.13.2 resume without being computed again. The [release page](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.13.3) lists the known issues.
+
+<!-- DELTA: the fragments of #6908 -->
+
+### Snowflake: a run's temporary tables are its own
+
+Two runs at once on one Snowflake connection could read each other's rows, under a report that says "proved": both loaded their inputs as temporary tables of the plan's names, in one session. A run without a connection of its own was affected too, since all of those share one ([#6832](https://github.com/AlexanderNenninger/sverify/issues/6832)). Each run now loads its inputs under names that no other run uses, and drops them when it ends.
+
+A run on a connection you pass also no longer replaces your own temporary table of the same name.
+
 ## 0.13.2 (2026-12-30)
 
 0.13.2 fixes wrong results of 0.13.1 and adds no feature. Under `semantics="duckdb"`, and for a sum in a list or a group key under every semantics, a stated tolerance on doubles was reported as proved without a check. A stored table could lose a final time bucket, keep a deleted row or hold a count of 0. Upgrade if you state `floats="exact"` or a tolerance for doubles, change `arrives_within` on a node with a quarantine, have a struct or map column named `s` on DuckDB, or count tables on Polars that have only struct, map or binary columns. [Upgrading](upgrading.md#from-0131-to-0132) says what to expect.

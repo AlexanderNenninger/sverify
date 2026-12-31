@@ -1,6 +1,6 @@
 [project]
 name = "sverify-fabric"
-version = "0.13.2"
+version = "0.13.3"
 description = "The Fabric Warehouse for sverify: T-SQL read as the Warehouse computes it"
 readme = "README.md"
 license = "MPL-2.0"
@@ -9,9 +9,9 @@ requires-python = ">=3.12"
 dependencies = [
     # At sverify's version (#1189; `set_version.py` bumps both), but not
     # released yet: no workflow builds or publishes it.
-    "sverify==0.13.2",
+    "sverify==0.13.3",
     # Reads SQL queries and conditions, without DuckDB itself (#3396).
-    "sverify-duckdb==0.13.2",
+    "sverify-duckdb==0.13.3",
 ]
 
 # sverify finds its engines here and nowhere else (`sverify.engines`).
