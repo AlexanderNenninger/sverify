@@ -1016,10 +1016,11 @@ def _divide(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     divides `a · 10ᵏ` by `b · 10ᵏ`, a whole number, and raises where `b` is 0 or where
     `a · 10ᵏ` has more than 38 digits at the quotient's scale."""
     avg = node.meta.get(_AVG)
+    shown = f"AVG({_sql(node.this.this)})" if avg else _sql(node)
     a, b = sub(node.this), sub(node.expression)
     if any(e.type.is_null() or not _number(e.type) for e in (a, b)):
         raise _refuse(
-            f"{_sql(node)}: division of {a.type} by {b.type} is not read in Snowflake SQL yet",
+            f"{shown}: division of {a.type} by {b.type} is not read in Snowflake SQL yet",
             "write a NUMBER on both sides, or compute it in Ibis",
             "DIVISION",
         )
@@ -1027,9 +1028,9 @@ def _divide(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     (p1, s1), (p2, k) = _digits(a.type), _digits(b.type)
     if s1 > QUOTIENT_SCALE - 6:
         raise _refuse(
-            f"{_sql(node)}: a dividend with more than {QUOTIENT_SCALE - 6} digits after the point "
-            "is not read in Snowflake SQL yet",
-            "cast the dividend to fewer digits after the point, such as NUMBER(18, 6)",
+            f"{shown}: a number with more than {QUOTIENT_SCALE - 6} digits after the point is "
+            "not divided in Snowflake SQL yet",
+            "cast it to fewer digits after the point, such as NUMBER(18, 6)",
             "DIVISION",
         )
     if b.constant and not b.value:
@@ -1057,6 +1058,9 @@ def _divide(lf: Any, node: Any, sub: Any, scope: Any) -> E:
 
 def _extremum(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`GREATEST` and `LEAST`: NULL where a value is, which the shared lift's leave out."""
+    if node.args.get("ignore_nulls"):
+        name = f"{type(node).__name__.upper()}_IGNORE_NULLS"
+        raise _refuse(f"{name} is not read in Snowflake SQL yet", "compute it in Ibis", name)
     es = {id(n): sub(n) for n in (node.this, *node.expressions)}
     best = SHARED[type(node)](lf, node, lambda n: es[id(n)], scope)
     nulls = [(fn("is_null", [e.json], dt.boolean), literal(None, best.type)) for e in es.values()]
