@@ -612,6 +612,10 @@ REFUSED: dict[str, tuple[str, str]] = {
         r"^AVG\(ORDERS.AMOUNT / 7\): a number with more than 6 digits",
     ),
     "a division by zero": ("SELECT amount / 0 AS a FROM orders", "divides by zero"),
+    "a fourth division in a divisor": (
+        "SELECT 1 / (id + 1 / (id + 1 / (id + 1 / id))) AS a FROM orders",
+        "is in the divisor of a division 3 times over",
+    ),
     "a division of a double": ("SELECT x / 2 AS a FROM raw", "write a NUMBER on both sides"),
     "a dividend with 7 places": (
         "SELECT amount::NUMBER(20, 7) / 3 AS a FROM orders",

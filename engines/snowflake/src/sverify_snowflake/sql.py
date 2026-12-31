@@ -61,6 +61,8 @@ MAX_DIGITS = 38
 PRODUCT_SCALE = 12
 #: The digits after the point that a quotient is read to: 6 more than the dividend has.
 QUOTIENT_SCALE = 12
+#: The most divisions the lift reads one in the divisor of the next.
+MAX_DIVISOR_DEPTH = 3
 
 
 #: The constructs the lift reads in Snowflake's SQL, by SQLGlot node class, each with
@@ -1011,12 +1013,29 @@ def _if_then(cases: Sequence[tuple[Any, Any]], otherwise: Any) -> Any:
     return {"ifThen": {"ifs": [{"if": c, "then": v} for c, v in cases], "else": otherwise}}
 
 
+def _divisor_depth(node: Any) -> int:
+    """How many divisions lie one in the divisor of the next, from `node` outwards. The plan
+    writes a divisor three times, so each level makes it three times as long."""
+    depth = 1
+    while (parent := node.parent) is not None:
+        depth += isinstance(parent, sge.Div) and node is parent.expression
+        node = parent
+    return depth
+
+
 def _divide(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`a / b` of numbers: 6 more places than `a` has, rounded half away from zero. The plan
     divides `a · 10ᵏ` by `b · 10ᵏ`, a whole number, and raises where `b` is 0 or where
     `a · 10ᵏ` has more than 38 digits at the quotient's scale."""
     avg = node.meta.get(_AVG)
     shown = f"AVG({_sql(node.this.this)})" if avg else _sql(node)
+    if _divisor_depth(node) > MAX_DIVISOR_DEPTH:
+        raise _refuse(
+            f"{shown} is in the divisor of a division {MAX_DIVISOR_DEPTH} times over, which is "
+            "not read in Snowflake SQL yet",
+            "compute the inner quotient in a model of its own",
+            "DIVISION",
+        )
     a, b = sub(node.this), sub(node.expression)
     if any(e.type.is_null() or not _number(e.type) for e in (a, b)):
         raise _refuse(
