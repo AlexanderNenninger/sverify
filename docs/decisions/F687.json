@@ -10,5 +10,5 @@
     6847
   ],
   "source": "fable-ruling-687-4928-a-verified-run-refuses-where-a-setting-its-plan-relies-on-was-not-read.md",
-  "note": "Applies F519 and F577 (D3). No field by which a runner says that it checks by itself. A description of a route (`Report.route`, `Report.to_sql`) reads no settings where the engine's version is unknown too: nothing is connected, and a run reads the version first. A run on a session of the caller's goes through `Runner.run`, never `run_tables`, which takes no session (#6847)."
+  "note": "Applies F519 and F577 (D3). No field by which a runner says that it checks by itself. Added by #6874: `Report.route` and `Report.to_sql` connect to nothing, so where only a connection tells the engine's version, they read neither the version nor the settings. A run reads both first. A run on a session of the caller's goes through `Runner.run`, never `run_tables`, which takes no session (#6847)."
 }
