@@ -174,7 +174,7 @@ def test_final_buckets_of_another_app_stay(tmp_path, engine):
         job.refresh(engine=engine)
         if hour is not None:
             add(hour)
-    DeltaTable(samples).delete("ts < timestamp'2026-11-03 09:00:00'")
+    DeltaTable(samples).delete("ts < '2026-11-03 09:00:00'")
     for job in jobs:
         job.refresh(engine=engine)
         assert sorted(r["b"].hour for r in lake.rows("out")) == [1, 5, 9]
