@@ -23,7 +23,7 @@ from ibis.common.exceptions import IbisError
 
 from sverify._decimals import EXACT, MAX_DIGITS
 from sverify._plugins import SQL_DIALECT
-from sverify.ibis_substrait._base import exact
+from sverify.ibis_substrait._base import BARE_DECIMAL, exact
 from sverify.ibis_substrait._constructs import op_construct
 from sverify.plan_json import ProducerUnsupported
 
@@ -125,15 +125,15 @@ def exact_text(table: ir.Table) -> sge.Expr:
             number = number.this
         if not isinstance(number, sge.Literal) or number.is_string or not to.is_type("decimal"):
             continue
-        given = [int(e.name) for e in to.expressions]
+        bare = [int(e.name) for e in to.expressions] == [BARE_DECIMAL.precision, BARE_DECIMAL.scale]
         value = Decimal(number.name)
         held = (Fraction(value) * 1000).denominator == 1 and abs(value) < 10**15
-        if given == [18, 3] and not held and (t := _type(value)) is not None:
+        if bare and not held and (t := _type(value)) is not None:
             # In fixed point: DuckDB reads `2.5E+17` as a double.
             written = sge.Literal.number(f"{value:f}")
             cast.set("this", sge.Neg(this=written) if negative else written)
             cast.set("to", sge.DataType.build(f"DECIMAL({t.precision}, {t.scale})", SQL_DIALECT))
-        elif given == [18, 3] and "E" in number.name and round(float(value) * 1000) != value * 1000:
+        elif bare and "E" in number.name and round(float(value) * 1000) != value * 1000:
             # Held, but the double DuckDB reads `1.5844402681343E+14` as isn't it.
             number.set("this", f"{value:f}")
     return tree
