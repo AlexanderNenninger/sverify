@@ -1708,6 +1708,9 @@ class Stored:
     _commit_id: str | None = field(default=None, repr=False, compare=False)
     """The id of the commit that wrote the rows (`Sink._drawn`), or None where
     it has none."""
+    _fields: dict[str, dict[str, list[int]]] = field(default_factory=dict, repr=False)
+    """By source, the field ids its column names stood for, where the table may forget
+    them (`_TableSink._beside`)."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
