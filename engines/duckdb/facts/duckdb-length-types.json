@@ -1,0 +1,66 @@
+{
+  "id": "duckdb-length-types",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "cardinality is unsigned; len and array_length are signed",
+  "verdict": "decided: a contract's CARDINALITY runs as len",
+  "area": "nested",
+  "constructs": [
+    "cardinality",
+    "len",
+    "array_length"
+  ],
+  "settings": {},
+  "description": [
+    "`cardinality` of a list or a map is a UBIGINT, `len` and `array_length` of a list a BIGINT. The three have the same value for a list: NULL for NULL, 0 for an empty one, and a NULL element counts. `array_length` and `len` don't take a map.",
+    "An unsigned length makes other operations unsigned: `~cardinality([1, 2])` is 18446744073709551613, `-cardinality([1, 2])` raises \"Overflow in negation of numeric value\", and `cardinality(l) - 3` raises for a shorter list. With a BIGINT beside it the arithmetic is signed."
+  ],
+  "reference": [
+    "A length is an `i64`. sverify's plans run a list's as `len`. A contract's text says `CARDINALITY`, as SQL does, and sverify's DuckDB sink writer runs it as `len` (`_signed`)."
+  ],
+  "status": "decided",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2026-12-31",
+      "method": "probe",
+      "checked_by": "SQL lane session for #6795 (duckdb 2.0.1, Python)",
+      "evidence": [
+        {
+          "sql": "SELECT typeof(len([1,2])), typeof(array_length([1,2])), typeof(cardinality([1,2])), typeof(cardinality(MAP {'a': 1}))",
+          "observed": "BIGINT, BIGINT, UBIGINT, UBIGINT"
+        },
+        {
+          "sql": "SELECT len(NULL::INT[]), cardinality(NULL::INT[]), len([]), cardinality([]), len([1, NULL]), cardinality([1, NULL])",
+          "observed": "NULL, NULL, 0, 0, 2, 2"
+        },
+        {
+          "sql": "SELECT ~cardinality([1,2]), ~len([1,2])",
+          "observed": "18446744073709551613, -3"
+        },
+        {
+          "sql": "SELECT -cardinality([1,2])",
+          "observed": "Out of Range Error: Overflow in negation of numeric value!"
+        },
+        {
+          "sql": "SELECT cardinality([1,2]) - 3",
+          "observed": "Out of Range Error: Overflow in subtraction of UINT64 (2 - 3)!"
+        },
+        {
+          "sql": "SELECT cardinality([1,2]) - 3::BIGINT",
+          "observed": "-1"
+        },
+        {
+          "sql": "SELECT len(MAP {'a': 1})",
+          "observed": "Binder Error: No function matches the given name and argument types 'len(MAP(VARCHAR, INTEGER))'. You might need to add explicit type casts."
+        },
+        {
+          "test": "python/tests/test_condition_parentheses.py::test_a_length_is_signed_in_a_sinks_check"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6795
+  ]
+}

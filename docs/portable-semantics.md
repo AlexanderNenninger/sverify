@@ -424,6 +424,10 @@ one is. With `on_division_by_zero: IEEE`, `0.0 / 0.0` raises too, as a
 division by zero. Only a profile that lets a NaN be created, DuckDB's,
 gives the NaN
 ([no operation creates a NaN](decisions.md#d37-no-operation-creates-a-nan)).
+For a sum or an average of `+∞` and `-∞`, that takes a step in SQL: under
+`semantics="duckdb"`, SQL's `sum(x)` and `avg(x)` give DuckDB's NaN, and Ibis's
+`x.sum()` and `x.mean()` raise under every semantics
+([what an Ibis expression means](#the-ibis-frontend)).
 
 #### Overflow to infinity
 
@@ -988,6 +992,13 @@ producer (`sverify.ibis_substrait`), and Ibis's SQL for a backend plays no
 part. A proof is about the plan that producer writes, under `Rel.eval`. So
 the meaning is the same whichever Ibis backend the expression came from.
 
+Under an engine's own semantics, an Ibis expression still means the portable
+semantics' functions, except where the producer has a rule for that engine.
+There are two such rules: under `semantics="polars"`, every `%` floors, as
+Polars's does; under `semantics="duckdb"`, an operand of `&`
+or `|` doesn't guard the ones after it, so each may raise. To get the engine's
+own value elsewhere, write the step in the engine's SQL.
+
 Ibis's own `execute` or `to_pyarrow` of an expression a transform returned runs
 Ibis's SQL, not the proved plan. On DuckDB, Ibis rounds a Python `Decimal` with
 more than three decimals: it reads `t.price >= Decimal("1.1234")` as
@@ -1023,6 +1034,7 @@ meaning.
 | `d.sign().cast("string")`, also of `d.mean()`, of `d + Decimal("0.5")` and of a `clip` to a finer bound | refused: cast the number to a decimal type first, `d.sign().cast("decimal(4, 1)")` | the text at the SQL's own type: `'1'` for a sign ([IB-30](upstream/bugs/IB-30.json)) | not checked |
 | `n * 0.1`, also `+`, `-` and `%`, with an integer `n` | the exact decimal, given as the double nearest it: `4 + 0.1` is `4.1`. A later step of the same query computes with the decimal; one that reads a stored node starts from the double. | the same decimal ([IB-27](upstream/bugs/IB-27.json)); `to_pyarrow` gives a double that can differ in the last digit, `4.1000000000000005` | computed as a double: `3 * 0.1` is `0.30000000000000004` |
 | `(n * 0.1).mean()` | averages the doubles nearest the decimals: of 0, 1 and 2 it is `0.1`, up to the engine's [summation order](decisions.md#d35-engine-summation-orders-are-bounded-sets) (`0.10000000000000002` on DuckDB) | averages the decimals, and can differ in the last digit: `0.09999999999999999` | averages doubles |
+| `(~a) % 5`, `~(a & b)`, `p == a.identical_to(b)`, `(~p) < q`, `(a < b).isin([False])` | the expression as you build it: `(~4) % 5` is `0` | another expression: Ibis's SQL leaves the parentheses out ([IB-31](upstream/bugs/IB-31.json)), and `(~4) % 5` is `-5`. For Ibis's own run, put the operand in a call, `ibis.coalesce(~a) % 5` | same |
 | `f == 0.1` with a float32 `f` | compared as a float32: true for the float32 0.1. With an exponent (`1e-05`) the constant is a double | same ([IB-27](upstream/bugs/IB-27.json)) | compared as a double: false. `f.cast("float64") == 0.1` and `f == ibis.literal(0.1).cast("float32")` mean the same on both, and on Spark |
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |
