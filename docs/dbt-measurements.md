@@ -44,7 +44,7 @@ A dollar saving depends on the warehouse. Each skipped test is one query the war
 
 ### Cal-ITP
 
-Sverify-dbt needs a column type for every source column: from `catalog.json` or from a `data_type` in the sources' YAML. Cal-ITP declares none, so the project as published has no types. The types file [`dbt/scripts/measure_types/calitp.yml`](../dbt/scripts/measure_types/calitp.yml) supplies them. It lists 5,379 columns of 182 source tables, taken from the catalog Cal-ITP publishes at [dbt-docs.dds.dot.ca.gov](https://dbt-docs.dds.dot.ca.gov/catalog.json), each with its origin (`catalog`). No column carries an inferred type, so the third reading below equals the second.
+Sverify-dbt needs a column type for every source column: from `catalog.json` or from a `data_type` in the sources' YAML. Cal-ITP declares none, so the project as published has no types. The types file [`dbt/scripts/measure_types/calitp.yml`](../dbt/scripts/measure_types/calitp.yml) supplies them. It lists 5,379 columns of 182 source tables, taken from the catalog Cal-ITP publishes at [dbt-docs.dds.dot.ca.gov](https://dbt-docs.dds.dot.ca.gov/catalog.json), each with its origin (`catalog`). No column carries an inferred type, so the tables below have two readings.
 
 The file lists the columns behind two judgment calls on types and one omission:
 
@@ -275,7 +275,7 @@ uv run python scripts/real_projects.py rank out/*.json
 - On a DuckDB project (jaffle_shop), sverify-dbt reads every model and proves a quarter of the declared tests.
 - Source column types decide the run as published. Typing 5,379 columns lifted Cal-ITP's reading from 6 models to 13. It cut the refusals that need column types from 617 to 9, and raised the dialect refusals from 3 to 598. A project on DuckDB gets them from `dbt docs generate`.
 - Dialect decides the typed run. A BigQuery project reads at 2.1% raw and 46% with the dialect set apart. The 598 dialect models are not in it, so the BigQuery lift decides how far the rate moves.
-- jaffle_shop's rate depends on what the seeds declare. It is 25% as published. It is 95% of the project's own tests once these are declared: the seeds' keys, values and ranges, the suggested test on `stg_orders`, and the relationship that every order has a payment. The 2 tests left are relationships on a model's result, which dbt runs.
+- jaffle_shop's rate depends on what the seeds declare. It is 25% as published. It is 70% (14 of 20) of the project's own tests once these are declared: the seeds' keys, values and ranges, the suggested test on `stg_orders`, and the relationship that every order has a payment. The 6 tests left are the five amount tests of `orders` and `orders.relationships(customer_id)`, and dbt runs them.
 - Transpiling with SQLGlot lifts Cal-ITP's reading from 2.1% to 10.5%. It proved no test, because 346 of the 351 sit on models still refused.
 - No test was proved on Cal-ITP, so nothing was skipped there. The proof rate waits on a project that sverify-dbt can read, and on the lift.
 - Across [nine projects](#counts-per-project), sverify-dbt reads 557 of 2,449 models and proves 185 of 6,384 declared tests (2.9%). On the four DuckDB projects it reads, it proves 56 of the 230 tests it checks (24%). [Most refusals](#refusals-by-cause) come from the harness's translation of other warehouses' projects and from Tuva's timeout ([#3418](https://github.com/AlexanderNenninger/sverify/issues/3418)). The cause in sverify itself with the most models is `strftime` with `%f` ([#3375](https://github.com/AlexanderNenninger/sverify/issues/3375)).
