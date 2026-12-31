@@ -699,13 +699,14 @@ def windowSumsBounded (es : List EngineProfile) : Bool :=
 /-- A threshold filter the margin check decides on `engine` (#929): one the
 check covers (`Rel.marginCheck`), on an engine whose sums are in the orders
 `StdModel.margin_check` covers. That it sums the reference's values is `summedExact`'s, and
-`filterKept` asks both. The check runs on the data before the plan. -/
+`filterKept` asks both. The check runs on the data before the plan. An engine without a profile
+has no check (`marginChecksJson`), so it is never covered (ruling 456). -/
 def marginCovered (es : List EngineProfile) (engine : String) (cat : Catalog) (env : List AVal)
     (cs : List (Option (Rat × Bool))) (r : Rel) (c : Expr) : Bool :=
-  let on := es.filter (·.name == engine)
-  match (Rel.filter r c).marginSite cat with
-  | some s => ordersProved on && (!s.win || windowSumsBounded on) && exactP (exprEps es engine env cs s.thr)
-  | none => false
+  match es.find? (·.name == engine), (Rel.filter r c).marginSite cat with
+  | some e, some s =>
+    ordersProved [e] && (!s.win || windowSumsBounded [e]) && exactP (exprEps es engine env cs s.thr)
+  | _, _ => false
 
 /-! ### What a measure and a window function decide by (ruling 521, amendment A)
 
