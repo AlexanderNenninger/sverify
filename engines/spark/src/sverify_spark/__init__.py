@@ -283,7 +283,7 @@ PLUGIN = EnginePlugin(
         # atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
         "atan2": ("Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)", ""),
     },
-    built_for=20,
+    built_for=21,
 )
 
 __all__ = ["PLUGIN"]

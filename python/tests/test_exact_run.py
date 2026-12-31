@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
-from sverify import _lean_tables, routes
+from sverify import _engine_settings, _lean_tables, routes
 from sverify._checker import run_checker
 from sverify._scan import Scan
 from sverify.engine import written_plan
@@ -74,7 +74,6 @@ def test_duckdb_names_no_theorem_where_a_setting_differs(con, monkeypatch) -> No
     monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
     report = _plain(con)
     plan = written_plan(report.internal_plan or "")
-    from sverify import _engine_settings
 
     read = _engine_settings.current("duckdb")
     route = routes.Route("duckdb", "translated", "portable", "", cls="exact")
@@ -223,6 +222,12 @@ def test_engines_without_the_flag_are_never_asked(con, monkeypatch, entry) -> No
     assert asked == []
 
 
+def _translated(engine: str = "polars") -> routes.Route:
+    """An exact route whose settings were read, as `routes.choose` gives."""
+    settings = tuple(_engine_settings.current(engine).items())
+    return routes.Route(engine, "translated", "portable", "", cls="exact", settings=settings)
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_each_builtin_engine_names_its_theorems(con, monkeypatch, engine) -> None:
     """Every built-in engine's entry states an exact run (#5021): a translated, exact
@@ -233,16 +238,12 @@ def test_each_builtin_engine_names_its_theorems(con, monkeypatch, engine) -> Non
         t.select("k", "x"), ensures=[sv.unique("k")], requires={"t": [sv.unique("k")]}
     )
     assert report.internal_plan is not None
-    route = routes.Route(engine, "translated", "portable", "", cls="exact")
+    route = _translated(engine)
     named = routes.with_exact_run(report, route, written_plan(report.internal_plan), checked=True)
     assert named.exact_run == (
         f"ContractCheck.verified_{engine}_runs_exact",
         f"ContractCheck.keys_{engine}_runs_exact",
     )
-
-
-def _translated() -> routes.Route:
-    return routes.Route("polars", "translated", "portable", "", cls="exact")
 
 
 def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -> None:
