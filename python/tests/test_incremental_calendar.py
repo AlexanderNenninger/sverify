@@ -10,6 +10,7 @@ before anything is applied."""
 
 import datetime as dt
 import re
+from decimal import Decimal
 
 import ibis
 import pyarrow as pa
@@ -155,6 +156,44 @@ def test_a_delta_table_with_a_hugeint_of_more_than_38_digits_is_refused(tmp_path
         deltalake.write_deltalake(path, big, mode="append")
     with pytest.raises(UnsupportedError, match="h holds integers of more than 38 digits"):
         node.refresh(engine=engine)
+
+
+NESTED = {
+    "list of dates": ([dt.date(2024, 1, 1), None], pa.list_(pa.date32())),
+    "list of timestamps": ([dt.datetime(2024, 1, 1)], pa.list_(pa.timestamp("us"))),
+    "list of whole decimals": ([Decimal(5)], pa.list_(pa.decimal128(38, 0))),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("kind", NESTED)
+def test_a_view_with_nested_values_in_range_refreshes(engine, kind):
+    """#6891: the view's own state has no files whose statistics could show the range."""
+    from sverify.io import from_frame
+
+    value, dtype = NESTED[kind]
+    rows = [pa.table({"k": [1], "x": pa.array([value], dtype)})]
+
+    @sv.transform()
+    def keep(t):
+        return t.select("k", "x")
+
+    node = keep(from_frame(lambda: pa.concat_tables(rows), name="t"))
+    node.refresh(engine=engine)
+    rows.append(pa.table({"k": [2], "x": pa.array([value], dtype)}))
+    node.refresh(engine=engine)
+    got = node.to_arrow().sort_by("k")
+    assert got.column("x").to_pylist() == [value, value]
+
+
+def test_a_view_s_state_with_a_nested_value_outside_its_range_is_refused():
+    from sverify_duckdb.database import cursor
+
+    name = Resident.new_name()
+    cursor().execute(f"CREATE TABLE main.{name} AS SELECT [DATE 'infinity'] AS d")
+    state = Resident(name, pa.schema([("d", pa.list_(pa.date32()))]))
+    with pytest.raises(Unsupported, match=r"^d\[\] holds dates outside 0001–9999"):
+        sv.connect("duckdb").put("v", state)
 
 
 @pytest.mark.parametrize(

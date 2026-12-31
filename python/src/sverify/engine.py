@@ -1519,15 +1519,25 @@ def _ranged_columns(
     name: str, table: pa.Table | Native, *, rows_checked: bool
 ) -> list[tuple[str, str]]:
     """`check_values` for a table an engine reads where it is: its columns of
-    `_ranged`'s types, with what their values are called, that the files'
-    Parquet statistics do not show to lie in the range (Delta and Iceberg write
-    them). The engine that holds the table checks those columns' rows
-    (`Store.ibis`); where none does (`rows_checked` false), such a column
-    refuses the table. An Arrow table has none: `check_values` read its rows."""
+    `_ranged`'s types, with what their values are called, that the engine which
+    holds the table is to check (`Store.ibis`). An Arrow table has none:
+    `check_values` read its rows.
+
+    Of a scan, the files' Parquet statistics decide first (Delta and Iceberg
+    write them). Where they don't, a column inside a list or struct, or any
+    column where no engine checks rows (`rows_checked` false), refuses the
+    table. A table with no files of the user's, a view's state, is read to Arrow
+    and checked here in those two cases (#6891)."""
     if not isinstance(table, Native):
         return []
     nested = [f.name for f in table.schema if _holds_ranged(f.type)]
-    if nested and not (isinstance(table, Scan) and _parquet_in_range(table.files, [], nested)):
+    columns = [(f.name, what) for f in table.schema if (what := _ranged(f.type)) is not None]
+    if not isinstance(table, Scan):
+        here = nested + ([] if rows_checked else [c for c, _ in columns])
+        if here:
+            check_values(table._values(here))
+        return columns if rows_checked else []
+    if nested and not _parquet_in_range(table.files, [], nested):
         raise UnsupportedError(
             f"table {name!r} has dates, timestamps or DECIMAL(38, 0) values inside "
             f"{', '.join(nested)} that the files' statistics do not show to lie within "
@@ -1535,10 +1545,7 @@ def _ranged_columns(
             "engine checks nested values where it reads them: put the table as an Arrow "
             "table, whose rows sverify checks, or rewrite the files with Parquet statistics"
         )
-    columns = [(f.name, what) for f in table.schema if (what := _ranged(f.type)) is not None]
-    if not columns:
-        return []
-    if isinstance(table, Scan) and _parquet_in_range(table.files, [c for c, _ in columns]):
+    if not columns or _parquet_in_range(table.files, [c for c, _ in columns]):
         return []
     if not rows_checked:
         raise UnsupportedError(
