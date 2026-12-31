@@ -700,6 +700,9 @@ def test_a_failed_write_is_recovered_in_the_same_process(
     # refresh failing until a restart.
     if not native:
         monkeypatch.setattr("sverify.io.delta.local_path", lambda uri: None)
+        # Such a table isn't on S3 either, so DuckDB must not read it itself, as it does
+        # where its `httpfs` and `aws` extensions load.
+        monkeypatch.setattr("sverify_duckdb.scan._loadable", lambda ext: False)
     src, stored = job1(tmp_path)
     uri = str(tmp_path / "big")
     stored.refresh(engine="duckdb")
