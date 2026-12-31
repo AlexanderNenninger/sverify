@@ -1,13 +1,9 @@
 """Toy SQL from its text to a run on its engine.
 
 `python/tests/test_engine_plugin_tutorial.py` installs the package beside
-sverify and runs the tests that need no checker of Toy SQL's own. The Outside
-engine workflow builds that checker, copies it beside `sverify_toysql` and runs
-them all.
+sverify and runs these tests with DuckDB's manifest under Toy SQL's name. The
+Outside engine workflow runs them with the manifest its Lean build prints.
 """
-
-import json
-import subprocess
 
 import ibis
 import pyarrow as pa
@@ -16,17 +12,10 @@ import sverify as sv
 from sverify import engines
 from sverify.engines.plan import settings_of
 from sverify.errors import SecretError, UnsupportedError
-from sverify_toysql import CHECKER
 from sverify_toysql.dialect import lift_toysql
 
 SCHEMAS = {"orders": ibis.schema({"id": "int64", "amount": "int64"})}
 QUERY = "SELECT id, amount + 1 AS next FROM orders WHERE amount > 0"
-
-#: The tests that verify under `semantics="toysql"`: they need the checker
-#: built over the built-in engines and `toysql`.
-needs_checker = pytest.mark.skipif(
-    not CHECKER.exists(), reason="Toy SQL's checker is not built (outside-engine.yml)"
-)
 
 
 def test_the_plugin_is_installed() -> None:
@@ -56,7 +45,6 @@ def test_toysql_is_proved_under_the_portable_semantics() -> None:
     ]
 
 
-@needs_checker
 def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     con = sv.connect("toysql")  # type: ignore[arg-type]
     con.put("orders", pa.table({"id": [1, 2, 3], "amount": [5, 0, -2]}))
@@ -69,19 +57,6 @@ def test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
     assert report.run(con).to_pylist() == [{"id": 1, "next": 6}]
 
 
-def test_the_profile_names_its_checker_once_it_is_built() -> None:
-    """Until then sverify's own checker answers for the portable semantics, and a
-    call that asks what Toy SQL runs or assumes raises."""
-    from sverify._plugins import checker
-    from sverify.errors import EngineMissingError
-
-    assert checker() == ((CHECKER, "toysql") if CHECKER.exists() else None)
-    if not CHECKER.exists():
-        with pytest.raises(EngineMissingError, match="no profile of the engine 'toysql'"):
-            settings_of("toysql")
-
-
-@needs_checker
 def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
     """Toy SQL runs on DuckDB, so DuckDB's assumed settings and its refusal
     of a plan it can't state hold under `"toysql"` too (#4277)."""
@@ -92,21 +67,6 @@ def test_toysql_keeps_duckdbs_settings_and_refusals() -> None:
     assert toysql.refuse_plan is duckdb.refuse_plan is not None
 
 
-@needs_checker
-def test_the_checker_states_toysql_s_theorem() -> None:
-    """The Lean half: the registry entry `ToyEngine.lean` states, with the
-    theorem that its run is sound and the side condition it holds under."""
-    done = subprocess.run(
-        [CHECKER, "--realizability"], capture_output=True, check=True, text=True
-    )
-    entry = json.loads(done.stdout)["toysql"]
-    assert (entry["theorem"], entry["side"]) == (
-        "ToyEngine.Engine.toy_sound",
-        "Engine.NoRaiseSide",
-    )
-
-
-@needs_checker
 def test_toysql_is_proved_under_its_own_profile() -> None:
     orders = ibis.table(SCHEMAS["orders"], name="orders")
     step = sv.sql(
@@ -122,7 +82,6 @@ def test_toysql_is_proved_under_its_own_profile() -> None:
     assert (report.meaning.semantics, report.meaning.verdict) == ("toysql", sv.Verdict.PROVED)
 
 
-@needs_checker
 def test_a_verified_query_runs_on_toysql(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TOYSQL_TOKEN", "a-token")
     con = sv.connect("toysql")  # type: ignore[arg-type]

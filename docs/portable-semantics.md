@@ -932,10 +932,17 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   `LAST_VALUE` the whole partition. `MIN` and `MAX` with an `ORDER BY` need the frame
   written;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
   leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
+- `||` and `CONCAT` with a text on one side at least, and numbers and booleans beside it as
+  their text, and `CONCAT_WS` with a constant separator: NULL where a value is. Arithmetic
+  beside `||` needs parentheses, `'n' || (id + 1)`;
+- `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `LIKE` with a constant pattern that has no
+  backslash, `MD5` and `SHA2` of 256 bits, in hexadecimal, and `SUBSTR` at constant
+  positions from the start of the text, where Snowflake's profile leaves `substring_range`
+  open;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
 - `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose

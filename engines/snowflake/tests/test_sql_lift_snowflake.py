@@ -5,6 +5,7 @@ No test needs an account."""
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 from decimal import Decimal
 from typing import Any
@@ -243,6 +244,61 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id FROM orders QUALIFY RANK() OVER (ORDER BY cust) = 1",
         [(1,), (2,)],
     ),
+    "concat is || and NULL with a NULL": (
+        "SELECT CONCAT(status, ':', id) AS a, CONCAT_WS('/', id, status, 'z') AS b FROM orders"
+        " WHERE id < 3",
+        [("x:1", "1/x/z"), (None, None)],
+    ),
+    "|| of a sum in parentheses": (
+        "SELECT 'n' || (id + 1) AS a, CONCAT('n', id + 1) AS b, 'n' || -id AS c"
+        " FROM orders WHERE id = 1",
+        [("n2", "n2", "n-1")],
+    ),
+    "SUBSTR from 00": ("SELECT SUBSTR('wxyz', 00, 2) AS a", [("wx",)]),
+    "|| of a number and a boolean": (
+        "SELECT 'n' || amount || flag AS a, 'k' || 2.70 || FALSE AS b, 'c' || 0.0000004 AS c"
+        " FROM orders WHERE id = 1",
+        [("n1.50true", "k2.7false", "c0.0000004")],
+    ),
+    "digests": (
+        "SELECT MD5('order 7') AS a, MD5('größe') AS b, SHA2('order 7') AS c, MD5(status) AS d"
+        " FROM orders WHERE id = 2",
+        [
+            (
+                hashlib.md5(b"order 7").hexdigest(),
+                hashlib.md5("größe".encode()).hexdigest(),
+                hashlib.sha256(b"order 7").hexdigest(),
+                None,
+            )
+        ],
+    ),
+    "a surrogate key": (
+        "SELECT MD5(CAST(COALESCE(CAST(id AS TEXT), '_null_') || '-' ||"
+        " COALESCE(CAST(status AS TEXT), '_null_') AS TEXT)) AS k FROM orders WHERE id = 2",
+        [(hashlib.md5(b"2-_null_").hexdigest(),)],
+    ),
+    "substr": (
+        "SELECT SUBSTR('größe', 3, 2) AS a, SUBSTR('order', 0, 3) AS b, SUBSTR('order', 4) AS c,"
+        " SUBSTR('order', 7) AS d, SUBSTRING('order', 3, 0) AS e, SUBSTR(status, 1) AS f"
+        " FROM orders WHERE id = 2",
+        [("öß", "ord", "er", "", "", None)],
+    ),
+    "length": (
+        "SELECT id, LENGTH('größe') + LEN('') AS a, LENGTH(status) + 1 AS c FROM orders"
+        " WHERE id < 3",
+        [(1, 5, 2), (2, 5, None)],
+    ),
+    "like": (
+        "SELECT id FROM orders WHERE status NOT LIKE 'x%' OR (status LIKE '_' AND id = 1)"
+        " OR ('Order' LIKE 'o%' AND id = 2) OR ('order' LIKE 'o_d%' AND id = 4)",
+        [(1,), (3,), (4,)],
+    ),
+    "contains, startswith and endswith": (
+        "SELECT id FROM orders WHERE (CONTAINS(status, 'x') AND id = 1)"
+        " OR (CONTAINS('order', '') AND id = 2) OR (STARTSWITH('Order', 'o') AND id = 3)"
+        " OR (ENDSWITH('order', 'der') AND id = 4)",
+        [(1,), (2,), (4,)],
+    ),
     # `::` binds tighter than the minus: -(1.5::INT)
     "a minus before ::": ("SELECT -2.5::INT AS a FROM cust WHERE id = 10", [(-3,)]),
     "a number as text": (
@@ -465,6 +521,50 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
         "a window partitioned by",
     ),
+    "CONCAT of one value": ("SELECT CONCAT(status) AS e FROM orders", "joins one value"),
+    "CONCAT_WS of one value": (
+        "SELECT CONCAT_WS('-', status) AS e FROM orders",
+        "joins one value",
+    ),
+    "CONCAT_WS with a column between": (
+        "SELECT CONCAT_WS(status, 'a', 'b') AS e FROM orders",
+        "a constant only",
+    ),
+    "|| of a date": ("SELECT status || d AS e FROM orders", "not read with yet"),
+    "|| of a double": ("SELECT 'a' || x AS e FROM raw", "not read with yet"),
+    "|| beside a sum without parentheses": (
+        "SELECT 'a' || id + 1 AS e FROM orders",
+        r"in parentheses only; write \(",
+    ),
+    "a product without parentheses beside ||": (
+        "SELECT id * 2 || 'a' AS e FROM orders",
+        "in parentheses only",
+    ),
+    "|| without a text": ("SELECT id || amount AS e FROM orders", "without a text"),
+    "MD5 of a number": ("SELECT MD5(id) AS e FROM orders", "md5 of a decimal"),
+    "SHA2 of 512 bits": ("SELECT SHA2(status, 512) AS e FROM orders", "other than 256"),
+    "SUBSTR from the end": ("SELECT SUBSTR(status, -2) AS e FROM orders", "from the end"),
+    "SUBSTR to a column's length": (
+        "SELECT SUBSTR(status, 1, id) AS e FROM orders",
+        "constant whole numbers",
+    ),
+    "SUBSTR past 32 bits": (
+        "SELECT SUBSTR(status, 2147483648) AS e FROM orders",
+        "constant whole numbers",
+    ),
+    "SUBSTR of a number": ("SELECT SUBSTR(id, 1, 1) AS e FROM orders", "substring of a decimal"),
+    "LENGTH of a number": ("SELECT LENGTH(id) AS e FROM orders", "length of a decimal"),
+    "LIKE of a column": ("SELECT status LIKE status AS e FROM orders", "not a constant"),
+    "LIKE with an escape": (
+        "SELECT status LIKE 'a!_' ESCAPE '!' AS e FROM orders",
+        "not read in Snowflake SQL yet",
+    ),
+    "LIKE ANY": (
+        "SELECT status LIKE ANY ('a', 'b') AS e FROM orders",
+        "not read in Snowflake SQL yet",
+    ),
+    "ILIKE": ("SELECT status ILIKE 'a' AS e FROM orders", "not read in Snowflake SQL yet"),
+    "LEFT": ("SELECT LEFT(status, 1) AS e FROM orders", "not read in Snowflake SQL yet"),
     "ROUND of a double": ("SELECT ROUND(x) AS e FROM raw", "of a NUMBER only"),
     "ROUND to tens": ("SELECT ROUND(id, -1) AS e FROM orders", "tens or hundreds"),
     "ROUND past the scale": ("SELECT ROUND(amount, 3) AS e FROM orders", "leave ROUND out"),
@@ -1156,6 +1256,27 @@ def test_tests_hold_through_round_and_year() -> None:
     )
     rounded, *held = [c.portable for c in report.ensures]
     assert all(held) and not rounded
+
+
+def test_tests_hold_beside_text_functions() -> None:
+    report = sv.verify(
+        "SELECT id, MD5(COALESCE(name, '_') || '-' || id) AS k, LENGTH(name) AS n,"
+        " SUBSTR(name, 1, 3) AS s FROM t WHERE name IS NOT NULL AND name LIKE 'a%'",
+        tables={"t": {"id": "NUMBER(38, 0)", "name": "VARCHAR"}},
+        requires={"t": ["id IS NOT NULL", sv.unique("id")]},
+        ensures=[
+            sv.unique("id"),
+            "k IS NOT NULL",
+            "n IS NOT NULL",
+            "s IS NOT NULL",
+            sv.unique("K"),
+        ],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    *held, digest = report.ensures
+    assert all(c.portable for c in held), report
+    assert not digest.portable  # two texts may have one digest
 
 
 def test_a_stamp_keeps_the_key_and_is_never_null() -> None:
