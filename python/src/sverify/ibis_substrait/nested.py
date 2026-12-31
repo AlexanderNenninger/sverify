@@ -21,6 +21,7 @@ from sverify.ibis_substrait._base import (
     _unary,
     exact,
     refuse_nested,
+    refuse_text,
     register,
     register_rels,
     rel,
@@ -96,6 +97,8 @@ def _higher_order(name: str) -> Callable[[Exprs, Any], Json]:
                 construct="LAMBDA",
             )
         refuse_nested(op, op.body)
+        if any(c.to.is_string() for c in op.body.find((ops.Cast, ops.TryCast))):
+            refuse_text(op.arg)
         body = _Body(op.param)(op.body, op.body.dtype if op.body.dtype.is_floating() else None)
         return call(name, [x(op.arg), lambda_json(op.arg.dtype.value_type, body)])
 
