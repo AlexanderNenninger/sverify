@@ -28,6 +28,10 @@ from test_load_manifests import _copy, _named, _sealed, _write, log  # noqa: F40
 T = ibis.table({"a": "int64"}, name="t")
 
 
+def _or_null(column: Any, low: int, high: int) -> Any:
+    return column.isnull() | column.between(low, high)
+
+
 def _reads_its_title(query: str, schemas: Any, semantics: str) -> Any:
     """DuckDB's lift, with the word K of the query read as the record's title says."""
     from sverify_duckdb.sql import lift_duckdb
@@ -50,7 +54,9 @@ def test_a_query_is_verified_and_run_as_the_record_now_installed_reads_it(second
 
     def rows() -> tuple[str, list[Any]]:
         query = sv.sql("SELECT a + K AS b FROM t", dialect="toy", tables={"t": con.table("t")})  # type: ignore[call-overload]
-        report = sv.verify(query, requires=[ibis._.a < 100], ensures=[ibis._.b < 1000])
+        report = sv.verify(
+            query, requires=[_or_null(ibis._.a, 0, 100)], ensures=[_or_null(ibis._.b, 0, 1000)]
+        )
         return report.verdict, report.run(con).to_arrow()["b"].to_pylist()
 
     with engines.installed(_toy("1")):
@@ -81,7 +87,7 @@ def test_a_corrected_template_of_the_manifest_is_the_one_verified_and_run(tmp_pa
 
     def rows_of() -> list[Any]:
         query = sv.sql("SELECT x / y AS z FROM t", dialect="toy", tables={"t": con.table("t")})  # type: ignore[call-overload]
-        report = sv.verify(query, requires=[ibis._.x.between(1, 9), ibis._.y.between(1, 9)])
+        report = sv.verify(query, requires=[_or_null(ibis._[c], 1, 9) for c in ("x", "y")])
         assert report.verdict == "proved"
         return report.run(con).to_arrow()["z"].to_pylist()
 
