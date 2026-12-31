@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import ibis
@@ -376,6 +377,58 @@ def test_a_guard_free_run_needs_the_theorem_of_manifest_and_record(
     assert ran[-1].get("guard_free", False) is bool(named)
 
 
+def test_a_report_runs_on_an_engine_only_under_the_manifest_it_was_made_with(
+    install_plugins, tmp_path: Path
+) -> None:
+    """Ruling 689 (#6836): a report said "proved" and ran without guards after the file's proofs
+    stopped counting, and it ran where the file no longer says what the plan needs."""
+    first = _checked(_copy("polars", "lazy"))
+    unproved = _checked(first, proofs=False)
+    silent = json.loads(json.dumps(unproved))
+    silent["table"]["choices"] = [c for c in silent["table"]["choices"] if c[1][0] != "overflow"]
+    silent["rows"] = [r for r in silent["rows"] if r[1][0] != "overflow"]
+    other = _checked(_copy("polars", "other"))
+    records = []
+    paths = {"lazy": tmp_path / "lazy.json", "other": tmp_path / "other.json"}
+    for engine, manifest in (("lazy", first), ("other", other)):
+        _write(paths[engine], manifest)
+        record, _ = _run_as(engine, "polars", paths[engine])
+        records.append((engine, record))
+    install_plugins(*records)
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": pa.array([7, None], pa.int64())}))
+    query = T.mutate(y=T.x // 2).select("id", "y")
+    rows = [{"id": 1, "y": 3}, {"id": 2, "y": None}]
+
+    def verify() -> sv.Report:
+        return sv.verify(query, requires={"t": [ibis._.x.isnull() | ibis._.x.between(0, 100)]})
+
+    old = verify()
+    read_back = sv.Report.from_json(old.to_json())
+    assert old.run(con, "lazy").to_pylist() == rows
+    for changed in (unproved, _sealed(silent)):
+        _write(paths["lazy"], changed)
+        for report in (old, read_back):
+            route = report.route("lazy")
+            assert route.refused
+            assert first["header"]["seal"] in route.why
+            assert changed["header"]["seal"] in route.why
+            with pytest.raises(routes.RouteError, match=r"manifest of lazy .*`sv\.verify`"):
+                report.run(con, "lazy")
+            with pytest.raises(routes.RouteError, match="manifest of lazy"):
+                report.run(con, "lazy", check_requires=False)
+            for engine in ("polars", "duckdb", "other"):
+                assert report.run(con, engine).to_pylist() == rows
+            assert report.verdict == sv.Verdict.PROVED
+        if changed is unproved:
+            assert verify().run(con, "lazy").to_pylist() == rows
+        else:  # what a new report refuses, for its own reason
+            with pytest.raises(routes.RouteError, match="overflow"):
+                verify().run(con, "lazy")
+    _write(paths["lazy"], first)
+    assert old.run(con, "lazy").to_pylist() == rows
+
+
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
 #: `refused` for one it refuses and `dies` for one that ends the process. Its
 #: other answers name the seals it loaded. It logs the flag of each request.
@@ -657,6 +710,25 @@ def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:
 
 
 GUARD_FREE = {"theorems": {"guardFree": "Rel.mydb_sound"}}
+
+
+def test_a_changed_manifest_is_one_of_another_seal(log: Path, engines) -> None:
+    """Ruling 689: compared by the seal, and to have none counts (R6)."""
+
+    def changed(engine: str, **made: str) -> str | None:
+        manifests = {e: {"package": None, "seal": seal} for e, seal in made.items()}
+        report: Any = SimpleNamespace(_checker={"manifests": manifests} if made else {})
+        return routes.manifest_changed(report, engine)
+
+    engines(mydb=_named("mydb"), broken=_named("broken", refused="no"))
+    assert changed("mydb", mydb="seal-mydb") is None
+    assert changed("mydb", mydb="seal-mydb", other="gone") is None
+    assert changed("duckdb", mydb="gone") is None
+    another = changed("mydb", mydb="gone")
+    assert another is not None and "seal gone" in another and "seal seal-mydb" in another
+    assert "made with no manifest of mydb" in (changed("mydb") or "")
+    assert "none is loaded now" in (changed("duckdb", duckdb="gone") or "")
+    assert "none is loaded now" in (changed("broken", broken="gone") or "")
 
 
 @pytest.mark.parametrize(

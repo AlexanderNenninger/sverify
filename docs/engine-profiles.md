@@ -343,6 +343,10 @@ that printed the file left generated proofs unchecked, where an axiom they rest 
 [trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says
 `tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
+A report names the seal of each manifest it was made with. Once an engine's manifest has changed, a
+report made before no longer runs on that engine, and `Report.route` says so with both seals: verify the
+plan again. The portable verdict and the other engines' routes stand.
+
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
 

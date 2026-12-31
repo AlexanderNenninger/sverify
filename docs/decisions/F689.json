@@ -1,0 +1,13 @@
+{
+  "id": "F689",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6836: a route or a run on an engine is refused where the manifest now loaded for it is not the one the report names, by its seal, a report read back from JSON included. An engine that had no manifest and has one now, or the reverse, counts as changed. The portable verdict and the other engines' routes stand.",
+  "issues": [
+    6836
+  ],
+  "source": "fable-ruling-689-6836-a-report-runs-on-an-engine-only-under-the-manifest-it-was-made-with.md",
+  "note": "Applies F583 and F573. The report is neither checked again nor marked tested: it is a value. For sverify's own engines, whose ground is the checker's build, a report from another build is not refused today, and that part went back to the architect."
+}
