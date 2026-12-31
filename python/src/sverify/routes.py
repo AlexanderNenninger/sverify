@@ -521,6 +521,9 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     if not _in_range(version, prof.versions, stated):
         # Nobody installs the version of a service, whose profile states its range.
         fix = f"needs a version of {engine}" if stated else f"install a version of {engine}"
+        if not stated and engine not in _plugins._engine_extras():
+            # An engine from outside may run on another and report that one's version (ruling 683).
+            fix = f"needs the version that {engine}'s runner reports to be"
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
             f"whose facts were probed at {probed}: {fix} in "

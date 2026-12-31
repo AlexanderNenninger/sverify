@@ -731,3 +731,15 @@ def test_the_facts_of_an_engine_from_outside_are_its_packages(install_plugins) -
     assert _plugins.facts_of("acme") == "its package's facts"
     dict.__getattribute__(_plugins.plugins(), "packages")["acme"] = "acme-engine==1.2"
     assert _plugins.facts_of("acme") == "the facts of acme-engine==1.2"
+
+
+def test_an_engine_from_outside_is_not_told_to_install_a_version_of_itself(monkeypatch) -> None:
+    """Toy SQL reports DuckDB's version (ruling 683 A), so no version of its own fixes this."""
+    from sverify import routes
+    from sverify.errors import EngineVersionError
+
+    known = {"acme": routes.EngineProfile("acme", ("2.0.0",), None)}
+    monkeypatch.setattr(routes, "profiles", lambda: known)
+    says = r"the version that acme's runner reports to be in >=2\.0\.0,<2\.1"
+    with pytest.raises(EngineVersionError, match=says):
+        routes.check_version("acme", "1.9.0")
