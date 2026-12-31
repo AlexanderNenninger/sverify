@@ -284,12 +284,16 @@ a file in its run directory. A process that crashes leaves its run
 directory behind, and the system frees its lock. In a directory, the next
 process to start on the same host removes every run directory of that host
 whose lock no process holds.
-Two exceptions:
+Three exceptions:
 
 - Under a URI there is no lock. Delete the run directories of processes
   that have ended yourself, for example with a lifecycle rule on the
   bucket.
-- Windows has no `flock`, so nothing is swept there.
+- Windows has no `flock`, so nothing is swept there. The run directory is named
+  `unlocked-run-<host>-<pid>-<id>`.
+- Where the lock fails, as it can on a network drive that has run out of
+  locks, the run directory has that same name, and no process sweeps it. If
+  such a process crashes, delete its run directory yourself.
 
 ### Sinks
 
