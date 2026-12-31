@@ -28,7 +28,7 @@ CASES = {
     "big": pa.list_(I64),
     "deep": pa.list_(pa.list_(I32)),
     "f": pa.list_(F32),
-    "CASE WHEN id = 1 THEN xs END": pa.list_(I32),
+    "CASE WHEN id = 1 THEN xs END": pa.list_(I64),
     "CAST([n] AS INTEGER[])": pa.list_(I32),
     "CAST(xs AS BIGINT[])": pa.list_(I64),
 }

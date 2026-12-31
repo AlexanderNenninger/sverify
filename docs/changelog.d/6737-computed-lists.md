@@ -1,0 +1,3 @@
+### Breaking: a computed list holds `BIGINT`s
+
+`report.output` and the run gave `[n]` of an `INTEGER` column `n` the type `INTEGER[]`, where an integer computed from `n` is a `BIGINT`. A computed list now holds `BIGINT`s too, also `COALESCE(l, [n])`, `list(n)` and `[CAST(n AS SMALLINT)]`. A source's list, a constant list in SQL and a cast around the list keep their type: write `CAST([n] AS INTEGER[])` for an `INTEGER[]`. The values stay the same. An existing Delta or Iceberg table keeps its column's type until you change its query; after that, a computed list makes the column a `BIGINT[]` ([#6737](https://github.com/AlexanderNenninger/sverify/issues/6737)).

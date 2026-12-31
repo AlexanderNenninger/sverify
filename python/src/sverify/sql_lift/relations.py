@@ -114,7 +114,7 @@ def _values(lf: _Lift, node: sge.Values) -> tuple[Json, list[Column]]:
     shown += [None] * (width - len(shown))
     ranges = [joint_range(range_of(v, ()) for v in column) for column in zip(*out, strict=True)]
     cols = [
-        Column(table, n, t, w, declared=True, range=r)
+        Column(table, n, t, w, declared=not t.is_array(), range=r)
         for n, t, w, r in zip(names, types, shown, ranges, strict=True)
     ]
     return values_rel(schema, out), cols

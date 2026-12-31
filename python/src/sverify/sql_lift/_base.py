@@ -446,7 +446,15 @@ class _Lift:
         # Only a union has rows of the right side.
         union = isinstance(node, sge.Union)
         cols = [
-            Column(None, a.name, t, a.shown, range=joint_range((a.range, *([b.range] * union))))
+            Column(
+                None,
+                a.name,
+                t,
+                a.shown,
+                # A list has the first input's type (`Lifted.typed_lists`).
+                declared=t.is_array() and a.declared,
+                range=joint_range((a.range, *([b.range] * union))),
+            )
             for a, b, t in zip(lcols, rcols, types, strict=True)
         ]
         names = [c.name for c in cols]
@@ -690,7 +698,7 @@ class _Lift:
                 )
             names[: len(renamed)] = renamed
             cols = [
-                Column(alias, _normalized(c), t, c, declared=True, range=Range.SOME)
+                Column(alias, _normalized(c), t, c, declared=not t.is_array(), range=Range.SOME)
                 for c, t in zip(names, schema.values(), strict=True)
             ]
             return read_rel(name, schema), cols
@@ -2071,4 +2079,5 @@ def _lift(query: str, schemas: Mapping[str, Any], profile: Profile) -> Lifted:
         tuple(dict.fromkeys(lifter.differences)),
         context=s.context if reads else None,
         partial_sums={w: tuple(found) for w, found in lifter.partial_sums.items()},
+        typed_lists=frozenset(c.shown or c.name for c in cols if c.type.is_array() and c.declared),
     )

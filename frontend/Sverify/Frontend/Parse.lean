@@ -748,13 +748,21 @@ partial def leafTypes (ty : Json) : List Json :=
 def listOf (w : Nat) : Nat :=
   if w == 32 || w == 64 then 100 + w else if w == 132 || w == 164 then w else 64
 
+/-- The width of a list whose integers have the type that the front-end gives it, where the plan
+has none to read: a constant (`Rel.outBits`). -/
+def asDeclared : Nat := 100
+
 /-- The width of a column of type `ty`: with `floats`, a list or a struct has that of the doubles
-in it, where they have one (#5859). -/
+in it, where they have one (#5859); without, a list has that of its integers. -/
 def columnBits (floats : Bool) (ty : Json) : Nat :=
   if (field? ty "list").isNone && (field? ty "struct").isNone then intBits ty else
-  match ((leafTypes ty).filter (typeKind · == .float)).map intBits with
-  | w :: ws => if floats && ws.all (· == w) then listOf w else 64
-  | [] => 64
+  if floats then
+    match ((leafTypes ty).filter (typeKind · == .float)).map intBits with
+    | w :: ws => if ws.all (· == w) then listOf w else 64
+    | [] => 64
+  else match field? ty "list", leafTypes ty with
+    | some _, [t] => if typeKind t == .int then intBits t else 64
+    | _, _ => 64
 
 /-- The declared widths of a schema's columns. -/
 def schemaBits (floats : Bool) (schema : Json) : List Nat :=
@@ -1036,23 +1044,39 @@ def _root_.Substrait.Rel.bits (tables : Tables) (r : Rel) : List Nat :=
   r.bitsBy Expr.colBits true tables.schema? (tablesCatalog tables) (·.kinds tables)
     (declaredProjectBits tables Expr.colBits)
 
+/-- The width that a cast to a narrow integer names, or a cast of each element of a list. -/
+def _root_.Substrait.Expr.castBits? : Expr → Option Nat
+  | .un (.narrow n) _ | .un (.narrowOrNull n) _ => some n
+  | .hof .transform _ b => b.castBits?
+  | _ => none
+
 /-- An expression's width in the plan the writer writes: a column keeps its declared width,
 a cast to an integer type has the width it names (ruling 114, #1772: the model checks its range,
 and `Report.run` casts the result to it), and every other computed integer is 64 bits (the
-model's integers are 64-bit and the written plan types them so). -/
+model's integers are 64-bit and the written plan types them so). The width of a list is that of
+its integers (ruling 675). -/
 def _root_.Substrait.Expr.outBits (cols : List Nat) : Expr → Nat
   | .field i => cols.getD i 64
-  | .un (.narrow n) _ | .un (.narrowOrNull n) _ => n
-  | _ => 64
+  | .lit _ => asDeclared
+  | e => e.castBits?.getD 64
+
+/-- May a value of the kind be a list of integers, at any depth? -/
+def _root_.Substrait.Kind.listsInt : Kind → Bool
+  | .list k => k matches .int | .other || k.listsInt
+  | _ => false
 
 /-- The width of each column of the result as the written plan and its run give it
 (`Report.output`'s integers, #1484): a projected cast or literal keeps the width the source
 plan declares for it, `CAST(b AS BIGINT)` of a `SMALLINT` included (ruling 114, #1772). Of the
 functions that return an argument's value only `MIN` and `MAX` have its width here (ruling
-551, R3). -/
+551, R3). A list has the width of its integers, or `asDeclared`. -/
 def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
-  r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
+  let bits := r.bitsBy (fun _ => Expr.outBits) false tables.schema? (tablesCatalog tables)
     (·.kinds tables) (declaredProjectBits tables (fun _ => Expr.outBits) (result := true))
+  if !bits.contains asDeclared then bits else
+  let ks := r.kinds tables
+  bits.zipIdx.map fun (n, i) =>
+    if n == asDeclared && !(ks.getD i .other).listsInt then 64 else n
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
 checked as a column is (#4441 W39), and a constant list by each of its elements: its kind
@@ -1178,7 +1202,8 @@ partial def branchBits (j : Json) : Nat :=
       list (list (ty "fp64")), struct [ty "fp32", ty "i32"], list (struct [ty "fp64", ty "fp64"]),
       struct [ty "fp32", list (ty "fp64")], struct [ty "i32"]].map (columnBits true) ==
         [32, 64, 32, 132, 164, 64, 164, 132, 164, 64, 64] &&
-    columnBits false (list (ty "fp32")) == 64
+    [list (ty "fp32"), list (list (ty "i16")), struct [ty "i32"]].map (columnBits false) ==
+      [64, 16, 64]
 
 -- A `DOUBLE` for certain: a column, and what returns one; no literal.
 #guard letI := Boxes.Ambient.none

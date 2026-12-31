@@ -1441,8 +1441,8 @@ def parse (input : Json) : Except String Request := do
   return { input, posts, requires, transform, tables }
 
 /-- One output column's type for the report: a decimal with its precision and
-scale, an integer with its width in bits (`Rel.outBits`), otherwise the kind's
-name. -/
+scale, an integer with its width in bits (`Rel.outBits`), a list with that of the integers in
+it, otherwise the kind's name. -/
 def outputKindJson (k : Write.WKind) (bits : Nat) : Json := match k with
   | .dec p s => Json.mkObj [("kind", "dec"), ("precision", Lean.toJson p), ("scale", Lean.toJson s)]
   | .int => Json.mkObj [("kind", "int"), ("bits", Lean.toJson bits)]
@@ -1457,7 +1457,8 @@ def outputKindJson (k : Write.WKind) (bits : Nat) : Json := match k with
   | .instantNs => Json.mkObj [("kind", "instantNs")]
   | .interval => Json.mkObj [("kind", "interval")]
   | .tod => Json.mkObj [("kind", "tod")]
-  | .list _ => Json.mkObj [("kind", "list")]
+  | .list _ => Json.mkObj (("kind", "list") ::
+      if bits == asDeclared then [] else [("bits", Lean.toJson bits)])
   | .struct _ => Json.mkObj [("kind", "struct")]
   | .other => Json.mkObj [("kind", "other")]
 
