@@ -27,7 +27,7 @@ from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
-from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
+from sverify_snowflake import ASSUMES, CARRIED, COUNTED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
 
 SCHEMAS = {
@@ -1095,7 +1095,7 @@ def test_is_null_of_another_type_is_refused() -> None:
             lift_snowflake("SELECT a FROM t WHERE v IS NULL", _placed("middle", listed), "portable")
 
 
-@pytest.mark.parametrize("listed", [n for n, _ in CARRIED_NAMES.values() if n != "VARIANT"])
+@pytest.mark.parametrize("listed", ["TIMESTAMP_LTZ", "TIMESTAMP_TZ", "TIME", "BINARY"])
 @pytest.mark.parametrize("arg", ["v", "(v)"])
 def test_count_of_a_carried_column_counts_the_rows_where_it_is_not_null(
     listed: str, arg: str
@@ -1108,11 +1108,15 @@ def test_count_of_a_carried_column_counts_the_rows_where_it_is_not_null(
     assert counted.plan == written.plan
 
 
-@pytest.mark.parametrize("arg", ["v", "(v)"])
-def test_count_of_a_variant_is_refused(arg: str) -> None:
+@pytest.mark.parametrize("listed", ["VARIANT", "OBJECT", "ARRAY"])
+def test_count_of_a_semi_structured_column_is_refused(listed: str) -> None:
     """Snowflake's COUNT leaves out a JSON null, and `IS NOT NULL` is true of it."""
-    with pytest.raises(Unsupported, match="a VARIANT, .* leaves out a JSON null as well"):
-        lift_snowflake(f"SELECT COUNT({arg}) AS c FROM t", _placed("middle", "VARIANT"), "portable")
+    assert not COUNTED & {"VARIANT", "OBJECT", "ARRAY"} and set(CARRIED) > COUNTED
+    schemas = _placed("middle", listed)
+    for arg in ("v", "(v)"):
+        with pytest.raises(Unsupported, match=f"a {listed}, .* leaves out a JSON null as well"):
+            lift_snowflake(f"SELECT COUNT({arg}) AS c FROM t", schemas, "portable")
+    lift_snowflake("SELECT COUNT(*) AS c, COUNT(a) AS d FROM t", schemas, "portable")
 
 
 # -- the clock (ruling 632) ---------------------------------------------------

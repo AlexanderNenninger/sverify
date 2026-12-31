@@ -229,7 +229,7 @@ def reads(t: Any) -> bool:
 #: each with the entry that Snowflake returns its values unchanged, NULL included, through
 #: a projection, a filter, sort or join on other columns, a limit and a table built from
 #: the SELECT (ruling 635). A column of any other such type is refused as an output.
-#: Of the same columns `IS NULL` is read, and `COUNT` but of a `VARIANT` (ruling 690).
+#: Of the same columns `IS NULL` is read (ruling 690).
 CARRIED = {
     "TIMESTAMPLTZ": "sf-ev-060",
     "TIMESTAMPTZ": "sf-ev-065",
@@ -239,6 +239,10 @@ CARRIED = {
     "TIME": "sf-ev-069",
     "BINARY": "sf-ev-070",
 }
+#: Those whose entry says that `COUNT` counts exactly the rows where the column is not NULL.
+#: `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. A `VARIANT` may be one,
+#: and no page says that an `OBJECT` or an `ARRAY` never is.
+COUNTED = frozenset({"TIMESTAMPLTZ", "TIMESTAMPTZ", "TIME", "BINARY"})
 
 
 class Unread(dt.Binary):
@@ -269,9 +273,8 @@ class Unread(dt.Binary):
 
     @property
     def counted(self) -> bool:
-        """Whether `COUNT` counts the rows where the column is not NULL. `COUNT` of a
-        `VARIANT` leaves out a JSON null too, which `IS NULL` doesn't take for a NULL."""
-        return self.carried and self._kind != "VARIANT"
+        """Whether `COUNT` of such a column is read (`COUNTED`)."""
+        return self._kind in COUNTED
 
     @property
     def number(self) -> bool:

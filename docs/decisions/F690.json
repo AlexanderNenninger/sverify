@@ -8,9 +8,12 @@
   "issues": [
     3262
   ],
+  "prs": [
+    6918
+  ],
   "amends": [
     "F635"
   ],
   "source": "fable-ruling-690-3262-three-general-rules-for-dbt-on-a-service-carry-what-is-not-read-call-what-is-not-modelled-unknown-and-check-past-a-refused-model.md",
-  "note": "Applies D67, D53, F377, F631, F640, F641, F682 and F685. Built so far: the carried types, `IS NULL` and `COUNT`. `COUNT` of a `VARIANT` stays refused, since Snowflake's leaves out a JSON null and `IS NULL` is false of one. The rules for black boxes over such a column and for an open sort key wait for their statements."
+  "note": "Applies D67, D53, F377, F631, F640, F641, F682 and F685. Built so far: the carried types, `IS NULL` and `COUNT`. Amendment C: `COUNT` is read per type, where the type's entry says that it counts exactly the rows that aren't NULL. It stays refused for a `VARIANT`, an `OBJECT` and an `ARRAY`, since Snowflake's leaves out a JSON null, `IS NULL` is false of one, and no page says that an object or an array never is one. Amendment B accepts the statements for black boxes over such a column and for an open sort key, which aren't built yet."
 }

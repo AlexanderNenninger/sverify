@@ -970,6 +970,7 @@ stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id
 A table may have columns of types sverify doesn't read, such as `GEOGRAPHY`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A
 query that uses it or gives it as an output is refused, and the message names the column.
+Such a `NUMBER` needs its digits first: `NUMBER(12,2)`.
 
 A column of type `TIMESTAMP_TZ`, `TIMESTAMP_LTZ`, `TIME`, `VARIANT`, `OBJECT`, `ARRAY` or
 `BINARY` may also be an output of the query, by its name or a `*`, and the query may test it
@@ -979,10 +980,9 @@ such as `ARRAY(NUMBER)`, may not. List the column by Snowflake's type name,
 one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses a query
 with such an output, and `to_sql` writes it.
 
-`COUNT(v)` of such a column is read, but not of a `VARIANT`: Snowflake's `COUNT` leaves out
-a JSON null too, which isn't NULL to `IS NULL`. Write
-`COUNT(CASE WHEN v IS NOT NULL THEN 1 END)` to count the JSON nulls as well. A `NUMBER` needs its digits before a query may
-give it as an output: `NUMBER(12,2)`.
+`COUNT(v)` of such a column is read, but not of a `VARIANT`, `OBJECT` or `ARRAY`:
+Snowflake's `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. Write
+`COUNT(CASE WHEN v IS NOT NULL THEN 1 END)` to count the JSON nulls as well.
 
 `+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so
 `NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of
