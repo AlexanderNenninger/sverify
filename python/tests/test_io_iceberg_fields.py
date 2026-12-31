@@ -3,8 +3,10 @@ under its name, or renamed onto another, is another field: rows read, stored or
 promised under the name before are none of it (#5732). An older snapshot is
 read by field id too (#5733)."""
 
+import json
 import warnings
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pyarrow as pa
@@ -254,6 +256,32 @@ def test_a_name_used_again_is_seen_without_its_schemas(
     now = [{"x": r["x"], "y": r["y"]} for r in _now(catalog, "db.t")]
     assert _rows(sink.source().snapshot().table) == _rows(node.to_arrow()) == now
     assert job()[0].refresh(engine=engine).writes[0].mode == "skipped" or change is _swap
+
+
+@pytest.mark.parametrize("lost", ["schema-id", "schema"])
+def test_a_snapshot_that_shows_no_schema_leaves_its_names_to_the_sink(catalog, tmp_path, lost):
+    """A snapshot's `schema-id` is optional, and what it names may be gone: a restarted
+    job then knows the fields it read from the sink's record alone (#5853)."""
+    catalog.create_table("db.t", schema=XY).append(_table([(1, 7), (2, 8)]))
+    path = Path(catalog.load_table("db.t").metadata_location.removeprefix("file://"))
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    (snapshot,) = metadata["snapshots"]
+    if lost == "schema-id":
+        del snapshot["schema-id"]
+    else:
+        snapshot["schema-id"] = 99
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    def job():
+        source = IcebergSource(catalog, "db.t", name="t")
+        return both(source).write(DeltaSink(str(tmp_path / "out")))
+
+    job().refresh()
+    _readd(catalog.load_table("db.t"))
+    _clean_up(catalog)
+    node = job()
+    node.refresh()
+    assert _rows(node.to_arrow()) == _now(catalog, "db.t")
 
 
 @pytest.mark.parametrize("restart", [False, True])

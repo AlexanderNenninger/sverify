@@ -853,9 +853,11 @@ class IcebergSource(_TableSource):
         meant = _meant(t, self._known(t))
         self._know(str(t.metadata.table_uuid), meant)
         # The table keeps the schema of each snapshot it has, so what that one shows
-        # needs no copy: for most tables that's all of it.
+        # needs no copy: for most tables that's all of it. A snapshot may name no schema,
+        # and then shows nothing (`_wrote_in` would give today's).
         s = _at(t, version)
-        shown = {} if s is None else _fields(_wrote_in(t, s))
+        wrote = None if s is None or s.schema_id is None else t.schemas().get(s.schema_id)
+        shown = {} if wrote is None else _fields(wrote)
         keep = {n: sorted(ids) for n, ids in meant.items() if ids != {shown.get(n)}}
         self._to_keep = {v: f for v, f in self._to_keep.items() if v in self._ids}
         self._to_keep[version] = keep
