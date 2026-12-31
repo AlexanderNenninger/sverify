@@ -287,7 +287,9 @@ def _of_calendar(bound: Any, dialect: str) -> bool:
         e = sg.parse_one(bound, dialect=dialect)
     except sg.errors.SqlglotError:
         return False
-    while isinstance(e, (sg.exp.Paren, sg.exp.Cast)):  # `DATE '…'` is a cast too
+    while isinstance(e, sg.exp.Paren) or (  # `DATE '…'` is a cast too
+        isinstance(e, sg.exp.Cast) and e.to.is_type(*sg.exp.DataType.TEMPORAL_TYPES)
+    ):
         e = e.this
     if isinstance(e, (sg.exp.CurrentDate, sg.exp.CurrentTimestamp)):
         return e.this is None
@@ -304,16 +306,18 @@ def _of_calendar(bound: Any, dialect: str) -> bool:
 #: may be NULL, and a range test with a NULL bound passes every row.
 _WRITTEN_AT = re.compile(r"\d{4}-\d\d-\d\d( \d\d:\d\d:\d\d(\.\d{1,9})?)?")
 
-#: The bounds of `calendar_test`, by whether the column is a timestamp.
+#: The bounds of `calendar_test`, by the column's kind (`Engine.dated`).
 _CALENDAR = {
-    False: ("date '0001-01-01'", "date '9999-12-31'"),
-    True: ("timestamp '0001-01-01 00:00:00'", "timestamp '9999-12-31 23:59:59.999999'"),
+    "date": ("date '0001-01-01'", "date '9999-12-31'"),
+    "timestamp": ("timestamp '0001-01-01 00:00:00'", "timestamp '9999-12-31 23:59:59.999999'"),
+    # The days that 64 bits of nanoseconds hold whole: DuckDB raises for a bound past them.
+    "timestamp_ns": ("timestamp '1677-09-22 00:00:00'", "timestamp '2262-04-11 00:00:00'"),
 }
 
 
-def calendar_test(*, timestamp: bool) -> str:
+def calendar_test(kind: str) -> str:
     """The YAML of a test on a date or timestamp column that `in_calendar` accepts."""
-    lo, hi = _CALENDAR[timestamp]
+    lo, hi = _CALENDAR[kind]
     return f'dbt_utils.accepted_range: {{arguments: {{min_value: "{lo}", max_value: "{hi}"}}}}'
 
 

@@ -9,5 +9,5 @@
     6860
   ],
   "source": "fable-ruling-686-dbt-a-date-or-timestamp-read-has-the-calendars-range-only-where-a-dbt-test-states-it.md",
-  "note": "Applies F477, F631 (B1, D) and D32; related F684 (B2, B6) and F685. The checker still grants the range to every read; dropping the grant where nothing checks it is a later narrowing, which returns the skip to the tests that don't read the column. Not covered: `sv.verify` without a run, whose verdict is under the read's own check."
+  "note": "Applies F477, F631 (B1, D) and D32; related F684 (B2, B6) and F685. The checker still grants the range to every read; dropping the grant where nothing checks it is a later narrowing, which returns the skip to the tests that don't read the column. An infinite date or timestamp counts as outside (amendment A). Not covered: `sv.verify` without a run, whose verdict is under the read's own check."
 }

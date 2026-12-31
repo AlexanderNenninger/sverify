@@ -207,8 +207,9 @@ class Engine:
         return got is not None and got.is_timestamp() and "(" not in t
 
     def dated(self, t: str) -> str | None:
-        """What a column of type `t` holds of dates: "date", "timestamp", or "nested" for
-        either inside a list, map or struct; None where it holds none."""
+        """What a column of type `t` holds of dates: "date", "timestamp", "timestamp_ns" (one
+        the engine can't compare with the year 9999), or "nested" for one inside a list, map
+        or struct; None where it holds none."""
         got = self._reads(t)
         if got is None:  # a type sverify doesn't read, so no proof rests on its values
             return None
@@ -375,6 +376,13 @@ class DuckDBEngine(Engine):
         except duckdb.Error as e:
             raise Unplannable(f"DuckDB cannot plan the compiled SQL: {first_line(e)}") from e
         return {row[0]: row[1] for row in out}
+
+    def dated(self, t: str) -> str | None:
+        """DuckDB raises where it compares a `TIMESTAMP_NS` with a date its 64 bits don't hold."""
+        got = self._reads(t)
+        if got is not None and got.is_timestamp() and got.scale == 9:
+            return "timestamp_ns"
+        return super().dated(t)
 
     def columns(self, name: str) -> dict[str, str]:
         """As DuckDB describes the table, once: every model that reads it asks."""

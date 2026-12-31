@@ -179,6 +179,7 @@ def _one(root: Path, on_d: list, *, columns: dict[str, str], sql: str, adapter: 
         ([_range(DATES[0], None)], False),
         ([_range(DATES[0], "date '10000-01-01'")], False),
         ([_range(DATES[0], "'infinity'")], False),
+        ([_range("cast('0001-01-01' as int)", "cast('9999-12-31' as int)")], False),
         ([_range("2000-01-01", "2030-01-01")], False),  # numbers, by SQL's reading
         ([_range("'20000101'", "'2030-13-01'")], False),
         (["not_null"], False),
@@ -240,7 +241,24 @@ def test_a_filtered_or_warning_range_does_not_count() -> None:
     assert not of(kind="mine.accepted_range")
 
 
-@pytest.mark.parametrize("timestamp", [False, True])
-def test_the_offered_test_is_yaml_and_counts(timestamp: bool) -> None:
-    [(kind, given)] = yaml.safe_load(calendar_test(timestamp=timestamp)).items()
-    assert (kind, tuple(given["arguments"].values())) == (RANGE, TIMES if timestamp else DATES)
+@pytest.mark.parametrize(("kind", "bounds"), [("date", DATES), ("timestamp", TIMES)])
+def test_the_offered_test_is_yaml_and_counts(kind: str, bounds: tuple[str, str]) -> None:
+    [(name, given)] = yaml.safe_load(calendar_test(kind)).items()
+    assert (name, tuple(given["arguments"].values())) == (RANGE, bounds)
+
+
+@pytest.mark.parametrize(
+    ("value", "status"),
+    [("timestamp_ns '2020-01-01 00:00:00.123456789'", "pass"), ("'infinity'", "fail")],
+)
+def test_the_offered_test_runs_on_nanoseconds(make_project, value: str, status: str) -> None:
+    """DuckDB raises where a `TIMESTAMP_NS` is compared with the year 9999."""
+    sql = "select id, d from {{ source('raw', 'o') }}\n"
+    on_m = {"id": ["not_null"]}
+    root = make_project(_files("timestamp_ns", sql, [], on_m))
+    [note] = [n for n in sverify_dbt.check(root, counterexamples=0)["m"].notes if NOTE in n]
+    offered = yaml.safe_load(note.split("removes that: ")[1])
+    root = make_project(_files("timestamp_ns", sql, [offered], on_m))
+    assert [t.skippable for t in sverify_dbt.check(root, counterexamples=0)["m"].tests] == [True]
+    ran = _build(root, "timestamp_ns", value)
+    assert [s for n, s in ran.items() if "source_accepted_range" in n] == [status]

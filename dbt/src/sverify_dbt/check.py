@@ -439,7 +439,7 @@ class _Checker:
         notes = []
         for r in inputs:
             types = self.engine.columns(self.names[r.unique_id])
-            dated = {c: t for c, t in types.items() if self.engine.dated(t)}
+            dated = {c: kind for c, t in types.items() if (kind := self.engine.dated(t))}
             tested = {
                 t.column.strip('"`').lower()
                 for t in self.tests_by.get(r.unique_id, [])
@@ -450,7 +450,7 @@ class _Checker:
             for c in _used(tree, dated, self.engine.name):
                 if c.lower() in tested:
                     continue
-                kind = self.engine.dated(dated[c])
+                kind = dated[c]
                 notes.append(
                     f"it reads {c} of {r.ref}, and the proofs assume that its dates lie in the "
                     "years 1 to 9999, which dbt does not check: dbt build keeps running this "
@@ -458,8 +458,7 @@ class _Checker:
                     + (
                         "No test of dbt's packages states it for dates inside a list, map or struct"
                         if kind == "nested"
-                        else "This test on the column removes that: "
-                        + mapping.calendar_test(timestamp=kind == "timestamp")
+                        else "This test on the column removes that: " + mapping.calendar_test(kind)
                     )
                 )
         return notes
