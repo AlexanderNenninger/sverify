@@ -1,0 +1,16 @@
+{
+  "id": "F690",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "Three general rules for reading more dbt models in Snowflake SQL. A column of a type the front end doesn't read may be an output once the package has an entry for its type, which may rest on the service's public pages; `IS NULL` of it is read, and `COUNT` where that counts what isn't NULL. A function that isn't read may become a black box, whose row states its type, that it is a function of its arguments, and whether it may raise. A sort key that isn't read may leave the order open for `ROW_NUMBER` and for a limit. Equality, grouping, joining and sorting on a column that isn't read stay refused.",
+  "issues": [
+    3262
+  ],
+  "amends": [
+    "F635"
+  ],
+  "source": "fable-ruling-690-3262-three-general-rules-for-dbt-on-a-service-carry-what-is-not-read-call-what-is-not-modelled-unknown-and-check-past-a-refused-model.md",
+  "note": "Applies D67, D53, F377, F631, F640, F641, F682 and F685. Built so far: the carried types, `IS NULL` and `COUNT`. `COUNT` of a `VARIANT` stays refused, since Snowflake's leaves out a JSON null and `IS NULL` is false of one. The rules for black boxes over such a column and for an open sort key wait for their statements."
+}

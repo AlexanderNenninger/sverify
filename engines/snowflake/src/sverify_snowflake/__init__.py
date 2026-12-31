@@ -229,7 +229,16 @@ def reads(t: Any) -> bool:
 #: each with the entry that Snowflake returns its values unchanged, NULL included, through
 #: a projection, a filter, sort or join on other columns, a limit and a table built from
 #: the SELECT (ruling 635). A column of any other such type is refused as an output.
-CARRIED = {"TIMESTAMPLTZ": "sf-ev-060"}
+#: Of the same columns `IS NULL` is read, and `COUNT` but of a `VARIANT` (ruling 690).
+CARRIED = {
+    "TIMESTAMPLTZ": "sf-ev-060",
+    "TIMESTAMPTZ": "sf-ev-065",
+    "VARIANT": "sf-ev-066",
+    "OBJECT": "sf-ev-067",
+    "ARRAY": "sf-ev-068",
+    "TIME": "sf-ev-069",
+    "BINARY": "sf-ev-070",
+}
 
 
 class Unread(dt.Binary):
@@ -243,13 +252,26 @@ class Unread(dt.Binary):
         return ("" if self.nullable else "!") + self.listed
 
     @property
-    def carried(self) -> bool:
-        """Whether a query may give such a column as an output (`CARRIED`)."""
+    def _kind(self) -> str | None:
+        """SQLGlot's name of the type; None for one it can't parse, and for a structured
+        `ARRAY` or `OBJECT`, which states the types of its elements."""
         try:
             t = sg.parse_one(self.listed, into=sge.DataType, dialect="snowflake")
         except sg.errors.SqlglotError:
-            return False
-        return t.this.name in CARRIED
+            return None
+        name = getattr(t.this, "name", None)
+        return None if name in ("ARRAY", "OBJECT") and t.expressions else name
+
+    @property
+    def carried(self) -> bool:
+        """Whether a query may give such a column as an output (`CARRIED`)."""
+        return self._kind in CARRIED
+
+    @property
+    def counted(self) -> bool:
+        """Whether `COUNT` counts the rows where the column is not NULL. `COUNT` of a
+        `VARIANT` leaves out a JSON null too, which `IS NULL` doesn't take for a NULL."""
+        return self.carried and self._kind != "VARIANT"
 
     @property
     def number(self) -> bool:

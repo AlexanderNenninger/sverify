@@ -99,7 +99,7 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - text functions such as `INITCAP`, `REPLACE`, `LEFT`, `SPLIT_PART` and the `REGEXP` ones, `ILIKE`, and `LIKE` with an `ESCAPE` or a pattern from a column. `||`, `CONCAT`, `TRIM`, `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `MD5`, `SHA2` and other `LIKE`s are read. So are `UPPER`, `LOWER` and `SUBSTR`, but [no test of a model with them is proved](dbt-reference.md#what-is-read);
 - date functions such as `DATE_TRUNC`, `DATEDIFF`, `MONTH` and `TO_DATE`, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
-- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
+- `FLATTEN`, a path into a `VARIANT` such as `payload:id`, and functions, casts and comparisons of a `VARIANT`, `OBJECT`, `ARRAY`, `BINARY`, `TIME`, `TIMESTAMP_TZ` or `TIMESTAMP_LTZ` column. A model may pass such a column on and test it with `IS NULL`;
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
