@@ -72,7 +72,6 @@ def _install(site: Path) -> dict[str, str]:
     )
     src = shutil.copytree(PACKAGE / "src", site.parent / "src")
     manifest = _copy("duckdb", project["name"].removeprefix("sverify-"))
-    manifest["header"]["versions"] = [project["version"]]
     (src / "sverify_toysql" / "toysql.json").write_text(
         json.dumps(_sealed(manifest)), encoding="utf-8"
     )
