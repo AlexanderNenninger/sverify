@@ -74,7 +74,7 @@ Sverify reads only a small part of Snowflake SQL so far, so expect many refused 
    pip install sverify-dbt sverify-snowflake dbt-snowflake
    ```
 
-2. Write the precision and scale of the sources' numbers in the YAML, such as `data_type: number(12,2)`. Snowflake's catalog leaves them out, and a model that uses such a column is refused. [A query](dbt-reference.md#column-types) prints the YAML of a table's numbers for you to paste.
+2. Write the precision and scale of the sources' numbers in the YAML, such as `data_type: number(12,2)`. Snowflake's catalog leaves them out, and a model that uses such a column is refused. [A query](dbt-reference.md#column-types) prints the YAML of a table's numbers for you to paste. For a timestamp without digits finer than a microsecond, write `data_type: timestamp_ntz(6)`. The proofs are wrong if the column does hold finer digits, so add [the test that checks it](dbt-reference.md#column-types).
 
 3. Let dbt write its files, then check them:
 
