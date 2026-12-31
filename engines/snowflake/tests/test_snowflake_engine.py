@@ -13,6 +13,7 @@ import datetime as dt
 import math
 import os
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import pyarrow as pa
@@ -225,6 +226,33 @@ def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
     assert own.queries == ["SELECT CURRENT_VERSION()"]
     with pytest.raises(routes.EngineVersionError, match="snowflake 1.0.0 is outside the range"):
         routes.check_version("snowflake", read(caller))
+
+
+class _Parameters:
+    """A connection that answers `SHOW PARAMETERS IN SESSION`."""
+
+    description = (SimpleNamespace(name="key"), SimpleNamespace(name="value"))
+
+    def cursor(self) -> _Parameters:
+        return self
+
+    def execute(self, sql: str) -> _Parameters:
+        assert sql == "SHOW PARAMETERS IN SESSION"
+        return self
+
+    def fetchall(self) -> list[tuple[str, str]]:
+        return [("TIMEZONE", "UTC"), ("QUOTED_IDENTIFIERS_IGNORE_CASE", "false")]
+
+
+def test_the_settings_are_read_where_no_connection_is_open_yet(monkeypatch) -> None:
+    """Ruling 687: the reader opens this package's connection, as the version's does."""
+    import sverify_snowflake
+    from sverify_snowflake import engine
+
+    monkeypatch.setattr(engine, "connection", _Parameters)
+    read = sverify_snowflake.RUNNER.read_settings
+    assert read is not None
+    assert read(["TIMEZONE"], None) == {"TIMEZONE": "utc"}
 
 
 @pytest.mark.parametrize(

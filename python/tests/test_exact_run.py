@@ -74,14 +74,19 @@ def test_duckdb_names_no_theorem_where_a_setting_differs(con, monkeypatch) -> No
     monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
     report = _plain(con)
     plan = written_plan(report.internal_plan or "")
-    default = routes.Route("duckdb", "translated", "portable", "", cls="exact")
-    assert routes.with_exact_run(report, default, plan, checked=True).exact_run
     from sverify import _engine_settings
 
-    setting = _engine_settings.settings_of("duckdb")[0]
-    other = (setting.name, "a value the profile was not probed under")
-    changed = routes.replace(default, settings=(other,))
-    assert not routes.with_exact_run(report, changed, plan, checked=True).exact_run
+    read = _engine_settings.current("duckdb")
+    route = routes.Route("duckdb", "translated", "portable", "", cls="exact")
+
+    def named(settings: dict) -> tuple[str, ...]:
+        r = routes.replace(route, settings=tuple(settings.items()))
+        return routes.with_exact_run(report, r, plan, checked=True).exact_run
+
+    assert named(read)
+    name = next(iter(read))
+    assert not named({**read, name: "a value the profile was not probed under"})
+    assert not named({k: v for k, v in read.items() if k != name})  # nobody read it
 
 
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:

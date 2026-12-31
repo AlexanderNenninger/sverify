@@ -35,7 +35,7 @@ from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import holding
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK, SPARK_CONF, setting_of
+from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK
 
 try:
     import pyspark  # noqa: F401
@@ -74,14 +74,15 @@ def driver_memory(limit: str) -> str:
 @functools.cache
 def session() -> SparkSession:
     """A local Spark session (one per process) with the settings of
-    `SPARK_CONF` and `LOCAL_CONF`. `SVERIFY_MEMORY_LIMIT` sets the driver's
+    `sverify_spark._pinned` and `LOCAL_CONF`. `SVERIFY_MEMORY_LIMIT` sets the driver's
     memory (Spark's default is 1 GB) when the session's JVM starts. Python
     workers run this process's interpreter unless `PYSPARK_PYTHON` names
     another."""
     from pyspark.sql import SparkSession
 
+
     builder = SparkSession.builder.master("local[2]").appName("sverify")
-    conf = SPARK_CONF | LOCAL_CONF
+    conf = _pinned() | LOCAL_CONF
     if limit := os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip():
         conf["spark.driver.memory"] = driver_memory(limit)
     for k, v in conf.items():
@@ -97,21 +98,22 @@ def session() -> SparkSession:
 
 
 def check_pinned(spark: Any) -> None:
-    """Read `SPARK_CONF` back from `spark`, the session sverify started, and
+    """Read `sverify_spark._pinned` back from `spark`, the session sverify started, and
     refuse it where a setting did not take (#1130): `getOrCreate` hands back
     a session this process already had, whose settings may differ. A caller's
     session is checked when its run chooses a route (`routes.check_settings`).
 
     Raises:
-        EngineSettingsError: A setting of `SPARK_CONF` reads otherwise.
+        EngineSettingsError: One of the settings reads otherwise.
     """
     from sverify.errors import EngineSettingsError
+    from sverify_spark import _read_settings
 
-    found = {k: setting_of(k, spark.conf.get(k, None)) for k in SPARK_CONF}
+    want = _pinned()
     off = [
-        f"{k} is {v!r}, and sverify's session sets {SPARK_CONF[k]!r}"
-        for k, v in found.items()
-        if v is None or str(v).strip().lower() != SPARK_CONF[k].lower()
+        f"{k} is {v!r}, and sverify's session sets {want[k]!r}"
+        for k, v in _read_settings(list(want), spark).items()
+        if v is None or str(v).strip().lower() != want[k].lower()
     ]
     if off:
         raise EngineSettingsError(
