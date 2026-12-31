@@ -12,7 +12,7 @@ from typing import Any, cast
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
-from sverify.ibis_substrait._base import Exprs, exact, refuse_text, register, same_type
+from sverify.ibis_substrait._base import Exprs, exact, refuse_text, register, same_type, untyped
 from sverify.ibis_substrait.temporal import from_unix, wall_clock
 from sverify.plan_json import (
     Json,
@@ -139,7 +139,8 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
         # A constant from the text Ibis writes, and no cast of a float32 to itself. What
         # Ibis types a float32 may be a decimal in the plan: `ifelse(c, NULL, 0.1)`.
         j = x(op.arg, to)
-    elif same_type(op.arg.dtype, to):
+    elif same_type(op.arg.dtype, to) and same_type(exact(op.arg), to) and untyped(op.arg) is None:
+        # Not an element of a list of products, whose type `exact` doesn't know (#6753).
         j = x(op.arg)
     elif from_string := _from_varchar(x, op, try_, to):
         j = from_string

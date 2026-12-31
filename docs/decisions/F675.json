@@ -1,0 +1,14 @@
+{
+  "id": "F675",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6709: a grouping key, or an aggregate's or window function's argument, whose type the parser holds open (a NULL, a list or CASE of NULLs) is bound as a column in a projection below, so it keeps the type the plan states. The digest of such nodes of 0.13.0 moves and they are computed again once, on ruling 651's conditions. No form is left out for the sake of one recomputation. #6737: ruling 644 covers a list's integer elements. They are narrow where a source's list is passed through or the outermost expression is a cast to that list type, and int64 where anything else computes them, array_agg included. A run returns the report's type at every depth, by a checked conversion.",
+  "issues": [
+    6709,
+    6737
+  ],
+  "source": "fable-ruling-675-6709-6737-a-typed-null-key-recomputes-its-node-once-and-a-lists-integer-elements-follow-644.md",
+  "note": "Applies F573 (P2, Q1), F648, F651, F339, F114 and F644, whose sentence it extends to a list's elements, and amends none. It also accepts the recomputation of nodes that project an element of a list of NULLs, or such a list (#6591), with a row in the upgrading note. Amendment C: #6785 does the part on #6737. Sinks that 0.13.0 wrote with a list column go on and keep its stored type. A cast to the type a list already has isn't in the plan, an exception to F644; the lift names such a column (`Lifted.typed_lists`), and an Ibis step over one gives a BIGINT list."
+}

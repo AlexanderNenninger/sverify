@@ -2777,7 +2777,11 @@ class Group:
         runs: Any,
         done: list[StageRefresh],
     ) -> None:
-        """Read the sources, then refresh each node of `order`; its entry goes to `done`."""
+        """Note each sink's record, read the sources, then refresh each node of `order`; its
+        entry goes to `done`."""
+        for n in order:
+            if isinstance(n, _Stored):
+                n.sink._note()
         pins = _pins(order)
         if _start_over(order):
             for n in order:
@@ -2900,6 +2904,9 @@ def _write_quarantine(
     if before is not None and at == record and _quarantine.same_rows(before, rows):
         stage.aside_held = dict(held)
         return
+    sink = node.sink if isinstance(node, _Stored) else None
+    if sink is not None and sink._unread_plan(stage.view, sink.contract()) is not None:
+        return  # another job's by now: `_commit` raises, or this job's commit came before it
     if (why := _not_ours(node, target)) is not None:
         raise ValueError(
             f"{name}: the quarantine table can't go to {target.location}, which holds another "

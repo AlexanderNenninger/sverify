@@ -5,19 +5,22 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Iterable
+from datetime import datetime, timedelta
 from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
 
 pytest.importorskip("deltalake")
 
-from deltalake import DeltaTable
+from deltalake import DeltaTable, write_deltalake
 
-from sverify.io import DeltaSink, IcebergSink, Source, from_files, from_query
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, Source, from_files, from_query
 from sverify.nodes import SinkKept
 
 SCHEMA = pa.schema([("id", pa.int64())])
@@ -125,6 +128,56 @@ def test_an_app_id_that_comes_back_goes_on_from_the_last_record(lake, node):
         lake.add(i)
         lake.job(node, "out", app_id).refresh(audit=True)
         assert lake.rows("out") == _want(node, i)
+
+
+def test_a_delta_sinks_contract_is_of_the_rows_in_the_table(tmp_path):
+    """#5834: with this sink's own epoch, also where another `app_id` wrote last."""
+    lake = Lake(tmp_path, "from_query", "delta")
+    first, other = (lake.job(kept, "out", f"sverify:{a}") for a in "ab")
+    for i, job in enumerate([first, first, other], 1):
+        lake.add(i)
+        job.refresh()
+    mine, theirs = first.sink.contract(), other.sink.contract()
+    assert mine is not None and theirs is not None
+    assert (mine.sources, mine.epoch) == (theirs.sources, 2)
+    assert first.sink.contract(first.sink.source().latest()) == theirs
+    # The table has this job's state, so it writes nothing.
+    assert first.refresh(audit=True).nodes[-1].write.mode == "skipped"
+    assert lake.rows("out") == _want(kept, 3)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_final_buckets_of_another_app_stay(tmp_path, engine):
+    """The table's last record says which hours are final. This app's own, which a
+    fix of #5834 took instead, may have them open still: their delete would go on."""
+    samples, day = str(tmp_path / "samples"), datetime(2026, 11, 3)
+
+    class Samples(Lake):
+        def source(self) -> Any:
+            return DeltaSource(samples, name="t")
+
+    lake = Samples(tmp_path, "samples", "delta")
+
+    def add(hour: int) -> None:
+        ts = pa.array([day + timedelta(hours=hour)], pa.timestamp("us"))
+        write_deltalake(samples, pa.table({"ts": ts}), mode="append")
+
+    times = [_.ts >= datetime(2000, 1, 1), _.ts < datetime(2100, 1, 1)]
+
+    @sv.transform(requires={"t": [sv.arrives_within("ts", timedelta(hours=1)), *times]})
+    def hourly(t):
+        return t.group_by(b=t.ts.truncate("h")).aggregate(n=t.count())
+
+    add(1)
+    jobs = [lake.job(hourly, "out", f"sverify:{a}") for a in "ab"]
+    for job, hour in zip([*jobs, *jobs], [5, None, 9, None], strict=True):
+        job.refresh(engine=engine)
+        if hour is not None:
+            add(hour)
+    DeltaTable(samples).delete("ts < '2026-11-03 09:00:00'")
+    for job in jobs:
+        job.refresh(engine=engine)
+        assert sorted(r["b"].hour for r in lake.rows("out")) == [1, 5, 9]
 
 
 def test_rows_that_the_source_no_longer_returns_stay(tmp_path, table_format):
