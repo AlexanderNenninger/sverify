@@ -77,7 +77,7 @@ def _(mo):
 
     ## 1. Check the file before it merges
 
-    A pipeline lives in a file. The `sverify` command imports the file, so
+    A pipeline is defined in a file. The `sverify` command imports the file, so
     its module-level code runs, and proves each node the file builds and
     each transform that declares its input `schemas=`. A CI job or a
     pre-commit hook can then stop a change before it merges. This file
@@ -212,8 +212,8 @@ def _(mo):
     ## 3. Credentials by name
 
     A pipeline reads its lake with a token. The file names where the token
-    lives, and sverify reads the value only when it opens a table. The
-    token can live in:
+    is stored, and sverify reads the value only when it opens a table. The
+    token can be in:
 
     - an environment variable, `env:NAME`;
     - a mounted secret, `file:`;
@@ -252,9 +252,9 @@ def _(mo):
     the totals it read, and what holds of that version. OpenLineage is the
     standard for that. Airflow, Spark and dbt emit its events, and Marquez,
     DataHub and the cloud catalogs read them. A refresh with `lineage=`
-    emits a run per node. Each run of a stored node carries its contract
+    emits a run per node. Each run of a stored node includes its contract
     and the columns each output column comes from, where the plan exports
-    to Substrait; a node nothing stores has no output to carry them.
+    to Substrait. A node that isn't stored has no output to include them in.
 
     The payments are a Delta table with its change feed, and the node totals
     each merchant's payments:
@@ -311,7 +311,7 @@ def _(lake, sv):
 def _(mo):
     mo.md(r"""
     The events went to a file here. A URL sends them to Marquez or DataHub.
-    The run's output carries the `sverify_contract` facet, which holds each
+    The run's output has the `sverify_contract` facet, which holds each
     postcondition with its status and the proved plan, exported to
     Substrait. Finance's pipeline reads the events and takes the
     postconditions as its `requires`. Sverify proves them again from the
@@ -344,7 +344,7 @@ def _(mo):
     merchant and hour, so its state grows with every hour it has seen.
     `sv.arrives_within("ts", "PT1H")` in `requires` says that no row arrives
     more than an hour behind the latest one. The refresh's `retention` line
-    shows what that promise buys. The watermark is the latest `ts` seen
+    shows the effect of that promise. The watermark is the latest `ts` seen
     before the batch, minus an hour. An hour that ends at or before the watermark
     is final: no later batch changes it (`Retention.final_stable`). The node
     drops it from its state and keeps it in the sink:
@@ -402,7 +402,8 @@ def _(mo):
     mo.md(r"""
     Nothing was applied, so the closed hour finance reported on stays as it
     was. The message names the number of late rows, the watermark and the
-    promise they broke, and `rows` on the exception holds up to ten of them. In the morning, whoever is on call decides whether the source or
+    promise they broke, and `rows` on the exception holds up to ten of those
+    rows. In the morning, whoever is on call decides whether the source or
     the promise is wrong.
 
     ## What you got
@@ -410,8 +411,8 @@ def _(mo):
     You can now check a pipeline's file in CI and let `--fix` write the
     preconditions a proof needs. You can test a node on rows you chose and
     keep credentials out of every file and log. The next team gets a
-    contract it proves again, and a promise every batch is checked against
-    bounds a rollup's state.
+    contract it proves again. A promise, checked on every batch, bounds a
+    rollup's state.
 
     The next chapter, [Engines](?file=07_engines.py), runs one proved plan
     on DuckDB, Polars and Spark and shows what an engine's refusal tells
@@ -419,8 +420,8 @@ def _(mo):
     [guide](https://github.com/AlexanderNenninger/sverify/blob/main/docs/tasks.md)
     covers every feature in more detail.
     [How it works](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-it-works.md)
-    goes under the hood: the checker, the producers and engines, and what
-    is proved and what is trusted.
+    describes the checker, the producers and engines, and what is proved
+    and what is trusted.
     """)
     return
 

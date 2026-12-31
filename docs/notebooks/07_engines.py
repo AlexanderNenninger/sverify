@@ -56,7 +56,7 @@ def _(mo):
 
     Prove one query and run it on DuckDB, Polars and Spark. Write it as SQL
     for Spark and Snowflake, then ask an engine for something it can't run.
-    Each refusal names an exit, and you follow them.
+    Each refusal names an exit, and you follow it.
 
     ## 1. One query, proved once
 
@@ -137,7 +137,7 @@ def _(SPARK, con, display, mo, rollup):
 def _(mo, results):
     mo.md(f"""
     {"Both" if len(results) == 2 else "All three"} agree, and the plan didn't change between them. What differs
-    is how each engine reaches the proof:
+    is how the proof reaches each engine:
     """)
     return
 
@@ -157,7 +157,7 @@ def _(SPARK, mo):
     )
     mo.md(f"""
     DuckDB gives what the portable semantics gives, `exact`. {"Polars and Spark need a shim" if SPARK else "Polars needs a shim"}:
-    {_spark} writes the sum of no rows as NULL. Each shim carries its own
+    {_spark} writes the sum of no rows as NULL. Each shim has its own
     proof or test evidence, and the route says which.
 
     ## 3. The same plan as SQL

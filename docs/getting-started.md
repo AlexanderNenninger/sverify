@@ -193,10 +193,10 @@ The other fix is a rewrite under which no row needs the precondition. Put
 `on_inferred="warn"` or `"ignore"`, sverify assumes the inferred
 preconditions and checks them on the data, as it does declared ones.
 
-A guard before the operation in the same `AND` or `OR` counts too: sverify's
-frontends read `p AND q` so that `q` runs only where `p` is not FALSE, so
-`(qty != 0) & (total // qty > 1)` is proved without the precondition, as is a
-guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`.
+A guard before the operation in the same `AND` or `OR` counts too. Sverify's
+frontends read `p AND q` so that `q` runs only where `p` is not FALSE.
+`(qty != 0) & (total // qty > 1)` is therefore proved without the precondition, as
+is a guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`.
 `semantics="duckdb"` evaluates both operands, and the guard no longer counts
 ([errors under `AND` and `OR`](portable-semantics.md#null)).
 
@@ -273,7 +273,7 @@ print(tight.details())
 ```
 
 `floats="exact"` asks for the same bits, and the report lists the engines
-that give them on its `lenses:` line: for this mean, none.
+that give them on its `lenses:` line. For this mean there are none.
 
 Three helpers state what a postcondition observes:
 
@@ -348,9 +348,9 @@ every sink.
 `semantics="duckdb"` checks a plan under what DuckDB does, from its
 [characterization](https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html).
 A route to Polars then runs the checker's transfer check, proved in
-[proved-theorems.md](proved-theorems.md). The transfer check takes the proof
-across only where Polars's choices are within DuckDB's on every option the
-plan reads. Where they are not, it names the options and facts.
+[proved-theorems.md](proved-theorems.md). A proof passes the transfer check
+only where Polars's choices are within DuckDB's on every option the plan
+reads. Where they are not, the check names the options and facts.
 
 For example, `ROUND(x)` of a double reads the `rounding` option. DuckDB
 rounds halves away from zero
@@ -387,8 +387,8 @@ except RouteError as e:
 
 The transfer check fails on the comparison's zero and the division's
 options. A re-check would prove the plan again under Polars's profile, and
-the checker cannot do that yet. So the refusal names the portable semantics as the
-way: verified under it, the plan runs on Polars with the shim of step 4.
+the checker cannot do that yet. So the refusal tells you to verify under the portable
+semantics. A plan verified under it runs on Polars with the shim of step 4.
 [engine-profiles.md](engine-profiles.md) describes the profiles.
 `substrait-check --dependencies` lists a plan's options with each profile's
 choice.
@@ -468,8 +468,8 @@ the profile takes from Polars.
 `report.to_substrait()` returns the plan the checker proved, written for
 any conforming consumer of Substrait 0.106. Each call in the plan names its
 YAML's URN, its compound name and its output type. Each option the proof
-depends on is pinned at the portable profile's behaviour. The contract travels with
-the plan, and `sv.Report.from_substrait` proves it again. No theorem says
+depends on is pinned at the portable profile's behaviour. The written plan
+contains the contract, and `sv.Report.from_substrait` proves it again. No theorem says
 the written plan is the proved one, so this second proof, from the plan as
 written, is the check ([what is trusted](trusted-base.md);
 [#1484](https://github.com/AlexanderNenninger/sverify/issues/1484) tracks
@@ -514,13 +514,13 @@ except ExportError as e:
 
 * `"apply"`, the default, rewrites the plan so that every conforming
   consumer gives the portable profile's result.
-* `"annotate"` leaves the plan as written and ships the choice as an
+* `"annotate"` leaves the plan as written and records the choice as an
   assumption.
 * `"refuse"` refuses the export.
 
 
 [Exporting to Substrait](how-to-export.md#exporting-to-substrait) lists what
-the export carries.
+the export contains.
 
 ## Three complete jobs
 

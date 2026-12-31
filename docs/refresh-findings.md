@@ -14,8 +14,8 @@ half of convergence below; it is in the repository's history at `70599e49e`
 
 ## What the model found
 
-Four ways the protocol of sverify 0.7 put the sink in a state it did not
-record, and a verdict on [#889](https://github.com/AlexanderNenninger/sverify/issues/889). All are fixed.
+The model found four ways the protocol of sverify 0.7 put the sink in a state it
+did not record, and gave a verdict on [#889](https://github.com/AlexanderNenninger/sverify/issues/889). All are fixed.
 
 1. A change landed on a commit the writer did not compute it from ([#963](https://github.com/AlexanderNenninger/sverify/issues/963)).
    `Sink._commit` wrote the change since `_written` whenever the record had the
@@ -99,14 +99,14 @@ The theorems don't describe sverify in four cases:
 - Several sources whose versions can't be ordered between two jobs, because each
   job counts its own reads or writes (`from_frame`, `from_files`, `from_query`, a
   stored node whose sink can't be read back) or the caller gives the number
-  (`StaticSource`). `forward` doesn't speak of them either.
+  (`StaticSource`). `forward` doesn't cover them either.
 - A node that reads the clock, such as `CURRENT_DATE`. Each refresh computes
   it again and replaces its table, also at a source version that is already
   stored.
 - A restart that can't resume from the record. A durable source may no longer
   hold the changes since the record, nor its table at that version. A source
   that cannot restore may have other contents at its first read than the
-  record. The models resume in both cases. sverify computes the node again and
+  record. The models resume in both cases. Sverify computes the node again and
   replaces the table, and the report says `computed: could not resume from`.
 
 ## The one limit
