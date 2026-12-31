@@ -14,6 +14,7 @@ from sverify.conditions import Postcondition
 from sverify.counterexample import Counterexample
 from sverify.observation import Lenses
 from sverify.routes import Route
+from sverify.types import ConditionMeaning
 
 HERE = Path(__file__).resolve().parent
 SAVED = sorted((HERE / "formats").glob("*/report/*.json"))
@@ -47,6 +48,7 @@ POSTCONDITION = {
     "robust": True,
     "allowed": False,
     "without_assumed": True,
+    "meaning": ConditionMeaning(False, ("o",)),
     "depends": ("floats",),
     "approx": True,
     "nullable": ("x",),

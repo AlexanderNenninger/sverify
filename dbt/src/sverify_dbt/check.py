@@ -874,7 +874,7 @@ class _Checker:
         every option the plan reads has a basis, and the portable verdict of
         each condition is the engine's (the checker's `profileMeaning`).
         Where it leaves one open, the checker's verdict on each condition decides
-        (`Meaning.of`, F685), and without one the test is not proved."""
+        (`Postcondition.meaning`, F685), and without one the test is not proved."""
         if report.semantics == self.engine.semantics:
             return None
         opened = self._profile_open(report)
@@ -885,8 +885,7 @@ class _Checker:
             )
         if not opened:
             return None
-        rows = dict(zip(map(id, report.ensures), report.meaning.of(report.ensures), strict=True))
-        own = [rows[id(c)] for c in checked]
+        own = [c.meaning for c in checked]
         if all(r is not None and r.proved for r in own):
             return None
         reached = {o for r in own if r is not None for o in r.tainted_by}

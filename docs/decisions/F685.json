@@ -12,5 +12,5 @@
     "F641"
   ],
   "source": "fable-ruling-685-6507-a-test-is-proved-on-an-engine-by-its-own-conditions-rows-under-that-engines-table.md",
-  "note": "Applies F384, F579, F486, F631 (D2) and F641 (R5, R6). Amends F641 where it left every test of such a model unproved. `Meaning` carries both lists under the names of the checker's answer, and one reader serves them and DuckDB's own verdict. An order that reaches the whole plan, or a read the model of the engine doesn't cover, leaves every condition unproved in the checker's rows."
+  "note": "Applies F384, F579, F486, F631 (D2) and F641 (R5, R6). Amends F641 where it left every test of such a model unproved. Each `Postcondition` has its row of the checker's answer as `meaning`, paired once where the report is made, and one reader serves these and DuckDB's own verdict. An order that reaches the whole plan, or a read the model of the engine doesn't cover, leaves every condition unproved in the checker's rows."
 }

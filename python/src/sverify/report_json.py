@@ -357,6 +357,7 @@ def checked_json(c: Postcondition) -> Json:
             **({"open_measure": c._open_measure} if c._open_measure is not None else {}),
             **({"allowed": True} if c.allowed else {}),
             **({"without_assumed": True} if c.without_assumed else {}),
+            **({} if c.meaning is None else {"meaning": _condition_meaning_json(c.meaning)}),
             "checked": c.checked,
             **({"robust": True, "robust_on": list(c.robust_on)} if c.robust else {}),
             "ignores": list(c.ignores),
@@ -381,8 +382,10 @@ def checked_json(c: Postcondition) -> Json:
 def checked(d: Mapping[str, Any]) -> Postcondition:
     from sverify.conditions import Postcondition
     from sverify.counterexample import Counterexample
+    from sverify.report import ConditionMeaning
 
     p = d.get("properties") or {}
+    [own] = ConditionMeaning._rows({"rows": [m]}, "rows") if (m := p.get("meaning")) else [None]
     cx = p.get("counterexample")
     return Postcondition(
         p["label"],
@@ -413,6 +416,7 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
         _open_measure=p.get("open_measure"),
         allowed=p.get("allowed", False),
         without_assumed=p.get("without_assumed", False),
+        meaning=own,
         robust=p.get("robust", False),
         robust_on=tuple(p.get("robust_on", ())),
     )
@@ -430,11 +434,6 @@ def meaning_json(m: Meaning) -> Json:
         "verdict": m.verdict.value,
         "bases": dict(m.bases),
         "open": list(m.open),
-        **{
-            k: [_condition_meaning_json(r) for r in rows]
-            for k, rows in (("ensures", m.ensures), ("keys", m.keys))
-            if rows
-        },
         "any_value": list(m._any_value),
         "any_value_label": m._any_value_label,
         "portable_proved": m._portable,
@@ -450,15 +449,13 @@ def _condition_meaning_json(r: ConditionMeaning) -> Json:
 
 
 def meaning(d: Mapping[str, Any]) -> Meaning:
-    from sverify.report import ConditionMeaning, Meaning, Verdict
+    from sverify.report import Meaning, Verdict
 
     return Meaning(
         semantics=d["semantics"],
         verdict=Verdict(d["verdict"]),
         bases=dict(d.get("bases") or {}),
         open=tuple(d.get("open") or ()),
-        ensures=ConditionMeaning._rows(d, "ensures"),
-        keys=ConditionMeaning._rows(d, "keys"),
         _any_value=tuple(d.get("any_value") or ()),
         _any_value_label=d.get("any_value_label") or "",
         _portable=d.get("portable_proved"),

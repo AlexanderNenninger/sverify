@@ -185,12 +185,14 @@ UnprovedReason = Literal[
 @dataclass(frozen=True)
 class ConditionMeaning:
     """The verdict on one postcondition under an engine's own profile
-    (`Meaning.ensures`, `Meaning.keys`)."""
+    (`Postcondition.meaning`)."""
 
     proved: bool
     """It holds in every result the engine's profile allows: no option that the profile
-    leaves open can move a column it reads, or the rows. Says nothing where the engine
-    raises, since there is no result."""
+    leaves open can move a column it reads, or the rows. Never true where the
+    postcondition isn't `proved`. It counts on the report's assumed checks (`Report.assumed`)
+    unless `without_assumed`, and says nothing where the engine raises, since there is no
+    result."""
     tainted_by: tuple[str, ...] = ()
     """Where the portable semantics proves it and the profile does not: the open options
     that reach it. Empty where the checker names none, such as for an open sort order,
@@ -254,11 +256,6 @@ class Meaning:
     open: tuple[str, ...]
     """The options where the profile allows more and no reason applies: each
     leaves the postconditions it can reach unproved under the profile."""
-    ensures: tuple[ConditionMeaning, ...] = field(default=(), repr=False)
-    """The verdict under the profile on each postcondition that is a condition on a row, in
-    the order of `Report.ensures`. `of` finds the one of a given postcondition."""
-    keys: tuple[ConditionMeaning, ...] = field(default=(), repr=False)
-    """The same for each `unique` postcondition."""
     _any_value: tuple[str, ...] = field(default=(), repr=False)
     """The open options whose every call is any value under the profile (ruling 295 W)."""
     _any_value_label: str = field(default="", repr=False)
@@ -283,36 +280,10 @@ class Meaning:
             else Verdict.PROVED,
             bases={o["option"]: o["basis"] for o in opts if o.get("basis")},
             open=tuple(dict.fromkeys(o["option"] for o in opts if not o.get("basis"))),
-            ensures=ConditionMeaning._rows(j, "ensures"),
-            keys=ConditionMeaning._rows(j, "keys"),
             _any_value=tuple(dict.fromkeys(o["option"] for o in opts if o.get("open_scope"))),
             _any_value_label=next((o["open_scope"] for o in opts if o.get("open_scope")), ""),
             _portable=j.get("portable"),
         )
-
-    def of(self, ensures: Sequence[Postcondition]) -> list[ConditionMeaning | None]:
-        """The verdict under the profile on each of `ensures`, all of `Report.ensures`.
-        None where there is none: for a condition on the table other than `unique`, and for
-        every one in a report without these verdicts, or without the conditions as they
-        were given (a report read back from JSON)."""
-        from sverify.conditions import TableCondition, Unique
-
-        rows = [c for c in ensures if not isinstance(c.condition, TableCondition)]
-        keys = [c for c in ensures if isinstance(c.condition, Unique)]
-        if any(c.condition is None for c in ensures) or (len(rows), len(keys)) != (
-            len(self.ensures),
-            len(self.keys),
-        ):
-            return [None] * len(ensures)
-        row, key = iter(self.ensures), iter(self.keys)
-        return [
-            next(key)
-            if isinstance(c.condition, Unique)
-            else None
-            if isinstance(c.condition, TableCondition)
-            else next(row)
-            for c in ensures
-        ]
 
     def line(self) -> str:
         """The verdict in one line."""
@@ -3199,9 +3170,16 @@ class Report:
         portable verdict beside an engine's own still counts as proved a
         postcondition that only the engine's options leave open, and passes over
         a runtime error of the engine alone. An error only the portable profile
-        has is not listed (ruling 451)."""
+        has is not listed (ruling 451). A postcondition the report takes back, as where its
+        proof needs a precondition nobody stated, is taken back under the profile too."""
         if (m := self.meaning) is None:
             return
+        self.ensures = [
+            replace(c, meaning=replace(c.meaning, proved=False, without_assumed=False))
+            if c.meaning is not None and not c.proved
+            else c
+            for c in self.ensures
+        ]
         own = m.verdict if self._proved else Verdict.UNPROVED
         portable = m._portable and (
             not self.needs

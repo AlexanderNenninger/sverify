@@ -316,10 +316,7 @@ def test_each_test_has_the_checkers_verdict_under_sparks_profile(
         counterexamples=0,
     )
     assert report.meaning is not None
-    own = report.meaning.of(report.ensures)
-    rows = [
-        c.portable and r is not None and r.proved for c, r in zip(report.ensures, own, strict=True)
-    ]
+    rows = [c.portable and c.meaning is not None and c.meaning.proved for c in report.ensures]
     assert dict(zip(names, rows, strict=True)) == {
         t.name: t.status == "proved" for t in totals.tests
     }

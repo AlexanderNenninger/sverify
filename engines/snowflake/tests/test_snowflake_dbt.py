@@ -733,7 +733,7 @@ def test_the_tests_have_the_checkers_verdicts(tmp_path: Path) -> None:
             counterexamples=0,
         )
         assert r.meaning is not None and r.meaning.open and all(c.portable for c in r.ensures)
-        rows = [m is not None and m.proved for m in r.meaning.of(r.ensures)]
+        rows = [c.meaning is not None and c.meaning.proved for c in r.ensures]
         assert rows == [t.status == "proved" for t in stg.tests] == [proved] * 2
 
 

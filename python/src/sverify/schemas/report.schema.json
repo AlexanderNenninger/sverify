@@ -544,8 +544,6 @@
         "verdict": {"description": "The verdict under that profile, as the report's verdict is written.", "enum": ["proved", "proved_with_checks", "unproved"]},
         "bases": {"description": "Each option where the profile allows more than the portable semantics, with why it does not change the verdict.", "type": "object", "additionalProperties": {"type": "string"}},
         "open": {"description": "The options where the profile allows more and no basis applies.", "type": "array", "items": {"type": "string"}},
-        "ensures": {"description": "The verdict under the profile on each postcondition that is a condition on a row, in the order of the report's.", "type": "array", "items": {"$ref": "#/$defs/condition_meaning"}},
-        "keys": {"description": "The same for each unique postcondition.", "type": "array", "items": {"$ref": "#/$defs/condition_meaning"}},
         "any_value": {"description": "The open options whose every call is any value under the profile.", "type": "array", "items": {"type": "string"}},
         "any_value_label": {"description": "How the report names any_value.", "type": "string"},
         "portable_proved": {"description": "Whether the portable profile proves the contract, where this is the report's own (semantics \"duckdb\"); null otherwise.", "type": ["boolean", "null"]}
@@ -648,6 +646,10 @@
                 "without_assumed": {
                   "description": "It holds whatever happens at the report's assumed issues, under the engine's own semantics (Postcondition.without_assumed). Absent: false.",
                   "type": "boolean"
+                },
+                "meaning": {
+                  "description": "The verdict on this condition under the engine's own profile (Postcondition.meaning). Absent: the report has none for it.",
+                  "$ref": "#/$defs/condition_meaning"
                 },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",
