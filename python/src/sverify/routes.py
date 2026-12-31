@@ -614,8 +614,11 @@ def profiles() -> dict[str, EngineProfile]:
     # `_checker._options` refused an engine profile without versions (#4993).
     for name, p in (_options_json().get("profiles") or {}).items():
         if p.get("engine"):
-            # A package's own checker lists its profile too; the range is the record's.
-            stated = out[name].version_range if name in out else None
+            # A package's own checker lists its profile too, and there the record states the
+            # range; a manifest states its own (#6842).
+            stated = tuple(p["version_range"]) if p.get("version_range") else None
+            if stated is None and name in out:
+                stated = out[name].version_range
             out[name] = EngineProfile(p["engine"], tuple(p["versions"]), stated)
     return out
 

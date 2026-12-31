@@ -28,11 +28,17 @@ import pytest
 
 import sverify as sv
 import sverify.engines
-from sverify import _checker, _lean_tables, _manifests, _plugins, routes
+from sverify import _checker, _lean_tables, _manifests, _plugins, _support, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
 from sverify.engine import engine_plan, written_plan
-from sverify.errors import PluginConflictError, UnsupportedError
+from sverify.errors import (
+    EngineVersionError,
+    EngineVersionWarning,
+    PluginConflictError,
+    UnsupportedError,
+)
+from sverify.ibis_substrait import to_substrait_json
 from sverify.sql.core import to_sql
 
 T = ibis.table({"id": "int64", "x": "int64"}, name="t")
@@ -106,6 +112,47 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert _plugins.plugins()["sparky"].engine == "sparky"
     # sverify's own engines answer as before.
     assert sv.verify(T.select("id")).verdict == "proved"
+
+
+def test_a_function_the_manifest_refuses_is_refused(engines) -> None:
+    """#6842: with the manifest's reason, for a scalar function and an aggregate."""
+    manifest = _copy("duckdb", "mydb")
+    manifest["functions"]["refused"] = [["add", "it adds in decimals"], ["sum", "it rounds"]]
+    engines(mydb=_sealed(manifest))
+    for query, why in ((T.mutate(y=T.x + 1), "in decimals"), (T.agg(s=T.x.sum()), "it rounds")):
+        with pytest.raises(UnsupportedError, match=why):
+            plan = json.loads(written_plan(to_substrait_json(query)))
+            _support.check(plan, "mydb", UnsupportedError)
+    assert _support.supported("multiply", "mydb") and not _support.supported("add", "mydb")
+
+
+def test_a_refused_function_sverify_does_not_know_is_named(engines) -> None:
+    manifest = _copy("polars", "mydb")
+    manifest["functions"]["refused"] = [["ad", "misspelt"]]
+    engines(mydb=_sealed(manifest))
+    with pytest.raises(PluginConflictError, match="lists the function 'ad', which sverify"):
+        _checker.engine_entry(_plugins.plugins()["mydb"])
+
+
+@pytest.mark.parametrize(
+    ("version", "outcome"), [("1.2.3", None), ("1.2.9", "warns"), ("1.3", "refused")]
+)
+def test_the_manifests_version_range_decides_which_versions_run(engines, version, outcome) -> None:
+    """#6842: 1.3 is another minor, and the range ends there."""
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"versions": ["1.2.3"], "version_range": ["1.0", "1.3"]}
+    engines(mydb=_sealed(manifest))
+    if outcome == "refused":
+        with pytest.raises(EngineVersionError, match=r">=1\.0,<1\.3"):
+            routes.check_version("mydb", version)
+    elif outcome == "warns":
+        with pytest.warns(EngineVersionWarning, match="1.2.9"):
+            assert routes.check_version("mydb", version)
+    else:
+        assert routes.check_version("mydb", version) is None
+    if outcome is None:  # below the probed minor, and inside the range
+        with pytest.warns(EngineVersionWarning):
+            routes.check_version("mydb", "1.1")
 
 
 def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
