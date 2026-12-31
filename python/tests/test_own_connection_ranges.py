@@ -206,3 +206,99 @@ def test_no_warning_where_the_sum_is_proved_or_sverify_runs_it():
     con.put("n", n.to_pyarrow())
     total(con.table("n"))
     total(ibis.table({"id": "int64", "x": "int64"}, name="n"))
+
+
+PAST = 9223372036854775807
+
+
+def wide():
+    con = ibis.duckdb.connect()
+    con.raw_sql(
+        f"CREATE TABLE w AS SELECT 1::BIGINT AS id, {PAST}::BIGINT AS x, 7::INT AS i,"
+        f" 6{'0' * 37}::HUGEINT AS h, DATE '9999-12-31' AS d FROM range(2)"
+    )
+    return con.table("w")
+
+
+@sv.transform(ensures=[f"s IS NULL OR s <= {PAST}"])
+def capped(t):
+    return t.select("s")
+
+
+@sv.transform()
+def summed(t):
+    return t.group_by("id").aggregate(s=t.x.sum())
+
+
+@pytest.mark.filterwarnings("ignore::sverify.errors.SverifyWarning")
+@pytest.mark.parametrize("through", ["an argument", "a transform"])
+def test_a_computed_sum_past_its_type_is_refused(through):
+    """#6898: DuckDB computes the SUM as a HUGEINT, and the proof takes 64 bits from its type."""
+    w = wide()
+    arg = summed(w) if through == "a transform" else w.group_by("id").aggregate(s=w.x.sum())
+    with pytest.raises(UnsupportedError, match="s is computed .* int64 .*18446744073709551614"):
+        capped(arg)
+
+
+def test_a_condition_on_the_transforms_own_sum_is_not_proved():
+    @sv.transform(ensures=[f"s IS NULL OR s <= {PAST}"])
+    def own(t):
+        return t.group_by("id").aggregate(s=t.x.sum())
+
+    with pytest.raises(sv.errors.VerificationError):
+        own(wide())
+
+
+@sv.transform()
+def only_s(t):
+    return t.select("s")
+
+
+def test_a_computed_decimal_past_its_digits_is_refused():
+    w = wide()
+    with pytest.raises(UnsupportedError, match=r"s is computed .*decimal\(38, 0\).*1\.2e\+38"):
+        only_s(w.group_by("id").aggregate(s=w.h.sum()))
+
+
+def test_a_computed_date_past_9999_is_refused():
+    w = wide()
+    with pytest.raises(sv.errors.SverifyError, match="9999-12-31"):
+        only_s(w.mutate(s=w.d + ibis.interval(days=1)))
+
+
+def test_a_computed_argument_inside_its_types_runs():
+    w = wide()
+    groups = w.group_by("id")
+    only_s(groups.aggregate(s=w.i.sum(), unused=w.h.sum()))
+    only_s(groups.aggregate(s=w.i.collect()))
+    only_s(w.mutate(s=w.i * 2))
+
+
+def test_check_requires_false_skips_a_computed_argument():
+    @sv.transform(check_requires=False)
+    def keep(t):
+        return t.select("s")
+
+    w = wide()
+    keep(w.group_by("id").aggregate(s=w.x.sum()))
+
+
+def test_a_stored_bigint_is_not_counted(monkeypatch):
+    """The engine's type holds it, also under a filter."""
+    asked = []
+    real = sv.engine.check_values_there
+
+    def spy(table, columns, computed=None):
+        asked.append(computed)
+        real(table, columns, computed)
+
+    monkeypatch.setattr("sverify.contracts.check_values_there", spy)
+
+    @sv.transform()
+    def keep(t):
+        return t.select("id", "x")
+
+    w = wide()
+    keep(w)
+    keep(w.filter(w.i > 1))
+    assert asked and all(c is None for c in asked)

@@ -1332,33 +1332,43 @@ def _check_digits(table: pa.Table) -> None:
         raise _digits_error(name, count, column.filter(bad)[0].as_py())
 
 
-def check_values_there(table: ir.Table, columns: Collection[str]) -> None:
+def check_values_there(
+    table: ir.Table, columns: Collection[str], computed: Mapping[str, dt.DataType] | None = None
+) -> None:
     """`check_values` for the `columns` of a table on an Ibis backend of the
     caller's, counted there: one query for the table, and one for each list
     in it, whose elements are read as rows of their own. A map is a leaf, and a
     time-zoned timestamp gets no range (`typeEnv`).
 
+    With `computed`, each column's type in the proof, the `table` is a query. No stored type
+    holds its values, so integers and decimals are counted against their types too: DuckDB
+    computes the `SUM` of a `BIGINT` as a `HUGEINT`.
+
     Raises:
         UnsupportedError: A value lies outside, or the backend has no form
             for the check.
     """
-    todo: list[tuple[ir.Table, list[tuple[str, Any]]]] = [(table, [(c, table[c]) for c in columns])]
+    todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType]]]] = [
+        (table, [(c, table[c], (computed or {}).get(c, table[c].type())) for c in columns])
+    ]
     text = ibis.get_backend(table).name == "sqlite"
     while todo:
         rows, values = todo.pop(0)
         asked: list[tuple[str, str, Any]] = []
         measures: dict[str, Any] = {}
         while values:
-            name, x = values.pop(0)
-            t = x.type()
+            name, x, t = values.pop(0)
             if t.is_struct():
-                values += [(f"{name}.{f}", x[f]) for f in t.names]
+                values += [(f"{name}.{f}", x[f], t[f]) for f in t.names]  # type: ignore[attr-defined]
             elif t.is_array():
-                if _ranged_type(t):
+                if _ranged_type(t, computed is not None):
                     items = rows.select(x=x.unnest())
-                    todo.append((items, [(f"{name}[]", items.x)]))
-            elif what := _ranged_type(t):
-                bad, shown = _outside_there(x, what, text=text)
+                    todo.append((items, [(f"{name}[]", items.x, t.value_type)]))  # type: ignore[attr-defined]
+            elif what := _ranged_type(t, computed is not None):
+                if what == "numbers":
+                    bad, shown = _outside_type(x, t)
+                else:
+                    bad, shown = _outside_there(x, what, text=text)
                 measures[f"n{len(asked)}"] = rows.count(where=bad)
                 measures[f"x{len(asked)}"] = shown.min(where=bad)
                 asked.append((name, what, t))
@@ -1371,23 +1381,36 @@ def check_values_there(table: ir.Table, columns: Collection[str]) -> None:
                 f"sverify could not check on {ibis.get_backend(table).name} that "
                 f"{', '.join(f'{name} ({kind})' for name, _, kind in asked)} "
                 "lies in the range its proof takes from the type: "
-                "dates and timestamps in 0001–9999, whole numbers of at most 38 digits "
+                "dates and timestamps in 0001–9999, whole numbers of at most 38 digits"
+                f"{', a computed number within its type' if computed is not None else ''} "
                 f"({e}). Leave the column out, or read the table into sverify.connect()"
             ) from e
-        for i, (name, what, _) in enumerate(asked):
+        for i, (name, what, kind) in enumerate(asked):
             if count := found[f"n{i}"][0].as_py():
                 example = found[f"x{i}"][0].as_py()
+                if what == "numbers":
+                    raise UnsupportedError(
+                        f"{name} is computed and has the type {kind} in the proof, and "
+                        f"{count} of its values lie outside that type's range, e.g. {example}: "
+                        f"{ibis.get_backend(table).name} computes in a wider one. If {name} is a "
+                        "SUM, it probably passes its type: bound the values it adds up, or cast "
+                        "them to a double"
+                    )
                 if what == "integers":
                     raise _digits_error(name, count, example)
                 raise _calendar_error(name, what, count, example)
 
 
-def _ranged_type(t: dt.DataType) -> str | None:
-    """`_ranged` for an Ibis type; of a list or a struct, whether it holds such a type."""
+def _ranged_type(t: dt.DataType, computed: bool = False) -> str | None:
+    """`_ranged` for an Ibis type; of a list or a struct, whether it holds such a type. Where
+    the value is `computed`, "numbers" for every integer and decimal."""
     if t.is_array():
-        return _ranged_type(t.value_type)  # type: ignore[attr-defined]
+        return _ranged_type(t.value_type, computed)  # type: ignore[attr-defined]
     if t.is_struct():
-        return next(filter(None, map(_ranged_type, t.types)), None)  # type: ignore[attr-defined]
+        found = (_ranged_type(f, computed) for f in t.types)  # type: ignore[attr-defined]
+        return next(filter(None, found), None)
+    if computed and (t.is_integer() or t.is_decimal() and t.precision):  # type: ignore[attr-defined]
+        return "numbers"
     if t.is_date():
         return "dates"
     if isinstance(t, dt.Timestamp):
@@ -1418,6 +1441,20 @@ def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
     x = x.cast("timestamp(6)")
     return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown
+
+
+def _outside_type(x: Any, t: dt.DataType) -> tuple[Any, Any]:
+    """`_outside_there` for a computed number and its type `t` in the proof: an integer's
+    bounds, or a decimal's digits before the point."""
+    shown = x.cast("string")
+    if t.is_integer():
+        return (x < t.bounds.lower) | (x > t.bounds.upper), shown  # type: ignore[attr-defined]
+    whole = t.precision - (t.scale or 0)  # type: ignore[attr-defined]
+    # As in `_outside_there`: a double decides, and the digits where it is the limit itself.
+    size, limit = x.cast("float64").abs(), float(10**whole)
+    digits = shown.replace("-", "").split(".")[0].length()
+    outside = (size > limit) | ibis.ifelse(size == limit, digits > whole, False)
+    return outside, x.cast("float64").cast("string")
 
 
 def _field(i: int) -> Any:

@@ -3798,6 +3798,8 @@ class _Abstraction:
     replaced: tuple[Node, ...] = ()
     """The operations replaced by placeholder tables, also one that `body`
     doesn't seem to read: a step in SQL may."""
+    names: dict[str, Node] = field(default_factory=dict)
+    """The operation behind each placeholder table that `body` reads."""
     ranges: dict[str, dict[str, tuple[int, int]]] = field(default_factory=dict)
     """`Provenance.ranges` of the contracted results, by placeholder."""
 
@@ -3868,6 +3870,7 @@ def _abstract(
     body: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
     used = set(leaf_tables(body))
     out = _Abstraction(body, {}, {}, [], replaced=tuple(placeholders))
+    out.names = {name: op for op, (name, _) in placeholders.items() if name in used}
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
@@ -4201,14 +4204,42 @@ class ContractedTransform:
         outside the range that the proof takes from its column's type (#6890, ruling 686
         C5): the read's check of an `sverify.connect()` table (`check_values`), of the
         columns that the plan or a condition mentions."""
-        from sverify.ibis_substrait.prune import EVERYTHING
+        if tables := _callers_tables(body):
+            mentioned = _mentioning(body, requires, ensures)
+            for table in tables:
+                check_values_there(table, [c for c in table.columns if mentioned(c)])
 
-        names: set[str] | None = None
-        for table in _callers_tables(body):
-            if names is None:
-                names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
-            every = EVERYTHING in names
-            check_values_there(table, [c for c in table.columns if every or c.casefold() in names])
+    def _check_computed(
+        self,
+        result: ir.Table,
+        abstraction: _Abstraction,
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition],
+    ) -> None:
+        """`_check_ranges` for the inputs of `result` that are queries on such a backend: the
+        columns they compute, against the types that the proof gives their placeholder tables
+        (#6898, ruling 686 F)."""
+        queries = {
+            name: op
+            for name, op in abstraction.names.items()
+            if is_bound(query := op.to_expr()) and _callers_tables(query)  # type: ignore[attr-defined]
+        }
+        if not queries:
+            return
+        # A placeholder gives each of its columns the proof's type, used or not: the names are
+        # read over plain tables in its place.
+        plain: dict[Node, Node] = {
+            op: ops.UnboundTable(name=name, schema=op.schema)  # type: ignore[attr-defined]
+            for name, op in abstraction.names.items()
+        }
+        mentioned = _mentioning(result.op().replace(plain).to_expr(), requires, ensures)
+        types = leaf_tables(abstraction.body)
+        for name, op in queries.items():
+            query = op.to_expr()  # type: ignore[attr-defined]
+            # A table's own column is checked there.
+            computed = [c for c in query.columns if mentioned(c) and _read_type(op, c) is None]
+            if computed:
+                check_values_there(query, computed, {c: types[name][c] for c in computed})
 
     def _warn_assumed(self, value: ir.Table, report: Report, stacklevel: int) -> None:
         """Warn where `report` assumes that a sum fits or a double stays finite, and `value`
@@ -4634,6 +4665,7 @@ class ContractedTransform:
         )
         if self.check_requires:
             self._check_ranges(abstraction.body, assumptions, ensures)
+            self._check_computed(result, abstraction, assumptions, ensures)
         # The bound inputs' preconditions, checked on the data by the plans the
         # checker read, so after the proof, and before an unproved proof
         # raises: data that breaks one is still the error (ruling 482, H2).
@@ -4780,6 +4812,16 @@ def _marked_checked(report: Report) -> Report:
     marked as checked on data."""
     ensures = [c if report._holds(c) else replace(c, checked=True) for c in report.ensures]
     return replace(report, ensures=ensures)
+
+
+def _mentioning(
+    body: ir.Table, requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Condition]
+) -> Callable[[str], bool]:
+    """Whether a column's name is one that `body` or a condition mentions (`_mentioned_names`)."""
+    from sverify.ibis_substrait.prune import EVERYTHING
+
+    names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
+    return lambda column: EVERYTHING in names or column.casefold() in names
 
 
 def _callers_tables(expr: ir.Table) -> list[ir.Table]:
