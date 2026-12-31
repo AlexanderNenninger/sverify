@@ -142,6 +142,14 @@ class _Checker:
         self.incomplete: dict[str, dict[str, str]] = {}
         """Per relation, its columns whose type the project states without the digits
         sverify needs (`NUMBER`), each with that type."""
+        self.precision: dict[str, dict[str, str]] = {}
+        """Per source, the timestamp columns read at the precision its YAML states, each with
+        that type: nothing else says that they hold no finer digits (F684)."""
+        self.written: dict[tuple[str, str], str] = {}
+        """The name of such a column, by its source and the engine's name, as SQL writes it."""
+        self.too_fine: dict[str, dict[str, tuple[str, str]]] = {}
+        """Per source, the timestamp columns whose type in catalog.json is finer than the one
+        its YAML states: the catalog's type and the YAML's."""
         self.converted: dict[str, str] = {}
         """Per model, why its contract's table may hold other values than its SELECT."""
         self.older: dict[str, list[Relation]] = {}
@@ -348,7 +356,8 @@ class _Checker:
         """The column types the project states of `r`, by the engine's column names. A type
         catalog.json gives without its digits (`NUMBER`) states no scale, so the YAML's
         stands for it, where that is complete. A seed that each build makes anew has the
-        types of its `column_types`, whatever table the catalog describes."""
+        types of its `column_types`, whatever table the catalog describes. A source's
+        timestamp is read at the YAML's precision where the catalog gives none (F684)."""
         if r.resource_type == "seed" and self._made_anew(r):
             r = dataclasses.replace(r, catalog=None)
         types = r.declared_types()
@@ -361,8 +370,82 @@ class _Checker:
             if c not in (r.catalog or {}):  # the YAML's name, or a CSV header's
                 c = self.engine.name(c, quoted=col is not None and col.quoted)
             out[c] = self.engine.complete(t, col.data_type if col else None)
+            if r.resource_type == "source" and col is not None and col.data_type:
+                out[c] = self._at_precision(r, c, out[c], col)
         self.incomplete[r.unique_id] = {c: t for c, t in out.items() if self.engine.incomplete(t)}
         return out
+
+    def _at_precision(self, r: Relation, c: str, t: str, col: Column) -> str:
+        """The type of the column `c` of the source `r`, `col` in its YAML: `t`, the catalog's
+        or the YAML's own, or the YAML's where that states six digits or fewer of a timestamp
+        whose precision the catalog leaves out."""
+        declared = col.data_type or ""
+        digits = self.engine.precision(declared)
+        if digits is None or digits > 6:
+            return t
+        listed = self.engine.precision(t)
+        if listed is not None and listed > digits:
+            self.too_fine.setdefault(r.unique_id, {})[c] = (t, declared)
+        if self.engine.listed_bare(t) or t == declared:
+            self.precision.setdefault(r.unique_id, {})[c] = declared
+            self.written[r.unique_id, c] = mapping.ident(c) if col.quoted else col.name
+            return declared
+        return t
+
+    def _rests_on_precision(self, inputs: list[Relation], tree: Any) -> list[str]:
+        """A note on each source of `inputs` whose timestamps the model reads at the YAML's
+        precision, with the test that checks it: the proofs are wrong where such a column
+        holds finer digits (F684). None on a column that has the test."""
+        notes = []
+        for r in inputs:
+            columns = _used(tree, self.precision.get(r.unique_id, {}), self.engine.name)
+            tested = [
+                c
+                for t in self.tests_by.get(r.unique_id, [])
+                if t.blocks
+                if (c := self._precision_tested(t))
+            ]
+            for c in columns:
+                if c in tested:
+                    continue
+                name = self.written[r.unique_id, c]
+                notes.append(
+                    f"it assumes that {name} of {r.ref} has no digits finer than a microsecond, "
+                    f"as its YAML says ({self.precision[r.unique_id][c]}). If it has, a proof "
+                    "that compares, joins or groups on it is wrong. This test on the column "
+                    f"checks it: {_precision_test(name)}"
+                )
+        return notes
+
+    def _precision_tested(self, t: Test) -> str | None:
+        """The column of a source whose precision the test `t` checks, as `_precision_test`
+        writes it; None for another test."""
+        if t.kind != "dbt_utils.expression_is_true" or t.where is not None or t.on is None:
+            return None
+        written = _squeezed(str(t.kwargs.get("expression", "")))
+        for c in self.precision.get(t.on, {}):
+            name = self.written[t.on, c]
+            if (t.column or "").strip('"').lower() == name.strip('"').lower() and (
+                written == _squeezed(_precision_condition(name))
+            ):
+                return c
+        return None
+
+    def _finer(self, inputs: list[Relation], tree: Any) -> str | None:
+        """Why a model isn't checked that uses a source's timestamp whose precision is finer
+        in catalog.json than in the YAML."""
+        for r in inputs:
+            finer = self.too_fine.get(r.unique_id, {})
+            if used := _used(tree, finer, self.engine.name):
+                listed = ", ".join(
+                    f"{c} is {finer[c][0]} in target/catalog.json and {finer[c][1]} in its YAML"
+                    for c in used
+                )
+                return (
+                    f"sverify cannot check it: of {r.ref}, {listed}. The table may hold "
+                    "finer digits than the YAML says; write the table's type in the YAML"
+                )
+        return None
 
     def _cast_to(self, m: Relation, res: ModelResult) -> dict[str, str | None] | None:
         """The types of an enforced contract dbt creates `m`'s table with, by the model's
@@ -484,6 +567,8 @@ class _Checker:
                         else "not proved"
                     )
                     skipped.append(f"{r.ref}: {t.short} (severity {sev}, {why})")
+                    continue
+                if self._precision_tested(t):  # what the column's type says (F684)
                     continue
                 got = mapping.test_conditions(
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
@@ -611,6 +696,9 @@ class _Checker:
                     f"{r.ref} has the column types {self.engine.title} reads from "
                     f"{r.relation_name}, since its YAML gives none"
                 )
+        if why := self._finer(inputs, tree):
+            return self._refuse(res, m, why)
+        res.notes += self._rests_on_precision(inputs, tree)
         try:
             res.sql = _rewrite(
                 m.compiled_code,
@@ -1227,6 +1315,30 @@ def _older_types(
         )
     notes[-1] = ". ".join([notes[-1], *ends])
     return notes
+
+
+def _used(tree: Any, columns: Iterable[str], fold: Callable[..., str]) -> list[str]:
+    """The `columns` of a table that the query `tree` may use: those it names, or all of them
+    where it has a `*`, but for `COUNT(*)`. `fold` gives a name's spelling in the engine."""
+    if any(not isinstance(s.parent, sg.exp.Count) for s in tree.find_all(sg.exp.Star)):
+        return list(columns)
+    named = {fold(c.name, quoted=c.this.args.get("quoted")) for c in tree.find_all(sg.exp.Column)}
+    return [c for c in columns if c in named]
+
+
+def _precision_condition(column: str) -> str:
+    """The condition of `_precision_test`, after the column's name. A cast to fewer digits
+    cuts, so the two are equal only where the value has no finer ones."""
+    return f"= cast({column} as timestamp_ntz(6))"
+
+
+def _precision_test(column: str) -> str:
+    """The YAML of the test that a timestamp has no digits finer than a microsecond."""
+    return mapping.dbt_test(column, None, None, _precision_condition(column))
+
+
+def _squeezed(text: str) -> str:
+    return "".join(text.split()).lower()
 
 
 def _writers(relations: Iterable[Relation], dialect: str) -> dict[str, Relation]:
