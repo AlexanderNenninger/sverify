@@ -108,6 +108,25 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert sv.verify(T.select("id")).verdict == "proved"
 
 
+def test_a_refused_manifest_stops_no_plan_of_another_engine(tmp_path, install_plugins) -> None:
+    """#6843: `verify` asked for a verdict on every engine a portable plan can run on."""
+    edited = _copy("polars", "mydb")
+    edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
+    records = []
+    for engine, manifest in {"mydb": edited, "sparky": _copy("spark", "sparky")}.items():
+        _write(tmp_path / engine, manifest)
+        record = _record(engine, tmp_path / engine)
+        assert record.profile is not None
+        profile = replace(record.profile, translation="its lowering")
+        records.append((engine, replace(record, profile=profile)))
+    install_plugins(*records)
+    report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100])
+    assert report.verdict == "proved"
+    assert report.route("sparky").taken == "translated"
+    with pytest.raises(PluginConflictError, match=r"engine 'mydb' .* refused: header\.seal: "):
+        report.route("mydb")
+
+
 def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
     """#5018: each loaded engine's package and seal, which a report read back keeps."""
     query = T.mutate(y=T.x + 1)
