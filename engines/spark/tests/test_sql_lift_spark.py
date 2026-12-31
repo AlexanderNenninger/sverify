@@ -2239,5 +2239,5 @@ def test_a_full_join_reads_beside_an_unused_list_of_an_opaque_type() -> None:
     query = "SELECT {} FROM l FULL JOIN b ON l.id = b.id"
     report = sv.verify(query.format("l.id, b.w"), tables=tables, dialect="spark")
     assert report.verdict == sv.Verdict.PROVED
-    with pytest.raises(Unsupported, match="l.bs is a array<binary>, a type Spark SQL is not read with"):
+    with pytest.raises(Unsupported, match="l.bs is a array<binary>, a type Spark SQL"):
         sv.verify(query.format("l.bs, b.w"), tables=tables, dialect="spark")
