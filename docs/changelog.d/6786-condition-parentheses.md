@@ -7,3 +7,5 @@ conditions concerned have a `~` before an arithmetic operator or over `&` and `|
 `>=`, or an `identical_to`, `isin` or `between` beside another comparison. They were wrong in a check on a table of your
 own Ibis backend, in the rows a quarantine takes, and in the text that sinks, `sverify.odcs.export` and the OpenLineage
 facet write. Checks of a plan on `sverify.connect()` were right.
+A `DeltaSink` whose table stores such a constraint stops until you drop it, and one that delta-rs would store without
+its parentheses ([DL-8](upstream/bugs/DL-8.json)) is refused.

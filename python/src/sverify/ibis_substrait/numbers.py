@@ -94,8 +94,12 @@ def _loses_parentheses(node: Any, first: bool, operand: Any) -> bool:
         case ops.IdenticalTo():
             null_test = isinstance(operand, (ops.IsNull, ops.NotNull))
             return isinstance(operand, _LOOSE) and not (first and null_test)
+        case ops.Xor():
+            return first and isinstance(operand, ops.Xor)
         case ops.InValues() | ops.Between():
-            return isinstance(operand, _LOOSER)
+            # `x IN (1) IN (2)` is read from the left.
+            chained = first and isinstance(node, ops.InValues) and isinstance(operand, ops.InValues)
+            return isinstance(operand, _LOOSER) and not chained
         case ops.Comparison():
             # `NOT p = q` has the value of `(NOT p) = q`.
             ordered = not isinstance(node, (ops.Equals, ops.NotEquals))
