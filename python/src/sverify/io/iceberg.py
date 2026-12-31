@@ -1276,6 +1276,8 @@ def _positions(
     are read. Rows match as `row_key` compares them, in Arrow compute."""
     if any(pa.types.is_nested(f.type) for f in schema):
         return None
+    # A deleted row may have a NULL where the node's rows no longer do (#6777).
+    schema = pa.schema([f.with_nullable(True) for f in schema])
     keys = [str(i) for i in range(len(schema))]
     need = _copies(_model_values(removed.cast(schema), keys), keys)
     out: dict[str, list[int]] = {}

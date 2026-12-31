@@ -16,7 +16,7 @@ import sverify as sv
 from _engines import DUCKDB_POLARS
 from sverify.errors import PostconditionError, PreconditionError, VerificationError
 from sverify.incremental import Changes, IncrementalView, Snapshot, SourceBatch
-from sverify.io import DeltaSink, DeltaSource, IcebergSink
+from sverify.io import DeltaSink, DeltaSource, IcebergSink, IcebergSource
 
 pytest.importorskip("deltalake")
 from deltalake import DeltaTable, write_deltalake  # noqa: E402
@@ -407,3 +407,59 @@ def test_an_identifier_field_stays_required(tmp_path) -> None:
         job(_.id > 0).refresh()
     assert not lake.schema("o").field("x").nullable
     assert sorted(lake.rows("o")["x"].to_pylist()) == [1, 3]
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
+@pytest.mark.parametrize("chained", [True, False], ids=["chained", "own source"])
+def test_a_null_of_a_deleted_row_does_not_stop_a_stricter_rule(
+    tmp_path, engine, fmt, chained
+) -> None:
+    """#6777: Iceberg keeps a deleted row in its data file. The sink looks there for the rows
+    to delete, and read all as `NOT NULL` once a rule said so: every refresh stopped."""
+    lake, given = Lake(fmt, tmp_path), tmp_path / "t"
+
+    def job(*rule: Any) -> list[Any]:
+        """The node and one that reads its table, as a process that starts makes them."""
+        keep = sv.transform(requires={"t": [_.id > 0, *rule]})(lambda t: t.select("id", "x"))
+        first = keep(DeltaSource(given, name="t")).write(lake.sink("first"))
+        if chained:
+            read = first
+        else:
+            first.refresh(engine=engine)
+            read = (
+                DeltaSource(tmp_path / "first", name="first")
+                if fmt == "delta"
+                else IcebergSource(lake.catalog, "db.first", name="first")
+            )
+        second = sv.transform(requires={"t": [_.id > 0, *rule]})(lambda t: t.select("id", "x"))
+        return [first, second(read).write(lake.sink("second"))]
+
+    def refresh(nodes: list[Any]) -> list[str]:
+        return [n.refresh(engine=engine).nodes[-1].write.mode for n in nodes]
+
+    def write(rows: Rows, mode: Any) -> None:
+        write_deltalake(given, table(rows, "id", "x", null=("x",)), mode=mode)
+
+    write([ONE, {"id": 2, "x": 2}, {"id": 3, "x": None}, {"id": 4, "x": None}], "append")
+    loose = job()
+    refresh(loose)
+    write([ONE, {"id": 2, "x": 2}, {"id": 3, "x": 7}], "overwrite")
+    refresh(loose)
+    DeltaTable(given).delete("id = 2")
+    strict = job(_.x >= 0)
+    refresh(strict)
+    for name in ("first", "second"):
+        assert sorted(lake.rows(name).to_pylist(), key=str) == [ONE, {"id": 3, "x": 7}]
+    assert refresh(strict) == ["skipped", "skipped"]
+    DeltaTable(given).delete("id = 1")
+    write([{"id": 5, "x": 5}], "append")
+    refresh(strict)
+    for name in ("first", "second"):
+        assert sorted(lake.rows(name).to_pylist(), key=str) == [
+            {"id": 3, "x": 7},
+            {"id": 5, "x": 5},
+        ]
+    again = job(_.x >= 0)  # a restart goes on from the sink: nothing is written again
+    assert refresh(again) == ["skipped", "skipped"]
+    assert [n._stage.view.resumed.split(" ")[0] for n in again] == ["resumed", "resumed"]
