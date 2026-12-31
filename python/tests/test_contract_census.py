@@ -116,6 +116,8 @@ def test_a_route_that_is_not_refused_is_written(case):
     report = cc.report_of(case, cc.cat.load_schemas())
     for e in _writers():
         prof = routes.profiles().get(e)
-        version = prof.versions[0] if prof is not None and prof.versions else None
+        # A version stands for a connection to a warehouse, and there is none here.
+        here = prof is not None and prof.versions and routes.installed_version(e)
+        version = prof.versions[0] if prof is not None and here else None
         if not routes.choose(report, e, version=version).refused:
             assert report.to_sql(e), e

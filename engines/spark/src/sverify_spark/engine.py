@@ -80,6 +80,7 @@ def session() -> SparkSession:
     another."""
     from pyspark.sql import SparkSession
 
+    from sverify_spark import _pinned
 
     builder = SparkSession.builder.master("local[2]").appName("sverify")
     conf = _pinned() | LOCAL_CONF
@@ -107,7 +108,7 @@ def check_pinned(spark: Any) -> None:
         EngineSettingsError: One of the settings reads otherwise.
     """
     from sverify.errors import EngineSettingsError
-    from sverify_spark import _read_settings
+    from sverify_spark import _pinned, _read_settings
 
     want = _pinned()
     off = [

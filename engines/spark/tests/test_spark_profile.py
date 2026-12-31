@@ -30,6 +30,7 @@ from _pipelines import make_orders, orders_table, paid
 from _repo import needs_repo
 from sverify import _engine_settings, routes
 from sverify.routes import EngineSettingsError, EngineVersionError, EngineVersionWarning
+from sverify_spark import _pinned
 from sverify_spark.dialect import EXCLUDED_RULES, INFERRED_FILTERS, SPARK_CONF
 
 MIN, MAX = -(2**63), 2**63 - 1
