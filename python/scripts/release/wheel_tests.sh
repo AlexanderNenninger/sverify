@@ -132,7 +132,8 @@ locked() {
 # WHEEL_TESTS_ENGINE is its requirement (`duckdb==2.0.2`, `polars==2.1.1`), which replaces
 # that engine's pin.
 pins=()
-for pkg in duckdb polars pyspark; do
+# deltalake too: a new release must not break every pull request at once.
+for pkg in duckdb polars pyspark deltalake; do
   v=$(locked "$pkg")
   [ -n "$v" ] || { echo "wheel_tests.sh: no $pkg in uv.lock" >&2; exit 2; }
   case "${WHEEL_TESTS_ENGINE:-}" in "$pkg"==*) ;; *) pins+=(--with "$pkg==$v") ;; esac
