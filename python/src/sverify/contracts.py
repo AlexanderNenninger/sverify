@@ -148,7 +148,9 @@ from sverify.conditions import unique as _unique
 from sverify.engine import (
     Connection,
     Engine,
+    check_values_there,
     checker_failed,
+    connection_of,
     ibis_schema,
     plan_and_differences,
     run_checker,
@@ -4189,6 +4191,29 @@ class ContractedTransform:
         )
         return True
 
+    def _check_ranges(
+        self,
+        body: ir.Table,
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition] = (),
+    ) -> None:
+        """Refuse a table that `body` reads on an Ibis backend of the caller's with a value
+        outside the range that the proof takes from its column's type (#6890, ruling 686
+        C5): the read's check of an `sverify.connect()` table (`check_values`), of the
+        columns that the plan or a condition mentions."""
+        from sverify.ibis_substrait._base import leaves
+        from sverify.ibis_substrait.prune import EVERYTHING
+
+        names: set[str] | None = None
+        for op in leaves(body.op()).values():
+            table = op.to_expr()
+            if not is_bound(table) or connection_of(table) is not None:
+                continue
+            if names is None:
+                names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
+            every = EVERYTHING in names
+            check_values_there(table, [c for c in table.columns if every or c.casefold() in names])
+
     def _semantics(self, body: Transform) -> Semantics:
         """The semantics `body` is verified under: the transformation's, or
         where it states none, the one its input names (`_expr_semantics`)."""
@@ -4220,6 +4245,8 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            if self.check_requires:
+                self._check_ranges(inner.body, inner.assumptions)
         have = {condition_key(k) for k in known}
         needed = [c for c in conds if condition_key(c) not in have]
         # The placeholder's dates and timestamps are taken to lie in the
@@ -4589,6 +4616,8 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        if self.check_requires:
+            self._check_ranges(abstraction.body, assumptions, ensures)
         # The bound inputs' preconditions, checked on the data by the plans the
         # checker read, so after the proof, and before an unproved proof
         # raises: data that breaks one is still the error (ruling 482, H2).

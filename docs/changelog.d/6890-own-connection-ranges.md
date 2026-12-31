@@ -1,0 +1,3 @@
+### A transform checks the dates and `HUGEINT`s of your own Ibis connection
+
+A proof takes a date or timestamp to lie in the years 1 to 9999, and a DuckDB `HUGEINT` to have at most 38 digits. A transform called on a table of your own Ibis connection, such as `ibis.duckdb.connect()`, checked its `requires` there and not these ranges. So it returned a row with the date 10000-01-01 or `infinity` where a proved condition ruled it out ([#6890](https://github.com/AlexanderNenninger/sverify/issues/6890)). The call now counts such values in your database, for the columns the transform uses, and refuses the table with the same error as `sv.connect()`. It also looks inside lists and structs. `check_requires=False` skips this check with the others.

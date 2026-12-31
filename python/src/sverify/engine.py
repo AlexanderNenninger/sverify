@@ -18,7 +18,15 @@ import functools
 import inspect
 import json
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -1295,13 +1303,20 @@ def _check_calendar(table: pa.Table) -> None:
         raise _calendar_error(name, what, count, example)
 
 
+def _digits_error(column: str, count: int, example: object) -> Exception:
+    from sverify.plan_json import Unsupported
+
+    return Unsupported(
+        f"{column} holds integers of more than 38 digits ({count}, e.g. {example}); sverify "
+        "reads a HUGEINT as DECIMAL(38, 0). Filter them, or read the column as text or DOUBLE."
+    )
+
+
 def _check_digits(table: pa.Table) -> None:
     """Refuse a `DECIMAL(38, 0)` column with a value of more than 38 digits, as
     `_check_calendar` does a date: the checker takes a column read to have its type's
     digits. DuckDB's `HUGEINT` comes as this Arrow type and holds more (#6872); nothing in
     the Arrow schema tells the two apart, so a real decimal is looked at too."""
-    from sverify.plan_json import Unsupported
-
     for name, column in _leaves(table):
         if column.type != _WHOLE:
             continue
@@ -1314,11 +1329,88 @@ def _check_digits(table: pa.Table) -> None:
             [pc.call_function("less", [column, lo]), pc.call_function("greater", [column, hi])],
         )
         count = pc.call_function("sum", [bad]).as_py()
-        raise Unsupported(
-            f"{name} holds integers of more than 38 digits ({count}, e.g. "
-            f"{column.filter(bad)[0].as_py()}); sverify reads a HUGEINT as DECIMAL(38, 0). "
-            "Filter them, or read the column as text or DOUBLE."
-        )
+        raise _digits_error(name, count, column.filter(bad)[0].as_py())
+
+
+def check_values_there(table: ir.Table, columns: Collection[str]) -> None:
+    """`check_values` for the `columns` of a table on an Ibis backend of the
+    caller's, counted there: one query for the table, and one for each list
+    in it, whose elements are read as rows of their own. A map is a leaf, and a
+    time-zoned timestamp gets no range (`typeEnv`).
+
+    Raises:
+        UnsupportedError: A value lies outside, or the backend has no form
+            for the check.
+    """
+    todo: list[tuple[ir.Table, list[tuple[str, Any]]]] = [(table, [(c, table[c]) for c in columns])]
+    while todo:
+        rows, values = todo.pop(0)
+        asked: list[tuple[str, str, Any]] = []
+        measures: dict[str, Any] = {}
+        while values:
+            name, x = values.pop(0)
+            t = x.type()
+            if t.is_struct():
+                values += [(f"{name}.{f}", x[f]) for f in t.names]
+            elif t.is_array():
+                if _ranged_type(t):
+                    items = rows.select(x=x.unnest())
+                    todo.append((items, [(f"{name}[]", items.x)]))
+            elif what := _ranged_type(t):
+                bad, shown = _outside_there(x, what)
+                measures[f"n{len(asked)}"] = rows.count(where=bad)
+                measures[f"x{len(asked)}"] = shown.min(where=bad)
+                asked.append((name, what, t))
+        if not asked:
+            continue
+        try:
+            found = rows.aggregate(**measures).to_pyarrow()
+        except Exception as e:  # each backend raises its own driver's errors
+            raise UnsupportedError(
+                f"sverify could not check on {ibis.get_backend(table).name} that "
+                f"{', '.join(f'{name} ({kind})' for name, _, kind in asked)} "
+                "lies in the range its proof takes from the type: "
+                "dates and timestamps in 0001–9999, whole numbers of at most 38 digits "
+                f"({e}). Leave the column out, or read the table into sverify.connect()"
+            ) from e
+        for i, (name, what, _) in enumerate(asked):
+            if count := found[f"n{i}"][0].as_py():
+                example = found[f"x{i}"][0].as_py()
+                if what == "integers":
+                    raise _digits_error(name, count, example)
+                raise _calendar_error(name, what, count, example)
+
+
+def _ranged_type(t: dt.DataType) -> str | None:
+    """`_ranged` for an Ibis type; of a list or a struct, whether it holds such a type."""
+    if t.is_array():
+        return _ranged_type(t.value_type)  # type: ignore[attr-defined]
+    if t.is_struct():
+        return next(filter(None, map(_ranged_type, t.types)), None)  # type: ignore[attr-defined]
+    if t.is_date():
+        return "dates"
+    if isinstance(t, dt.Timestamp):
+        return "timestamps" if t.timezone is None else None
+    return "integers" if t.is_decimal() and (t.precision, t.scale) == (38, 0) else None  # type: ignore[attr-defined]
+
+
+def _outside_there(x: Any, what: str) -> tuple[Any, Any]:
+    """Whether the Ibis value `x` lies outside the range of `_ranged_type`'s `what`, and `x` as
+    a value that Ibis can fetch."""
+    if what == "integers":
+        # DuckDB casts a HUGEINT to compare it with a DECIMAL, which fails on just the values
+        # looked for. So a double decides, and the digits do where 38 and 39 of them round to
+        # the same one. As text only there: DuckDB fails to write -2^127 of a DECIMAL.
+        size, most = x.cast("float64").abs(), float(_MOST)
+        digits = x.cast("string").replace("-", "").length()
+        return (size > most) | ibis.ifelse(size == most, digits > 38, False), x.cast("float64")
+    # As text, since Arrow has none for an infinite date.
+    shown = x.cast("string")
+    if what == "dates":
+        return (x < ibis.date("0001-01-01")) | (x > ibis.date("9999-12-31")), shown
+    first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
+    x = x.cast("timestamp(6)")
+    return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown
 
 
 def _field(i: int) -> Any:
