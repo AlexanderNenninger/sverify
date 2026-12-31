@@ -235,14 +235,18 @@ def test_polars_engine_affinity(con, affinity) -> None:
 
 
 @pytest.fixture
-def reads(install_plugins) -> Callable[..., None]:
-    """DuckDB with another reader of its settings, as an engine from outside may bring."""
+def reads(monkeypatch) -> Callable[..., None]:
+    """DuckDB with another reader of its settings, as an engine from outside may bring. The
+    registry is read-only, and a second installed record of the engine a conflict."""
 
     def install(read_settings) -> None:
         duckdb = _plugins.plugins()["duckdb"]
         assert duckdb.runner is not None
         runner = replace(duckdb.runner, read_settings=read_settings)
-        install_plugins(("duckdb", replace(duckdb, runner=runner)))
+        changed = replace(duckdb, runner=runner)
+        looked_up = _plugins.plugins
+        found = {**looked_up(), "duckdb": changed}
+        monkeypatch.setattr(_plugins, "plugins", lambda: found)
 
     return install
 

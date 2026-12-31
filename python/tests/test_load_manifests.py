@@ -768,7 +768,10 @@ def test_a_run_on_the_callers_session_goes_there(install_plugins, tmp_path: Path
     con = sv.connect("duckdb")
     con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
     report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x.between(-100, 100)])
+    # The check of `requires` runs first, by `run` on the same session.
+    assert report.run(con, "lazy").column("y").to_pylist() == [4, 5]
+    assert ran == [("run", None), ("run_tables" if hook else "run", None)]
+    ran.clear()
     session = _Session()
-    for engine in ("lazy", session):
-        assert report.run(con, engine).column("y").to_pylist() == [4, 5]
-    assert ran == [("run_tables" if hook else "run", None), ("run", session)]
+    assert report.run(con, session).column("y").to_pylist() == [4, 5]
+    assert ran == [("run", session)] * 2
