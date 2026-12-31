@@ -2355,6 +2355,12 @@ products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both 
 4, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
 tested at that precision.
 
+The text of a decimal shows its places, so it is refused where Ibis's SQL computes the number at another
+type than the plan: a `sign` ([IB-30](upstream/bugs/IB-30.json)), a `mean` ([IB-20](upstream/bugs/IB-20.json)),
+a constant without a type of its own ([IB-25](upstream/bugs/IB-25.json)) and a clip to a bound with more
+places than the column ([#6774](https://github.com/AlexanderNenninger/sverify/issues/6774)).
+`tests/test_ibis_decimal_texts.py` tests it.
+
 `isnan()` of NULL is NULL, the reference's `is_nan`, in plans and in contracts. A filter on
 `~x.isnan()` drops the NULL rows. On a column that may be NULL, a `requires` of `~_.v.isnan()`
 rejects the NULL rows, and an `ensures` of it is not proved. Written

@@ -145,3 +145,39 @@ def test_a_table_that_stored_the_integers_stops_and_keeps_its_rows(engine, tmp_p
         warnings.simplefilter("ignore")
         node(ROWS, days).refresh(engine=engine)
     assert stored()[1] == {1: 1, 2: 1, 3: 2}
+
+
+COLLECTED = {
+    "a gap": GAP,
+    "a filtered gap": ibis.cases((T.k > 1, GAP)),
+    "minus a gap": -GAP,
+    "nullif": GAP.nullif(ibis.interval(seconds=5)),
+    "a window": GAP.max().over(ibis.window(group_by="k")),
+}
+LISTS = {
+    "length": lambda z: z.group_by("k").agg(l=_.z.collect()).select("k", n=_.l.length()),
+    "in one step": lambda z: z.group_by("k").agg(n=_.z.collect().length()),
+    "where": lambda z: z.group_by("k").agg(n=z.z.collect(where=z.id > 1).length()),
+    "an element": lambda z: z.group_by("k").agg(l=_.z.collect()).select("k", n=_.l[0].isnull()),
+    "unused": lambda z: z.group_by("k").agg(l=_.z.collect(), n=_.count()).select("k", "n"),
+}
+
+
+@pytest.mark.parametrize("use", LISTS.values(), ids=LISTS)
+@pytest.mark.parametrize("value", COLLECTED.values(), ids=COLLECTED)
+def test_a_list_of_times_between_timestamps_is_refused(value, use):
+    """#6744: it was proved, and DuckDB and Spark stopped with a type error."""
+    with pytest.raises(UnsupportedError, match=r"collect of the time between two .*b\.delta\(a"):
+        sv.verify(use(T.mutate(z=value)))
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("rows", [ROWS, []], ids=["rows", "empty"])
+@pytest.mark.parametrize(
+    "value", [T.b.date() - T.a.date(), T.b.delta(T.a, unit="second")], ids=["dates", "seconds"]
+)
+def test_a_list_of_other_differences_still_runs(value, rows, engine):
+    con = sv.connect(engine)
+    con.put("t", pa.Table.from_pylist(rows, schema=SCHEMA))
+    out = sv.verify(LISTS["length"](T.mutate(z=value))).run(con, engine, unverified=True)
+    assert {r["k"]: r["n"] for r in out.to_pylist()} == ({1: 1, 2: 1} if rows else {})

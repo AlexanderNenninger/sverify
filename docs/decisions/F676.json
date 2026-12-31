@@ -1,0 +1,16 @@
+{
+  "id": "F676",
+  "date": "2026-12-30",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6763: a restarted node whose stored rows break a guarantee that their record lacks is computed again, and the one stop rule of F566 and F573 decides whether the result replaces the sink's rows. Where it may not, or where the recomputed rows break the guarantee too, F474's refusal stands and nothing is written. Its message says where the guarantee follows from a precondition before the node.",
+  "amends": [
+    "F474"
+  ],
+  "issues": [
+    6763
+  ],
+  "source": "fable-ruling-676-6763-a-restart-whose-stored-rows-break-a-new-guarantee-computes-the-node-again-where-the-one-stop-rule-lets-it-replace-them.md",
+  "note": "Replaces \"refuses the resume\" in N1 of F474 for this case. Applies F566, F573, F628 and F639. Every other `ResumeRefused`, an audit's `AuditError` and a running job that takes over another job's rows (`_take`) stay as they are. A node whose plan changed, as after a column it reads became `NOT NULL`, is computed again for that, before this check."
+}

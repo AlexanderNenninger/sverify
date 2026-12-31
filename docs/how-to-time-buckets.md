@@ -180,9 +180,10 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   kept as the record.
 - A restarted job whose contract changed checks the live source against its
   preconditions, as every start does, and checks each guarantee the sink's
-  record lacks against the stored rows. A stored row that breaks one, such as
-  a final bucket an earlier contract allowed, stops the job before it writes,
-  with the row and the guarantee in the error.
+  record lacks against the stored rows. If a stored row breaks one, the node is
+  computed again, and its report says so. Where the sink may have the only copy
+  of such a row, such as a final bucket an earlier contract allowed, the job
+  stops before it writes, with the row and the guarantee in the error.
 
 A refresh maintains the open buckets as it maintains any group: from a state
 per group where the aggregate has one, or by recomputing the groups that the

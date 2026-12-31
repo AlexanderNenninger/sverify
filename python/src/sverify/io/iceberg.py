@@ -194,6 +194,18 @@ def _replace_schema(tx: Transaction, old: pa.Schema, new: pa.Schema) -> None:
         update.union_by_name(new)
 
 
+def _allow_nulls(tx: Transaction, t: Table, contract: Contract) -> None:
+    """Let the columns of `t` be NULL, in `tx`, that `contract` no longer rules it out for:
+    readers would take them for free of NULLs, and refuse the files that aren't (#6762). An
+    identifier field that another writer named stays, as Iceberg wants it required."""
+    keep = t.schema().identifier_field_ids
+    may = (f for f in t.schema().fields if f.required and f.field_id not in keep)
+    if loose := [f.name for f in may if f.name not in contract.not_null]:
+        with tx.update_schema(allow_incompatible_changes=True) as update:
+            for name in loose:
+                update.update_column((name,), required=False)
+
+
 def _ancestry(t: Table, s: IcebergSnapshot | None = None) -> list[IcebergSnapshot]:
     """Snapshot `s` (default: the current one) and its ancestors, newest first."""
     out = []
@@ -2140,7 +2152,7 @@ class IcebergSink(_TableSink[Table]):
             return None
         ids = {f.name: f.field_id for f in fields}
 
-        def data_file(sql: str) -> list[DataFile]:
+        def data_file(sql: str, metadata: TableMetadata) -> list[DataFile]:
             uri = t.location_provider().new_data_location(f"{uuid.uuid4()}-sverify.parquet")
             local = _local(uri)
             assert local is not None
@@ -2148,7 +2160,7 @@ class IcebergSink(_TableSink[Table]):
             if not writer.copy(sql, local, schema, ids):
                 os.remove(local)
                 return []
-            return [_data_file(t.io, t.metadata, uri, change)]
+            return [_data_file(t.io, metadata, uri, change)]
 
         if _local(t.location()) is None:
             return None
@@ -2172,9 +2184,11 @@ class IcebergSink(_TableSink[Table]):
             by_file = {uris[f]: pos for f, pos in gone.items()}
             data = {p: tasks[p].file for p in by_file}
             deletes = _position_deletes(t, by_file, data)
-        added = data_file(writer.inserts_sql(delta, schema)) if inserted else []
         with self._transaction(t) as tx:
             tx.set_properties({KEY: contract.to_json()})
+            _allow_nulls(tx, t, contract)
+            rows = writer.inserts_sql(delta, schema)
+            added = data_file(rows, tx.table_metadata) if inserted else []
             _commit_rows(tx, t, added, deletes, props)
         return SinkWrite(
             mode="row_level" if deleted else "append",
@@ -2297,6 +2311,7 @@ class IcebergSink(_TableSink[Table]):
                     tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
                 _commit_rows(tx, t, rows, [], props)
             else:
+                _allow_nulls(tx, t, contract)
                 _commit_rows(tx, t, rows, deletes, props)
         return SinkWrite(
             mode=mode, version=None, contract=contract, inserts=rows.num_rows, deletes=deleted
