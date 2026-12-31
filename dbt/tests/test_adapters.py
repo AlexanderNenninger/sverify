@@ -405,8 +405,7 @@ def test_the_settings_a_hook_changes_without_their_names(
 
 @pytest.mark.parametrize("on", ["source.shop.raw.orders", "model.shop.stg_orders"])
 def test_an_argument_that_does_not_parse_leaves_the_other_tests(tmp_path: Path, on: str) -> None:
-    """The one argument mapped as it is written, `value`: in Spark's backticks it is no SQL
-    in the conditions' dialect."""
+    """`value` in Spark's backticks is read as Spark's: it is no SQL in the conditions'."""
     root = _spark_project(tmp_path)
     path = root / "target" / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))

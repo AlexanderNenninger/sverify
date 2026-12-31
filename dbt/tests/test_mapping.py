@@ -1111,6 +1111,8 @@ _UNCLEAR = [
     "a = b = c",
     "id > 0 or a = b in (true)",
     "coalesce(a = b in (true), false)",
+    "a between 1 and b is null",
+    "a not between 1 and b is not null",
 ]
 
 
@@ -1143,9 +1145,38 @@ def test_comparisons_read_with_parentheses_and_where_nothing_is_unclear() -> Non
         "a > 0 or b is null": "a > 0 OR b IS NULL",
         "(a is null)": "(a IS NULL)",
         "a = (b in (1, 2))": "a = (b IN (1, 2))",
+        "(a not between 1 and b) is null": "(NOT a BETWEEN 1 AND b) IS NULL",
+        "a between 1 and (b is null)": "a BETWEEN 1 AND (b IS NULL)",
         "a between 1 and 2 or (a) is null": "a BETWEEN 1 AND 2 OR (a) IS NULL",
         "not a = b and a + 1 < b": "NOT a = b AND a + 1 < b",
     }.items():
         assert mapping._fragment(text, "snowflake") == want
     assert mapping._fragment("a = b is null", "spark") == "(a = b) IS NULL"
     assert mapping._fragment("a = b is null", "duckdb") == "a = b is null"
+
+
+_BOUNDED = [
+    ("dbt_utils.accepted_range", "min_value", "c >= {}"),
+    ("dbt_utils.accepted_range", "max_value", "c <= {}"),
+    ("dbt_expectations.expect_column_values_to_be_between", "max_value", "c <= {}"),
+    ("dbt_expectations.expect_column_value_lengths_to_be_between", "min_value", "length(c) >= {}"),
+    ("dbt_expectations.expect_column_value_lengths_to_equal", "value", "length(c) = {}"),
+]
+
+
+@pytest.mark.parametrize(("kind", "argument", "want"), _BOUNDED)
+def test_a_bound_is_read_with_its_column(kind: str, argument: str, want: str) -> None:
+    """dbt writes `c >= m is null`, whose precedence Snowflake doesn't document, though
+    `m is null` is clear alone (#6928)."""
+
+    def mapped(bound: str | int) -> mapping.Mapped:
+        test = dataclasses.replace(t(kind, **{argument: bound}), dialect="snowflake")
+        return mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+
+    for bound in (3, "3", "m", "m + 1", "(m is null)"):
+        [cond] = mapped(bound).conditions
+        assert want.format(str(bound).replace("is null", "IS NULL")) in cond
+    refused = mapped("m is null")
+    assert not refused.conditions
+    assert "beside each other without parentheses" in str(refused)
+    assert "sverify_column" not in str(refused)

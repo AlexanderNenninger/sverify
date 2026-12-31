@@ -714,10 +714,32 @@ def test_is_beside_a_comparison_is_refused_beside_its_twin_with_parentheses() ->
         ("id = 1 OR status IS NULL", [1, 2]),
         ("amount + 1 IS NULL AND id < 9", [3]),
         ("status = 'x' AND NOT cust IS NULL", [1]),
+        ("(id BETWEEN 1 AND cust) IS NULL", [4]),
+        ("(id NOT BETWEEN 1 AND cust) IS NULL", [4]),
+        ("(status LIKE 'x%') IS NULL", [2]),
+        ("(NOT status LIKE 'x%') IS NULL", [2]),
+        ("status IN ('x', 'y') IS NULL", [2]),
+        ("id BETWEEN 1 AND 2 AND status IS NULL", [2]),
     ],
 )
 def test_is_reads_where_its_operand_is_plain(text: str, want: list[int]) -> None:
     assert rows(f"SELECT id FROM orders WHERE {text}") == [(i,) for i in want]
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("id BETWEEN 1 AND cust IS NULL", "BETWEEN"),
+        ("id NOT BETWEEN 1 AND cust IS NOT NULL", "BETWEEN"),
+        ("id = 1 OR NOT id BETWEEN 1 AND cust ISNULL", "BETWEEN"),
+        ("status LIKE 'x%' IS NULL", "LIKE"),
+        ("status NOT LIKE 'x%' IS NULL", "LIKE"),
+    ],
+)
+def test_is_after_between_or_like_needs_parentheses(text: str, word: str) -> None:
+    """Snowflake gives no precedence for `IS`: it may take the bound or the pattern alone."""
+    with pytest.raises(UnsupportedError, match=f"IS after {word} without parentheses"):
+        rows(f"SELECT id FROM orders WHERE {text}")
 
 
 @pytest.mark.parametrize(
