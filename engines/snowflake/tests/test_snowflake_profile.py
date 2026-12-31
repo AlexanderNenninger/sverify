@@ -38,6 +38,8 @@ DEFAULTS = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
+    "WEEK_START": "0",
+    "WEEK_OF_YEAR_POLICY": "0",
     "ROWS_PER_RESULTSET": "0",
     "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
@@ -477,7 +479,12 @@ def test_the_snapshot_is_what_the_checker_prints() -> None:
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("DEFAULT_NULL_ORDERING", "FIRST"), ("TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_LTZ")],
+    [
+        ("DEFAULT_NULL_ORDERING", "FIRST"),
+        ("TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_LTZ"),
+        ("WEEK_START", "7"),
+        ("WEEK_OF_YEAR_POLICY", "1"),
+    ],
 )
 def test_a_parameter_the_front_end_assumes_refuses_the_run(
     report: sv.Report, name: str, value: str
