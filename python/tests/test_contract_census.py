@@ -106,40 +106,76 @@ def test_an_engine_without_a_profile_has_no_bound_on_its_doubles(
 
 
 _ = ibis._
-D = ibis.table({"id": "int64", "x": "float64", "y": "float64"}, name="t")
-SUMS = D.group_by("id").agg(s=D.x.sum())
-#: Plans whose rows or values depend on a double, and whether an engine without a profile runs
-#: each. IEEE 754 fixes the value of `*` and `sqrt`; of a division only on an engine that divides
-#: so, and of a sum on none.
-DOUBLES = {
-    "division": (D.filter(D.x / 49 >= 1), False),
-    "division by a column": (D.filter(D.x / (D.y + 1) > 1.1), False),
-    "floor of a division": (D.select(z=(D.x / 49).floor()), False),
-    "far from a sum": (SUMS.filter(_.s < 1e9).select("id"), False),
-    "read": (D.filter(D.x > 3), True),
-    "product": (D.filter(D.x * 0.1 > 1), True),
-    "root": (D.filter(D.x.sqrt() > 3), True),
+D = ibis.table({"id": "int64", "g": "int64", "x": "float64", "y": "float64"}, name="t")
+SUMS = D.group_by("g").agg(s=D.x.sum(), a=D.x.mean(), d=D.x.std())
+WINDOW = D.mutate(w=D.x.sum().over(group_by="g"), r=ibis.row_number().over(order_by="x"))
+#: Plans whose rows depend on a double the plan computes, and plans whose rows depend on a stored
+#: one alone (ruling 456, amendment A).
+COMPUTED = {
+    "add": D.filter(D.x + D.y > 3),
+    "multiply": D.filter(D.x * 0.1 > 1),
+    "far from the threshold": D.filter(D.x * 0.1 < 1e5),
+    "root": D.filter(D.x.sqrt() > 3),
+    "divide": D.filter(D.x / 49 >= 1),
+    "divide by a column": D.filter(D.x / (D.y + 1) > 1.1),
+    "exp": D.filter(D.x.exp() > 30),
+    "floor to an integer": D.select(z=(D.x / 49).floor().cast("int64")),
+    "integer cast to a double": D.filter(D.id.cast("float64") * 0.5 > 1),
+    "sum": SUMS.filter(_.s < 1e9).select("g"),
+    "avg": SUMS.filter(_.a < 1e6).select("g"),
+    "stddev": SUMS.filter(_.d < 1e6).select("g"),
+    "window sum": WINDOW.filter(_.w < 1e9).select("id"),
+    "key": D.group_by(k=D.x * 0.1).agg(n=_.count()),
+    "distinct": D.select(k=D.x * 0.1).distinct(),
+    "sort": D.mutate(k=D.x * 0.1).order_by("k").limit(3).select("id"),
 }
+STORED = {
+    "filter": D.filter(D.x > 3),
+    "null": D.filter(D.x.notnull()),
+    "key": D.group_by("x").agg(n=_.count()),
+    "maximum": D.group_by("g").agg(m=D.x.max()).filter(_.m > 3),
+    "sort": WINDOW.filter(_.r <= 3).select("id"),
+    "computed, and no decision": D.mutate(k=D.x * 0.1),
+    "integers": D.filter(D.id + D.g > 3),
+}
+BOUNDED = [_.x.between(1, 100), _.y.between(1, 100), _.id.between(0, 9), _.g.between(0, 9)]
 
 
-@pytest.mark.parametrize("name", DOUBLES)
-def test_no_other_engines_table_speaks_for_an_engine_without_a_profile(
-    monkeypatch, install_plugins, name
-) -> None:
-    """#6888: one that multiplies by the reciprocal drops the row with `x = 49` from the first."""
+@pytest.fixture
+def outside(monkeypatch, install_plugins) -> None:
+    """An engine with a translation that the checker has no entry for."""
     from sverify import routes
 
     install_plugins(("outside", EnginePlugin(engine="outside", built_for=PLUGIN_API)))
     found = routes.translations()
     monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
-    query, runs = DOUBLES[name]
-    bounded = [_.x.between(1, 100), _.y.between(1, 100), sv.max_rows(1000)]
-    report = sv.verify(query, requires=bounded)
+
+
+@pytest.mark.parametrize("name", COMPUTED)
+def test_rows_that_depend_on_a_computed_double_need_a_profile(outside, name) -> None:
+    """#6888: nothing says how the engine rounds. One that divides by multiplying with the
+    reciprocal drops the row with `x = 49` from `x / 49 >= 1`."""
+    report = sv.verify(COMPUTED[name], requires=[*BOUNDED, sv.max_rows(1000)])
     route = report.route("outside")
-    assert route.refused is not runs, route.why
-    assert runs or "sverify has no profile of outside" in route.why
-    # The built-in engines' own entries decide for them, as before.
-    assert not report.route("duckdb").refused
+    assert route.refused
+    assert "the plan's rows depend on a double it computes" in route.why
+
+
+@pytest.mark.parametrize("name", STORED)
+def test_rows_that_depend_on_stored_doubles_need_none(outside, name) -> None:
+    report = sv.verify(STORED[name], requires=[*BOUNDED, sv.max_rows(1000)])
+    route = report.route("outside")
+    assert not route.refused, route.why
+    assert route.evidence == "tested"
+
+
+@pytest.mark.parametrize("floats", ["exact", sv.within(rel=1e-9)], ids=str)
+def test_a_stated_tolerance_on_a_computed_double_needs_a_profile(outside, floats) -> None:
+    for query, refused in {D.select(z=D.x * 0.1): True, D.select("x"): False}.items():
+        report = sv.verify(query, requires=BOUNDED, ensures=[sv.equivalent(floats=floats)])
+        route = report.route("outside")
+        assert route.refused is refused, route.why
+        assert ("of z, which the plan computes" in route.why) is refused
 
 
 def _writers() -> list[str]:

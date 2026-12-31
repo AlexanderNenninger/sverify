@@ -383,22 +383,22 @@ def epsilonBounds (engine : Option String) (eps : Json) : Json :=
     ("proved", toJson false)])]), ("unbounded", toJson false), ("why", .null)]
 
 /-- Every column's `ε` on an engine without a profile, which states nothing that a bound could rest
-on (rulings 409 and 456, #6327): a column that no engine of sverify's computes with an error keeps
-its zero, as no proof, and any other has no bound. -/
-def unstatedBounds (engine : String) (eps : Json) : Json :=
-  let bare (e : Json) : Json := match e.getObjVal? "bounds" with
+on (rulings 409 and 456, #6327): a column of stored doubles keeps its zero, as no proof, and any
+other, each of `computed` (`Epsilon.computedOn`) among them, has no bound. -/
+def unstatedBounds (engine : String) (computed : List String) (eps : Json) : Json :=
+  let bare (c : String) (e : Json) : Json := match e.getObjVal? "bounds" with
     | .ok (.obj kvs) =>
       let zeros := kvs.toList.filter fun (_, b) => match b.getObjVal? "value" with
         | .ok (.num n) => n.mantissa == 0
         | _ => false
-      if zeros.isEmpty || zeros.length != kvs.toList.length then
+      if computed.contains c || zeros.isEmpty || zeros.length != kvs.toList.length then
         Json.mkObj [("bounds", Json.mkObj []), ("unbounded", toJson true),
           ("why", toJson s!"sverify has no profile of {engine}")]
       else e.setObjVal! "bounds"
         (Json.mkObj (zeros.map fun (k, b) => (k, b.setObjVal! "proved" (toJson false))))
     | _ => e
   match epsilonBounds none eps with
-  | .obj kvs => Json.mkObj (kvs.toList.map fun (c, e) => (c, bare e))
+  | .obj kvs => Json.mkObj (kvs.toList.map fun (c, e) => (c, bare c e))
   | j => j
 
 /-! ### What a postcondition observes of a realization (#1071, ruling 265)
@@ -504,9 +504,9 @@ def epsCols (eps : Json) : List (String × EpsCol) :=
 
 #guard
   let col (v : Float) : Json := Json.mkObj [("abs", toJson v), ("proved", toJson true)]
-  let got := unstatedBounds "x" (Json.mkObj [("a", col 0.5), ("b", col 0.0)])
+  let got := unstatedBounds "x" ["c"] (Json.mkObj [("a", col 0.5), ("b", col 0.0), ("c", col 0.0)])
   (epsCols got).map (fun (c, e) => (c, e.unbounded, e.bounds.map (·.2.2))) ==
-    [("a", true, []), ("b", false, [false])]
+    [("a", true, []), ("b", false, [false]), ("c", true, [])]
 
 /-- A column with a bound above zero. -/
 def EpsCol.positive (e : EpsCol) : Bool := e.bounds.any fun (_, v, _) => v.mantissa != 0
@@ -1011,21 +1011,20 @@ private def rerunCodes (j : Json) : List String × String :=
   (["rerun_unknown"], "tested")
 end rerunExamples
 
-/-- The problems of an engine without a profile (ruling 456, #4171), with one
-code, `no_profile_doubles`: each double the postcondition holds to the
-reference's value (`held`) that the plan computes (a bound above zero, or
-none), and rows that depend on a computed double (`rowsExact` false: a
-filter, key, sort or rounding near its threshold). -/
-def unprofiledProblems (engine : String) (held : List (String × Nat))
-    (eps : List (String × EpsCol)) (rowsExact : Bool) : List Json :=
-  let computed (c : String) : Bool := match eps.lookup c with
-    | some e => e.unbounded || e.positive
-    | none => false
-  let base := [("code", toJson "no_profile_doubles"), ("profile", toJson false),
-    ("engine", toJson engine)]
-  (held.filter fun h => computed h.1).map (fun (c, i) => Json.mkObj (base ++
-    [("reason", toJson "held"), ("column", toJson c), ("condition", toJson i)])) ++
-  (if rowsExact then [] else [Json.mkObj (base ++ [("reason", toJson "threshold")])])
+/-- The problems of an engine without a profile (ruling 456, #4171), with one code,
+`no_profile_doubles`, over the columns the plan computes (`computed`, `Epsilon.computedOn`): each
+that a postcondition holds to the reference's value (`held`), each double under a stated tolerance
+or exact doubles (`stated`), and rows that depend on a computed double (`decides`). -/
+def unprofiledProblems (engine : String) (computed : List (Nat × String × Kind))
+    (held : List (String × Nat)) (stated decides : Bool) : List Json :=
+  let problem (reason : String) (more : List (String × Json)) : Json :=
+    Json.mkObj ([("code", toJson "no_profile_doubles"), ("profile", toJson false),
+      ("engine", toJson engine), ("reason", toJson reason)] ++ more)
+  (held.filter fun h => computed.any (·.2.1 == h.1)).map (fun (c, i) =>
+    problem "held" [("column", toJson c), ("condition", toJson i)]) ++
+  (computed.filter fun c => stated && c.2.2.mayDouble).map (fun (_, c, _) =>
+    problem "stated" [("column", toJson c)]) ++
+  if decides then [problem "threshold" []] else []
 
 variable [Boxes.Ambient]
 /-- `"engines"` and `"sorted"` of a `--contract` request, given its
@@ -1142,17 +1141,13 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     ((input.getObjValAs? (Array String) "engines").toOption.getD #[]).toList
   -- An engine without a profile has no bound on its doubles and no exactness of its rows
   -- (ruling 456): a held double the plan computes, or rows that depend on one, refuse it.
-  let heldNone : List (String × Nat) := match stated? with
-    | some st => if st.floats == .plan then
-        heldCols doubles plan.names conds (rep.ensures.flatten.map (·.2.1))
-          (robustFlags.map fun _ => false) (rep.keys.map (·.2))
-      else []
-    | none => []
+  let (computed, decides) := Epsilon.computedOn P
+  let heldNone := heldCols (computed.map (·.1)) plan.names conds
+    (rep.ensures.flatten.map (·.2.1)) (robustFlags.map fun _ => false) (rep.keys.map (·.2))
+  let statedDoubles := stated?.any (·.floats != .plan)
   let others := named.eraseDups.filter (fun n => !es.any (·.name == n)) |>.map fun n =>
-    let epsN := unstatedBounds n eps
-    -- Its integers are not this rule's (#4171): only rows that depend on a double.
-    let rows := Epsilon.rowsExactOn es P n || !Epsilon.planRowDoubles P
-    let probs := unprofiledProblems n heldNone (epsCols epsN) rows
+    let epsN := unstatedBounds n (computed.map (·.2.1)) eps
+    let probs := unprofiledProblems n computed heldNone statedDoubles decides
     (n, unprofiledJson.setObjVal! "epsilon" epsN
       |>.setObjVal! "problems" (Json.arr probs.toArray)
       |>.setObjVal! "rerun" (rerunOf none)

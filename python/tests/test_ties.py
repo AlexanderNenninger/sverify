@@ -692,11 +692,15 @@ def test_an_engine_that_states_no_rerun_is_not_exact(monkeypatch, install_plugin
     found = routes.translations()
     monkeypatch.setattr(routes, "translations", lambda: {**found, "outside": "its translation"})
     added = _T.select("k", m=_T.x + 0.0)
-    r = _route(added, "outside", sv.equivalent())
+    r = _route(added, "outside", sv.equivalent(floats="plan"))
     assert r.refused and "Nothing says which one outside returns" in r.why
     assert "fp.arith's zero_sign" in r.why and routes.TIE_DOWN in r.why
-    assert _route(added, "outside", sv.equivalent(zeros="canon")).cls == "exact"
-    assert _route(_tied(_ADDED), "outside", _EXACT, tables={"t": _T}).cls == "exact"
+    assert _route(added, "outside", sv.equivalent(floats="plan", zeros="canon")).cls == "exact"
+    # Nothing bounds the sum's value either, so the same bits of it, or a `CASE` on it, are
+    # refused (ruling 456, amendment A).
+    computed = "sverify has no profile of outside, so nothing bounds its doubles"
+    assert computed in _route(added, "outside", sv.equivalent(zeros="canon")).why
+    assert computed in _route(_tied(_ADDED), "outside", _EXACT, tables={"t": _T}).why
     assert _route(_T.select("k", "n"), "outside", sv.equivalent()).cls == "exact"
     # A comparison returns no double, `GREATEST` does.
     assert _route(_T.filter(_T.x > 1).select("k"), "outside", sv.equivalent()).cls == "exact"
