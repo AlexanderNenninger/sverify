@@ -304,7 +304,7 @@ def literal(value: Any, dtype: Any) -> Json:
         micros += value.microsecond
         return {"literal": {"precisionTime": {"precision": 6, "value": str(micros)}}}
     if dtype.is_interval():
-        return interval_literal(value, dtype)
+        return interval_json(*interval_parts(value, dtype))
     if dtype.is_array():
         # The elements of a list literal are literals without the `literal` key.
         if not value:
@@ -383,6 +383,15 @@ def interval_parts(value: Any, dtype: Any) -> tuple[int, int]:
     """An interval constant as months and microseconds."""
     if isinstance(value, dt_.timedelta):
         return 0, value // dt_.timedelta(microseconds=1)
+    if isinstance(value, tuple):
+        # The SQL lift's constant, months and microseconds. An operand of its own reads
+        # the pair itself: here it's a cell of `VALUES` or an element of a list (#6743).
+        raise ProducerUnsupported(
+            "an interval in a VALUES list or in a list constant is not supported yet",
+            "write the interval where the query uses it, or list a number of one unit, such as "
+            "3 for INTERVAL 3 DAY",
+            construct="INTERVAL",
+        )
     unit = dtype.unit.short
     if unit in INTERVAL_MONTHS:
         return int(value) * INTERVAL_MONTHS[unit], 0
@@ -390,11 +399,6 @@ def interval_parts(value: Any, dtype: Any) -> tuple[int, int]:
     if factor is None:
         raise ProducerUnsupported(f"intervals in {dtype.unit.plural} are not supported")
     return 0, int(value) * factor
-
-
-def interval_literal(value: Any, dtype: Any) -> Json:
-    months, micros = interval_parts(value, dtype)
-    return interval_json(months, micros)
 
 
 def interval_json(months: int, micros: int) -> Json:
