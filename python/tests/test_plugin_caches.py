@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,9 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify import _checker, _context, _plugins, engine, engines
+from sverify import _checker, _context, _plugins, engine, engines, routes
 from sverify._checker import per_install
+from sverify.contracts import _told
 from sverify.engines import PLUGIN_API, EnginePlugin, Profile, SQLFrontEnd
 from sverify.ibis_substrait import relations
 from sverify.plan_json import field_ref
@@ -202,25 +204,42 @@ def _tables(monkeypatch: pytest.MonkeyPatch, state: str) -> None:
         context = state
 
     monkeypatch.setattr(_context, "lift_sql", lambda *a: Lifted)
+    monkeypatch.setattr("sverify_duckdb.dialect.entry", lambda *a: state)
+    options = ("overflow", "on_division_by_zero", "min_mod_neg_one")
+    spark = [{"group": None, "option": o, "choice": {"behaviours": [state]}} for o in options]
+    monkeypatch.setattr(routes, "_options_json", lambda: {"choices": {"spark": spark}})
+    monkeypatch.setattr(_base, "_write", lambda *a: state)
 
 
-CACHES: dict[str, Callable[[], object]] = {
-    "the variance's NaN guard": lambda: _base.var_guard_free("mydb"),
-    "the arguments a template repeats": lambda: toolkit._shareable("mydb", "F"),
-    "the aggregate shims": lambda: engine._shims_open("mydb"),
-    "the context's types": lambda: _context._types("mydb", "mydb"),
+def _spark(name: str) -> object:
+    got = getattr(pytest.importorskip("sverify_spark.sql"), name)()
+    return (got.native if name == "spark_sql" else got).overflow
+
+
+#: Each is asked with the state of the tables, which only the last one uses: it holds
+#: what `_prove_from` puts there.
+CACHES: dict[str, Callable[[str], object]] = {
+    "the variance's NaN guard": lambda _: _base.var_guard_free("mydb"),
+    "the arguments a template repeats": lambda _: toolkit._shareable("mydb", "F"),
+    "the aggregate shims": lambda _: engine._shims_open("mydb"),
+    "the context's types": lambda _: _context._types("mydb", "mydb"),
+    "the written SQL": lambda _: _base.to_sql(PLAN, Dialect("mydb")),
+    "DuckDB's decimal cast": lambda _: import_module("sverify_duckdb.dialect")._dtrunc_entry(),
+    "Spark's profile": lambda _: _spark("spark_profile"),
+    "Spark's surface": lambda _: _spark("spark_sql"),
+    "what facts prove": lambda state: _told()[0].setdefault(("t",), (state == "new",)),
 }
 
 
 @pytest.mark.parametrize("ask", CACHES.values(), ids=CACHES)
 def test_a_table_s_answer_follows_the_installed_engines(
-    monkeypatch: pytest.MonkeyPatch, ask: Callable[[], object]
+    monkeypatch: pytest.MonkeyPatch, ask: Callable[[str], object]
 ) -> None:
     record = EnginePlugin(engine="mydb", built_for=PLUGIN_API)
     with engines.installed(record):
         _tables(monkeypatch, "old")
-        old = ask()
+        old = ask("old")
         _tables(monkeypatch, "new")
-        assert ask() == old  # nothing installed has changed, so it is kept
+        assert ask("new") == old  # nothing installed has changed, so it is kept
     with engines.installed(replace(record, title="MyDB")):
-        assert ask() != old
+        assert ask("new") != old
