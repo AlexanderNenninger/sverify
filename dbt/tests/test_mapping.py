@@ -1099,3 +1099,31 @@ def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
     for name in ("orders", "on", "yes", "1e3", "a: b", "#x", "- x", "it's", 'say "hi"'):
         assert yaml.safe_load(f"- name: {_scalar(name)}")[0]["name"] == name, name
     assert _scalar("orders") == "orders"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a = b is null",
+        "a <> b is not null",
+        "a < b is null and a = (b is null)",
+        "coalesce(a = b is null, true)",
+    ],
+)
+def test_is_beside_a_comparison_needs_parentheses_in_snowflake(text: str) -> None:
+    """SQLGlot reads it as `a = (b IS NULL)` there, and Snowflake doesn't say (#6920)."""
+    with pytest.raises(ValueError, match="IS beside a comparison without parentheses"):
+        mapping._fragment(text, "snowflake")
+
+
+def test_is_reads_with_parentheses_and_where_nothing_is_unclear() -> None:
+    for text, want in {
+        "(a = b) is null": "(a = b) IS NULL",
+        "a = (b is null)": "a = (b IS NULL)",
+        "a is null = b": "(a IS NULL) = b",
+        "a > 0 or b is null": "a > 0 OR b IS NULL",
+        "(a is null)": "(a IS NULL)",
+        "a between 1 and 2 or (a) is null": "a BETWEEN 1 AND 2 OR (a) IS NULL",
+    }.items():
+        assert mapping._fragment(text, "snowflake") == want
+    assert mapping._fragment("a = b is null", "spark") == "(a = b) IS NULL"

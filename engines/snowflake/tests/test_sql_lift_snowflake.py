@@ -691,6 +691,18 @@ def test_is_beside_a_comparison_needs_parentheses(text: str) -> None:
             lift_snowflake(query, SCHEMAS, "portable")
 
 
+def test_is_beside_a_comparison_is_refused_beside_its_twin_with_parentheses() -> None:
+    """`flag = (flag IS NULL)` elsewhere in the query doesn't say what the other one means."""
+    for twin in ("flag = (flag IS NULL)", "(flag = flag) IS NULL"):
+        with pytest.raises(Unsupported, match="IS beside a comparison without parentheses"):
+            lift_snowflake(
+                f"SELECT CASE WHEN flag = flag IS NULL THEN 1 ELSE 0 END AS x, {twin} AS y"
+                " FROM orders",
+                SCHEMAS,
+                "portable",
+            )
+
+
 @pytest.mark.parametrize(
     ("text", "want"),
     [

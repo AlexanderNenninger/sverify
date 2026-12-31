@@ -21,6 +21,7 @@ from typing import Any
 
 import sqlglot as sg
 import sverify as sv
+from sqlglot.parser import IsPredicatePrecedence
 from sqlglot.tokens import TokenType
 
 from sverify_dbt.adapters import CONDITIONS
@@ -183,6 +184,7 @@ def _fragment(sql: Any, dialect: str) -> Any:
         tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:
         raise ValueError(f"{sql!r} does not parse as {dialect} SQL") from e
+    _check_is(sql, tree, dialect)
     # SQLGlot drops a unary `+`, which casts a string in Spark (SG-12, #5295).
     plus = sum(t.token_type == TokenType.PLUS for t in sg.tokenize(sql, read=dialect))
     if plus != len(list(tree.find_all(sg.exp.Add))):
@@ -194,6 +196,31 @@ def _fragment(sql: Any, dialect: str) -> Any:
             "columns, literals, comparisons, AND, OR, NOT, IS, IN, BETWEEN, +, -, * and coalesce"
         )
     return tree.sql(CONDITIONS)
+
+
+def _check_is(sql: str, tree: Any, dialect: str) -> None:
+    """Refuse `a = b IS NULL` where the parentheses decide what it means. SQLGlot reads it
+    as `a = (b IS NULL)` for some dialects, Snowflake's among them, whose documentation
+    gives no precedence, and as standard SQL's `(a = b) IS NULL` for the others (#6920)."""
+    base: Any = sg.Dialect.get_or_raise(dialect)
+    parser = type(base.parser())
+    if parser.IS_PREDICATE_PRECEDENCE == IsPredicatePrecedence.LOW:
+        return
+    loose = type("Loose", (parser,), {"IS_PREDICATE_PRECEDENCE": IsPredicatePrecedence.LOW})
+    other = loose(dialect=base).parse(base.tokenize(sql), sql)[0]
+    if _unparenthesized(tree.copy()) != _unparenthesized(other):
+        raise ValueError(
+            f"IS beside a comparison without parentheses in {sql!r}: write (a = b) IS NULL, "
+            "or a = (b IS NULL)"
+        )
+
+
+def _unparenthesized(tree: Any) -> Any:
+    """`tree` with what its parentheses hold in their place."""
+    root = sg.exp.Paren(this=tree)
+    for paren in list(tree.find_all(sg.exp.Paren)):
+        paren.replace(paren.this)
+    return root.this
 
 
 def _column_expression(col: str, rest: Any, is_expression: bool, dialect: str) -> Any:
