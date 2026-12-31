@@ -282,6 +282,10 @@ def per_install[**P, R](maxsize: int) -> Callable[[Callable[P, R]], _PerInstall[
     manifest or the checker has changed (`installed_at`). A plain cache there keeps an answer
     of an engine that is gone, and a lifted plan kept that way was called proved.
 
+    Don't call the function while the engine's own module loads: it looks up the installed
+    engines, which loads that module again. It is for functions, not for methods: `self`
+    isn't bound, and the call raises `TypeError`.
+
     Args:
         maxsize: How many calls to keep, as `functools.lru_cache` takes it.
 
