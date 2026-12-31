@@ -179,3 +179,19 @@ def test_the_default_writer_is_checked_as_a_named_one(monkeypatch: pytest.Monkey
     refused = _acme(dialect=renamed, runner=duck.runner, refuses={"md55": ("", "")})
     with sv.engines.installed(refused), pytest.raises(PluginConflictError, match="'md55'"):
         dialect_of(None)
+
+
+def test_a_clash_with_a_record_in_code_says_what_can_be_done() -> None:
+    """#6855: it said to uninstall one of them, and a record in code can't be."""
+    own = replace(_plugins.plugins()["duckdb"], title="Mine")
+    twice = _acme(), _acme(title="Other")
+    for records, fix in (
+        ((own,), "uninstall sverify-duckdb, or register"),
+        (twice, "register one"),
+    ):
+        with (
+            pytest.warns(_plugins.EnginePluginWarning, match=f"so {fix}"),
+            sv.engines.installed(*records),
+            pytest.raises(PluginConflictError, match=f"so {fix}"),
+        ):
+            _plugins.plugins()[records[0].engine]

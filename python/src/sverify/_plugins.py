@@ -1069,7 +1069,8 @@ class _Registry(dict[str, EnginePlugin]):
             if (other := self.fronts.get(p.sql.read)) is not None:
                 msg = (
                     f"the engines {other[0].engine!r} and {e!r} both read the SQL dialect "
-                    f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them"
+                    f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them, "
+                    "or don't register it if its record is in code"
                 )
                 warnings.warn(msg, EnginePluginWarning, stacklevel=3)
                 self.blocked_dialects[p.sql.read] = msg
@@ -1201,9 +1202,17 @@ def plugins() -> dict[str, EnginePlugin]:
             )
             continue
         if e in found and not _builtin(source[e]):
+            # A record in code comes last, and can't be uninstalled (#6855).
+            fix = "uninstall one of them"
+            if isinstance(source[e], _InCode):
+                fix = "register one of them"
+            elif isinstance(ep, _InCode):
+                fix = (
+                    f"uninstall {_dist(source[e])}, or register the one in code under another name"
+                )
             msg = (
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "
-                "an engine has one record, so uninstall one of them"
+                f"an engine has one record, so {fix}"
             )
             warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked[e] = msg
@@ -1565,7 +1574,7 @@ def find(engine: Any) -> EnginePlugin | None:
         raise PluginConflictError(
             f"the engines {', '.join(repr(p.engine) for p in found)} each recognise this "
             f"{type(engine).__name__} as their session (Runner.session); name the engine, "
-            "or uninstall all but one of them"
+            "or keep only one of them installed or registered"
         )
     if not found:
         return None

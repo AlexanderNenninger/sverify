@@ -5,3 +5,4 @@
 - If the check of a plugin's names breaks, every use of the engine raises, not only the first ([#6839](https://github.com/AlexanderNenninger/sverify/issues/6839)).
 - A misnamed entry point no longer hides a correctly named one for the same record ([#6840](https://github.com/AlexanderNenninger/sverify/issues/6840)).
 - A refused plugin is also refused where its SQL is read under another dialect's name, and where `to_sql()` names no engine ([#6841](https://github.com/AlexanderNenninger/sverify/issues/6841)).
+- Where a record registered in code claims an installed engine's name, the refusal no longer says to uninstall it ([#6855](https://github.com/AlexanderNenninger/sverify/issues/6855)).
