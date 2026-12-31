@@ -683,6 +683,32 @@ def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
     _open(stg)
 
 
+def test_a_surrogate_keys_model_is_read_and_its_hash_is_never_proved_unique(tmp_path: Path) -> None:
+    """The SQL `dbt_utils.generate_surrogate_key` compiles to."""
+    sql = (
+        "select md5(cast(coalesce(cast(id as TEXT), '_dbt_utils_surrogate_key_null_') || '-' ||"
+        " coalesce(cast(status as TEXT), '_dbt_utils_surrogate_key_null_') as TEXT)) as sk, id"
+        " from RAW.PUBLIC.orders where status is null or status not like 'test%'"
+    )
+    tests = [*KEYS, *(_test(STG, t, c) for c in ("sk", "id") for t in ("not_null", "unique"))]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    assert stg.refused is None
+    assert {t.name: t.skippable for t in stg.tests} == {
+        "not_null_sk": True,
+        "unique_sk": False,
+        "not_null_id": True,
+        "unique_id": True,
+    }
+
+
+def test_a_model_with_substr_is_read_and_proves_nothing(tmp_path: Path) -> None:
+    sql = "select id, substr(status, 1, 2) as s from RAW.PUBLIC.orders"
+    tests = [*KEYS, _test(STG, "unique", "id")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    [t] = stg.tests
+    assert stg.refused is None and not t.skippable and "substring_range" in t.why
+
+
 def test_a_reader_of_a_model_with_upper_is_proved_from_its_tests(tmp_path: Path) -> None:
     down = "model.shop.down"
     res = _check(
