@@ -67,7 +67,7 @@ from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
 from sverify._threads import holding
-from sverify._weighted import WEIGHT
+from sverify._weighted import WEIGHT, weighted_schema
 
 if TYPE_CHECKING:
     import duckdb
@@ -128,13 +128,16 @@ def _sweep(parent: str, prefix: str) -> None:
 def _run_dir(parent: str, prefix: str) -> str:
     """A new run directory `<prefix>...` in `parent`, its lock held by this
     process. It is locked under a name no sweep matches and only then
-    renamed, so no sweep sees it unlocked."""
+    renamed, so no sweep sees it unlocked. Where the lock fails (NFS can run out
+    of them) it is `unlocked-<prefix>...`, which no sweep matches either: another
+    process whose locks work would take this one for crashed (#5826)."""
     global _HELD
     hidden = tempfile.mkdtemp(prefix=f".{prefix}", dir=parent)
     with open(os.path.join(hidden, _LOCK), "wb"):
         pass
     _HELD = _locked(hidden)
-    path = os.path.join(parent, os.path.basename(hidden)[1:])
+    name = os.path.basename(hidden)[1:]
+    path = os.path.join(parent, name if _HELD is not None else f"unlocked-{name}")
     os.rename(hidden, path)
     return path
 
@@ -764,10 +767,8 @@ class PartsStore(Store[Any]):
     def weighted(self, rows: Any, weight: int = 1) -> State:
         if not isinstance(rows, PartsState | Lazy):
             return super().weighted(rows, weight)
-        out = pa.schema([*rows.schema, pa.field(WEIGHT, pa.int64())])
-        backend = rows.backend
-        frame = backend.with_weight(rows.view(), weight)
-        return Lazy(frame, out, backend)
+        out = weighted_schema(rows.schema)  # first: a frame would replace the user's column
+        return Lazy(rows.backend.with_weight(rows.view(), weight), out, rows.backend)
 
     def negated(self, z: State) -> State:
         if not isinstance(z, PartsState | Lazy):

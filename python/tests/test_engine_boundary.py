@@ -130,6 +130,7 @@ PRIVATE = {
     # the lift's private helpers: moved, Spark would read those.
     "sverify.sql_lift": {"_number", "_option", "_overflow", "generated_elementary", "modulus"},
     "sverify.sql_lift.surface": {"CONTEXT_WORDS", "_KNOWN", "context_column", "full_name"},
+    "sverify._weighted": {"weighted_schema"},
 }
 
 

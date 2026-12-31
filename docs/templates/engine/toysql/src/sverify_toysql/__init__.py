@@ -9,8 +9,8 @@ runs plans on DuckDB, so its profile is DuckDB's under another name
   `"portable"`;
 - the runner (`runner`): DuckDB's, at Toy SQL's version, behind a token, and
   DuckDB's store for a pipeline's state;
-- the profile, which names the checker built over the built-in engines and
-  `toysql` (`docs/templates/engine/outside/`).
+- the profile, which names the manifest that the Lean package prints
+  (`docs/templates/engine/outside/`) and sverify's own checker loads.
 
 It brings no writer: DuckDB's SQL is not Toy SQL's where a plan divides, so a
 verified plan is written as another dialect's SQL.
@@ -23,14 +23,14 @@ from sverify.engines import EnginePlugin, SQLFrontEnd
 from sverify_duckdb import PLUGIN as DUCKDB
 
 from sverify_toysql.dialect import lift_toysql
-from sverify_toysql.runner import RUNNER, VERSION
+from sverify_toysql.runner import RUNNER
 
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
 BUILT_FOR = 20
 
-#: The checker over the built-in engines and `toysql`, beside this module:
-#: the Outside engine workflow copies it here.
-CHECKER = Path(__file__).with_name("toysql-check")
+#: Toy SQL's manifest, which `lake run manifest toysql` prints for one release of
+#: sverify. Without the file, sverify refuses the engine and names the path.
+MANIFEST = Path(__file__).with_name("toysql.json")
 
 PLUGIN = EnginePlugin(
     engine="toysql",
@@ -40,13 +40,10 @@ PLUGIN = EnginePlugin(
     store=DUCKDB.store,
     built_for=BUILT_FOR,
     # DuckDB's profile, so its refusals hold here too: Toy SQL runs on DuckDB
-    # (#4277). The checker states its functions and settings, so without it a
-    # call that needs them raises `EngineMissingError`. Only the checker, the version and the
-    # translation are Toy SQL's own.
+    # (#4277). The manifest states its functions, settings and versions.
     profile=replace(
         DUCKDB.profile,
-        checker=CHECKER if CHECKER.is_file() else None,  # None: sverify's own
-        versions=(VERSION,),
+        manifest=MANIFEST,
         translation="DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB",
     ),
 )

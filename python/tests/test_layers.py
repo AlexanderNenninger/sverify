@@ -52,6 +52,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_reply",
             "_lean_eval",
             "_keys",
+            "_hashes",
             "_weighted",
             "_store",
             "_parts",

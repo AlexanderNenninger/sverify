@@ -60,7 +60,6 @@ import re
 import threading
 import uuid
 import warnings
-from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -151,6 +150,7 @@ from sverify._weighted import (
     through,
     total,
     weighted,
+    weighted_schema,
 )
 from sverify.conditions import (
     ON_DATA,
@@ -1694,6 +1694,9 @@ class Stored:
     _commit_id: str | None = field(default=None, repr=False, compare=False)
     """The id of the commit that wrote the rows (`Sink._drawn`), or None where
     it has none."""
+    _fields: dict[str, dict[str, list[int]]] = field(default_factory=dict, repr=False)
+    """By source, the field ids its column names stood for, where the table may forget
+    them (`_TableSink._beside`)."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -3615,7 +3618,7 @@ class IncrementalView:
         if (delta := deltas.get(name)) is None:
             schema = self.con.schema(name)
             fields = [schema.field(c) for c in cols]
-            return pa.schema([*fields, pa.field(WEIGHT, pa.int64())]).empty_table()
+            return weighted_schema(pa.schema(fields)).empty_table()
         return self.store.consolidated(delta.select([*cols, WEIGHT]))
 
     def _after(
@@ -4011,8 +4014,8 @@ class IncrementalView:
 
     def _set_schema(self, schema: pa.Schema) -> None:
         self.schema = schema = instants_schema(schema)
-        weighted_schema = pa.schema([*schema, pa.field(WEIGHT, pa.int64())])
-        self._merge = Merger(self.con, weighted_schema, self.store, f"view `{self.name}`")
+        what = f"view `{self.name}`"
+        self._merge = Merger(self.con, weighted_schema(schema), self.store, what)
         """Adds up weighted tables of the view's rows by a plan Lean
         checked."""
 
@@ -4184,7 +4187,7 @@ class IncrementalView:
     def _weighted(self, result: pa.Table) -> pa.Table:
         """A delta plan's result (the view's columns, then the weight) as a
         weighted table in the view's schema."""
-        return fitted(result, pa.schema([*self.schema, pa.field(WEIGHT, pa.int64())]))
+        return fitted(result, weighted_schema(self.schema))
 
     def _delta(self, deltas: Mapping[str, pa.Table]) -> pa.Table:
         """The view's change, from its delta plans, as a weighted table. The
@@ -4292,7 +4295,7 @@ class IncrementalView:
                 # it are the same without the batch.
                 scan, view = self._apart(read)
                 after = run(scan, new_tables)
-                schema = pa.schema([*after.schema, pa.field(WEIGHT, pa.int64())])
+                schema = weighted_schema(after.schema)
                 batch = self.store.consolidated(
                     *(to_schema(p.rename_columns(schema.names), schema) for p in parts)
                 )
@@ -4414,9 +4417,7 @@ class IncrementalView:
                 keep=self.store.keep,
             )
         self._group_schema = schema = init.schema
-        self._group_merge = Merger(
-            self.con, pa.schema([*schema, pa.field(WEIGHT, pa.int64())]), self.store
-        )
+        self._group_merge = Merger(self.con, weighted_schema(schema), self.store)
         return self._group_merge(self.store.weighted(init), keep=self.store.keep)
 
     def _groups_of(self, full: State, keys: pa.Table) -> pa.Table:
@@ -4888,7 +4889,7 @@ def _load_delta_table(con: Connection, t: str, change: pa.Table | None) -> None:
     """Table `t$delta`: `change` (a weighted table, None: no change) in the
     schema of `t` and the weight."""
     base = con.schema(t)
-    schema = pa.schema([*base, pa.field(WEIGHT, pa.int64())])
+    schema = weighted_schema(base)
     if change is None:
         change = schema.empty_table()
     put_table(con, t + _DELTA, to_schema(change.rename_columns(schema.names), schema))
@@ -5276,7 +5277,7 @@ class Pipeline:
             if (keep := self._kept_columns(t, table.schema.names)) is not None:
                 self.kept[t], self.stated[t] = keep, table.schema
                 table = self._pruned(t, table)
-            schema = pa.schema([*table.schema, pa.field(WEIGHT, pa.int64())])
+            schema = weighted_schema(table.schema)
             merge = Merger(self.con, schema, store, f"source `{t}`")
             # Rows equal on the kept columns are one row, added up on the engine at
             # seal (ruling 324, J1; #3757); every later write is a merge, which adds up too.
@@ -5991,7 +5992,7 @@ class Pipeline:
         changes: Mapping[str, pa.Table],
         moved: Mapping[str, _quarantine.Moves] | None = None,
         gone: Mapping[str, _Since] | None = None,
-    ) -> tuple[list[Discharged], dict, Counter[str]]:
+    ) -> tuple[list[Discharged], dict, dict[str, int]]:
         """Check `arrives_within` on a batch: every row the source changed at or
         after the watermark. Rows that a quarantine set aside or released (`moved`)
         are neither late nor expired; a final bucket stays as it is (ruling 569).
@@ -6005,7 +6006,7 @@ class Pipeline:
         expired: the commit adds them up, since a held batch comes again."""
         found: list[Discharged] = []
         latest: dict[tuple[str, str], object] = {}
-        dropped = Counter[str]()
+        dropped: dict[str, int] = {}
         for t, kept in changes.items():
             moves = (moved or {}).get(t)
             since = (gone or {}).get(t)
@@ -6075,7 +6076,8 @@ class Pipeline:
                 )
                 if any(expired):
                     wm += f", {max(expired)} expired row(s) deleted from final buckets"
-                    dropped.update({v.name: n for v, n in zip(retiring, expired, strict=False)})
+                    # The same rows for each `arrives_within` on the column: counted once (#5872).
+                    dropped |= {v.name: n for v, n in zip(retiring, expired, strict=True)}
                 if since is not None and since.assumes:
                     wm += f"; {since.assumes}"
                 if bounded:
@@ -6093,7 +6095,7 @@ class Pipeline:
             moves.out_final = max(moves.out_final, out)
             back = _retention.count_before(moves.back, col, end)
             moves.back_final = max(moves.back_final, back)
-        return [_retention.count_before(moves.gone, col, end) for end in ends or [None]]
+        return [_retention.count_before(moves.gone, col, end) for end in ends]
 
     def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
         """The views that drop final buckets of source `t`'s time column `col`
