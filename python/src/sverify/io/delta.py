@@ -1960,11 +1960,12 @@ class DeltaSink(_TableSink[DeltaTable]):
             wrote = (
                 f". An older release of sverify may have written {', '.join(old)} for a condition "
                 f'of this view: then drop it, `DeltaTable(...).alter.drop_constraint("{old[0]}")`'
+                if old
+                else ""
             )
             raise ValueError(
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "
-                "add them to the view's `ensures`, or drop them from the table"
-                + (wrote if old else "")
+                "add them to the view's `ensures`, or drop them from the table" + wrote
             )
         return {k: v for k, v in contract.checks.items() if k not in have or k in stale}, list(
             stale
