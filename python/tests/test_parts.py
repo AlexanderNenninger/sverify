@@ -148,6 +148,17 @@ def test_helper_columns_take_names_apart_from_the_users(store):
     assert kept.to_arrow().select(["__copy", "__k0"]).to_pylist() == [{"__copy": 8, "__k0": 2}]
 
 
+@pytest.mark.parametrize("name", [WEIGHT, "__Weight"])
+def test_a_users_column_is_never_taken_for_the_weight(store, name):
+    """#5822: the engine's own rows are refused as Arrow rows are."""
+    held = store.expanded(store.kept(pa.table({"k": [1], WEIGHT: pa.array([1], pa.int64())})))
+    named = pa.schema([(name, pa.int64())])
+    rows = PartsState(held.parts, named, held.backend)
+    for given in (rows, named.empty_table()):
+        with pytest.raises(ValueError, match=f"column named '{name}', which sverify reserves"):
+            store.weighted(given)
+
+
 def test_a_helper_column_is_told_apart_from_a_user_column_in_another_case(store):
     """#4321: a user's `__COPY` survives the helper `__copy`. On Spark this
     rests on the store's session resolving columns case-sensitively."""

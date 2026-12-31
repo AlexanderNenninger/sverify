@@ -67,7 +67,7 @@ from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
 from sverify._threads import holding
-from sverify._weighted import WEIGHT
+from sverify._weighted import WEIGHT, weighted_schema
 
 if TYPE_CHECKING:
     import duckdb
@@ -764,10 +764,8 @@ class PartsStore(Store[Any]):
     def weighted(self, rows: Any, weight: int = 1) -> State:
         if not isinstance(rows, PartsState | Lazy):
             return super().weighted(rows, weight)
-        out = pa.schema([*rows.schema, pa.field(WEIGHT, pa.int64())])
-        backend = rows.backend
-        frame = backend.with_weight(rows.view(), weight)
-        return Lazy(frame, out, backend)
+        out = weighted_schema(rows.schema)  # first: a frame would replace the user's column
+        return Lazy(rows.backend.with_weight(rows.view(), weight), out, rows.backend)
 
     def negated(self, z: State) -> State:
         if not isinstance(z, PartsState | Lazy):
