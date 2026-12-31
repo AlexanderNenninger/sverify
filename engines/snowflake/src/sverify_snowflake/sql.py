@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import itertools
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
@@ -82,10 +83,15 @@ RULES: Mapping[str, str] = {
     "Union": "sf-ev-055",
     "Intersect": "sf-ev-055",
     "Except": "sf-ev-047",
-    # `QUALIFY` over `ROW_NUMBER`, `LAG` and `LEAD` (`_check_windows`)
+    # The window functions, and the aggregates over a window (`_check_windows`)
     "Qualify": "sf-ev-051",
     "Window": "sf-ev-051",
     "RowNumber": "sf-ev-035",
+    "Rank": "sf-ev-035",
+    "DenseRank": "sf-ev-035",
+    "FirstValue": "sf-ev-046",
+    "LastValue": "sf-ev-046",
+    "WindowSpec": "sf-ev-046",
     "Lag": "sf-ev-046",
     "Lead": "sf-ev-046",
     # Values
@@ -106,7 +112,21 @@ RULES: Mapping[str, str] = {
     "DateAdd": "sf-ev-010",
     # `ROUND` of a decimal to a constant number of places (`_round`)
     "Round": "sf-ev-011",
+    # The parts of `PARTS`, and `DATE_TRUNC`, SQLGlot's `DateTrunc` of a written DATE and
+    # `TimestampTrunc` of anything else (`_date_trunc`)
     "Year": "sf-ev-062",
+    "Month": "sf-ev-062",
+    "Day": "sf-ev-062",
+    "DayOfYear": "sf-ev-062",
+    "DayOfWeekIso": "sf-ev-062",
+    "Quarter": "sf-ev-062",
+    "Hour": "sf-ev-062",
+    "Minute": "sf-ev-062",
+    "Second": "sf-ev-062",
+    "DateTrunc": "sf-ev-062",
+    "TimestampTrunc": "sf-ev-062",
+    # `DATEDIFF` in days (`_date_diff`)
+    "DateDiff": "sf-ev-064",
     # Logic and comparisons
     "And": "sf-ev-053",
     "Or": "sf-ev-053",
@@ -133,6 +153,15 @@ RULES: Mapping[str, str] = {
     # construct that turns an error into a value (`TRY_CAST`) may read them (ruling 641 B).
     "Upper": "sf-ev-003",
     "Lower": "sf-ev-003",
+    # `CONCAT` and `CONCAT_WS` are read as `||` (`_check_text_functions`)
+    "Length": "sf-ev-061",
+    "Substring": "sf-ev-040",
+    "Like": "sf-ev-024",
+    "Contains": "sf-ev-024",
+    "StartsWith": "sf-ev-024",
+    "EndsWith": "sf-ev-024",
+    "MD5": "sf-ev-063",
+    "SHA2": "sf-ev-063",
     # Aggregates
     "Count": "sf-ev-056",
     "Min": "sf-ev-056",
@@ -162,6 +191,12 @@ CLOCK_TABLE = "SVERIFY_CONTEXT"
 #: The predicates that bind looser than a comparison, which SQLGlot binds tighter:
 #: written beside one without parentheses, they are refused.
 LOOSE = IS_PREDICATES | {"In", "Between", "Like", "ILike", "RegexpLike"}
+
+#: The units `DATE_TRUNC` is read to: a timestamp's, and a date's month only.
+TRUNC_UNITS = ("YEAR", "QUARTER", "MONTH", "DAY", "HOUR", "MINUTE", "SECOND")
+#: The date parts that are read: of a date or a timestamp, and of a timestamp only.
+PARTS = (sge.Year, sge.Month, sge.Day, sge.DayOfYear, sge.DayOfWeekIso)
+TIMESTAMP_PARTS = (sge.Quarter, sge.Hour, sge.Minute, sge.Second)
 
 _EQUALITY = (sge.EQ, sge.NEQ)
 _ORDER = (sge.LT, sge.LTE, sge.GT, sge.GTE)
@@ -542,6 +577,78 @@ def _is_text(t: Any) -> bool:
     return t.is_type("varchar", "text") and not t.expressions
 
 
+def _joined(parts: Sequence[Any]) -> Any:
+    """The texts `parts`, joined by `||`."""
+    return functools.reduce(
+        lambda a, b: sge.DPipe(this=a, expression=b, safe=True),
+        [sge.Paren(this=p.copy()) for p in parts],
+    )
+
+
+def _check_text_functions(tree: Any) -> Any:
+    """Read `CONCAT(a, b)` as `a || b` and `CONCAT_WS(s, a, b)` as `a || s || b`: both are
+    NULL where a value is. Take the marks of Snowflake's dialect from `LENGTH` and `SUBSTR`,
+    whose start 0 is 1, and read `SHA2(x)` as `SHA2(x, 256)`. Refuse arithmetic without
+    parentheses beside `||`, whose grouping is SQLGlot's and not known to be Snowflake's."""
+    for node in tree.find_all(sge.DPipe):
+        for side in (node.this, node.expression):
+            if isinstance(side, sge.Add | sge.Sub | sge.Mul | sge.Div | sge.Mod):
+                raise _refuse(
+                    f"{_sql(node)}: arithmetic beside || is read in parentheses only",
+                    f"write ({_sql(side)})",
+                    "||",
+                )
+    for node in reversed(list(tree.find_all(sge.Concat, sge.ConcatWs))):  # inner ones first
+        parts = node.expressions
+        if isinstance(node, sge.ConcatWs):
+            sep, *parts = parts
+            if not (isinstance(sep, sge.Literal) and sep.is_string):
+                raise _refuse(
+                    f"{_sql(node)}: the separator of CONCAT_WS is read as a constant only",
+                    "write it as a text in quotes",
+                    "CONCAT_WS",
+                )
+            parts = [p for part in parts for p in (sep, part)][1:]
+        if len(parts) < 2:
+            raise _refuse(
+                f"{_sql(node)} joins one value, which is not read in Snowflake SQL yet",
+                "write the value alone",
+                "CONCAT",
+            )
+        node.replace(sge.Paren(this=_joined(parts)))
+    for node in tree.find_all(sge.Length):
+        node.set("binary", None)  # `LENGTH` of a BINARY: `values` reads of a text only
+    for node in tree.find_all(sge.Substring):
+        node.set("zero_start", None)
+        start = node.args.get("start")
+        zero = (
+            isinstance(start, sge.Literal) and not start.is_string and start.this.strip("0") == ""
+        )
+        if zero:
+            node.set("start", sge.Literal.number(1))
+        if isinstance(start, sge.Neg):
+            raise _refuse(
+                f"{_sql(node)}: SUBSTR from the end is not read in Snowflake SQL yet",
+                "compute it in Ibis",
+                "SUBSTR",
+            )
+        for key in ("start", "length"):
+            if (n := node.args.get(key)) is None:
+                continue
+            whole = isinstance(n, sge.Literal) and not n.is_string and n.this.isdigit()
+            if not (whole and int(n.this) < 2**31):
+                raise _refuse(
+                    f"{_sql(node)}: the start and the length of SUBSTR are read as constant whole "
+                    "numbers below 2^31 only, and the length not below 0",
+                    "write numbers, such as SUBSTR(x, 1, 3)",
+                    "SUBSTR",
+                )
+    for node in tree.find_all(sge.SHA2):
+        if node.args.get("length") is None:
+            node.set("length", sge.Literal.number(256))
+    return tree
+
+
 def _check_date_add(tree: Any) -> Any:
     """Read `DATEADD` of days only, and take the unit away: it is no value."""
     for node in tree.find_all(sge.DateAdd):
@@ -618,6 +725,41 @@ def _check_avg(tree: Any) -> Any:
     return tree
 
 
+def _check_dates(tree: Any) -> Any:
+    """Refuse `EXTRACT` and `DATE_PART`, `DATEDIFF` in another unit than days, and
+    `DATE_TRUNC` to a unit that `TRUNC_UNITS` hasn't, such as a week, whose first day the
+    session's `WEEK_START` says. Take SQLGlot's marks of the two functions away, and write
+    the unit as a text, which has no meaning of its own."""
+    for node in tree.find_all(sge.Extract, sge.DateDiff, sge.DateTrunc, sge.TimestampTrunc):
+        if isinstance(node, sge.Extract):
+            raise _refuse(
+                f"{_sql(node)}: EXTRACT and DATE_PART are not read in Snowflake SQL yet",
+                "write the part's function, such as YEAR(d) or MONTH(d)",
+                "DATE_PART",
+            )
+        unit = node.args.get("unit")
+        name = unit.name.upper() if isinstance(unit, sge.Var | sge.Literal) else ""
+        node.set("unit", sge.Literal.string(name))
+        if isinstance(node, sge.DateDiff):
+            node.set("date_part_boundary", None)
+            if name != "DAY":
+                raise _refuse(
+                    f"{_sql(node)}: DATEDIFF is read in days only in Snowflake SQL so far",
+                    "compute it in Ibis",
+                    "DATEDIFF",
+                )
+            continue
+        node.set("input_type_preserved", None)
+        if name not in TRUNC_UNITS:
+            raise _refuse(
+                f"{_sql(node)}: DATE_TRUNC is read to one of {', '.join(TRUNC_UNITS)} only in "
+                "Snowflake SQL so far",
+                "compute it in Ibis",
+                "DATE_TRUNC",
+            )
+    return tree
+
+
 def _check_round(tree: Any) -> Any:
     """Refuse `ROUND` with a rounding mode, and take SQLGlot's mark of Snowflake's `ROUND`
     away: it is about a number of places with a fraction, which `_round` refuses."""
@@ -632,27 +774,58 @@ def _check_round(tree: Any) -> Any:
     return tree
 
 
+#: The window functions that need an ORDER BY and take no frame here.
+_RANKED = (sge.RowNumber, sge.Rank, sge.DenseRank, sge.Lag, sge.Lead)
+#: The aggregates read over a window.
+_WINDOWED = (sge.Count, sge.Sum, sge.Min, sge.Max)
+
+
 def _check_windows(tree: Any) -> Any:
-    """Read `ROW_NUMBER`, `LAG` and `LEAD` `OVER (… ORDER BY …)` only, and `QUALIFY` only
-    beside a window function, without which Snowflake rejects both."""
+    """Read the functions of `_RANKED`, and `FIRST_VALUE` and `LAST_VALUE`, with an ORDER BY,
+    the aggregates of `_WINDOWED` with one or without, and `ROWS` frames. Without a frame,
+    `SUM` and `COUNT` take the rows up to the current one and its peers, as the shared lift
+    does, and `FIRST_VALUE` and `LAST_VALUE` the whole partition, which SQLGlot's dialect
+    writes into the tree. Read `QUALIFY` only beside a window function, without which
+    Snowflake rejects it."""
     for w in tree.find_all(sge.Window):
-        if not isinstance(w.this, sge.RowNumber | sge.Lag | sge.Lead):
+        f, spec, ordered = w.this, w.args.get("spec"), w.args.get("order") is not None
+        picks = isinstance(f, sge.FirstValue | sge.LastValue)
+        if not (picks or isinstance(f, (*_RANKED, *_WINDOWED))):
             raise _refuse(
-                f"{_sql(w.this)} over a window is not read in Snowflake SQL yet",
+                f"{_sql(f)} over a window is not read in Snowflake SQL yet",
                 "compute it in Ibis",
                 "WINDOW",
             )
-        if w.args.get("alias") is not None or w.args.get("spec") is not None:
+        if w.args.get("alias") is not None:
             raise _refuse(
-                f"{_sql(w)}: a named window and a frame are not read in Snowflake SQL yet",
+                f"{_sql(w)}: a named window is not read in Snowflake SQL yet",
                 "write the PARTITION BY and ORDER BY in the OVER (…)",
                 "WINDOW",
             )
-        if w.args.get("order") is None:
+        if not ordered and (picks or isinstance(f, _RANKED)):
             raise _refuse(
-                f"{_sql(w)} has no ORDER BY, which Snowflake rejects",
+                f"{_sql(f)} has no ORDER BY in its window, which is not read in Snowflake SQL",
                 "add one to the OVER (…)",
                 "WINDOW",
+            )
+        if spec is not None:
+            if isinstance(f, _RANKED) or not ordered:
+                raise _refuse(
+                    f"{_sql(w)}: a frame is not read here in Snowflake SQL yet",
+                    "leave the frame out" if ordered else "add an ORDER BY to the OVER (…)",
+                    "WINDOW FRAME",
+                )
+            if (spec.args.get("kind") or "").upper() != "ROWS":
+                raise _refuse(
+                    f"{_sql(w)}: a RANGE frame is not read in Snowflake SQL yet",
+                    "write a ROWS frame",
+                    "WINDOW FRAME",
+                )
+        elif ordered and isinstance(f, sge.Min | sge.Max):
+            raise _refuse(
+                f"{_sql(w)} has an ORDER BY and no frame, which is not read in Snowflake SQL yet",
+                "write the frame, such as ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW",
+                "WINDOW FRAME",
             )
     for select in tree.find_all(sge.Select):
         qualify = select.args.get("qualify")
@@ -682,7 +855,8 @@ def _mark_window_keys(tree: Any) -> Any:
 
     for w in tree.find_all(sge.Window):
         w.set("partition_by", [marked(k, "partitioned") for k in w.args.get("partition_by") or []])
-        for key in w.args["order"].expressions:
+        order = w.args.get("order")
+        for key in order.expressions if order is not None else ():
             key.set("this", marked(key.this, "ordered"))
     return tree
 
@@ -785,8 +959,15 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     if any(t.token_type == TokenType.PLUS for t in tokens):
         with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
             _Parser(dialect=Snowflake()).parse(list(tokens), query)
-    for t in tokens:
+    for t, after in itertools.zip_longest(tokens, tokens[1:]):
         kind = t.token_type.name
+        # SQLGlot reads `TRUNC(d, 'MONTH')` and `DATE_TRUNC('MONTH', d)` as one function.
+        if t.text.upper() in ("TRUNC", "TRUNCATE") and after is not None and after.text == "(":
+            raise _refuse(
+                f"{t.text.upper()} is not read in Snowflake SQL yet",
+                "write DATE_TRUNC for a date or a timestamp",
+                "TRUNC",
+            )
         if kind == "NUMBER" and "e" in t.text.lower():
             raise _refuse(
                 f"the number {t.text} is not read in Snowflake SQL yet",
@@ -821,6 +1002,16 @@ def _compares(types: Sequence[Any]) -> bool:
     return max(p - s for p, s in ds) + max(s for _, s in ds) <= MAX_DIGITS
 
 
+#: The functions the lift reads of texts only. `SUBSTR`'s positions are constants
+#: (`_check_text_functions`), as is `LIKE`'s pattern.
+_OF_TEXT = frozenset(
+    {
+        *("Trim", "Upper", "Lower", "Length", "Like", "Contains", "StartsWith", "EndsWith"),
+        *("MD5", "SHA2"),
+    }
+)
+
+
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Snowflake's SQL at. `CAST` has its own
     (`_cast_reads`), `SUM` and arithmetic are read of numbers, and numbers are compared
@@ -841,17 +1032,26 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return len(known) == len(operands) and all(map(_number, known))
     if construct == "DateAdd":
         return bool(known) and known[0].is_date()
-    if construct == "Year":
+    if construct in _DATE_FUNCTIONS:
         return all(t.is_date() or t.is_timestamp() for t in known)
     if construct == "Round":
         return bool(known) and _number(known[0])
     if construct == "Neg":
         return all(map(_number, known))
-    if construct in ("DPipe", "Trim", "Upper", "Lower"):
+    if construct == "DPipe":
+        return all(t.is_string() or t.is_boolean() or _number(t) for t in known)
+    if construct in _OF_TEXT:
         return all(t.is_string() for t in known)
+    if construct == "Substring":
+        return bool(known) and (known[0].is_string() or len(known) < len(operands))
     if construct in _COMPARED and known and all(map(_number, known)):
         return _compares(known)
     return True
+
+
+_DATE_FUNCTIONS = frozenset(
+    {"DateTrunc", "TimestampTrunc", "DateDiff", *(c.__name__ for c in (*PARTS, *TIMESTAMP_PARTS))}
+)
 
 
 def _cast_reads(source: Any, target: Any) -> bool:
@@ -1113,6 +1313,61 @@ def _date_add(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     return SHARED[sge.Add](lf, plus, lambda e: d if e is plus.this else n, scope)
 
 
+def _microseconds(node: Any, e: E) -> E:
+    """`e`, refused if it is a timestamp of more than 6 digits, which the plan reads as a
+    column that is passed on or compared with another one only (#2318)."""
+    if e.type.is_timestamp() and (e.type.scale is None or e.type.scale > 6):
+        raise _refuse(
+            f"{_sql(node)}: a TIMESTAMP_NTZ without a precision has nanoseconds, and no "
+            "function of one is read in Snowflake SQL yet",
+            "store the column as a DATE or a TIMESTAMP_NTZ(6)",
+            "TIMESTAMP_NTZ",
+        )
+    return e
+
+
+def _date_part(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`YEAR(d)` and the other functions of `PARTS` and `TIMESTAMP_PARTS`."""
+    a = _microseconds(node, sub(node.this))
+    if a.type.is_date() and isinstance(node, TIMESTAMP_PARTS):
+        raise _refuse(
+            f"{_sql(node)} of a DATE is not read in Snowflake SQL yet, of a timestamp only",
+            "cast the date to TIMESTAMP_NTZ(6)",
+            node.sql_name(),
+        )
+    return SHARED[type(node)](lf, node, lambda _: a, scope)
+
+
+def _date_trunc(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`DATE_TRUNC(unit, x)`: a timestamp of a timestamp, and a DATE of a date, where
+    DuckDB's gives a timestamp (`E.midnight`)."""
+    a = _microseconds(node, sub(node.this))
+    unit = node.args["unit"].name.upper()
+    if a.type.is_date() and unit != "MONTH":
+        raise _refuse(
+            f"{_sql(node)}: DATE_TRUNC of a DATE is read to a MONTH only in Snowflake SQL so far",
+            f"write DATE_TRUNC('{unit}', CAST(d AS TIMESTAMP_NTZ(6)))",
+            "DATE_TRUNC",
+        )
+    if a.type.is_timestamp() and a.type.scale < 6:  # exact, and the shared lift reads 6 digits
+        a = lf.to(a, dt.Timestamp(scale=6, nullable=True), written=True)
+    return dataclasses.replace(SHARED[type(node)](lf, node, lambda _: a, scope), midnight=False)
+
+
+def _date_diff(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`DATEDIFF(DAY, a, b)` of two dates. `_check_dates` refuses the other units."""
+    es = {id(n): sub(n) for n in (node.this, node.expression)}
+    for e in es.values():
+        if not (e.type.is_date() or e.type.is_null()):
+            raise _refuse(
+                f"{_sql(node)}: DATEDIFF of a {e.type} is not read in Snowflake SQL yet, of "
+                "two DATEs only",
+                "cast both to DATE",
+                "DATEDIFF",
+            )
+    return SHARED[sge.DateDiff](lf, node, lambda n: es[id(n)], scope)
+
+
 def _round(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """`ROUND(x)` and `ROUND(x, k)` of a number, for a constant `k` from 0 to `x`'s scale:
     the cast to `k` places, which rounds half away from zero too. The result has one digit
@@ -1148,6 +1403,28 @@ def _round(lf: Any, node: Any, sub: Any, scope: Any) -> E:
             "ROUND",
         )
     return lf.to(e, dt.Decimal(min(p + 1, MAX_DIGITS), places, nullable=True), written=True)
+
+
+def _pipe(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`a || b`, with a number or a boolean beside a text as `CAST(a AS VARCHAR)` gives it."""
+    sub = read_once(sub)
+    es = [sub(node.this), sub(node.expression)]
+    if not any(e.type.is_string() for e in es):
+        raise _refuse(
+            f"{_sql(node)}: || without a text is not read in Snowflake SQL yet",
+            "cast one side to VARCHAR",
+            "||",
+        )
+
+    def text(e: E) -> E:
+        if e.type.is_string() or e.type.is_null():
+            return e
+        cast = sge.Cast(this=sge.null(), to=sge.DataType.build("VARCHAR"))
+        return SHARED[sge.Cast](lf, cast, lambda _: e, scope)
+
+    left, right = map(text, es)
+    plain = sge.DPipe(this=sge.null(), expression=sge.null(), safe=True)
+    return SHARED[sge.DPipe](lf, plain, lambda n: left if n.arg_key == "this" else right, scope)
 
 
 def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1287,6 +1564,8 @@ def _cast(lf: Any, node: Any, sub: Any, scope: Any) -> E:
             "cast to TIMESTAMP_NTZ",
             "CAST",
         )
+    if target.is_type("date"):
+        _microseconds(node, a)
     if a.type.is_string() and target.is_type("date"):
         _check_date_text(node, [a, dataclasses.replace(a, type=dt.date)])
     if target.is_type("timestamp", "timestampntz"):
@@ -1380,6 +1659,11 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.DateAdd: _date_add,
     sge.Div: _divide,
     **dict.fromkeys((sge.Greatest, sge.Least), _extremum),
+    sge.DateDiff: _date_diff,
+    sge.DateTrunc: _date_trunc,
+    sge.TimestampTrunc: _date_trunc,
+    **dict.fromkeys((*PARTS, *TIMESTAMP_PARTS), _date_part),
+    sge.DPipe: _pipe,
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
@@ -1422,10 +1706,12 @@ def snowflake_sql() -> Surface:
             _fold_aliases,
             _check_ctes,
             _bind_aliases,
+            _check_text_functions,
             _check_coalesce,
             _check_date_add,
             _check_division,
             _check_avg,
+            _check_dates,
             _check_round,
             _check_windows,
             _check_text,

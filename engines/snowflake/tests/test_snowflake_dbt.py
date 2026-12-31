@@ -634,13 +634,13 @@ def test_a_hook_that_changes_an_assumed_parameter(
 # -- an option Snowflake's profile leaves open ---------------------------------
 
 
-def _open(model: Any) -> None:
+def _open(model: Any, option: str = "case_mapping") -> None:
     """Every test is unproved for the open option, and the report names no error or source
     test that only the portable semantics has."""
     assert model.refused is None
     for t in model.tests:
         assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False), t.why
-        assert "case_mapping" in t.why
+        assert option in t.why
         assert t.counterexample is None and not t.would_hold
     assert model.may_fail == [] and model.needed == []
     assert not model.deterministic
@@ -681,6 +681,32 @@ def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, counterexamples=50).values()
     assert stg.tests
     _open(stg)
+
+
+def test_a_surrogate_keys_model_is_read_and_its_hash_is_never_proved_unique(tmp_path: Path) -> None:
+    """The SQL `dbt_utils.generate_surrogate_key` compiles to."""
+    sql = (
+        "select md5(cast(coalesce(cast(id as TEXT), '_dbt_utils_surrogate_key_null_') || '-' ||"
+        " coalesce(cast(status as TEXT), '_dbt_utils_surrogate_key_null_') as TEXT)) as sk, id"
+        " from RAW.PUBLIC.orders where status is null or status not like 'test%'"
+    )
+    tests = [*KEYS, *(_test(STG, t, c) for c in ("sk", "id") for t in ("not_null", "unique"))]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    assert stg.refused is None
+    assert {t.name: t.skippable for t in stg.tests} == {
+        "not_null_sk": True,
+        "unique_sk": False,
+        "not_null_id": True,
+        "unique_id": True,
+    }
+
+
+def test_a_model_with_substr_is_read_and_proves_nothing(tmp_path: Path) -> None:
+    sql = "select id, substr(status, 1, 2) as s from RAW.PUBLIC.orders"
+    tests = [*KEYS, _test(STG, "unique", "id")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    [t] = stg.tests
+    assert stg.refused is None and not t.skippable and "substring_range" in t.why
 
 
 def test_a_reader_of_a_model_with_upper_is_proved_from_its_tests(tmp_path: Path) -> None:
@@ -764,6 +790,72 @@ def test_the_tests_of_a_model_with_a_quotient(
     models = [_model("stg_orders", f"select id, {price} as price from RAW.PUBLIC.orders", SRC)]
     [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=None).values()
     assert [t.skippable for t in stg.tests] == proved
+
+
+def test_a_model_by_month_keeps_its_key(tmp_path: Path) -> None:
+    """A month's `DATE_TRUNC` groups the rows, so it is a key and not NULL."""
+    sql = (
+        "select date_trunc('month', day) as month, count(*) as n from RAW.PUBLIC.orders"
+        " where day is not null and datediff(day, '2020-01-01'::date, day) >= 0 group by 1"
+    )
+    tests = [_test(STG, "unique", "month"), _test(STG, "not_null", "month")]
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml={"day": "date"}, catalog=None
+    ).values()
+    assert [t.skippable for t in stg.tests] == [True, True]
+
+
+@pytest.mark.parametrize("catalog", [None, CATALOG])
+def test_a_timestamp_of_the_catalog_has_nanoseconds(
+    tmp_path: Path, catalog: dict[str, str] | None
+) -> None:
+    """The catalog lists every precision as TIMESTAMP_NTZ. The YAML's counts without one."""
+    sql = "select id, date_trunc('day', placed_at) as day from RAW.PUBLIC.orders"
+    yaml = {**YAML, "status": "text", "placed_at": "timestamp_ntz(6)"}
+    tests = [*KEYS, _test(STG, "unique", "id")]
+    models = [_model("stg_orders", sql, SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=catalog).values()
+    if catalog is None:
+        assert [t.skippable for t in stg.tests] == [True]
+    else:
+        assert "has nanoseconds" in stg.refused
+
+
+@pytest.mark.parametrize(
+    ("sql", "tests", "proved"),
+    [
+        (
+            "select id, rank() over (partition by status order by amount desc) as r,"
+            " count(*) over (partition by status) as n from RAW.PUBLIC.orders",
+            [("unique", "id"), ("not_null", "r"), ("not_null", "n")],
+            [True, True, True],
+        ),
+        (
+            "select id, status from RAW.PUBLIC.orders"
+            " qualify dense_rank() over (partition by status order by id) = 1",
+            [("unique", "id"), ("not_null", "id"), ("not_null", "status")],
+            [True, True, False],
+        ),
+    ],
+)
+def test_the_tests_of_a_model_with_a_window(
+    tmp_path: Path, sql: str, tests: list[tuple[str, str]], proved: list[bool]
+) -> None:
+    listed = [*KEYS, *(_test(STG, kind, column) for kind, column in tests)]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], listed).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
+def test_a_model_with_a_sum_over_a_window_is_read_and_proves_nothing(tmp_path: Path) -> None:
+    """The checker doesn't rule out yet that such a sum passes its digits."""
+    sql = (
+        "select id, sum(amount) over (partition by status order by id"
+        " rows between unbounded preceding and current row) as total from RAW.PUBLIC.orders"
+    )
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "id")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    assert stg.tests
+    _open(stg, "overflow")
 
 
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:

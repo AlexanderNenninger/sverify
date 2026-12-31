@@ -5,6 +5,7 @@ No test needs an account."""
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 from decimal import Decimal
 from typing import Any
@@ -234,6 +235,136 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, 4, D("0.05"), False),
         ],
     ),
+    "date_trunc of a date is a date": (
+        "SELECT id, DATE_TRUNC('MONTH', d) AS a, DATE_TRUNC(month, d::DATE) = d AS b FROM orders",
+        [(1, 19723, True), (2, None, None), (3, 19754, False), (4, 19723, True)],
+    ),
+    "date_trunc of a timestamp": (
+        "SELECT DATE_TRUNC('YEAR', t)::DATE AS a, DATE_TRUNC('QUARTER', t)::DATE AS b,"
+        " DATE_TRUNC('day', t) = t AS c, MINUTE(t) + SECOND(t) AS e"
+        " FROM (SELECT d::TIMESTAMP_NTZ(6) AS t FROM orders WHERE id = 3)",
+        [(19723, 19723, True, 0)],
+    ),
+    "date parts": (
+        "SELECT id, MONTH(d) AS a, DAY(d) AS b, DAYOFYEAR(d) AS c, DAYOFWEEKISO(d) AS e,"
+        " QUARTER(d::TIMESTAMP_NTZ(6)) AS f, HOUR(d::TIMESTAMP_NTZ(6)) AS g FROM orders",
+        [
+            (1, 1, 1, 1, 1, 1, 0),
+            (2, None, None, None, None, None, None),
+            (3, 2, 29, 60, 4, 1, 0),
+            (4, 1, 1, 1, 1, 1, 0),
+        ],
+    ),
+    "datediff in days": (
+        "SELECT id, DATEDIFF(DAY, d, DATE '2024-03-05') AS a, DATEDIFF('day', DATE '2024-03-05', d)"
+        " AS b FROM orders WHERE id > 1",
+        [(2, None, None), (3, 5, -5), (4, 64, -64)],
+    ),
+    "rank and dense_rank": (
+        "SELECT id, RANK() OVER (ORDER BY cust) AS a, DENSE_RANK() OVER (ORDER BY cust) AS b,"
+        " RANK() OVER (PARTITION BY cust ORDER BY id DESC) AS c FROM orders",
+        [(1, 1, 1, 2), (2, 1, 1, 1), (3, 3, 2, 1), (4, 4, 3, 1)],
+    ),
+    "an aggregate over a partition": (
+        "SELECT id, COUNT(*) OVER () AS a, COUNT(amount) OVER (PARTITION BY cust) AS b,"
+        " SUM(amount) OVER (PARTITION BY cust) AS c, MAX(amount) OVER (PARTITION BY cust) AS d"
+        " FROM orders",
+        [
+            (1, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (2, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (3, 4, 0, None, None),
+            (4, 4, 1, Decimal("0.05"), Decimal("0.05")),
+        ],
+    ),
+    "a running aggregate counts the peers": (
+        "SELECT id, SUM(amount) OVER (ORDER BY cust) AS a, COUNT(*) OVER (ORDER BY cust) AS b"
+        " FROM orders",
+        [
+            (1, Decimal("-1.00"), 2),
+            (2, Decimal("-1.00"), 2),
+            (3, Decimal("-1.00"), 3),
+            (4, Decimal("-0.95"), 4),
+        ],
+    ),
+    "a ROWS frame": (
+        "SELECT id, SUM(amount) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS a,"
+        " MIN(amount) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS b FROM orders",
+        [
+            (1, Decimal("-1.00"), Decimal("1.50")),
+            (2, Decimal("-1.00"), Decimal("-2.50")),
+            (3, Decimal("-2.45"), Decimal("-2.50")),
+            (4, Decimal("0.05"), Decimal("-2.50")),
+        ],
+    ),
+    "first_value and last_value take the whole partition": (
+        "SELECT id, FIRST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS a,"
+        " LAST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS b, LAST_VALUE(amount) OVER"
+        " (PARTITION BY cust ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c"
+        " FROM orders WHERE id < 3",
+        [
+            (1, Decimal("1.50"), Decimal("-2.50"), Decimal("1.50")),
+            (2, Decimal("1.50"), Decimal("-2.50"), Decimal("-2.50")),
+        ],
+    ),
+    "qualify over rank": (
+        "SELECT id FROM orders QUALIFY RANK() OVER (ORDER BY cust) = 1",
+        [(1,), (2,)],
+    ),
+    "concat is || and NULL with a NULL": (
+        "SELECT CONCAT(status, ':', id) AS a, CONCAT_WS('/', id, status, 'z') AS b FROM orders"
+        " WHERE id < 3",
+        [("x:1", "1/x/z"), (None, None)],
+    ),
+    "|| of a sum in parentheses": (
+        "SELECT 'n' || (id + 1) AS a, CONCAT('n', id + 1) AS b, 'n' || -id AS c"
+        " FROM orders WHERE id = 1",
+        [("n2", "n2", "n-1")],
+    ),
+    "SUBSTR from 00": ("SELECT SUBSTR('wxyz', 00, 2) AS a", [("wx",)]),
+    "|| of a number and a boolean": (
+        "SELECT 'n' || amount || flag AS a, 'k' || 2.70 || FALSE AS b, 'c' || 0.0000004 AS c"
+        " FROM orders WHERE id = 1",
+        [("n1.50true", "k2.7false", "c0.0000004")],
+    ),
+    "digests": (
+        "SELECT MD5('order 7') AS a, MD5('größe') AS b, SHA2('order 7') AS c, MD5(status) AS d"
+        " FROM orders WHERE id = 2",
+        [
+            (
+                hashlib.md5(b"order 7").hexdigest(),
+                hashlib.md5("größe".encode()).hexdigest(),
+                hashlib.sha256(b"order 7").hexdigest(),
+                None,
+            )
+        ],
+    ),
+    "a surrogate key": (
+        "SELECT MD5(CAST(COALESCE(CAST(id AS TEXT), '_null_') || '-' ||"
+        " COALESCE(CAST(status AS TEXT), '_null_') AS TEXT)) AS k FROM orders WHERE id = 2",
+        [(hashlib.md5(b"2-_null_").hexdigest(),)],
+    ),
+    "substr": (
+        "SELECT SUBSTR('größe', 3, 2) AS a, SUBSTR('order', 0, 3) AS b, SUBSTR('order', 4) AS c,"
+        " SUBSTR('order', 7) AS d, SUBSTRING('order', 3, 0) AS e, SUBSTR(status, 1) AS f"
+        " FROM orders WHERE id = 2",
+        [("öß", "ord", "er", "", "", None)],
+    ),
+    "length": (
+        "SELECT id, LENGTH('größe') + LEN('') AS a, LENGTH(status) + 1 AS c FROM orders"
+        " WHERE id < 3",
+        [(1, 5, 2), (2, 5, None)],
+    ),
+    "like": (
+        "SELECT id FROM orders WHERE status NOT LIKE 'x%' OR (status LIKE '_' AND id = 1)"
+        " OR ('Order' LIKE 'o%' AND id = 2) OR ('order' LIKE 'o_d%' AND id = 4)",
+        [(1,), (3,), (4,)],
+    ),
+    "contains, startswith and endswith": (
+        "SELECT id FROM orders WHERE (CONTAINS(status, 'x') AND id = 1)"
+        " OR (CONTAINS('order', '') AND id = 2) OR (STARTSWITH('Order', 'o') AND id = 3)"
+        " OR (ENDSWITH('order', 'der') AND id = 4)",
+        [(1,), (2,), (4,)],
+    ),
     # `::` binds tighter than the minus: -(1.5::INT)
     "a minus before ::": ("SELECT -2.5::INT AS a FROM cust WHERE id = 10", [(-3,)]),
     "a number as text": (
@@ -456,6 +587,50 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
         "a window partitioned by",
     ),
+    "CONCAT of one value": ("SELECT CONCAT(status) AS e FROM orders", "joins one value"),
+    "CONCAT_WS of one value": (
+        "SELECT CONCAT_WS('-', status) AS e FROM orders",
+        "joins one value",
+    ),
+    "CONCAT_WS with a column between": (
+        "SELECT CONCAT_WS(status, 'a', 'b') AS e FROM orders",
+        "a constant only",
+    ),
+    "|| of a date": ("SELECT status || d AS e FROM orders", "not read with yet"),
+    "|| of a double": ("SELECT 'a' || x AS e FROM raw", "not read with yet"),
+    "|| beside a sum without parentheses": (
+        "SELECT 'a' || id + 1 AS e FROM orders",
+        r"in parentheses only; write \(",
+    ),
+    "a product without parentheses beside ||": (
+        "SELECT id * 2 || 'a' AS e FROM orders",
+        "in parentheses only",
+    ),
+    "|| without a text": ("SELECT id || amount AS e FROM orders", "without a text"),
+    "MD5 of a number": ("SELECT MD5(id) AS e FROM orders", "md5 of a decimal"),
+    "SHA2 of 512 bits": ("SELECT SHA2(status, 512) AS e FROM orders", "other than 256"),
+    "SUBSTR from the end": ("SELECT SUBSTR(status, -2) AS e FROM orders", "from the end"),
+    "SUBSTR to a column's length": (
+        "SELECT SUBSTR(status, 1, id) AS e FROM orders",
+        "constant whole numbers",
+    ),
+    "SUBSTR past 32 bits": (
+        "SELECT SUBSTR(status, 2147483648) AS e FROM orders",
+        "constant whole numbers",
+    ),
+    "SUBSTR of a number": ("SELECT SUBSTR(id, 1, 1) AS e FROM orders", "substring of a decimal"),
+    "LENGTH of a number": ("SELECT LENGTH(id) AS e FROM orders", "length of a decimal"),
+    "LIKE of a column": ("SELECT status LIKE status AS e FROM orders", "not a constant"),
+    "LIKE with an escape": (
+        "SELECT status LIKE 'a!_' ESCAPE '!' AS e FROM orders",
+        "not read in Snowflake SQL yet",
+    ),
+    "LIKE ANY": (
+        "SELECT status LIKE ANY ('a', 'b') AS e FROM orders",
+        "not read in Snowflake SQL yet",
+    ),
+    "ILIKE": ("SELECT status ILIKE 'a' AS e FROM orders", "not read in Snowflake SQL yet"),
+    "LEFT": ("SELECT LEFT(status, 1) AS e FROM orders", "not read in Snowflake SQL yet"),
     "ROUND of a double": ("SELECT ROUND(x) AS e FROM raw", "of a NUMBER only"),
     "ROUND to tens": ("SELECT ROUND(id, -1) AS e FROM orders", "tens or hundreds"),
     "ROUND past the scale": ("SELECT ROUND(amount, 3) AS e FROM orders", "leave ROUND out"),
@@ -476,6 +651,28 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT YEAR(tz) AS e FROM raw",
         "not read in Snowflake SQL",
     ),
+    "DATE_TRUNC to a week": ("SELECT DATE_TRUNC('WEEK', d) AS e FROM orders", "to one of YEAR"),
+    "DATE_TRUNC of a date to a year": (
+        "SELECT DATE_TRUNC('YEAR', d) AS e FROM orders",
+        r"write DATE_TRUNC\('YEAR', CAST\(d AS TIMESTAMP_NTZ\(6\)\)\)",
+    ),
+    "DATE_TRUNC of nanoseconds": (
+        "SELECT DATE_TRUNC('MONTH', ntz) AS e FROM raw",
+        r"has nanoseconds.*store the column as a DATE or a TIMESTAMP_NTZ\(6\)",
+    ),
+    "YEAR of nanoseconds": ("SELECT YEAR(ntz) AS e FROM raw", "has nanoseconds"),
+    "a date of nanoseconds": ("SELECT ntz::DATE AS e FROM raw", "has nanoseconds"),
+    "TRUNCATE of a date": ("SELECT TRUNCATE(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
+    "TRUNC of a date": ("SELECT TRUNC(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
+    "DATEDIFF in months": ("SELECT DATEDIFF(MONTH, d, d) AS e FROM orders", "in days only"),
+    "DATEDIFF of a text": (
+        "SELECT DATEDIFF(DAY, d, '2024-01-01') AS e FROM orders",
+        "cast both to DATE",
+    ),
+    "EXTRACT": ("SELECT EXTRACT(MONTH FROM d) AS e FROM orders", "the part's function"),
+    "DATE_PART": ("SELECT DATE_PART('month', d) AS e FROM orders", "the part's function"),
+    "HOUR of a date": ("SELECT HOUR(d) AS e FROM orders", "of a timestamp only"),
+    "DAYOFWEEK": ("SELECT DAYOFWEEK(d) AS e FROM orders", "DAYOFWEEK"),
     "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
     "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
     "DATEADD of a text": ("SELECT DATEADD(DAY, 1, '2024-01-01') AS e", "of a DATE only"),
@@ -504,7 +701,57 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id) AS r FROM orders",
         "no ORDER BY",
     ),
-    "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
+    "another window function": (
+        "SELECT NTILE(2) OVER (ORDER BY id) AS e FROM orders",
+        "NTILE",
+    ),
+    "AVG over a window": (
+        "SELECT AVG(amount) OVER (PARTITION BY cust) AS e FROM orders",
+        "AVG",
+    ),
+    "RANK without an ORDER BY": (
+        "SELECT RANK() OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without an ORDER BY": (
+        "SELECT FIRST_VALUE(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without its NULLs": (
+        "SELECT FIRST_VALUE(id) IGNORE NULLS OVER (ORDER BY id) AS e FROM orders",
+        "IGNORE NULLS",
+    ),
+    "RANK with a frame": (
+        "SELECT RANK() OVER (ORDER BY id"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "a frame is not read here",
+    ),
+    "a frame without an ORDER BY": (
+        "SELECT COUNT(*) OVER (PARTITION BY cust"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "add an ORDER BY",
+    ),
+    "a RANGE frame": (
+        "SELECT SUM(amount) OVER (ORDER BY id"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "write a ROWS frame",
+    ),
+    "a running MAX without a frame": (
+        "SELECT MAX(amount) OVER (ORDER BY id) AS e FROM orders",
+        "write the frame",
+    ),
+    "DISTINCT over a window": (
+        "SELECT COUNT(DISTINCT cust) OVER () AS e FROM orders",
+        "DISTINCT in a window",
+    ),
+    "SUM of 20 digits over a window": (
+        "SELECT SUM(id::NUMBER(20, 0)) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
+    "SUM of 38 digits over a window": (
+        "SELECT SUM(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
     "a zoned column": ("SELECT tz = tz AS e FROM raw", "the column TZ of RAW"),
     "a zoned column in a star": ("SELECT DISTINCT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),
@@ -623,7 +870,6 @@ REFUSED: dict[str, tuple[str, str]] = {
     ),
     "DIV0NULL": ("SELECT DIV0NULL(amount, id) AS a FROM orders", r"write DIV0\(a, b\)"),
     "AVG of a double": ("SELECT AVG(x) AS a FROM raw", "float64"),
-    "AVG over a window": ("SELECT AVG(id) OVER () AS a FROM orders", "over a window"),
 }
 
 
@@ -776,8 +1022,8 @@ def test_two_tables_that_differ_in_case_are_refused() -> None:
 
 
 def test_a_timestamp_keeps_its_digits() -> None:
-    lifted = lift_snowflake("SELECT ntz::TIMESTAMP AS a, ntz::DATE AS b FROM raw", SCHEMAS)
-    assert [str(t) for t in lifted.schema.values()] == ["timestamp(9)", "date"]
+    lifted = lift_snowflake("SELECT ntz::TIMESTAMP AS a, ntz AS b FROM raw", SCHEMAS)
+    assert [str(t) for t in lifted.schema.values()] == ["timestamp(9)", "timestamp(9)"]
 
 
 @pytest.mark.parametrize(
@@ -1113,6 +1359,27 @@ def test_tests_hold_through_round_and_year() -> None:
     )
     rounded, *held = [c.portable for c in report.ensures]
     assert all(held) and not rounded
+
+
+def test_tests_hold_beside_text_functions() -> None:
+    report = sv.verify(
+        "SELECT id, MD5(COALESCE(name, '_') || '-' || id) AS k, LENGTH(name) AS n,"
+        " SUBSTR(name, 1, 3) AS s FROM t WHERE name IS NOT NULL AND name LIKE 'a%'",
+        tables={"t": {"id": "NUMBER(38, 0)", "name": "VARCHAR"}},
+        requires={"t": ["id IS NOT NULL", sv.unique("id")]},
+        ensures=[
+            sv.unique("id"),
+            "k IS NOT NULL",
+            "n IS NOT NULL",
+            "s IS NOT NULL",
+            sv.unique("K"),
+        ],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    *held, digest = report.ensures
+    assert all(c.portable for c in held), report
+    assert not digest.portable  # two texts may have one digest
 
 
 def test_a_stamp_keeps_the_key_and_is_never_null() -> None:

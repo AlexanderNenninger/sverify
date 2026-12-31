@@ -79,9 +79,11 @@ The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, 
 
 ### What is read
 
-`+`, `-`, `*`, `/`, `SUM` and `AVG` of numbers and `TRIM` are read, and `%`, most window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
+`+`, `-`, `*`, `/`, `SUM` and `AVG` of numbers and `TRIM` are read, and `%`, some window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
-`UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So no test of a model that uses one is proved, with the reason `profile_open`, and `dbt build` runs them all. The models that read it are checked as usual, from its tests.
+`UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So no test of a model that uses one is proved, with the reason `profile_open`, and `dbt build` runs them all. The models that read it are checked as usual, from its tests. The same goes for `SUBSTR`: the profile leaves open what it gives at positions past 32 bits, and sverify doesn't yet rule that out where the positions are small constants.
+
+No test of a model with a `SUM(…) OVER (…)` is proved either, since sverify doesn't yet rule out that such a sum has too many digits. The reason is `profile_open` too. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
 
 A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits. `/` and `AVG` have 6 more digits after the point than the number divided, so `quantity / 2` needs such a bound too.
 
