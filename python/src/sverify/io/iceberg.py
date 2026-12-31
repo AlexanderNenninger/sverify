@@ -907,6 +907,8 @@ class IcebergSource(_TableSource):
             return None
         t = _as_of(t, s, self._ids.get(_version(s)))
         entries = _live_entries(t, s)
+        if any(e["data_file"]["file_format"] != "PARQUET" for e in entries):
+            return None
         uris = _file_uris(e["data_file"]["file_path"] for e in entries)
         if uris is None or (
             any(local_path(u) is None for u in uris.values()) and _s3_unmapped(t.io.properties)
@@ -923,8 +925,6 @@ class IcebergSource(_TableSource):
             d = e["data_file"]
             if d["content"] == DataFileContent.DATA:
                 continue
-            if d["file_format"] != "PARQUET":
-                return None
             if d["content"] == DataFileContent.POSITION_DELETES:
                 deletes.append((d["file_path"], e["sequence_number"]))
             else:
