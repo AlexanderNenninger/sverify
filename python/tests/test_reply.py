@@ -82,6 +82,45 @@ def test_one_changed_field_proves_nothing(monkeypatch, change):
         sv.Report.from_substrait(exported)
 
 
+CONTRADICTIONS = {
+    "no reason": ("transfer", lambda d: d["transfer"].pop("failures")),
+    "one, as an earlier checker": (
+        "transfer.failures",
+        _set("transfer", to={"ok": False, "failure": {"option": "overflow"}}),
+    ),
+    "an empty reason": ("transfer", _set("transfer", "failures", to=[])),
+    "a yes with a reason": ("transfer", _set("transfer", "ok", to=True)),
+    "a string": ("transfer.ok|transfer is", _set("transfer", "ok", to="false")),
+    "null": ("transfer is null", _set("transfer", to=None)),
+    "left out": ("transfer is null", lambda d: d.pop("transfer")),
+    "an engine's": (
+        "engines.polars.transfer.duckdb",
+        _set("engines", "polars", "transfer", "duckdb", to={"ok": False}),
+    ),
+    "a flag": ("deterministic", _set("deterministic", to="false")),
+    "guard-free": ("guard_free", _set("guard_free", to="false")),
+}
+
+
+@pytest.mark.parametrize(("at", "change"), CONTRADICTIONS.values(), ids=CONTRADICTIONS)
+def test_a_no_without_its_reason_is_no_proof(monkeypatch, at, change):
+    """Read as no failure, it would be a proof (#6853)."""
+
+    def verify() -> sv.Report:
+        # Substrait leaves the overflow of a sum open, so the proof doesn't carry over.
+        return sv.verify(
+            T.select(n=_.k + _.x),
+            requires=[_.k.between(0, 10), _.x.between(-10, 10)],
+            semantics="substrait",
+        )
+
+    report = verify()
+    assert report.verdict == sv.Verdict.UNPROVED and report._transfer
+    _answers(monkeypatch, change)
+    with pytest.raises(CheckerVersionError, match=rf"--contract is malformed: ({at})"):
+        verify()
+
+
 @pytest.mark.parametrize("found", [None, "x", [2], [-1], [True], ["0"], {"0": 1}])
 def test_the_entries_an_answer_names_are_entries_asked_about(found):
     """What a rewrite reads is named in its SQL's comment, so a lost entry would be a condition
