@@ -66,14 +66,22 @@ def test_every_cast_of_an_interval_in_ibis_is_refused(value, to):
 
 
 @pytest.mark.parametrize("to", ["string", "int64", "float64"])
-@pytest.mark.parametrize("value", [ibis.interval(days=3), T.k.as_interval("D"), T.b - T.a])
-def test_a_cast_of_a_list_of_intervals_is_refused(value, to):
+@pytest.mark.parametrize(
+    ("value", "refused"),
+    [
+        (ibis.interval(days=3), REFUSED),
+        (T.k.as_interval("D"), REFUSED),
+        (T.b - T.a, "collect of the time between two timestamps"),  # before the cast (#6744)
+    ],
+    ids=["constant", "n", "ts"],
+)
+def test_a_cast_of_a_list_of_intervals_is_refused(value, refused, to):
     column = T.select("id", z=value)
     one = column.agg(r=column.z.collect())
     by_id = column.group_by("id").agg(r=column.z.collect()).filter(_.id > 1)
     for lists in (one, by_id):
         for r in (_.r.cast(f"array<{to}>"), _.r.try_cast(f"array<{to}>")):
-            with pytest.raises(UnsupportedError, match=REFUSED):
+            with pytest.raises(UnsupportedError, match=refused):
                 sv.verify(lists.select(r=r))
 
 
