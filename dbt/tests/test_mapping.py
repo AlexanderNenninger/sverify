@@ -1170,7 +1170,8 @@ def test_a_bound_is_read_with_its_column(kind: str, argument: str, want: str) ->
     `m is null` is clear alone (#6928)."""
 
     def mapped(bound: str | int) -> mapping.Mapped:
-        test = dataclasses.replace(t(kind, **{argument: bound}), dialect="snowflake")
+        test = Test("test.p.x", "x", kind, {argument: bound}, "model.p.m", "c", ["model.p.m"])
+        test = dataclasses.replace(test, dialect="snowflake")
         return mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
 
     for bound in (3, "3", "m", "m + 1", "(m is null)"):
@@ -1180,3 +1181,20 @@ def test_a_bound_is_read_with_its_column(kind: str, argument: str, want: str) ->
     assert not refused.conditions
     assert "beside each other without parentheses" in str(refused)
     assert "sverify_column" not in str(refused)
+
+
+@pytest.mark.parametrize("dialect", ["snowflake", "spark"])
+def test_a_string_is_read_only_by_escapes_that_the_engine_states(dialect: str) -> None:
+    """SQLGlot reads `'\1'` as U+0001 for Snowflake and as `1` for Spark, whatever the
+    engine does (#6936)."""
+    for text, value in {
+        r"'it\'s'": "'it''s'",
+        r"'a\tb\\n'": "'a\tb\\n'",
+        r"'\u00e9'": "'é'",
+        r"'\\u00e9'": r"'\u00e9'",
+        "'100%'": "'100%'",
+    }.items():
+        assert mapping._fragment(f"s = {text}", dialect) == f"s = {value}"
+    for text in (r"'\1'", r"'a\xe9'", r"'\x4'", r"'\u00e'", r"'\ud83d'", r"'\0'", r"'\d'"):
+        with pytest.raises(ValueError, match="doesn't read one of its escapes"):
+            mapping._fragment(f"a = 1 and s in ('b', {text})", dialect)

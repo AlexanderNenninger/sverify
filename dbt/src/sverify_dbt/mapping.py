@@ -185,8 +185,16 @@ def _fragment(sql: Any, dialect: str) -> Any:
     except sg.errors.SqlglotError as e:
         raise ValueError(f"{sql!r} does not parse as {dialect} SQL") from e
     _check_precedence(sql, tree, dialect)
+    tokens = sg.tokenize(sql, read=dialect)
+    for t in tokens:
+        text = sql[t.start : t.end + 1]
+        if t.token_type == TokenType.STRING and "\\" in text and _unescaped(text) != t.text:
+            raise ValueError(
+                f"the string {text}: sverify-dbt doesn't read one of its escapes in {dialect} "
+                "SQL; write the character itself"
+            )
     # SQLGlot drops a unary `+`, which casts a string in Spark (SG-12, #5295).
-    plus = sum(t.token_type == TokenType.PLUS for t in sg.tokenize(sql, read=dialect))
+    plus = sum(t.token_type == TokenType.PLUS for t in tokens)
     if plus != len(list(tree.find_all(sg.exp.Add))):
         raise ValueError(f"a unary + in {sql!r}: sverify-dbt does not read it in {dialect} SQL")
     other = next((n for n in tree.walk() if not isinstance(n, _PORTABLE)), None)
@@ -196,6 +204,23 @@ def _fragment(sql: Any, dialect: str) -> Any:
             "columns, literals, comparisons, AND, OR, NOT, IS, IN, BETWEEN, +, -, * and coalesce"
         )
     return tree.sql(CONDITIONS)
+
+
+#: The escapes that Snowflake documents and that give the same character in Spark: the
+#: simple ones, and `\u` with four digits, but for a NUL and half of a surrogate pair.
+#: SQLGlot reads others too, `\1` say, by rules of its own (#6936).
+_ESCAPES = {"b": "\b", "n": "\n", "r": "\r", "t": "\t", "\\": "\\", "'": "'", '"': '"'}
+_ESCAPE = re.compile(r"""\\(?:([bnrt\\'"])|u(?!0000|[dD][89a-fA-F])([0-9a-fA-F]{4}))|(\\)|''""")
+
+
+def _unescaped(text: str) -> str | None:
+    """The value of the string written `text`, with its quotes, or None for one with a
+    backslash that isn't an escape of `_ESCAPE`."""
+    if any(m[3] for m in _ESCAPE.finditer(text[1:-1])):
+        return None
+    return _ESCAPE.sub(
+        lambda m: _ESCAPES[m[1]] if m[1] else chr(int(m[2], 16)) if m[2] else "'", text[1:-1]
+    )
 
 
 #: The operators whose precedence beside one another differs between engines, or isn't

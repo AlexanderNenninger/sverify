@@ -9,3 +9,7 @@
   are refused, since Snowflake's documentation doesn't say what the `IS` takes. So is the first in
   a dbt test's argument on Snowflake or Spark
   ([#6931](https://github.com/AlexanderNenninger/sverify/issues/6931)).
+- sverify-dbt: a dbt test on Snowflake or Spark stays with dbt if a string in its argument or
+  `where` has an escape that the two engines don't read alike or that Snowflake doesn't
+  document, such as `'\1'` or `'\xe9'`. `'it\'s'`, `'a\tb'` and `'\u00e9'` are read as before
+  ([#6936](https://github.com/AlexanderNenninger/sverify/issues/6936)).
