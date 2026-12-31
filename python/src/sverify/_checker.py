@@ -278,9 +278,16 @@ def installed_at() -> Hashable:
 
 def per_install[**P, R](maxsize: int) -> Callable[[Callable[P, R]], _PerInstall[P, R]]:
     """`functools.lru_cache(maxsize)` for a function that reads an engine's record, its
-    SQL front-end, or one of Lean's tables: it answers again once one of them has changed
-    (`installed_at`). A plain cache there keeps an answer of an engine that is gone, and a
-    lifted plan kept that way was called proved."""
+    SQL front-end, or one of the checker's tables: it is asked again once an engine, a
+    manifest or the checker has changed (`installed_at`). A plain cache there keeps an answer
+    of an engine that is gone, and a lifted plan kept that way was called proved.
+
+    Args:
+        maxsize: How many calls to keep, as `functools.lru_cache` takes it.
+
+    Returns:
+        A decorator. The function it gives has `cache_clear`.
+    """
     return lambda f: _PerInstall(f, maxsize)
 
 
