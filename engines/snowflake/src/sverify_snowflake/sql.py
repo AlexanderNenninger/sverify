@@ -78,10 +78,15 @@ RULES: Mapping[str, str] = {
     "Union": "sf-ev-055",
     "Intersect": "sf-ev-055",
     "Except": "sf-ev-047",
-    # `QUALIFY` over `ROW_NUMBER`, `LAG` and `LEAD` (`_check_windows`)
+    # The window functions, and the aggregates over a window (`_check_windows`)
     "Qualify": "sf-ev-051",
     "Window": "sf-ev-051",
     "RowNumber": "sf-ev-035",
+    "Rank": "sf-ev-035",
+    "DenseRank": "sf-ev-035",
+    "FirstValue": "sf-ev-046",
+    "LastValue": "sf-ev-046",
+    "WindowSpec": "sf-ev-046",
     "Lag": "sf-ev-046",
     "Lead": "sf-ev-046",
     # Values
@@ -561,27 +566,68 @@ def _check_round(tree: Any) -> Any:
     return tree
 
 
+#: The window functions that need an ORDER BY and take no frame here.
+_RANKED = (sge.RowNumber, sge.Rank, sge.DenseRank, sge.Lag, sge.Lead)
+#: The aggregates read over a window.
+_WINDOWED = (sge.Count, sge.Sum, sge.Min, sge.Max)
+
+
 def _check_windows(tree: Any) -> Any:
-    """Read `ROW_NUMBER`, `LAG` and `LEAD` `OVER (… ORDER BY …)` only, and `QUALIFY` only
-    beside a window function, without which Snowflake rejects both."""
+    """Read the functions of `_RANKED`, and `FIRST_VALUE` and `LAST_VALUE`, with an ORDER BY,
+    the aggregates of `_WINDOWED` with one or without, and `ROWS` frames. Without a frame,
+    `SUM` and `COUNT` take the rows up to the current one and its peers, as the shared lift
+    does, and `FIRST_VALUE` and `LAST_VALUE` the whole partition, which is written out here.
+    Read `QUALIFY` only beside a window function, without which Snowflake rejects it."""
     for w in tree.find_all(sge.Window):
-        if not isinstance(w.this, sge.RowNumber | sge.Lag | sge.Lead):
+        f, spec, ordered = w.this, w.args.get("spec"), w.args.get("order") is not None
+        picks = isinstance(f, sge.FirstValue | sge.LastValue)
+        if not (picks or isinstance(f, (*_RANKED, *_WINDOWED))):
             raise _refuse(
-                f"{_sql(w.this)} over a window is not read in Snowflake SQL yet",
+                f"{_sql(f)} over a window is not read in Snowflake SQL yet",
                 "compute it in Ibis",
                 "WINDOW",
             )
-        if w.args.get("alias") is not None or w.args.get("spec") is not None:
+        if w.args.get("alias") is not None:
             raise _refuse(
-                f"{_sql(w)}: a named window and a frame are not read in Snowflake SQL yet",
+                f"{_sql(w)}: a named window is not read in Snowflake SQL yet",
                 "write the PARTITION BY and ORDER BY in the OVER (…)",
                 "WINDOW",
             )
-        if w.args.get("order") is None:
+        if not ordered and (picks or isinstance(f, _RANKED)):
             raise _refuse(
-                f"{_sql(w)} has no ORDER BY, which Snowflake rejects",
+                f"{_sql(f)} has no ORDER BY in its window, which is not read in Snowflake SQL",
                 "add one to the OVER (…)",
                 "WINDOW",
+            )
+        if spec is not None:
+            if isinstance(f, _RANKED) or not ordered:
+                raise _refuse(
+                    f"{_sql(w)}: a frame is not read here in Snowflake SQL yet",
+                    "leave the frame out" if ordered else "add an ORDER BY to the OVER (…)",
+                    "WINDOW FRAME",
+                )
+            if (spec.args.get("kind") or "").upper() != "ROWS":
+                raise _refuse(
+                    f"{_sql(w)}: a RANGE frame is not read in Snowflake SQL yet",
+                    "write a ROWS frame",
+                    "WINDOW FRAME",
+                )
+        elif picks:
+            w.set(
+                "spec",
+                sge.WindowSpec(
+                    kind="ROWS",
+                    start="UNBOUNDED",
+                    start_side="PRECEDING",
+                    end="UNBOUNDED",
+                    end_side="FOLLOWING",
+                ),
+            )
+        elif ordered and isinstance(f, sge.Min | sge.Max):
+            raise _refuse(
+                f"{_sql(w)} has an ORDER BY and no frame, which is not read in Snowflake SQL yet",
+                "write the frame, such as ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW",
+                "WINDOW FRAME",
             )
     for select in tree.find_all(sge.Select):
         qualify = select.args.get("qualify")
@@ -611,7 +657,8 @@ def _mark_window_keys(tree: Any) -> Any:
 
     for w in tree.find_all(sge.Window):
         w.set("partition_by", [marked(k, "partitioned") for k in w.args.get("partition_by") or []])
-        for key in w.args["order"].expressions:
+        order = w.args.get("order")
+        for key in order.expressions if order is not None else ():
             key.set("this", marked(key.this, "ordered"))
     return tree
 

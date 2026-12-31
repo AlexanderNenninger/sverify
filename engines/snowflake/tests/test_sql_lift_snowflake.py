@@ -193,6 +193,56 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, 2024, 202401, 1),
         ],
     ),
+    "rank and dense_rank": (
+        "SELECT id, RANK() OVER (ORDER BY cust) AS a, DENSE_RANK() OVER (ORDER BY cust) AS b,"
+        " RANK() OVER (PARTITION BY cust ORDER BY id DESC) AS c FROM orders",
+        [(1, 1, 1, 2), (2, 1, 1, 1), (3, 3, 2, 1), (4, 4, 3, 1)],
+    ),
+    "an aggregate over a partition": (
+        "SELECT id, COUNT(*) OVER () AS a, COUNT(amount) OVER (PARTITION BY cust) AS b,"
+        " SUM(amount) OVER (PARTITION BY cust) AS c, MAX(amount) OVER (PARTITION BY cust) AS d"
+        " FROM orders",
+        [
+            (1, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (2, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (3, 4, 0, None, None),
+            (4, 4, 1, Decimal("0.05"), Decimal("0.05")),
+        ],
+    ),
+    "a running aggregate counts the peers": (
+        "SELECT id, SUM(amount) OVER (ORDER BY cust) AS a, COUNT(*) OVER (ORDER BY cust) AS b"
+        " FROM orders",
+        [
+            (1, Decimal("-1.00"), 2),
+            (2, Decimal("-1.00"), 2),
+            (3, Decimal("-1.00"), 3),
+            (4, Decimal("-0.95"), 4),
+        ],
+    ),
+    "a ROWS frame": (
+        "SELECT id, SUM(amount) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS a,"
+        " MIN(amount) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS b FROM orders",
+        [
+            (1, Decimal("-1.00"), Decimal("1.50")),
+            (2, Decimal("-1.00"), Decimal("-2.50")),
+            (3, Decimal("-2.45"), Decimal("-2.50")),
+            (4, Decimal("0.05"), Decimal("-2.50")),
+        ],
+    ),
+    "first_value and last_value take the whole partition": (
+        "SELECT id, FIRST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS a,"
+        " LAST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS b, LAST_VALUE(amount) OVER"
+        " (PARTITION BY cust ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c"
+        " FROM orders WHERE id < 3",
+        [
+            (1, Decimal("1.50"), Decimal("-2.50"), Decimal("1.50")),
+            (2, Decimal("1.50"), Decimal("-2.50"), Decimal("-2.50")),
+        ],
+    ),
+    "qualify over rank": (
+        "SELECT id FROM orders QUALIFY RANK() OVER (ORDER BY cust) = 1",
+        [(1,), (2,)],
+    ),
     # `::` binds tighter than the minus: -(1.5::INT)
     "a minus before ::": ("SELECT -2.5::INT AS a FROM cust WHERE id = 10", [(-3,)]),
     "a number as text": (
@@ -463,7 +513,57 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id) AS r FROM orders",
         "no ORDER BY",
     ),
-    "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
+    "another window function": (
+        "SELECT NTILE(2) OVER (ORDER BY id) AS e FROM orders",
+        "NTILE",
+    ),
+    "AVG over a window": (
+        "SELECT AVG(amount) OVER (PARTITION BY cust) AS e FROM orders",
+        "AVG",
+    ),
+    "RANK without an ORDER BY": (
+        "SELECT RANK() OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without an ORDER BY": (
+        "SELECT FIRST_VALUE(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without its NULLs": (
+        "SELECT FIRST_VALUE(id) IGNORE NULLS OVER (ORDER BY id) AS e FROM orders",
+        "IGNORE NULLS",
+    ),
+    "RANK with a frame": (
+        "SELECT RANK() OVER (ORDER BY id"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "a frame is not read here",
+    ),
+    "a frame without an ORDER BY": (
+        "SELECT COUNT(*) OVER (PARTITION BY cust"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "add an ORDER BY",
+    ),
+    "a RANGE frame": (
+        "SELECT SUM(amount) OVER (ORDER BY id"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "write a ROWS frame",
+    ),
+    "a running MAX without a frame": (
+        "SELECT MAX(amount) OVER (ORDER BY id) AS e FROM orders",
+        "write the frame",
+    ),
+    "DISTINCT over a window": (
+        "SELECT COUNT(DISTINCT cust) OVER () AS e FROM orders",
+        "DISTINCT in a window",
+    ),
+    "SUM of 20 digits over a window": (
+        "SELECT SUM(id::NUMBER(20, 0)) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
+    "SUM of 38 digits over a window": (
+        "SELECT SUM(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
     "a zoned column": ("SELECT tz = tz AS e FROM raw", "the column TZ of RAW"),
     "a zoned column in a star": ("SELECT DISTINCT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),

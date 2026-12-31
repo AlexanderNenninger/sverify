@@ -634,13 +634,13 @@ def test_a_hook_that_changes_an_assumed_parameter(
 # -- an option Snowflake's profile leaves open ---------------------------------
 
 
-def _open(model: Any) -> None:
+def _open(model: Any, option: str = "case_mapping") -> None:
     """Every test is unproved for the open option, and the report names no error or source
     test that only the portable semantics has."""
     assert model.refused is None
     for t in model.tests:
         assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False), t.why
-        assert "case_mapping" in t.why
+        assert option in t.why
         assert t.counterexample is None and not t.would_hold
     assert model.may_fail == [] and model.needed == []
     assert not model.deterministic
@@ -739,6 +739,43 @@ def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
 
 
 # -- the clock ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("sql", "tests", "proved"),
+    [
+        (
+            "select id, rank() over (partition by status order by amount desc) as r,"
+            " count(*) over (partition by status) as n from RAW.PUBLIC.orders",
+            [("unique", "id"), ("not_null", "r"), ("not_null", "n")],
+            [True, True, True],
+        ),
+        (
+            "select id, status from RAW.PUBLIC.orders"
+            " qualify dense_rank() over (partition by status order by id) = 1",
+            [("unique", "id"), ("not_null", "id"), ("not_null", "status")],
+            [True, True, False],
+        ),
+    ],
+)
+def test_the_tests_of_a_model_with_a_window(
+    tmp_path: Path, sql: str, tests: list[tuple[str, str]], proved: list[bool]
+) -> None:
+    listed = [*KEYS, *(_test(STG, kind, column) for kind, column in tests)]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], listed).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
+def test_a_model_with_a_sum_over_a_window_is_read_and_proves_nothing(tmp_path: Path) -> None:
+    """The checker doesn't rule out yet that such a sum passes its digits."""
+    sql = (
+        "select id, sum(amount) over (partition by status order by id"
+        " rows between unbounded preceding and current row) as total from RAW.PUBLIC.orders"
+    )
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "id")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    assert stg.tests
+    _open(stg, "overflow")
 
 
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:

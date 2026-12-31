@@ -924,7 +924,13 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY`;
-- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
+- the window functions `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG` and `LEAD`, with an
+  `ORDER BY`;
+- `COUNT`, `SUM`, `MIN` and `MAX` over a window, and `FIRST_VALUE` and `LAST_VALUE` with an
+  `ORDER BY`, each also with a `ROWS` frame. Without a frame, `COUNT` and `SUM` with an
+  `ORDER BY` take the rows up to the current one and its peers, and `FIRST_VALUE` and
+  `LAST_VALUE` the whole partition. `MIN` and `MAX` with an `ORDER BY` need the frame
+  written;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
