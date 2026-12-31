@@ -13,7 +13,7 @@ DuckDB alone fails. Row 4, a cast to `timestamp(0)` or `timestamp(3)` (D61, ruli
 never generated: the expressions cast to no timestamp. Tests of their own cover `//`, the
 decimals and the narrow integers at the edge, and `test_timestamp_precisions.py` row 4. The
 expressions build none of rows 5 to 10, 12 and 13 (`test_ibis_d74_rows.py`): no
-`epoch_seconds` and no `mean`."""
+`epoch_seconds` and no `mean`; nor one of row 23, which each case asserts."""
 
 import datetime as dt
 import json
@@ -36,6 +36,7 @@ from sverify.ibis_substrait import to_substrait_json
 from sverify.plan_json import Unsupported
 from sverify_dev import slt
 from sverify_duckdb import engine as duckdb_engine
+from test_ibis_parentheses import loses_parentheses
 
 pytestmark = pytest.mark.backend("duckdb")
 
@@ -236,6 +237,7 @@ def _bag(rows: list[tuple]) -> list[tuple]:
 def test_the_ibis_frontend_gives_ibis_on_duckdbs_values(seed):
     rng = random.Random(seed)
     expr = _shape(rng)  # builds for every seed: a failure here is a regression
+    assert not loses_parentheses(expr)  # D74 row 23: a rule that builds one tests nothing here
     data = _table(random.Random(10_000 + seed))
     # The reference first: where it gives a value, Ibis on DuckDB must give it too.
     try:

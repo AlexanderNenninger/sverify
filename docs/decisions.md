@@ -2339,6 +2339,7 @@ be an input where Ibis on DuckDB raises and the reference gives a value:
 | A negative window offset: `rows_window(preceding=3, following=-1)` | every input | raises: the SQL writes `-1 FOLLOWING` ([IB-4](upstream/bugs/IB-4.json)) | the signed offset on the other side, `1 PRECEDING`. `preceding=(3, 1)` runs on both | ruling 467 |
 | `+`, `-`, `*` and `%` of integers with a constant like `0.1`, at the result | a decimal whose nearest double pyarrow's cast misses: `4 + 0.1` | the DECIMAL, which `to_pyarrow` casts to `4.1000000000000005` ([IB-27](upstream/bugs/IB-27.json)) | the double nearest the DECIMAL: `4.1` | ruling 549 |
 | The `mean` of such a number | a mean that rounds differently: 0, 1 and 2 times `0.1` | averages the DECIMAL: `0.09999999999999999` | averages the nearest doubles: `0.1`, up to the engine's summation order ([D35](#d35-engine-summation-orders-are-bounded-sets)) | ruling 549 |
+| An operand whose parentheses Ibis's DuckDB SQL leaves out: `~` of an integer before `+`, `-`, `*`, `/` or `%`, and `~` of a `&`, a `\|`, a shift or another `~`; `identical_to` beside a comparison, or of a `&`, a `\|`, a `~` or a null test; a negated boolean (`~p`, `notin`) left of `<`, `<=`, `>` or `>=`; `isin`, `notin` and `between` of a condition; `^` of booleans left of another `^` | every input; the values can agree by chance | the value of the SQL as DuckDB reads it: `(~k) % 5` is written `~k % 5` and read as `~(k % 5)`, `-5` for `k = 4`; or an error ([IB-31](upstream/bugs/IB-31.json)) | the value of the expression as built: `0` | ruling 677 |
 
 Integer `//` agrees with Ibis on DuckDB wherever both operands are below 2⁵³ in magnitude: a
 quotient that is not an integer is at least `1/|b|` from the nearest integer, which is more than
@@ -2412,6 +2413,16 @@ rows 21 and 22. Ibis's SQL writes a float constant as a bare `0.1`, a DECIMAL to
 arithmetic with integers is exact there and in the frontend. The last digit of the double at the
 result, and of a `mean`, can differ. `tests/test_ibis_exact_constants.py` asserts both rows on
 both sides.
+
+Amended 2026-12-31 (ruling 677, [#6779](https://github.com/AlexanderNenninger/sverify/issues/6779)):
+row 23. The meaning of an Ibis expression is its tree, which the frontend computes; the fault is in
+the text Ibis writes. Refusing these operands would refuse right rows. Running sverify needs
+nothing; to get the same rows from Ibis's own run, put the operand in a call,
+`ibis.coalesce(~t.k) % 5`. A `mutate` before it doesn't help, since Ibis merges the two, nor does a
+cast to the operand's own type, which Ibis drops. Unary minus and `**` agree. `tests/test_ibis_parentheses.py` asserts each form and
+the remedy on both sides, and compares every pair of operations: a pair outside the row that
+differs fails it. The random expressions of `test_ibis_vs_duckdb.py` build none of these operands, and
+the test asserts that.
 
 A note, not a row: Ibis's SQL drops `include_null=False` from `first` and `last` over a
 window, so both Ibis on DuckDB and the frontend keep the NULLs there
