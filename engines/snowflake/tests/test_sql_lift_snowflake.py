@@ -467,6 +467,39 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id, flag OR TRUE AS a, flag AND TRUE AS b FROM orders WHERE id IN (1, 2)",
         [(1, True, True), (2, True, None)],
     ),
+    "a date part by its name": (
+        "SELECT id, DATE_PART('month', d) AS m, EXTRACT(year FROM d) AS y, DATE_PART(dow, d) AS w"
+        " FROM orders WHERE id > 1",
+        [(2, None, None, None), (3, 2, 2024, 4), (4, DAY.month, DAY.year, DAY.isoweekday() % 7)],
+    ),
+    "to_date": (
+        "SELECT id FROM orders WHERE TO_DATE(d) = '2024-02-29' OR DATE(d) IS NULL",
+        [(2,), (3,)],
+    ),
+    "coalesce with a constant date": (
+        "SELECT id, COALESCE(d, TO_DATE('2099-12-31')) AS u, NVL(d, '2099-12-31'::DATE) AS v"
+        " FROM orders WHERE id IN (2, 3)",
+        [(2, _day(2099, 12, 31), _day(2099, 12, 31)), (3, _day(2024, 2, 29), _day(2024, 2, 29))],
+    ),
+    "a constant of a type with a length": (
+        "SELECT NULL::VARCHAR(3) AS a, 'ab'::VARCHAR(2) AS b, COALESCE(status, 'é'::CHAR) AS c"
+        " FROM orders WHERE id < 3",
+        [(None, "ab", "x"), (None, "ab", "é")],
+    ),
+    "abs": (
+        "SELECT ABS(amount) AS a, ABS(-id) AS b FROM orders WHERE id < 4",
+        [(D("1.50"), 1), (D("2.50"), 2), (None, 3)],
+    ),
+    "a comparison that NULL equals": (
+        "SELECT id, EQUAL_NULL(status, NULL) AS a, amount IS DISTINCT FROM 1.5 AS b,"
+        " NOT flag IS NOT DISTINCT FROM (cust IS NULL) AS c FROM orders",
+        [
+            (1, False, False, True),
+            (2, True, True, True),
+            (3, False, True, False),
+            (4, False, True, False),
+        ],
+    ),
     "exists": (
         "SELECT id FROM orders o WHERE EXISTS (SELECT 1 FROM cust c WHERE c.id = o.cust)",
         [(1,), (2,)],
@@ -697,8 +730,38 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT DATEDIFF(DAY, d, '2024-01-01') AS e FROM orders",
         "cast both to DATE",
     ),
-    "EXTRACT": ("SELECT EXTRACT(MONTH FROM d) AS e FROM orders", "the part's function"),
-    "DATE_PART": ("SELECT DATE_PART('month', d) AS e FROM orders", "the part's function"),
+    "a part that isn't read": (
+        "SELECT DATE_PART(epoch_second, d) AS e FROM orders",
+        "this date part is not read",
+    ),
+    "an hour of a date by DATE_PART": (
+        "SELECT DATE_PART('hour', d) AS e FROM orders",
+        "of a timestamp only",
+    ),
+    "TO_DATE of a text": ("SELECT TO_DATE(status) AS e FROM orders", "in many formats"),
+    "TO_DATE with a format": (
+        "SELECT TO_DATE(status, 'YYYY') AS e FROM orders",
+        "a format and TRY_TO_DATE",
+    ),
+    "a constant longer than its type": (
+        "SELECT 'abc'::VARCHAR(2) AS e FROM orders",
+        "longer than the type",
+    ),
+    "a constant longer than CHAR": ("SELECT 'ab'::CHAR AS e FROM orders", "longer than the type"),
+    "COALESCE with a constant that is too long": (
+        "SELECT COALESCE(status, 'abc'::VARCHAR(2)) AS e FROM orders",
+        "it may raise there",
+    ),
+    "COALESCE with no date of the calendar": (
+        "SELECT COALESCE(d, '2023-02-29'::DATE) AS e FROM orders",
+        "it may raise there",
+    ),
+    "ABS of a FLOAT": ("SELECT ABS(x) AS e FROM raw", "is not read with yet"),
+    "EQUAL_NULL of FLOATs": ("SELECT EQUAL_NULL(x, x) AS e FROM raw", "is not read with yet"),
+    "EQUAL_NULL of a text and a number": (
+        "SELECT EQUAL_NULL(status, id) AS e FROM orders",
+        "is not supported",
+    ),
     "HOUR of a date": ("SELECT HOUR(d) AS e FROM orders", "of a timestamp only"),
     "DAYOFWEEK of a timestamp": (
         "SELECT DAYOFWEEK(d::TIMESTAMP_NTZ(6)) AS e FROM orders",
