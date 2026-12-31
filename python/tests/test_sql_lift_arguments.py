@@ -73,6 +73,12 @@ def test_an_argument_that_is_not_listed_is_refused(name: str) -> None:
         # A constant after VALUES and TABLE too (#5336).
         ("WITH q AS (VALUES (1), (2) ORDER BY +1 DESC LIMIT 1) SELECT * FROM q", "the plus"),
         ("SELECT * FROM (TABLE orders ORDER BY +2 LIMIT 1) r", "the plus"),
+        # An interval in a constant (#6743): these ended in a TypeError.
+        ("SELECT 1 AS n FROM (VALUES (INTERVAL 3 DAY)) v(c)", "interval in a VALUES list"),
+        ("SELECT n FROM (VALUES (2, INTERVAL 1 MONTH), (1, NULL)) v(n, c)", "interval in a VALUES"),
+        ("SELECT n FROM (VALUES (1, [INTERVAL 3 DAY])) v(n, c)", "interval in a VALUES list"),
+        ("SELECT len([INTERVAL 3 DAY]) AS n", "in a list constant"),
+        ("SELECT list_contains([INTERVAL 1 DAY], INTERVAL 24 HOUR) AS r", "in a list constant"),
     ],
 )
 def test_what_the_guard_found_is_refused(query: str, says: str) -> None:
