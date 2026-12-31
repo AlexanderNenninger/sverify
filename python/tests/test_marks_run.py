@@ -7,6 +7,8 @@ of the plan that runs (`Rel.marks`) to an engine the checker names a
 written without their guards and without the check against `±∞`
 (`Expr.issues_nil_of_safe`); everything else keeps its checks."""
 
+from dataclasses import replace
+
 import ibis
 import pyarrow as pa
 import pytest
@@ -218,3 +220,49 @@ def test_a_plan_the_checker_shims_runs_with_every_check(seen):
     out = sv.verify(q, tables={"p": P.schema()}).run(con, "duckdb")
     assert out.to_pylist() == [{"k": 1, "f": "b", "l": "b"}]
     assert seen == [None]
+
+
+@pytest.mark.parametrize("keys", ["k, ", ""], ids=["key", "no key"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "arg_min(x, o)",
+        "arg_max(x, o)",
+        "arg_min(x, o) FILTER (WHERE o > 1)",
+        "arg_min(x, o) AS x, max(x)",
+        "coalesce in an outer query",
+        "arg_min(NULL::VARCHAR, o)",
+    ],
+)
+def test_a_shimmed_plan_runs_without_the_key_in_the_output(keys, value):
+    """#6768: DuckDB's shim of `arg_min` adds a projection, which merged into the one that
+    leaves out the key: the JSON kept its shape, the marks went to the writer, and the run
+    stopped."""
+    import duckdb
+
+    t = pa.table({"k": [1, 1, 2, 2], "x": ["b", "a", None, "c"], "o": [2, 1, 1, None]})
+    q = f"SELECT {keys}{value} AS y FROM p GROUP BY k"
+    if value.startswith("coalesce"):
+        q = f"SELECT coalesce(y, 'z') FROM (SELECT {keys}arg_min(x, o) AS y FROM p GROUP BY k)"
+    con = connect()
+    put_table(con, "p", t)
+    report = sv.verify(q, tables={"p": {"k": "BIGINT", "x": "VARCHAR", "o": "BIGINT"}})
+    out = [tuple(r.values()) for r in report.run(con, "duckdb").to_pylist()]
+    own = duckdb.connect()
+    own.register("p", t)
+    assert sorted(out, key=repr) == sorted(own.execute(q).fetchall(), key=repr)
+
+
+def test_marks_are_for_a_plan_of_the_same_nodes_and_slots():
+    """The slots are the model's, so a projection without expressions isn't one with them."""
+    from sverify.sql.core._base import Aggregate, Emit, Field, Measure, Project, Values, same_slots
+
+    read = Values(2, (), ("int", "int"), ("int", "int"))
+    one = Emit(read, (0,))
+    assert same_slots(one, Emit(read, (1,)))
+    assert not same_slots(one, read)
+    assert not same_slots(one, Emit(Project(read, (Field(0),)), (2,)))
+    assert not same_slots(Project(read, (Field(0),)), Project(read, (Field(0), Field(1))))
+    total = Measure("sum", Field(1))
+    for other in ((total, total), (Measure("max", Field(1)),), (replace(total, filter=Field(0)),)):
+        assert not same_slots(Aggregate(read, (), (total,)), Aggregate(read, (), other))
