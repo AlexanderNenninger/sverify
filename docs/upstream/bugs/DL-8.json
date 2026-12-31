@@ -1,0 +1,36 @@
+{
+  "id": "DL-8",
+  "project": "deltalake",
+  "kind": "bug",
+  "version": "1.6.6",
+  "status": "confirmed",
+  "status_note": "Reproduced on deltalake 1.6.6, the release sverify pins on 2026-12-31, and on 1.7.0; the duplicate search is left to the upstream-report pass.",
+  "title": "add_constraint stores a condition without parentheses it needs",
+  "summary": "`DeltaTable.alter.add_constraint` rewrites a CHECK constraint and leaves parentheses out, so the table holds another condition. `q = (p IS NOT DISTINCT FROM r)` is stored as `q = r IS NOT DISTINCT FROM p`, which reads `(q = r) IS NOT DISTINCT FROM p`; `(NOT q) <= p` is stored as `NOT q <= p`, which reads `NOT (q <= p)`. The table then accepts rows that break the condition and refuses rows that hold. `(q = p) IS NOT DISTINCT FROM r` and `(p AND q) IS NOT DISTINCT FROM q` keep theirs.",
+  "repro": "```python\nimport deltalake, pyarrow as pa\ns = pa.schema([('q', pa.bool_()), ('p', pa.bool_())])\ndeltalake.write_deltalake('t', pa.table([[], []], schema=s))\ndeltalake.DeltaTable('t').alter.add_constraint({'c': '(NOT q) <= p'})\nprint(deltalake.DeltaTable('t').metadata().configuration)  # 'NOT q <= p'\n# q false, p true: NOT false is true, and true <= true holds. The table refuses the row.\ndeltalake.write_deltalake('t', pa.table([[False], [True]], schema=s), mode='append')\n```",
+  "handling": "As for DL-6: `DeltaSink` adds the constraints to an empty scratch table first and reads them back, and refuses one that delta-rs stores as another condition before any row is written (`_refuse_misread` in `io/delta.py`).",
+  "found_by": "the restart tests for #6786",
+  "issues": [
+    6786
+  ],
+  "files": [
+    "python/src/sverify/io/delta.py",
+    "python/tests/test_condition_parentheses.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-31",
+      "against": {
+        "deltalake": "1.6.6"
+      },
+      "note": "ten conditions over nullable booleans and integers, four rows each: four stored as another condition, two not planned (a boolean compared with a boolean expression of integers)"
+    },
+    {
+      "checked_at": "2026-12-31",
+      "against": {
+        "deltalake": "1.7.0"
+      },
+      "note": "ten conditions over nullable booleans and integers, four rows each: four stored as another condition, two not planned (a boolean compared with a boolean expression of integers)"
+    }
+  ]
+}

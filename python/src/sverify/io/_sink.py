@@ -1422,13 +1422,16 @@ class _TableSink[T](Sink, ABC):
 
     def contract(self, version: int | None = None) -> Contract | None:
         """The contract of the last commit with this sink's `app_id`, with
-        its epoch, or None.
+        its epoch, or None if there is none. Where a sink with another `app_id`
+        committed since, `DeltaSink` gives that commit's contract, as the table
+        has its rows, still with this sink's epoch.
 
         Args:
             version: The table's version to look at (a Delta version, an
                 Iceberg snapshot's sequence number): the contract recorded
-                up to it, as the table as a source reads it
-                (`source().contract(version)`). Default: the latest.
+                up to it by any `app_id`, with its own epoch, as the table
+                as a source reads it (`source().contract(version)`).
+                Default: the latest.
         """
         if version is not None:
             return self.source().contract(version)  # type: ignore[union-attr]
