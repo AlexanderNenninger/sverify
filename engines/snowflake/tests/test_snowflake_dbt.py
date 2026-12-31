@@ -765,6 +765,39 @@ def test_a_sum_that_may_overflow_keeps_the_tests_of_its_key(tmp_path: Path) -> N
     assert (stg.tests[2].reason, stg.tests[2].skippable) == ("profile_open", False)
 
 
+def test_a_surrogate_keys_model_is_read_and_its_hash_is_never_proved_unique(tmp_path: Path) -> None:
+    """The SQL `dbt_utils.generate_surrogate_key` compiles to."""
+    sql = (
+        "select md5(cast(coalesce(cast(id as TEXT), '_dbt_utils_surrogate_key_null_') || '-' ||"
+        " coalesce(cast(status as TEXT), '_dbt_utils_surrogate_key_null_') as TEXT)) as sk, id"
+        " from RAW.PUBLIC.orders where status is null or status not like 'test%'"
+    )
+    tests = [*KEYS, *(_test(STG, t, c) for c in ("sk", "id") for t in ("not_null", "unique"))]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    assert stg.refused is None
+    assert {t.name: t.skippable for t in stg.tests} == {
+        "not_null_sk": True,
+        "unique_sk": False,
+        "not_null_id": True,
+        "unique_id": True,
+    }
+
+
+def test_substr_as_an_output_leaves_only_its_own_tests_unproved(tmp_path: Path) -> None:
+    sql = "select id, substr(status, 1, 2) as s from RAW.PUBLIC.orders"
+    tests = [
+        *KEYS,
+        _test(SRC, "not_null", "status"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "s"),
+    ]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    on_id, on_s = stg.tests
+    assert stg.refused is None and (on_id.status, on_id.skippable) == ("proved", True)
+    assert (on_s.status, on_s.reason, on_s.skippable) == ("not_proved", "profile_open", False)
+    assert "substring_range" in on_s.why
+
+
 def test_a_reader_of_a_model_with_upper_is_proved_from_its_tests(tmp_path: Path) -> None:
     down = "model.shop.down"
     res = _check(
