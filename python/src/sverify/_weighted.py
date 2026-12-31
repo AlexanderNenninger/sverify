@@ -18,7 +18,7 @@ are not written a second time here.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -48,17 +48,19 @@ def _indices(n: int) -> pa.Array:
     return _call("subtract", _call("cumulative_sum", ones), 1)
 
 
-def weightless(rows: pa.Table) -> pa.Table:
-    """`rows`, which have no column of the weight's name.
-
-    Raises:
-        ValueError: They have one (#4319).
-    """
-    if WEIGHT in rows.column_names:
+def refuse_weight(names: Iterable[str], what: str = "a table") -> None:
+    """Refuse a column of the weight's name in any case: an engine that reads names
+    without case takes it for the weight (#4319, #6778)."""
+    if found := next((c for c in names if c.lower() == WEIGHT), None):
         raise ValueError(
-            f"a table has a column named {WEIGHT!r}, which sverify reserves for the weight of "
+            f"{what} has a column named {found!r}, which sverify reserves for the weight of "
             "a row in a change: rename it"
         )
+
+
+def weightless(rows: pa.Table) -> pa.Table:
+    """`rows`, which have no column of the weight's name (`refuse_weight`)."""
+    refuse_weight(rows.column_names)
     return rows
 
 

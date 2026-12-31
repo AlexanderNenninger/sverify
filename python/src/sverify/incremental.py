@@ -144,6 +144,7 @@ from sverify._weighted import (
     negative,
     one_pair,
     positive,
+    refuse_weight,
     rows_of,
     split,
     through,
@@ -2530,6 +2531,10 @@ class IncrementalView:
             self.context = found.to_pyarrow()
         for t in (*self.tables, self.name):
             _refuse_reserved(t)
+        # Here for every strategy and every engine's own rows, which skip `weightless`.
+        for t in self.tables:
+            refuse_weight(self.con.schema(t).names, f"table {t!r}")
+        refuse_weight(self.columns, f"the result {self.name!r}")
         self.fallback: str | None = None
         """Why the view has no delta plans and is recomputed, if it is."""
         self.touched: _touched.Touched | None = None
