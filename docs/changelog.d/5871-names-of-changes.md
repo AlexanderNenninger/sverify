@@ -7,5 +7,5 @@ now refused in any case, in a source and in a node's result, before anything is 
 column in the source and write the node to a new sink.
 
 `sverify.engines.plan.delta_plans` and `substrait-check --delta` also gave a plan that read one name as two tables, for a
-table named `t$delta`. They now refuse such a table, and such a column, in any case
+table named `t$delta`. They now refuse such a table, and a table with a column `__weight`, in any case
 ([#5871](https://github.com/AlexanderNenninger/sverify/issues/5871)).

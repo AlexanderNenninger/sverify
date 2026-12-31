@@ -1,6 +1,8 @@
 """`substrait-check --delta` names the operators that block a delta plan
 (#1484): each with the tables under it, where the plan has several."""
 
+import json
+
 import ibis
 import pytest
 
@@ -59,6 +61,7 @@ def test_a_column_named_as_the_weight_is_refused(column):
     t = ibis.table({"a": "int64", column: "int64"}, name="t")
     with pytest.raises(ValueError, match="t has a column __weight.*Rename the column"):
         delta_plans(plan_json(connect(), t.filter(t.a > 0)))
+    # A result may have one: a view's step does (#5870), and the weight is the last column.
     t = ibis.table({"a": "int64", "x": "int64"}, name="t")
-    with pytest.raises(ValueError, match="the result has a column __weight.*Rename the column"):
-        delta_plans(plan_json(connect(), t.select("a", **{column: t.x})))
+    (plan,) = delta_plans(plan_json(connect(), t.select("a", **{column: t.x})))
+    assert json.loads(plan)["relations"][0]["root"]["names"] == ["a", column, "__weight"]

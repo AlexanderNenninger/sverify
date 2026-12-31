@@ -139,10 +139,6 @@ def delta (plan : Plan) : IO UInt32 := do
     IO.eprintln s!"{t} has a column __weight, which its changes have beside its columns. \
       Rename the column"
     return 2
-  if plan.names.any Write.isWeightName then
-    IO.eprintln "the result has a column __weight, which its changes have beside its columns. \
-      Rename the column"
-    return 2
   -- `isIncremental_iff`: this decides `Rel.Incremental`.
   if !plan.root.isIncremental then
     IO.eprintln (blockedMessage plan.root.blockers); return 3
