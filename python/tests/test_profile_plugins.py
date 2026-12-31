@@ -180,7 +180,7 @@ def test_the_released_snapshot_writes_sql_and_reaches_no_verdict_and_no_run() ->
     (`_checker._released_entry`) is enough to write SQL; its semantics and a run
     need that package's checker."""
     pytest.importorskip("sverify_snowflake")
-    if _checker._knows("snowflake"):
+    if _checker.knows("snowflake"):
         pytest.skip("the checker in use is Snowflake's")
     assert _checker._released_entry("snowflake") is not None
     con = sv.connect()

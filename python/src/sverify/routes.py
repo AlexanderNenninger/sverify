@@ -1290,6 +1290,24 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
+def no_route(report: Report, engine: str) -> str | None:
+    """Why no route reaches `engine` whatever the plan, for a report under the portable
+    semantics; None where one may."""
+    from sverify import _plugins as plugged
+
+    if report.semantics != "portable" or engine in translations():
+        return None
+    out = f"no translation from portable semantics to {engine}"
+    plugin = plugged.find(engine)
+    if plugin is None or not plugged.unstated(plugin):
+        return out
+    return (
+        f"{out}: its package names no manifest (`Profile.manifest`), so nothing says which "
+        f"functions {engine} runs (docs/build-an-engine-plugin.md shows how to make one); "
+        "run(..., unverified=True) runs it anyway"
+    )
+
+
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1771,7 +1789,8 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     engine's version was refused (D70)."""
     e = engine_name(engine)
     if reason is None:
-        reason = not_verified(report).removesuffix("; run(..., unverified=True) runs it anyway")
+        why = not_verified(report) if not verified(report) else no_route(report, e) or ""
+        reason = why.removesuffix("; run(..., unverified=True) runs it anyway")
     return Route(e, "unverified", report.semantics, reason, report._engine_deterministic)
 
 
@@ -2020,6 +2039,8 @@ def choose(
         )
 
     translated = translations()
+    if unreached := no_route(report, e):
+        return refuse(unreached)
     tried = ROUTES if route == "auto" else (route,)
     why_not: list[str] = []
     failures: list[dict] = []
@@ -2036,11 +2057,7 @@ def choose(
                     'verified under semantics="portable"; '
                     f"the translation to {e} is {translated[e]}",
                 )
-            why_not.append(
-                'not verified under semantics="portable"'
-                if source != "portable"
-                else f"no translation from portable semantics to {e}"
-            )
+            why_not.append('not verified under semantics="portable"')
         elif kind == "transfer":
             if source in ("portable", e):
                 why_not.append(f'no transfer from semantics="{source}" needed')

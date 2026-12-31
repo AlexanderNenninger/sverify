@@ -724,3 +724,68 @@ def test_an_answer_in_another_shape_is_a_fault(tmp_path: Path, answer: str) -> N
     handed = _manifests.Handed("mydb", "0", str(tmp_path))
     with pytest.raises(RuntimeError, match="--load-manifests gave"):
         _manifests.answers([handed], 0, answer, "")
+
+
+def _small(engine: str, name: str) -> dict[str, Any]:
+    """The manifest of an engine without a profile: which functions it runs, and no table."""
+    m = _copy(engine, name)
+    lowering = {
+        k: [e for e in v if "refused" in json.dumps(e)] if isinstance(v, list) else v
+        for k, v in m["lowering"].items()
+    }
+    kept = {k: v for k, v in m.items() if k in ("header", "functions", "schema")}
+    return _sealed(kept | {"lowering": lowering})
+
+
+def _outside(profile: Profile | None) -> EnginePlugin:
+    """The engine `mydb`, which runs a plan as Polars does."""
+    polars = _plugins.plugins()["polars"].runner
+    assert polars is not None
+    runner = replace(polars, session=None)
+    return EnginePlugin(engine="mydb", profile=profile, runner=runner, built_for=PLUGIN_API)
+
+
+@pytest.mark.parametrize(
+    "profile", [None, Profile(), Profile(translation="its own SQL")], ids=["none", "empty", "words"]
+)
+def test_an_engine_without_a_manifest_has_no_route(install_plugins, profile) -> None:
+    """Ruling 688 A (#6846): the refusal says what its package leaves out, and an unverified
+    run still runs the plan, proved as it is."""
+    install_plugins(("mydb", _outside(profile)))
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
+    report = sv.verify(T.select("id"))
+    assert report.verdict == "proved"
+    route = report.route("mydb")
+    assert route.refused and "its package names no manifest" in route.why
+    with pytest.raises(routes.RouteError, match="names no manifest"):
+        report.run(con, "mydb")
+    with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
+        assert report.run(con, "mydb", unverified=True).num_rows == 2
+    assert report.routes["mydb"].taken == "unverified"
+
+
+@pytest.mark.parametrize("words", ["", "its lowering"])
+@pytest.mark.parametrize("small", [False, True], ids=["table", "small"])
+def test_the_manifest_decides_the_route(install_plugins, tmp_path: Path, small, words) -> None:
+    """Ruling 688 A and B: `translation` only supplies the words of the route's line, and only
+    a manifest with a table makes the engine a semantics."""
+    manifest = (_small if small else _copy)("polars", "mydb")
+    _write(path := tmp_path / "mydb.json", manifest)
+    install_plugins(("mydb", _outside(Profile(manifest=path, translation=words))))
+    report = sv.verify(T.select("id"))
+    route = report.route("mydb")
+    assert (route.taken, route.cls) == ("translated", "exact"), route.why
+    shown = words or "its package's own"
+    assert f"the translation to mydb is {shown}" in route.why
+    assert ("mydb" in sv.contracts.semantics_names()) is not small
+    if not small:
+        return
+    assert route.evidence == "tested" and "sverify has no profile of the engine" in route.why
+    # Ruling 456: rows that depend on a computed double, by a key and by a threshold.
+    sums = X.group_by("k").agg(s=X.x.sum())
+    for query in (sums.group_by("s").agg(n=ibis._.count()), sums.filter(ibis._.s > 3.3)):
+        refused = sv.verify(query, requires=BOUNDED).route("mydb")
+        assert refused.refused and "the plan's rows depend" in refused.why
+    with pytest.raises(ValueError, match="mydb"):
+        sv.verify(T.select("id"), semantics="mydb")

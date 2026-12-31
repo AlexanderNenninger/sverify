@@ -160,18 +160,28 @@ def sql_dialect() -> Callable[[], Any]:
 
 
 def translations() -> dict[str, str]:
-    """The translation from the portable profile to each engine that has one of its
-    own, with what makes it sound: every engine a route may reach. It is the
-    installed engines', so it decides where a plan runs, never whether it is
-    verified: a portable verdict reads the checker's own engines
+    """The translation from the portable profile to each engine a route may reach, in the
+    words of a route line. An engine from outside is reached where its record names a
+    manifest (or a checker of its own), and `Profile.translation` only supplies the words
+    (ruling 688 A, #6846). It is the installed engines', so it decides where a
+    plan runs, never whether it is verified: a portable verdict reads the checker's own engines
     (`_lean_tables.checker_engines`, #3652). An engine whose manifest is
     refused is left out, so it stops no plan of another engine (#6843); using it
     by name raises (`_plugins._Registry`)."""
-    return {
-        e: p.profile.translation
-        for e, p in plugins().items()
-        if p.profile and p.profile.translation and not _manifest_refused(e, p.profile)
-    }
+    return {e: text for e, p in plugins().items() if (text := _translation(e, p))}
+
+
+def _translation(engine: str, plugin: Any) -> str:
+    """The words for the translation to `engine`; empty where no route reaches it."""
+    from sverify import _checker, _plugins
+
+    if (profile := plugin.profile) is None or _manifest_refused(engine, profile):
+        return ""
+    if profile.manifest is not None:
+        return profile.translation or "its package's own"
+    if not profile.translation or (_plugins.unstated(plugin) and not _checker.knows(engine)):
+        return ""
+    return profile.translation
 
 
 def _manifest_refused(engine: str, profile: Any) -> bool:
