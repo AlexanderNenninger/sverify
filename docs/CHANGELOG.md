@@ -24,7 +24,7 @@ A run on a connection you pass also no longer replaces your own temporary table 
 
 ### Snowflake SQL: IS beside a comparison
 
-With `dialect="snowflake"`, a condition such as `a = b IS NULL`, without parentheses, is now refused ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)). It was read as `a = (b IS NULL)`. Standard SQL reads `(a = b) IS NULL`, and Snowflake's documentation doesn't say which it is, so a proof over such a condition could be wrong. The same goes for `IS NOT NULL`, `IS TRUE` and `IS DISTINCT FROM`. Write the parentheses that you mean.
+With `dialect="snowflake"`, a condition such as `a = b IS NULL`, without parentheses, is now refused ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)). It was read as `a = (b IS NULL)`. Standard SQL reads `(a = b) IS NULL`, and Snowflake's documentation doesn't say which it is, so a proof over such a condition could be wrong. The same goes for `IS NOT NULL`, `IS TRUE` and `IS DISTINCT FROM`, and for the arguments of a dbt test on Snowflake, such as `expression_is_true`, which sverify-dbt now leaves to dbt. Write the parentheses that you mean.
 
 ## 0.13.2 (2026-12-30)
 
