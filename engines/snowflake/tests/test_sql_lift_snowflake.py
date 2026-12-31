@@ -688,6 +688,58 @@ def test_what_snowflake_reads_otherwise_is_refused(name: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        "flag = flag IS NULL",
+        "flag <> flag IS NOT NULL",
+        "id < cust IS NULL",
+        "NOT flag = flag IS NULL",
+        "flag = flag IS TRUE",
+        "flag = flag IS DISTINCT FROM flag",
+        "flag IS DISTINCT FROM flag = flag",
+        "id = 1 AND flag = flag IS NULL",
+    ],
+)
+def test_is_beside_a_comparison_needs_parentheses(text: str) -> None:
+    """Whether `IS` binds looser than `=`, as in standard SQL, Snowflake doesn't say."""
+    for query in (
+        f"SELECT id FROM orders WHERE {text}",
+        f"SELECT * FROM (SELECT CASE WHEN {text} THEN 1 ELSE 0 END AS x FROM orders)",
+    ):
+        with pytest.raises(Unsupported, match="IS beside a comparison without parentheses"):
+            lift_snowflake(query, SCHEMAS, "portable")
+
+
+def test_is_beside_a_comparison_is_refused_beside_its_twin_with_parentheses() -> None:
+    """`flag = (flag IS NULL)` elsewhere in the query doesn't say what the other one means."""
+    for twin in ("flag = (flag IS NULL)", "(flag = flag) IS NULL"):
+        with pytest.raises(Unsupported, match="IS beside a comparison without parentheses"):
+            lift_snowflake(
+                f"SELECT CASE WHEN flag = flag IS NULL THEN 1 ELSE 0 END AS x, {twin} AS y"
+                " FROM orders",
+                SCHEMAS,
+                "portable",
+            )
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("(flag = flag) IS NULL", [2]),
+        ("flag = (cust IS NULL)", [3, 4]),
+        ("(cust IS NULL) = flag", [3, 4]),
+        ("cust IS NULL = flag", [3, 4]),
+        ("NOT status IS NULL", [1, 3, 4]),
+        ("id = 1 OR status IS NULL", [1, 2]),
+        ("amount + 1 IS NULL AND id < 9", [3]),
+        ("status = 'x' AND NOT cust IS NULL", [1]),
+    ],
+)
+def test_is_reads_where_its_operand_is_plain(text: str, want: list[int]) -> None:
+    assert rows(f"SELECT id FROM orders WHERE {text}") == [(i,) for i in want]
+
+
+@pytest.mark.parametrize(
     "item",
     [
         "id / 2",

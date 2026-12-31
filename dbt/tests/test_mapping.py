@@ -1099,3 +1099,53 @@ def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
     for name in ("orders", "on", "yes", "1e3", "a: b", "#x", "- x", "it's", 'say "hi"'):
         assert yaml.safe_load(f"- name: {_scalar(name)}")[0]["name"] == name, name
     assert _scalar("orders") == "orders"
+
+
+#: Texts that read one way in SQLGlot and, for all one knows, another in the engine.
+_UNCLEAR = [
+    "a = b in (true)",
+    "a = b not in (true, false)",
+    "a <> b between false and true",
+    "a = b < c",
+    "a < b = c",
+    "a = b = c",
+    "id > 0 or a = b in (true)",
+    "coalesce(a = b in (true), false)",
+]
+
+
+@pytest.mark.parametrize(
+    ("dialect", "text"),
+    [(d, t) for d in ("snowflake", "spark") for t in _UNCLEAR]
+    + [
+        ("snowflake", t)
+        for t in (
+            "a = b is null",
+            "a <> b is not null",
+            "a < b is null and a = (b is null)",
+            "coalesce(a = b is null, true)",
+            "a = b is null and (a = b) is null",
+        )
+    ],
+)
+def test_comparisons_beside_each_other_need_parentheses(dialect: str, text: str) -> None:
+    """Spark reads `a = b IN (x)` as `(a = b) IN (x)`, SQLGlot as `a = (b IN (x))`, and
+    Snowflake doesn't say how it reads that or `a = b IS NULL` (#6920)."""
+    with pytest.raises(ValueError, match="beside each other without parentheses"):
+        mapping._fragment(text, dialect)
+
+
+def test_comparisons_read_with_parentheses_and_where_nothing_is_unclear() -> None:
+    for text, want in {
+        "(a = b) is null": "(a = b) IS NULL",
+        "a = (b is null)": "a = (b IS NULL)",
+        "a is null = b": "(a IS NULL) = b",
+        "a > 0 or b is null": "a > 0 OR b IS NULL",
+        "(a is null)": "(a IS NULL)",
+        "a = (b in (1, 2))": "a = (b IN (1, 2))",
+        "a between 1 and 2 or (a) is null": "a BETWEEN 1 AND 2 OR (a) IS NULL",
+        "not a = b and a + 1 < b": "NOT a = b AND a + 1 < b",
+    }.items():
+        assert mapping._fragment(text, "snowflake") == want
+    assert mapping._fragment("a = b is null", "spark") == "(a = b) IS NULL"
+    assert mapping._fragment("a = b is null", "duckdb") == "a = b is null"
