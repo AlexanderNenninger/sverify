@@ -5,6 +5,7 @@ No test needs an account."""
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 from decimal import Decimal
 from typing import Any
@@ -26,8 +27,9 @@ from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
+from sverify.sql_lift import RULES as SHARED
 from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
-from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
+from sverify_snowflake.sql import RULES, SYNTAX, TRANSLATIONS, lift_snowflake
 
 SCHEMAS = {
     "orders": ibis.schema(
@@ -193,6 +195,46 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, 2024, 202401, 1),
         ],
     ),
+    "a quotient has 6 more places": (
+        "SELECT id, amount / 7 AS a, id / 7 AS b, amount / 0.35 AS c, amount / amount AS e"
+        " FROM orders WHERE id < 4",
+        [
+            (1, Decimal("0.21428571"), Decimal("0.142857"), Decimal("4.28571429"), Decimal(1)),
+            (2, Decimal("-0.35714286"), Decimal("0.285714"), Decimal("-7.14285714"), Decimal(1)),
+            (3, None, Decimal("0.428571"), None, None),
+        ],
+    ),
+    "a quotient is rounded half away from zero": (
+        "SELECT 3 / 2000000 * 1000000 AS a, -3 / 2000000 * 1000000 AS b, ROUND(7 / 8, 2) AS c",
+        [(Decimal(2), Decimal(-2), Decimal("0.88"))],
+    ),
+    "a divisor that isn't zero": (
+        "SELECT id, amount / NULLIF(id - 1, 0) AS a, DIV0(amount, id - 1) AS b,"
+        " CASE WHEN id = 1 OR id - 1 = 0 THEN 9 ELSE amount / (id - 1) END AS c"
+        " FROM orders WHERE id <> 3",
+        [
+            (1, None, Decimal(0), Decimal(9)),
+            (2, Decimal("-2.5"), Decimal("-2.5"), Decimal("-2.5")),
+            (4, Decimal("0.01666667"), Decimal("0.01666667"), Decimal("0.01666667")),
+        ],
+    ),
+    "avg": (
+        "SELECT cust, AVG(amount) AS a, AVG(id) AS b,"
+        " AVG(DISTINCT CASE WHEN flag THEN 4 ELSE 5 END) AS c"
+        " FROM orders WHERE id < 4 GROUP BY cust",
+        [(D(10), D("-0.5"), D("1.5"), D("4.5")), (D(20), None, D(3), D(5))],
+    ),
+    "avg of nothing": ("SELECT AVG(amount) AS a FROM orders WHERE id > 9", [(None,)]),
+    "greatest and least are NULL with a NULL": (
+        "SELECT id, GREATEST(id, 2) AS a, LEAST(amount, id, 1) AS b,"
+        " GREATEST(d, DATE '2024-02-01') = d AS c FROM orders",
+        [
+            (1, 2, D(1), False),
+            (2, 2, D("-2.5"), None),
+            (3, 3, None, True),
+            (4, 4, D("0.05"), False),
+        ],
+    ),
     "date_trunc of a date is a date": (
         "SELECT id, DATE_TRUNC('MONTH', d) AS a, DATE_TRUNC(month, d::DATE) = d AS b FROM orders",
         [(1, 19723, True), (2, None, None), (3, 19754, False), (4, 19723, True)],
@@ -228,6 +270,111 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id, DATEDIFF(DAY, d, DATE '2024-03-05') AS a, DATEDIFF('day', DATE '2024-03-05', d)"
         " AS b FROM orders WHERE id > 1",
         [(2, None, None), (3, 5, -5), (4, 64, -64)],
+    ),
+    "rank and dense_rank": (
+        "SELECT id, RANK() OVER (ORDER BY cust) AS a, DENSE_RANK() OVER (ORDER BY cust) AS b,"
+        " RANK() OVER (PARTITION BY cust ORDER BY id DESC) AS c FROM orders",
+        [(1, 1, 1, 2), (2, 1, 1, 1), (3, 3, 2, 1), (4, 4, 3, 1)],
+    ),
+    "an aggregate over a partition": (
+        "SELECT id, COUNT(*) OVER () AS a, COUNT(amount) OVER (PARTITION BY cust) AS b,"
+        " SUM(amount) OVER (PARTITION BY cust) AS c, MAX(amount) OVER (PARTITION BY cust) AS d"
+        " FROM orders",
+        [
+            (1, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (2, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (3, 4, 0, None, None),
+            (4, 4, 1, Decimal("0.05"), Decimal("0.05")),
+        ],
+    ),
+    "a running aggregate counts the peers": (
+        "SELECT id, SUM(amount) OVER (ORDER BY cust) AS a, COUNT(*) OVER (ORDER BY cust) AS b"
+        " FROM orders",
+        [
+            (1, Decimal("-1.00"), 2),
+            (2, Decimal("-1.00"), 2),
+            (3, Decimal("-1.00"), 3),
+            (4, Decimal("-0.95"), 4),
+        ],
+    ),
+    "a ROWS frame": (
+        "SELECT id, SUM(amount) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS a,"
+        " MIN(amount) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS b FROM orders",
+        [
+            (1, Decimal("-1.00"), Decimal("1.50")),
+            (2, Decimal("-1.00"), Decimal("-2.50")),
+            (3, Decimal("-2.45"), Decimal("-2.50")),
+            (4, Decimal("0.05"), Decimal("-2.50")),
+        ],
+    ),
+    "first_value and last_value take the whole partition": (
+        "SELECT id, FIRST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS a,"
+        " LAST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS b, LAST_VALUE(amount) OVER"
+        " (PARTITION BY cust ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c"
+        " FROM orders WHERE id < 3",
+        [
+            (1, Decimal("1.50"), Decimal("-2.50"), Decimal("1.50")),
+            (2, Decimal("1.50"), Decimal("-2.50"), Decimal("-2.50")),
+        ],
+    ),
+    "qualify over rank": (
+        "SELECT id FROM orders QUALIFY RANK() OVER (ORDER BY cust) = 1",
+        [(1,), (2,)],
+    ),
+    "concat is || and NULL with a NULL": (
+        "SELECT CONCAT(status, ':', id) AS a, CONCAT_WS('/', id, status, 'z') AS b FROM orders"
+        " WHERE id < 3",
+        [("x:1", "1/x/z"), (None, None)],
+    ),
+    "|| of a sum in parentheses": (
+        "SELECT 'n' || (id + 1) AS a, CONCAT('n', id + 1) AS b, 'n' || -id AS c"
+        " FROM orders WHERE id = 1",
+        [("n2", "n2", "n-1")],
+    ),
+    "SUBSTR from 00": ("SELECT SUBSTR('wxyz', 00, 2) AS a", [("wx",)]),
+    "|| of a number and a boolean": (
+        "SELECT 'n' || amount || flag AS a, 'k' || 2.70 || FALSE AS b, 'c' || 0.0000004 AS c"
+        " FROM orders WHERE id = 1",
+        [("n1.50true", "k2.7false", "c0.0000004")],
+    ),
+    "digests": (
+        "SELECT MD5('order 7') AS a, MD5('größe') AS b, SHA2('order 7') AS c, MD5(status) AS d"
+        " FROM orders WHERE id = 2",
+        [
+            (
+                hashlib.md5(b"order 7").hexdigest(),
+                hashlib.md5("größe".encode()).hexdigest(),
+                hashlib.sha256(b"order 7").hexdigest(),
+                None,
+            )
+        ],
+    ),
+    "a surrogate key": (
+        "SELECT MD5(CAST(COALESCE(CAST(id AS TEXT), '_null_') || '-' ||"
+        " COALESCE(CAST(status AS TEXT), '_null_') AS TEXT)) AS k FROM orders WHERE id = 2",
+        [(hashlib.md5(b"2-_null_").hexdigest(),)],
+    ),
+    "substr": (
+        "SELECT SUBSTR('größe', 3, 2) AS a, SUBSTR('order', 0, 3) AS b, SUBSTR('order', 4) AS c,"
+        " SUBSTR('order', 7) AS d, SUBSTRING('order', 3, 0) AS e, SUBSTR(status, 1) AS f"
+        " FROM orders WHERE id = 2",
+        [("öß", "ord", "er", "", "", None)],
+    ),
+    "length": (
+        "SELECT id, LENGTH('größe') + LEN('') AS a, LENGTH(status) + 1 AS c FROM orders"
+        " WHERE id < 3",
+        [(1, 5, 2), (2, 5, None)],
+    ),
+    "like": (
+        "SELECT id FROM orders WHERE status NOT LIKE 'x%' OR (status LIKE '_' AND id = 1)"
+        " OR ('Order' LIKE 'o%' AND id = 2) OR ('order' LIKE 'o_d%' AND id = 4)",
+        [(1,), (3,), (4,)],
+    ),
+    "contains, startswith and endswith": (
+        "SELECT id FROM orders WHERE (CONTAINS(status, 'x') AND id = 1)"
+        " OR (CONTAINS('order', '') AND id = 2) OR (STARTSWITH('Order', 'o') AND id = 3)"
+        " OR (ENDSWITH('order', 'der') AND id = 4)",
+        [(1,), (2,), (4,)],
     ),
     # `::` binds tighter than the minus: -(1.5::INT)
     "a minus before ::": ("SELECT -2.5::INT AS a FROM cust WHERE id = 10", [(-3,)]),
@@ -451,6 +598,50 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id, x ORDER BY id) AS r FROM raw",
         "a window partitioned by",
     ),
+    "CONCAT of one value": ("SELECT CONCAT(status) AS e FROM orders", "joins one value"),
+    "CONCAT_WS of one value": (
+        "SELECT CONCAT_WS('-', status) AS e FROM orders",
+        "joins one value",
+    ),
+    "CONCAT_WS with a column between": (
+        "SELECT CONCAT_WS(status, 'a', 'b') AS e FROM orders",
+        "a constant only",
+    ),
+    "|| of a date": ("SELECT status || d AS e FROM orders", "not read with yet"),
+    "|| of a double": ("SELECT 'a' || x AS e FROM raw", "not read with yet"),
+    "|| beside a sum without parentheses": (
+        "SELECT 'a' || id + 1 AS e FROM orders",
+        r"in parentheses only; write \(",
+    ),
+    "a product without parentheses beside ||": (
+        "SELECT id * 2 || 'a' AS e FROM orders",
+        "in parentheses only",
+    ),
+    "|| without a text": ("SELECT id || amount AS e FROM orders", "without a text"),
+    "MD5 of a number": ("SELECT MD5(id) AS e FROM orders", "md5 of a decimal"),
+    "SHA2 of 512 bits": ("SELECT SHA2(status, 512) AS e FROM orders", "other than 256"),
+    "SUBSTR from the end": ("SELECT SUBSTR(status, -2) AS e FROM orders", "from the end"),
+    "SUBSTR to a column's length": (
+        "SELECT SUBSTR(status, 1, id) AS e FROM orders",
+        "constant whole numbers",
+    ),
+    "SUBSTR past 32 bits": (
+        "SELECT SUBSTR(status, 2147483648) AS e FROM orders",
+        "constant whole numbers",
+    ),
+    "SUBSTR of a number": ("SELECT SUBSTR(id, 1, 1) AS e FROM orders", "substring of a decimal"),
+    "LENGTH of a number": ("SELECT LENGTH(id) AS e FROM orders", "length of a decimal"),
+    "LIKE of a column": ("SELECT status LIKE status AS e FROM orders", "not a constant"),
+    "LIKE with an escape": (
+        "SELECT status LIKE 'a!_' ESCAPE '!' AS e FROM orders",
+        "not read in Snowflake SQL yet",
+    ),
+    "LIKE ANY": (
+        "SELECT status LIKE ANY ('a', 'b') AS e FROM orders",
+        "not read in Snowflake SQL yet",
+    ),
+    "ILIKE": ("SELECT status ILIKE 'a' AS e FROM orders", "not read in Snowflake SQL yet"),
+    "LEFT": ("SELECT LEFT(status, 1) AS e FROM orders", "not read in Snowflake SQL yet"),
     "ROUND of a double": ("SELECT ROUND(x) AS e FROM raw", "of a NUMBER only"),
     "ROUND to tens": ("SELECT ROUND(id, -1) AS e FROM orders", "tens or hundreds"),
     "ROUND past the scale": ("SELECT ROUND(amount, 3) AS e FROM orders", "leave ROUND out"),
@@ -538,7 +729,57 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id) AS r FROM orders",
         "no ORDER BY",
     ),
-    "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
+    "another window function": (
+        "SELECT NTILE(2) OVER (ORDER BY id) AS e FROM orders",
+        "NTILE",
+    ),
+    "AVG over a window": (
+        "SELECT AVG(amount) OVER (PARTITION BY cust) AS e FROM orders",
+        "AVG",
+    ),
+    "RANK without an ORDER BY": (
+        "SELECT RANK() OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without an ORDER BY": (
+        "SELECT FIRST_VALUE(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without its NULLs": (
+        "SELECT FIRST_VALUE(id) IGNORE NULLS OVER (ORDER BY id) AS e FROM orders",
+        "IGNORE NULLS",
+    ),
+    "RANK with a frame": (
+        "SELECT RANK() OVER (ORDER BY id"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "a frame is not read here",
+    ),
+    "a frame without an ORDER BY": (
+        "SELECT COUNT(*) OVER (PARTITION BY cust"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "add an ORDER BY",
+    ),
+    "a RANGE frame": (
+        "SELECT SUM(amount) OVER (ORDER BY id"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "write a ROWS frame",
+    ),
+    "a running MAX without a frame": (
+        "SELECT MAX(amount) OVER (ORDER BY id) AS e FROM orders",
+        "write the frame",
+    ),
+    "DISTINCT over a window": (
+        "SELECT COUNT(DISTINCT cust) OVER () AS e FROM orders",
+        "DISTINCT in a window",
+    ),
+    "SUM of 20 digits over a window": (
+        "SELECT SUM(id::NUMBER(20, 0)) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
+    "SUM of 38 digits over a window": (
+        "SELECT SUM(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
     "a zoned column": ("SELECT tz = tz AS e FROM raw", "the column TZ of RAW"),
     "a zoned column in a star": ("SELECT DISTINCT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),
@@ -632,7 +873,31 @@ REFUSED: dict[str, tuple[str, str]] = {
     "a date plus a number": ("SELECT CURRENT_DATE + 1 AS a FROM orders", "(?i)(date|arithmetic)"),
     "a chain of comparisons": ("SELECT id = cust < 3 AS a FROM orders", "chains"),
     "IS TRUE": ("SELECT flag IS TRUE AS a FROM orders", "IS TRUE|not read"),
-    "GREATEST": ("SELECT GREATEST(id, 2) AS a FROM orders", "GREATEST"),
+    "GREATEST of a text": ("SELECT GREATEST(status, 'a') AS a FROM orders", "GREATEST"),
+    "GREATEST_IGNORE_NULLS": (
+        "SELECT GREATEST_IGNORE_NULLS(id, 2) AS a FROM orders",
+        "GREATEST_IGNORE_NULLS is not read",
+    ),
+    "LEAST_IGNORE_NULLS": (
+        "SELECT LEAST_IGNORE_NULLS(id, 2) AS a FROM orders",
+        "LEAST_IGNORE_NULLS is not read",
+    ),
+    "AVG of a quotient": (
+        "SELECT AVG(amount / 7) AS a FROM orders",
+        r"^AVG\(ORDERS.AMOUNT / 7\): a number with more than 6 digits",
+    ),
+    "a division by zero": ("SELECT amount / 0 AS a FROM orders", "divides by zero"),
+    "a fourth division in a divisor": (
+        "SELECT 1 / (id + 1 / (id + 1 / (id + 1 / id))) AS a FROM orders",
+        "is in the divisor of a division 3 times over",
+    ),
+    "a division of a double": ("SELECT x / 2 AS a FROM raw", "write a NUMBER on both sides"),
+    "a dividend with 7 places": (
+        "SELECT amount::NUMBER(20, 7) / 3 AS a FROM orders",
+        "more than 6 digits after the point",
+    ),
+    "DIV0NULL": ("SELECT DIV0NULL(amount, id) AS a FROM orders", r"write DIV0\(a, b\)"),
+    "AVG of a double": ("SELECT AVG(x) AS a FROM raw", "float64"),
 }
 
 
@@ -643,23 +908,14 @@ def test_what_snowflake_reads_otherwise_is_refused(name: str) -> None:
         lift_snowflake(query, SCHEMAS, "portable")
 
 
-@pytest.mark.parametrize(
-    "item",
-    [
-        "id / 2",
-        "amount / 100",
-        "DIV0(amount, id)",
-        "AVG(id)",
-        "AVG(amount)",
-        "amount % 2",
-    ],
-)
-def test_no_division_reaches_the_shared_lift(item: str) -> None:
-    """The shared lift divides as doubles, and Snowflake as decimals: `/` and `AVG` are
-    refused by name (F577)."""
-    assert not {"Div", "Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
+def test_no_division_reaches_the_shared_lift() -> None:
+    """The shared lift divides as doubles, and Snowflake as decimals (F577)."""
+    assert TRANSLATIONS[sge.Div] is not SHARED[sge.Div]
+    assert not {"Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
     with pytest.raises(Unsupported, match="is not read in Snowflake SQL yet"):
-        lift_snowflake(f"SELECT {item} AS v FROM orders", SCHEMAS, "portable")
+        lift_snowflake("SELECT amount % 2 AS v FROM orders", SCHEMAS, "portable")
+    plan = str(lift_snowflake("SELECT AVG(id / 3) AS v FROM orders", SCHEMAS, "portable").plan)
+    assert "fp64" not in plan
 
 
 @pytest.mark.parametrize(
@@ -1131,6 +1387,27 @@ def test_tests_hold_through_round_and_year() -> None:
     )
     rounded, *held = [c.portable for c in report.ensures]
     assert all(held) and not rounded
+
+
+def test_tests_hold_beside_text_functions() -> None:
+    report = sv.verify(
+        "SELECT id, MD5(COALESCE(name, '_') || '-' || id) AS k, LENGTH(name) AS n,"
+        " SUBSTR(name, 1, 3) AS s FROM t WHERE name IS NOT NULL AND name LIKE 'a%'",
+        tables={"t": {"id": "NUMBER(38, 0)", "name": "VARCHAR"}},
+        requires={"t": ["id IS NOT NULL", sv.unique("id")]},
+        ensures=[
+            sv.unique("id"),
+            "k IS NOT NULL",
+            "n IS NOT NULL",
+            "s IS NOT NULL",
+            sv.unique("K"),
+        ],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    *held, digest = report.ensures
+    assert all(c.portable for c in held), report
+    assert not digest.portable  # two texts may have one digest
 
 
 def test_a_stamp_keeps_the_key_and_is_never_null() -> None:

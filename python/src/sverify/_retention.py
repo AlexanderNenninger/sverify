@@ -4,11 +4,12 @@ Internal: not part of sverify's public API.
 
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
 batch inserts has `ts` at or after the watermark: the largest `ts` seen
-before the batch, minus the lateness. A row it deletes before the watermark
-is an expiry, the source's own retention, where it lies in a final bucket of
-every view that retires buckets of `ts` (with no such view, always). The
-pipeline checks both on every batch (`check_batch`), and rejects a batch that
-inserts a late row or deletes an early one of a bucket that is still open.
+before the batch, minus the lateness. A row it deletes from a final
+bucket of a view that retires buckets of `ts` is an expiry, the source's own
+retention: the view keeps the bucket as it is. The pipeline checks both on
+every batch (`check_batch`), and rejects a batch that inserts a late row, or
+deletes one before the watermark from a bucket that such a view still has
+open. With no such view, every delete is applied as it is.
 
 A view that aggregates such a source by a time bucket of `ts` (`plan`
 recognises it) then has final buckets: one that ends at or before the
@@ -751,19 +752,18 @@ def check_batch(
     `ts` that decides which are final (`IncrementalView._final_latest`). A row
     deleted from one of those is an expiry, the source's own retention; one
     before that `ts` less the lateness whose bucket is open breaks the
-    condition. Without such a view, each delete before the watermark is an
-    expiry. Returns the rows that break the condition, if any; how many rows
-    expired for each view (one number without a view); and the largest `ts`
-    seen after the batch."""
+    condition. Without such a view, no delete does. Returns the rows that break
+    the condition, if any; how many rows expired for each view, whatever the
+    lateness of `cond`; and the largest `ts` seen after the batch."""
     inserted, deleted = positive(change), positive(negated(change))
     nulls = sum(_copies(z, _call("is_null", z.column(cond.col))) for z in (inserted, deleted))
     watermark = _back(latest, cond.lateness)
     late = count_before(inserted, cond.col, watermark)
-    marks = [spec.watermark(at) for spec, at in finals] or [watermark]
+    marks = [spec.watermark(at) for spec, at in finals]
     expired = [
         0 if mark is None else count_before(deleted, cond.col, min(mark, spec.final_before(at)))
-        for (spec, at), mark in zip(finals, marks, strict=False)
-    ] or [count_before(deleted, cond.col, watermark)]
+        for (spec, at), mark in zip(finals, marks, strict=True)
+    ]
     # By the view for which most rows are in open buckets.
     open_, final = 0, watermark
     for mark, gone in zip(marks, expired, strict=True):

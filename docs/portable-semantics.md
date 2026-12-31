@@ -924,12 +924,25 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY`;
-- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
+- the window functions `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG` and `LEAD`, with an
+  `ORDER BY`;
+- `COUNT`, `SUM`, `MIN` and `MAX` over a window, and `FIRST_VALUE` and `LAST_VALUE` with an
+  `ORDER BY`, each also with a `ROWS` frame. Without a frame, `COUNT` and `SUM` with an
+  `ORDER BY` take the rows up to the current one and its peers, and `FIRST_VALUE` and
+  `LAST_VALUE` the whole partition. `MIN` and `MAX` with an `ORDER BY` need the frame
+  written;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
   leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
+- `||` and `CONCAT` with a text on one side at least, and numbers and booleans beside it as
+  their text, and `CONCAT_WS` with a constant separator: NULL where a value is. Arithmetic
+  beside `||` needs parentheses, `'n' || (id + 1)`;
+- `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `LIKE` with a constant pattern that has no
+  backslash, `MD5` and `SHA2` of 256 bits, in hexadecimal, and `SUBSTR` at constant
+  positions from the start of the text, where Snowflake's profile leaves `substring_range`
+  open;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
 - `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
@@ -991,9 +1004,16 @@ error in the portable semantics, and a guarantee is proved only where none can o
 `id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`,
 or a column type of fewer digits.
 
+`a / b` and `AVG(a)` of numbers are read at 6 more digits after the point than `a` has,
+rounded half away from zero, so `NUMBER(12,2) / 100` is a `NUMBER(18,8)`. More than 6 digits
+after the point in `a` are refused. The plan raises where `b` is 0, and where the
+division needs more than 38 digits. `DIV0(a, b)` is 0 where `b` is, but a NULL `a` over 0 raises in
+the plan, since sverify doesn't state what Snowflake gives there. `GREATEST` and `LEAST` of
+numbers or dates are NULL where an argument is.
+
 The report names the versions and parameters the reading assumes.
 
-The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming
+The Snowflake frontend refuses the rest, `%` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 ### The Ibis frontend
