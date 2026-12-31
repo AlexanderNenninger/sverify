@@ -441,7 +441,8 @@ while line := sys.stdin.buffer.readline():
         else:
             out = load(json.loads(text))
     elif flag == "--options":
-        out = json.dumps({{k: {{}} for k in ("choices", "observations", "options", "profiles")}}
+        keys = ("choices", "functions", "observations", "options", "profiles")
+        out = json.dumps({{k: {{}} for k in keys}}
                          | {{"loaded": loaded}})
     else:
         out = json.dumps(loaded)

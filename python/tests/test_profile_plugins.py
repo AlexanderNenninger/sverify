@@ -1280,16 +1280,19 @@ def test_a_misspelt_name_in_a_profile_is_refused(
 
 
 def test_an_engine_whose_checker_is_missing_answers_nothing(
-    install_plugins: Callable[..., None],
+    monkeypatch: pytest.MonkeyPatch, install_plugins: Callable[..., None]
 ) -> None:
-    """A record with a profile the checker in use doesn't know (#5011): each question the
-    checker answers for that engine raises the same error. Listing the record, and a refusal
-    on another engine, work."""
+    """A record that names a checker, where the one in use doesn't know its engine (#5011):
+    each question the checker answers for that engine raises the same error. Listing the
+    record, and a refusal on another engine, work."""
     from sverify import _context, _support
     from sverify.sql import dialect_of
 
     bare = EnginePlugin(engine="bare", dialect=lambda: dialect_of("duckdb"), built_for=PLUGIN_API)
-    install_plugins(("dummy", DUMMY), ("bare", bare))
+    assert DUMMY.profile is not None
+    monkeypatch.setenv("SVERIFY_CHECKER", str(own := _checker.checker_path()))
+    named = replace(DUMMY, profile=replace(DUMMY.profile, checker=own))
+    install_plugins(("dummy", named), ("bare", bare))
     said = "the checker in use has no profile of the engine 'dummy'"
     for ask in (
         lambda: _engine_settings.settings_of("dummy"),
