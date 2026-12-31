@@ -24,15 +24,6 @@ def test_a_view_refuses_a_table_outside_the_declared_width() -> None:
         _view_over(pa.table({"a": pa.array([1, 2**40], pa.int64())}))
 
 
-def test_a_view_refuses_a_hugeint_of_more_than_38_digits() -> None:
-    duckdb = pytest.importorskip("duckdb")
-    con = sv.connect()
-    con.put("t", duckdb.sql(f"SELECT 1::BIGINT AS a, ('{10**38}')::HUGEINT AS h").to_arrow_table())
-    t = ibis.table({"a": "int64", "h": "decimal(38, 0)"}, name="t")
-    with pytest.raises(PreconditionError, match=r"column 'h'.*38 digits"):
-        Pipeline(con).view("v", t.group_by("a").aggregate(m=t.h.max()))
-
-
 def test_a_view_over_a_contained_table_is_built() -> None:
     _view_over(pa.table({"a": pa.array([1, 2], pa.int16())}))
 

@@ -8,5 +8,5 @@
   "issues": [
     6872
   ],
-  "note": "The same check holds a DuckDB HUGEINT, read as DECIMAL(38, 0), to 38 digits (#6872; ruling 686, amendment A)."
+  "note": "A DuckDB HUGEINT is read as DECIMAL(38, 0): the read holds it to 38 digits, where D32's check of dates is made (#6872; ruling 686, amendment A)."
 }

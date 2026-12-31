@@ -349,54 +349,6 @@ def test_run_refuses_an_integer_outside_its_declared_width(engine: str) -> None:
     assert len(report.run(_con(engine, {"t": ok}), engine=engine).to_pylist()) == 2
 
 
-def _hugeints(value: str) -> pa.Table:
-    """A table as DuckDB gives it to Arrow, a HUGEINT as `decimal128(38, 0)` with any digits."""
-    duckdb = pytest.importorskip("duckdb")
-    return duckdb.connect().execute(f"SELECT {value} AS h").to_arrow_table()
-
-
-def _hugeint_report(dtype: str) -> sv.Report:
-    return sv.verify("SELECT h FROM t", tables={"t": {"h": dtype}}, counterexamples=0)
-
-
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("value", [2**127 - 1, -(2**127), 10**38, -(10**38)])
-def test_run_refuses_a_hugeint_of_more_than_38_digits(engine: str, value: int) -> None:
-    """#6872: the proofs give a `DECIMAL(38, 0)` 38 digits, and a HUGEINT holds more."""
-    con = _con(engine, {"t": _hugeints(f"('{value}')::HUGEINT")})
-    with pytest.raises(
-        sv.errors.PreconditionError, match=rf"column 'h'.* 1 value\(s\).*38 digits.* {value}:"
-    ):
-        _hugeint_report("HUGEINT").run(con, engine=engine, check_requires=False)
-
-
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-@pytest.mark.parametrize("value", [10**38 - 1, -(10**38) + 1, 0, None])
-def test_run_takes_a_hugeint_of_38_digits(engine: str, value: int | None) -> None:
-    data = _hugeints("NULL::HUGEINT" if value is None else f"('{value}')::HUGEINT")
-    report = _hugeint_report("HUGEINT")
-    assert report.run(_con(engine, {"t": data}), engine=engine).column("h").to_pylist() == [value]
-    empty = report.run(_con(engine, {"t": data.slice(0, 0)}), engine=engine)
-    assert empty.num_rows == 0
-
-
-def test_run_refuses_a_hugeint_inside_a_list() -> None:
-    con = _con("duckdb", {"t": _hugeints(f"[1::HUGEINT, NULL, ('{2**127 - 1}')::HUGEINT]")})
-    with pytest.raises(sv.errors.PreconditionError, match=r"column 'h'.*38 digits"):
-        _hugeint_report("HUGEINT[]").run(con)
-
-
-def test_the_digits_of_a_struct_are_checked() -> None:
-    """No engine reads a struct column yet, so the check itself is asked."""
-    from sverify._run_schema import _whole_decimals, outside
-
-    data = _hugeints(f"{{'a': 1, 'b': [('{10**38}')::HUGEINT]}}").column("h")
-    [column] = _whole_decimals(data)
-    assert outside(column, 1 - 10**38, 10**38 - 1) == (1, 10**38)
-    narrower = _hugeints("{'a': 1.5::DECIMAL(38, 1), 'b': 2::BIGINT}").column("h")
-    assert list(_whole_decimals(narrower)) == []
-
-
 def test_run_checks_no_range_when_the_physical_type_fits(monkeypatch) -> None:
     from sverify import report as report_module
 

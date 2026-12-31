@@ -16,16 +16,13 @@ What is compared:
   are nullable by default;
 * an integer column whose physical type is wider than the declared one (D46):
   its values must lie in the declared range, checked once, as a condition
-  the engine counts (`int_range`);
-* a `DECIMAL(38, 0)`, alone or inside a list or struct: its values must have at
-  most 38 digits. DuckDB's `HUGEINT` comes in as this type, and holds more (#6872).
+  the engine counts (`int_range`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any
 
 import pyarrow as pa
@@ -38,8 +35,6 @@ from sverify.plan_json import is_utc
 
 _BITS = {"i8": 8, "i16": 16, "i32": 32, "i64": 64}
 _FLOATS = {"fp32": pa.float32(), "fp64": pa.float64()}
-_WIDEST = 10**38 - 1
-"""The largest value of a `DECIMAL(38, 0)`."""
 
 
 @dataclass(frozen=True)
@@ -243,10 +238,6 @@ def problems(
             elif found := outside(data.column(i), *int_range(d.int_key)):
                 n, example = found
                 out.append(range_message(d.name, d.int_key, n, example))
-        if data is not None:
-            for column in _whole_decimals(data.column(i)):
-                if found := outside(column, -_WIDEST, _WIDEST):
-                    out.append(digits_message(d.name, *found))
         if d.non_null:
             if data is None and schema.field(i).nullable:
                 on_engine.append((d.name, None))
@@ -270,42 +261,19 @@ def range_message(column: str, key: str, count: int, example: object) -> str:
     )
 
 
-def digits_message(column: str, count: int, example: object) -> str:
-    """The refusal for `count` values of a `DECIMAL(38, 0)` with a 39th digit."""
-    return (
-        f"column {column!r} is read as DECIMAL(38, 0) and {count} value(s) have more than "
-        f"38 digits, as a HUGEINT may, e.g. {example}"
-    )
-
-
-def _whole_decimals(column: pa.ChunkedArray) -> Iterator[pa.ChunkedArray]:
-    """The `decimal128(38, 0)` columns in `column`: itself, the elements of a list or the
-    fields of a struct, at any depth."""
-    t = column.type
-    if pa.types.is_decimal128(t) and (t.precision, t.scale) == (38, 0):
-        yield column
-    elif _is_list(t):
-        yield from _whole_decimals(pc.call_function("list_flatten", [column]))
-    elif pa.types.is_struct(t):
-        for field in column.flatten():
-            yield from _whole_decimals(field)
-
-
 def outside(column: pa.ChunkedArray, lo: int, hi: int) -> tuple[int, object] | None:
-    """The count of values of an integer or whole decimal column outside `[lo, hi]` and
-    one of them, or None if all lie inside (NULLs do). One native pass for the
+    """The count of values of an integer column outside `[lo, hi]` and one of
+    them, or None if all lie inside (NULLs do). One native pass for the
     minimum and maximum, a second only on a failure."""
     mm = pc.call_function("min_max", [column]).as_py()
     if mm["min"] is None or (lo <= mm["min"] and mm["max"] <= hi):
         return None
-    # PyArrow makes a decimal of a Python int in 64 bits.
-    exact = Decimal if pa.types.is_decimal(column.type) else int
-    high = pc.call_function("greater", [column, pa.scalar(exact(hi), column.type)])
+    high = pc.call_function("greater", [column, pa.scalar(hi, column.type)])
     if pa.types.is_unsigned_integer(column.type):
         bad = high
     else:
         bad = pc.call_function(
-            "or", [pc.call_function("less", [column, pa.scalar(exact(lo), column.type)]), high]
+            "or", [pc.call_function("less", [column, pa.scalar(lo, column.type)]), high]
         )
     count = pc.call_function("sum", [bad]).as_py()
     return count, column.filter(bad)[0].as_py()

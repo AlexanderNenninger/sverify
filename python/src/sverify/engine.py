@@ -20,6 +20,7 @@ import json
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -323,7 +324,7 @@ class Connection:
                 table = replace(table, schema=plain_schema(table.schema))
         else:
             _check_times(table.schema)
-            _check_calendar(table)
+            check_values(table)
             table = _widen_timestamps(table)
         tables = self._in_ibis()
         calendar = _calendar_columns(name, table, rows_checked=tables is not None)
@@ -1203,6 +1204,7 @@ def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
 
 _DAY_MIN, _DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
 _TS_MIN, _TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
+_MOST = 10**38 - 1
 _PER_UNIT = {"s": 1_000_000, "ms": 1000, "us": 1}
 
 
@@ -1261,6 +1263,14 @@ def _widen_timestamps(table: pa.Table) -> pa.Table:
     return table.cast(pa.schema(fields)) if fields != list(table.schema) else table
 
 
+def check_values(table: pa.Table) -> None:
+    """Refuse a value outside the range that the checker takes a column read to have by its
+    type (`ContractCheck.typeEnv`), where an Arrow type holds more: a date or timestamp
+    outside the calendar, a whole number of more than 38 digits."""
+    _check_calendar(table)
+    _check_digits(table)
+
+
 def _check_calendar(table: pa.Table) -> None:
     """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
@@ -1282,6 +1292,32 @@ def _check_calendar(table: pa.Table) -> None:
         count = pc.call_function("sum", [bad]).as_py()
         example = column.filter(bad).cast(pa.string())[0].as_py()
         raise _calendar_error(name, what, count, example)
+
+
+def _check_digits(table: pa.Table) -> None:
+    """Refuse a `DECIMAL(38, 0)` column with a value of more than 38 digits, as
+    `_check_calendar` does a date: the checker takes a column read to have its type's
+    digits. DuckDB's `HUGEINT` comes as this Arrow type and holds more (#6872); nothing in
+    the Arrow schema tells the two apart, so a real decimal is looked at too."""
+    from sverify.plan_json import Unsupported
+
+    for name, column in _leaves(table):
+        if column.type != pa.decimal128(38, 0):
+            continue
+        mm = pc.call_function("min_max", [column]).as_py()
+        if mm["min"] is None or (mm["min"] >= -_MOST and mm["max"] <= _MOST):
+            continue
+        lo, hi = (pa.scalar(Decimal(x), column.type) for x in (-_MOST, _MOST))
+        bad = pc.call_function(
+            "or",
+            [pc.call_function("less", [column, lo]), pc.call_function("greater", [column, hi])],
+        )
+        count = pc.call_function("sum", [bad]).as_py()
+        raise Unsupported(
+            f"{name} holds integers of more than 38 digits ({count}, e.g. "
+            f"{column.filter(bad)[0].as_py()}); sverify reads a HUGEINT as DECIMAL(38, 0). "
+            "Filter them, or read the column as text or DOUBLE."
+        )
 
 
 def _field(i: int) -> Any:

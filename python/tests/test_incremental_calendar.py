@@ -55,6 +55,78 @@ def test_a_row_past_9999_an_in_place_update_inserts_is_refused_and_nothing_chang
     assert got.column("y").to_pylist() == [2024]
 
 
+def hugeints(value: str, k: int = 1) -> pa.Table:
+    """A table as DuckDB gives it to Arrow: a HUGEINT as `decimal128(38, 0)`, with any digits."""
+    import duckdb
+
+    sql = f"SELECT {k}::BIGINT AS k, {value} AS h"
+    return duckdb.connect().execute(sql).to_arrow_table()
+
+
+WHOLE = ibis.table({"k": "int64", "h": "decimal(38, 0)"}, name="t")
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("value", [2**127 - 1, -(2**127), 10**38, -(10**38)])
+def test_a_hugeint_of_more_than_38_digits_is_refused(engine, value):
+    """#6872: the proofs give a `DECIMAL(38, 0)` 38 digits, and a HUGEINT holds more."""
+    con = sv.connect(engine)
+    con.put("t", hugeints("5::HUGEINT"))
+    with pytest.raises(Unsupported, match=rf"^h holds integers of more .*\(1, e\.g\. {value}\)"):
+        con.put("t", hugeints(f"('{value}')::HUGEINT"))
+    assert con.rows("t") == [(1, 5)]
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("value", [10**38 - 1, 1 - 10**38, 0, None])
+def test_a_hugeint_of_38_digits_runs(engine, value):
+    data = hugeints("NULL::HUGEINT" if value is None else f"('{value}')::HUGEINT")
+    report = sv.verify(WHOLE.select("h"))
+    for table, want in ((data, [value]), (data.slice(0, 0), [])):
+        con = sv.connect(engine)
+        con.put("t", table)
+        assert report.run(con, engine=engine).column("h").to_pylist() == want
+
+
+@pytest.mark.parametrize(
+    ("value", "path"),
+    [
+        (f"[1, NULL, ('{10**38}')::HUGEINT]", "h[]"),
+        (f"{{'a': 1, 'b': ('{10**38}')::HUGEINT}}", "h.b"),
+    ],
+)
+def test_a_nested_hugeint_of_more_than_38_digits_is_refused(value, path):
+    with pytest.raises(Unsupported, match=rf"^{re.escape(path)} holds integers of more"):
+        sv.connect().put("t", hugeints(value))
+
+
+def test_a_hugeint_that_an_in_place_update_inserts_is_refused_and_nothing_changes():
+    con = sv.connect("duckdb")
+    con.put("t", hugeints("5::HUGEINT"))
+    pipe = Pipeline(con, "duckdb")
+    view = pipe.view("v", WHOLE.select("k", "h"))
+    with pytest.raises(Unsupported, match="h holds integers of more"):
+        pipe.apply({"t": Changes(inserts=hugeints(f"('{10**38}')::HUGEINT", 2))})
+    assert view.rows() == [(1, 5)]
+
+
+@pytest.mark.parametrize(
+    ("value", "dtype", "refusal"),
+    [
+        (f"('{10**38}')::HUGEINT", "decimal(38, 0)", "h holds integers of more"),
+        ("DATE '9999-12-31' + 1", "date", "h holds dates outside 0001–9999"),
+    ],
+)
+def test_run_sharded_checks_the_values_of_each_shard(value, dtype, refusal):
+    """`run_sharded` puts no table on a connection, so it asks for the check itself."""
+    from sverify.engines import run_sharded
+
+    t = ibis.table({"k": "int64", "h": dtype}, name="t")
+    plan = sv.verify(t.select("k", "h")).to_substrait()
+    with pytest.raises(Unsupported, match=refusal):
+        run_sharded(plan, [{"t": hugeints(value)}])
+
+
 @pytest.mark.parametrize(
     ("wrap", "path"),
     [
