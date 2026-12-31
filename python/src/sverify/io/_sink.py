@@ -9,6 +9,7 @@ public names (`Sink`, `SinkChange`, `sink_from`) are re-exported by
 
 from __future__ import annotations
 
+import json
 import uuid
 import warnings
 from abc import ABC, abstractmethod
@@ -59,8 +60,11 @@ from sverify.incremental import (
     remarked,
 )
 from sverify.io._common import (
+    COMMIT_KEY,
+    FIELDS_KEY,
     ConcurrentWriteError,
     Contract,
+    FieldIds,
     SinkWrite,
     _TableSource,
     check_same_sources,
@@ -513,6 +517,8 @@ class Sink:
     """The random id of the write under way. It tells its commit from another
     job's of the same state, whose rows may differ in the last digits of a
     double. Kept beside the record, since a release may hash that (ruling 571)."""
+    _fields: Mapping[str, FieldIds] = {}
+    """By source, the field ids that the write under way keeps beside the record."""
     _read_id: str | None = None
     """The id of the commit whose record `contract()` read last, or None: a
     release before the ids wrote it, or the sink keeps none."""
@@ -984,6 +990,12 @@ class Sink:
             # an interrupt may come in between (#6607).
             warnings.warn(f"{view.name}: {erased}", SverifyWarning, stacklevel=2)
         self._drawn = drawn = uuid.uuid4().hex
+        read = {t: (view.pipeline.sources.get(t), n) for t, n in contract.sources.items()}
+        self._fields = {
+            t: ids
+            for t, (src, n) in read.items()
+            if isinstance(src, _TableSource) and (ids := src._field_ids_at(n))
+        }
         self._pending = (view.serial, contract, drawn)
         try:
             out = self.write(change)
@@ -1371,6 +1383,12 @@ class _TableSink[T](Sink, ABC):
     @abstractmethod
     def _epoch_of(self, table: T) -> int | None:
         """The epoch of the last commit of `app_id` in `table`, or None."""
+
+    def _beside(self) -> dict[str, str]:
+        """What a commit says beside its record, which a release may hash (ruling 571):
+        the write's id, and what the sources' column names stood for (#5853)."""
+        out = {} if self._drawn is None else {COMMIT_KEY: self._drawn}
+        return out | ({FIELDS_KEY: json.dumps(self._fields)} if self._fields else {})
 
     @abstractmethod
     def _contract_of(self, table: T) -> Contract | None:
@@ -1854,6 +1872,13 @@ def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
         return None
     final = latest - spec.lateness - spec.width
     return final if _call("min", column).as_py() <= final else None
+
+
+def with_beside(stored: Stored, commit: Mapping[str, Any]) -> Stored:
+    """`stored` with what `commit`, which wrote it, says beside its record
+    (`_TableSink._beside`)."""
+    fields = json.loads(commit.get(FIELDS_KEY) or "{}")
+    return replace(stored, _commit_id=commit.get(COMMIT_KEY), _fields=fields)
 
 
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:

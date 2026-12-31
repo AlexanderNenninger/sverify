@@ -255,6 +255,140 @@ def test_the_types_that_lack_their_digits(t: str, incomplete: bool) -> None:
     assert adapters.engine("snowflake").incomplete(t) is incomplete
 
 
+# -- a timestamp's precision (F684) -------------------------------------------
+
+STAMPED = "select id, placed_at from RAW.PUBLIC.orders"
+CHECKS = "= cast(placed_at as timestamp_ntz(6))"
+
+
+def _stamped(root: Path, declared: str | None, listed: str | None = None, *tests: Any) -> Any:
+    """`stg_orders` over a source whose YAML declares `placed_at`, listed in the catalog."""
+    root.mkdir(exist_ok=True)
+    yaml = {**YAML, "status": "text", "placed_at": declared}
+    catalog = {**CATALOG, "PLACED_AT": listed} if listed else None
+    return _check(
+        root, [_model("stg_orders", STAMPED, SRC)], list(tests), yaml=yaml, catalog=catalog
+    )["stg_orders"]
+
+
+@pytest.mark.parametrize("digits", [0, 3, 6])
+@pytest.mark.parametrize("listed", ["TIMESTAMP_NTZ", None])
+def test_the_yamls_precision_stands_where_the_catalog_has_none(
+    tmp_path: Path, digits: int, listed: str | None
+) -> None:
+    stg = _stamped(tmp_path, f"timestamp_ntz({digits})", listed)
+    assert stg.types["PLACED_AT"] == f"TIMESTAMP({digits})"
+    [note] = stg.notes
+    assert "it assumes that placed_at of source('raw', 'orders')" in note
+    assert "is wrong" in note
+    assert f'dbt_utils.expression_is_true: {{arguments: {{expression: "{CHECKS}"}}}}' in note
+
+
+@pytest.mark.parametrize(
+    "declared", ["timestamp_ntz", "timestamp_ntz(9)", "timestamp_ltz(6)", None]
+)
+def test_a_timestamp_without_a_precision_keeps_its_nanoseconds(
+    tmp_path: Path, declared: str | None
+) -> None:
+    stg = _stamped(tmp_path, declared, "TIMESTAMP_NTZ")
+    assert stg.types["PLACED_AT"] == "TIMESTAMP(9)" and stg.notes == []
+
+
+def test_the_catalogs_precision_comes_first(tmp_path: Path) -> None:
+    finer = _stamped(tmp_path / "a", "timestamp_ntz(6)", "TIMESTAMP_NTZ(9)")
+    assert "TIMESTAMP_NTZ(9) in target/catalog.json and timestamp_ntz(6) in its" in finer.refused
+    coarser = _stamped(tmp_path / "b", "timestamp_ntz(6)", "TIMESTAMP_NTZ(3)")
+    assert coarser.types["PLACED_AT"] == "TIMESTAMP(3)" and coarser.notes == []
+
+
+def test_a_model_that_leaves_the_column_out_rests_on_nothing(tmp_path: Path) -> None:
+    """Neither a note nor a refusal, and `COUNT(*)` reads no column."""
+    sql = "select id, count(*) as n from RAW.PUBLIC.orders group by id"
+    for i, listed in enumerate(("TIMESTAMP_NTZ", "TIMESTAMP_NTZ(9)")):
+        (tmp_path / str(i)).mkdir()
+        [stg] = _check(
+            tmp_path / str(i),
+            [_model("stg_orders", sql, SRC)],
+            yaml={**YAML, "placed_at": "timestamp_ntz(6)"},
+            catalog={**CATALOG, "PLACED_AT": listed},
+        ).values()
+        assert stg.refused is None and stg.notes == []
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select id from RAW.PUBLIC.orders join ANALYTICS.PUBLIC.dim using (placed_at)",
+        "select id from RAW.PUBLIC.orders left join ANALYTICS.PUBLIC.dim using (PLACED_AT)",
+        "select id from RAW.PUBLIC.orders natural join ANALYTICS.PUBLIC.dim",
+        "select a, b from RAW.PUBLIC.orders as o (a, b)",
+        "select a from RAW.PUBLIC.orders as o (a, b)",
+    ],
+)
+def test_a_column_used_without_a_name_of_its_own_is_noted(tmp_path: Path, sql: str) -> None:
+    dim = _model("dim", "select placed_at from RAW.PUBLIC.orders group by placed_at", SRC)
+    top = _model("top", sql, SRC, "model.shop.dim")
+    yaml = {"id": "number(9,0)", "placed_at": "timestamp_ntz(6)"}
+    res = _check(tmp_path, [dim, top], yaml=yaml, catalog=None)
+    assert res["top"].refused is None
+    assert ["placed_at of source('raw', 'orders')" in n for n in res["top"].notes] == [True]
+
+
+@pytest.mark.parametrize(
+    ("name", "digits"), [("datetime", 9), ("datetime(9)", 9), ("datetime(6)", 6)]
+)
+def test_datetime_is_timestamp_ntz(tmp_path: Path, name: str, digits: int) -> None:
+    stg = _stamped(tmp_path, name)
+    assert stg.types["PLACED_AT"] == f"TIMESTAMP({digits})" and len(stg.notes) == (digits == 6)
+
+
+def test_the_offered_test_replaces_the_note(tmp_path: Path) -> None:
+    kind = "dbt_utils.expression_is_true"
+    test = _test(SRC, kind, "placed_at", expression=CHECKS)
+    stg = _stamped(tmp_path / "a", "timestamp_ntz(6)", "TIMESTAMP_NTZ", test)
+    assert stg.notes == [] and stg.not_assumed == []
+    # One that only warns lets the build go on.
+    warns = {**test, "config": {"severity": "warn"}}
+    stg = _stamped(tmp_path / "b", "timestamp_ntz(6)", "TIMESTAMP_NTZ", warns)
+    assert len(stg.notes) == 1
+    other = _test(SRC, kind, "placed_at", expression="= cast(placed_at as timestamp_ntz(9))")
+    stg = _stamped(tmp_path / "c", "timestamp_ntz(6)", "TIMESTAMP_NTZ", other)
+    assert len(stg.notes) == 1
+
+
+def test_a_group_and_a_join_on_the_column_are_proved(tmp_path: Path) -> None:
+    """As over a column that the catalog lists with six digits."""
+    sql = (
+        "with days as (select placed_at, count(*) as n from RAW.PUBLIC.orders group by placed_at) "
+        "select o.id, o.placed_at, d.n from RAW.PUBLIC.orders o join days d "
+        "on o.placed_at = d.placed_at"
+    )
+    tests = [*KEYS, *(_test(STG, k, "id") for k in ("not_null", "unique"))]
+    tests.append(_test(STG, "not_null", "placed_at"))
+    got = []
+    for listed in ("TIMESTAMP_NTZ", "TIMESTAMP_NTZ(6)"):
+        (tmp_path / listed).mkdir()
+        [stg] = _check(
+            tmp_path / listed,
+            [_model("stg_orders", sql, SRC)],
+            tests,
+            yaml={**YAML, "placed_at": "timestamp_ntz(6)"},
+            catalog={**CATALOG, "PLACED_AT": listed},
+        ).values()
+        got.append((stg.refused, stg.types, _statuses(stg)))
+    assert got[0] == got[1]
+    assert got[0][0] is None and set(got[0][2].values()) == {"proved"}
+
+
+def test_a_models_yaml_gives_no_precision(tmp_path: Path) -> None:
+    """A model's column has the type of its SELECT."""
+    stg = _model("stg_orders", STAMPED, SRC)
+    stg["columns"] = _columns({"placed_at": "timestamp_ntz(6)"})
+    top = _model("top", "select placed_at from ANALYTICS.PUBLIC.stg_orders", STG)
+    res = _check(tmp_path, [stg, top])
+    assert res["top"].types == {"PLACED_AT": "TIMESTAMP(9)"} and res["top"].notes == []
+
+
 # -- names --------------------------------------------------------------------
 
 
