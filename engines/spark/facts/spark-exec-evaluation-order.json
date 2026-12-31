@@ -33,7 +33,8 @@
     "The optimizer pushes a filter below a projection, so `SELECT * FROM (SELECT a div b AS q, b …) WHERE b <> 0` raises on the folded path (the projection runs first on the driver) and runs on the codegen path (the filter moved below the division). That removes raises and adds none.",
     "By default Spark copies a filter over a join's equality. From `t.i = u.k` and `t.i + t.i > 1` the rule `InferFiltersFromConstraints` makes `u.k + u.k > 1` and evaluates it on `u`'s rows, also on those the join drops, where it can overflow under ANSI. In the probe that holds for 22 of 43 queries, and exactly those raise: inner, left, semi and anti joins with the filter above or in the condition, right and full joins with the filter above, a filter on a grouping key above such a join, a filter above an `IN` that is joined again. It does not for `<=>`, nor for the filter in the condition of a right or full join; an `IN`, `NOT IN` or `EXISTS` below a filter is not copied over in Spark's own text, but is in the SQL sverify writes for a `NOT IN` (#5151). The right rows are never lost: it adds raises only.",
     "With `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules` nothing is copied and nothing raises in any of the 43, and with `spark.sql.constraintPropagation.enabled` off neither. sverify's session excludes the rule (`sverify_spark.dialect.SPARK_CONF`), and a caller's session is refused unless its list holds it. The exclusion also drops the `IS NOT NULL` filters that Spark adds on join keys.",
-    "The other optimizer rules that make a predicate, read at v4.3.0: `InferFiltersFromGenerate` adds `size(x) > 0` and `x IS NOT NULL` over a column, which can't raise; `PushExtraPredicateThroughJoin` takes a side's own parts out of a join condition; `InjectRuntimeFilter` and `PartitionPruning` compare a side's own key with values of the other side; `InferWindowGroupLimit` limits a rank by the query's own window. Each evaluates the query's own expressions on its own input."
+    "The other optimizer rules that make a predicate, read at v4.3.0: `InferFiltersFromGenerate` adds `size(x) > 0` and `x IS NOT NULL` over a column, which can't raise; `PushExtraPredicateThroughJoin` takes a side's own parts out of a join condition; `InjectRuntimeFilter` and `PartitionPruning` compare a side's own key with values of the other side; `InferWindowGroupLimit` limits a rank by the query's own window. Each evaluates the query's own expressions on its own input.",
+    "A `CASE` in a subquery stays lazy when the engine moves or merges it: `SELECT CASE WHEN g THEN b0 * 2 + b0 ELSE 0 END FROM (SELECT g, CASE WHEN g THEN CAST(s AS INTEGER) ELSE NULL END AS b0 FROM t)` gives what the same query gives with the cast in the arm, and raises on no row that doesn't take the arm. So the writer computes an operand that an arm repeats in such a column (F681). That holds folded on the driver, in generated code and interpreted, and with the optimizer rules that merge, move or fold projections left out."
   ],
   "reference": "The reference evaluates an expression only on the rows its operator sees: a `CASE` branch on the rows that reach it, a filter's condition on the rows below it. Its issue analysis trusts that `CASE` is lazy and `AND`/`OR` are not (ST-12). Spark keeps each guard the reference's analysis relies on; its `AND` is lazier than the model assumes. It evaluates a filter on its own input only, so the copy to a join's other side is outside it; the pinned setting removes the copy.",
   "status": "no-finding",
@@ -172,6 +173,17 @@
         }
       ],
       "notes": "43 queries, each with the defaults, with constraint propagation off and with the rule excluded. The other rules were read, not probed."
+    },
+    {
+      "checked_at": "2026-12-31",
+      "method": "probe",
+      "checked_by": "session for #6724, pyspark 4.3.0 local[2], ANSI on",
+      "evidence": [
+        {
+          "file": "engines/duckdb/probes/case_in_subquery.py"
+        }
+      ],
+      "notes": "768 pairs, each with the operand in the arm and in the subquery, in five configurations: no difference. The cases: four tables, one empty and two without a row that takes the arm; four operands that raise; eight shapes, one of them raising in both forms by design; projection, aggregate, `GROUP BY` and three filters. A NULL for the rows that don't take the arm keeps the operand's type, for each type the writer has. As a control, each operand raises where no `CASE` guards it."
     }
   ]
 }
