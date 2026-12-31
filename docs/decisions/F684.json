@@ -1,0 +1,15 @@
+{
+  "id": "F684",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A source timestamp that the YAML declares with a precision of 0 to 6 is read in microseconds where the catalog gives none; the report names the assumption and offers the source test that checks it, and a finer precision in the catalog refuses the model. Reading any nanosecond column through a floor to microseconds is declined; a later step may do so for functions that the floored value decides. An option the engine's table leaves open is not a possible error: a verdict needs the checker to discharge the read, or a table row that states what the engine does.",
+  "issues": [
+    3262,
+    6825,
+    6826
+  ],
+  "source": "fable-ruling-684-3262-a-declared-timestamp-precision-stands-where-the-catalog-gives-none-and-an-open-option-is-not-a-possible-error.md",
+  "note": "Applies D61, F577 (C2, C4, D3), F631, F641 (A3, B1) and F682. Amendment A (2026-12-31): the checker is to credit a window's `SUM` for `overflow` as it credits an aggregate's, without a new hypothesis."
+}

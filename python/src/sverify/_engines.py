@@ -20,7 +20,7 @@ from sverify._plugins import _ON_CHANGE, SQL_DIALECT, plugins
 # Re-exported: the errors for an engine that is not installed live beside the registry.
 from sverify._plugins import _engine_extras as _engine_extras
 from sverify._plugins import not_installed as not_installed
-from sverify._unsupported import EngineMissingError
+from sverify._unsupported import EngineMissingError, PluginConflictError
 
 #: The engines a `Connection` runs plans on (`sverify.engines.ENGINES`).
 LOCAL: tuple[str, ...]
@@ -166,12 +166,24 @@ def translations() -> dict[str, str]:
     own, with what makes it sound: every engine a route may reach. It is the
     installed engines', so it decides where a plan runs, never whether it is
     verified: a portable verdict reads the checker's own engines
-    (`_lean_tables.checker_engines`, #3652)."""
+    (`_lean_tables.checker_engines`, #3652). An engine whose manifest is
+    refused is left out, so it stops no plan of another engine (#6843); using it
+    by name raises (`_plugins._Registry`)."""
     return {
         e: p.profile.translation
         for e, p in plugins().items()
-        if p.profile and p.profile.translation
+        if p.profile and p.profile.translation and not _manifest_refused(e, p.profile)
     }
+
+
+def _manifest_refused(engine: str, profile: Any) -> bool:
+    if profile.manifest is None:
+        return False
+    try:
+        plugins()[engine]
+    except PluginConflictError:
+        return True
+    return False
 
 
 def rows(plugin: Any) -> str:
