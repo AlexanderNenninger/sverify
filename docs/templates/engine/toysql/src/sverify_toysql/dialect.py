@@ -31,7 +31,7 @@ def lift_toysql(query: str, schemas: Mapping[str, Any], semantics: str) -> Lifte
     Every construct it reads means in Toy SQL what it means in DuckDB's SQL,
     so DuckDB's front-end lifts the text: under `"toysql"` as DuckDB computes
     it, the engine Toy SQL runs on, and under `"portable"` as the reference
-    does. It refuses every construct that `READS` doesn't list, `/` among them.
+    does. Off the list, `/` among them, it refuses.
     """
     tree = sqlglot.parse_one(query, read="toysql")
     for node in tree.walk():
