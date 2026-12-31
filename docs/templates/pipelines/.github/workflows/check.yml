@@ -39,7 +39,7 @@ jobs:
       # `sverify check` on every pipeline (not the `_` helpers), with the
       # sverify the setup installed: `python-version` and `extras` match
       # .github/actions/setup and requirements.txt, so change them together.
-      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.0
+      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.2
         with:
           targets: pipelines/[!_]*.py
           version: ${{ steps.sverify.outputs.version }}
