@@ -78,8 +78,9 @@ TOOLKIT_USE = {
     # `DECIMAL_MOD_38` since #5004, which `sverify.profiles` held. `objects` since
     # #6045: DuckDB and Polars both walk a plan's JSON (amendment J). `settings_of`
     # since #5011: the settings the checker states. `stop_message` since #6141: the
-    # error of a check at an engine's own limit.
-    "sverify.engines.plan": 14,
+    # error of a check at an engine's own limit. `per_install` since #6831: DuckDB and Spark
+    # both keep what they read of the checker's tables.
+    "sverify.engines.plan": 15,
     # One of them since #4448: `part_files`, a published name the stores need
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,

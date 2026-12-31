@@ -49,9 +49,8 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
 from sverify import _decimals
-from sverify._checker import per_install
 from sverify.engines import UnsupportedError
-from sverify.engines.plan import DECIMAL_MOD_38, avg_digits, mod_digits, sum_digits
+from sverify.engines.plan import DECIMAL_MOD_38, avg_digits, mod_digits, per_install, sum_digits
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.sql_lift import (
     IS_PREDICATES,

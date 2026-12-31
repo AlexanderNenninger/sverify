@@ -4,3 +4,4 @@ Wrong `proved`: after an engine plugin's record or its manifest file changed in 
 
 - sverify now asks again whatever it keeps of an engine, once a record, a manifest file or the checker changes: lifted SQL, the types of `CURRENT_TIMESTAMP` and `CURRENT_DATE`, what an engine refuses, written SQL, and what it read from the engine's tables.
 - The `lift` of a `SQLFrontEnd` need not be hashable any more.
+- `sverify.engines.plan.per_install` is new: a cache for an engine package, in place of `functools.cache`, that is asked again after such a change.

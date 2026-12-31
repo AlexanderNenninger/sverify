@@ -39,9 +39,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, ClassVar, Literal
 
-from sverify._checker import per_install
 from sverify.black_box import BlackBox
-from sverify.engines.plan import stop_message
+from sverify.engines.plan import per_install, stop_message
 from sverify.sql.core import (
     I64_MAX,
     I64_MIN,
