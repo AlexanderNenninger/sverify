@@ -1,6 +1,6 @@
 # Distribution
 
-Sverify reaches its users through these channels. Each one lives in the
+Sverify reaches its users through these channels. Each one is in the
 directory named here.
 
 - PyPI: `sverify` is built from [`python/`](../python/pyproject.toml), the

@@ -70,7 +70,7 @@ pip install sverify                # verifies Ibis expressions, without SQL or r
 pip install 'sverify[all]'         # with every engine in the 1.x promise and both table formats
 ```
 
-Linux and macOS (Python 3.12 and later); Windows through WSL2.
+Sverify runs on Linux and macOS (Python 3.12 and later), and on Windows through WSL2.
 [Install](https://github.com/AlexanderNenninger/sverify/blob/main/docs/how-to-install.md) says what each extra adds, which platforms have wheels, and how to try a nightly build.
 
 In CI, `sverify check pipelines/orders.py` proves every transform and node in the file that the file applies or declares input schemas for, and lists the others as not checked.
