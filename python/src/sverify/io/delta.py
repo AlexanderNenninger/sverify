@@ -298,12 +298,15 @@ def _transaction(commit: Mapping[str, Any]) -> Transaction | None:
     return None if txn is None else Transaction(txn["appId"], txn["version"])
 
 
-def _last_commit(dt: DeltaTable, upto: int | None = None) -> LastRecord[dict[str, Any], Contract]:
+def _last_commit(
+    dt: DeltaTable, upto: int | None = None, app_id: str | None = None
+) -> LastRecord[dict[str, Any], Contract]:
     """The last commit up to version `upto` (default: every commit) that recorded
     a contract with its transaction, as every write of a sink does. A compaction
     or a vacuum by 0.12.1 or older recorded the contract it had read before, also
     over what another job wrote since (#5766), and has no transaction. Only where
-    the log has no other record is the newest of those taken (`_outdated`)."""
+    the log has no other record is the newest of those taken (`_outdated`). With
+    `app_id`, the last write of that sink, not of another (#5834)."""
     walked: list[dict[str, Any]] = []
     found = None
     for commit in _history(dt, upto):
@@ -311,7 +314,8 @@ def _last_commit(dt: DeltaTable, upto: int | None = None) -> LastRecord[dict[str
         if (record := _recorded(commit)) is None:
             continue
         found = found or LastRecord(record, list(walked), kept=True)
-        if _transaction(commit) is not None:
+        txn = _transaction(commit)
+        if txn is not None and app_id in (None, txn.app_id):
             return LastRecord(record, walked, kept=True)
     return found or LastRecord(None, walked, kept=True)
 
@@ -325,18 +329,25 @@ def _outdated(last: LastRecord[dict[str, Any], Contract], epoch: int | None) -> 
 
 
 def _last_state(
-    dt: DeltaTable, at: Callable[[int], DeltaTable], epoch: int | None = None
+    dt: DeltaTable,
+    at: Callable[[int], DeltaTable],
+    epoch: int | None = None,
+    app_id: str | None = None,
 ) -> tuple[Contract | None, str | None, str | None]:
     """The contract the last sverify commit recorded, why the table may no longer
     hold the state it names (None: it does, since every later commit changes no
     rows), and that commit's id. `at` opens the table at a version, and `epoch` is
-    its last transaction's, where the sink is known."""
-    last = _last_commit(dt)
+    its last transaction's, where the sink is known. With `app_id`, that sink's
+    last commit, so that its epoch and its contract are of one write (#5834)."""
+    last = _last_commit(dt, app_id=app_id)
     if last.record is None:
         return None, None, None
     if _outdated(last, epoch):
         return last.record, _OUTDATED, None
     *later, own = last.walked
+    txn = _transaction(own)
+    if txn is not None and app_id not in (None, txn.app_id):
+        return last.record, ROWS_CHANGED, None  # the log no longer has the sink's own
     return last.record, _changed_since(dt, own["version"], later, at), own.get(COMMIT_KEY)
 
 
@@ -1501,7 +1512,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         done = self._epoch_of(table)
         if done is None:
             return None, None, True, None
-        record, changed, commit_id = _last_state(table, self.source().table, done)
+        record, changed, commit_id = _last_state(table, self.source().table, done, self.app_id)
         self._changed = changed or ROWS_CHANGED
         return done, record, changed is None, commit_id
 

@@ -127,6 +127,22 @@ def test_an_app_id_that_comes_back_goes_on_from_the_last_record(lake, node):
         assert lake.rows("out") == _want(node, i)
 
 
+def test_the_record_of_an_app_id_is_of_its_own_write(lake):
+    """#5834: Delta gave its epoch with the sources and the plan of the app that wrote last."""
+    lake.add(1)
+    first = lake.job(kept, "out")
+    first.refresh()
+    lake.add(2)
+    first.refresh()
+    own = first.sink.contract()
+    assert own is not None
+    lake.add(3)
+    lake.job(kept, "out", "sverify:another").refresh()
+    assert first.sink.contract() == own
+    first.refresh(audit=True)
+    assert lake.rows("out") == _want(kept, 3)
+
+
 def test_rows_that_the_source_no_longer_returns_stay(tmp_path, table_format):
     lake = Lake(tmp_path, "from_query", table_format)
     lake.add(1, 2, 3)
