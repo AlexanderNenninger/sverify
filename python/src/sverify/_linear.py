@@ -377,12 +377,18 @@ def plan(name: str, query: ir.Table | str) -> Linear | str:
                 sums[f"__t{i}"] = rows[f"__t{i}"].max()
         if not exact:
             return rows.group_by(keys).aggregate(**sums)
-        # Ibis types a decimal's SUM wider than the plan does: keep the limb's.
-        sums[_exact_sum.VALUE] = rows[_exact_sum.VALUE].sum().cast(_exact_sum.LIMB_TYPE)
+        # `SUM` skips a NULL, so a limb with one is made NULL (#5876). Ibis types a
+        # decimal's SUM wider than the plan does: keep the limb's.
+        v = rows[_exact_sum.VALUE]
+        sums[_exact_sum.VALUE] = ibis.ifelse(
+            rows.count() == v.count(), v.sum(), ibis.null(v.type())
+        ).cast(_exact_sum.LIMB_TYPE)
         out = rows.group_by([*keys, _exact_sum.CODE]).aggregate(**sums)
         # A limb that adds up to 0 is no row: the state is the same for the
-        # same rows, whatever came and went.
-        out = out.filter(out[_exact_sum.CODE].isnull() | (out[_exact_sum.VALUE] != 0))
+        # same rows, whatever came and went. A NULL limb, where an engine
+        # let a value overflow, stays for the finish to refuse.
+        limb = out[_exact_sum.VALUE]
+        out = out.filter(out[_exact_sum.CODE].isnull() | limb.isnull() | (limb != 0))
         return out.select(*rows.columns)
 
     wide = {f"__s{i}": m.state for i, m in enumerate(measures) if _at(m) != m.state}

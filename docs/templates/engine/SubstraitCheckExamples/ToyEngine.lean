@@ -34,11 +34,12 @@ open scoped Substrait.DuckDB
 section
 variable [Boxes.Ambient]
 
-/-- toysql: DuckDB's engine under its own name and version. -/
+/-- toysql: DuckDB's engine under its own name. Its versions are DuckDB's, which its facts were
+probed at. -/
 def Engine.toy : Engine :=
   { Engine.duckdb {} rfl with
     name := "toysql",
-    table := { Profile.duckdb.table {} with name := "toysql", version := "0.1.0" },
+    table := { Profile.duckdb.table {} with name := "toysql" },
     within := (Engine.duckdb {} rfl).within }
 
 /-- Its run is DuckDB's, sound where the lowered plan does not raise. -/
@@ -47,12 +48,11 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. DuckDB's
-later versions are not Toy SQL's, and no run of Toy SQL's own SQL was compared with DuckDB's
-profile, so its own verdict stands for none. -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. No run
+of Toy SQL's own SQL was compared with DuckDB's profile, so its own verdict stands for none. -/
 def toysql : EngineEntry :=
   EngineEntry.runsOn { (engine_entry% Engine.toy_sound).withRows duckdbRows with
-    alsoProbed := [], ownVerdict := false } duckdbEntry fun _ => rfl
+    ownVerdict := false } duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 
@@ -61,7 +61,8 @@ soundness theorem (ruling 447). -/
 def toysqlManifests (b : Manifest.Build) : List Manifest := [Manifest.ofEntry b toysql]
 
 #guard toysql.name == "toysql"
-#guard toysql.rows.table.version :: toysql.alsoProbed == ["0.1.0"] && !toysql.ownVerdict
+#guard toysql.rows.table.version == duckdbEntry.rows.table.version &&
+  toysql.alsoProbed == duckdbEntry.alsoProbed && !toysql.ownVerdict
 
 -- The manifest is toysql's, over DuckDB's lowering, and reads back as it was printed.
 #guard (toysqlManifests .unknown).map (·.header.engine) == ["toysql"]

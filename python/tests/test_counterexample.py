@@ -4,12 +4,20 @@ Each counterexample is checked independently of Lean: its tables meet the
 preconditions and the transformation breaks the postcondition on DuckDB.
 """
 
+import json
+import math
+import subprocess
+from collections.abc import Sequence
+
 import ibis
+import ibis.expr.datatypes as dt
 import pytest
 from ibis import _
 
 import sverify as sv
-from sverify.counterexample import Counterexample
+from sverify import plan_json as p
+from sverify._checker import run_checker
+from sverify.counterexample import Counterexample, search
 from sverify.errors import VerificationError
 from sverify.report import violations
 from sverify_dev.examples import customers, orders
@@ -234,6 +242,45 @@ def test_a_candidate_that_raises_is_no_counterexample():
     report = sv.verify(t.select(y=t.x + big), requires={"t": [_.x.notnull()]}, ensures=[_.y > 0])
     [cond] = report.ensures
     assert cond.counterexample is None, str(cond.counterexample)
+
+
+def _cast_beside(xs: Sequence[float | None]) -> tuple[dict, dict]:
+    """`CAST('bad' AS BIGINT)`, which raises, where some `x` of `xs` has its sign bit set,
+    and the condition that the cast is NULL."""
+    with p.compiling() as c:
+        left = p.values_rel(ibis.schema({"s": "string"}), [[p.literal("bad", dt.string)]])
+        right = p.values_rel(
+            ibis.schema({"x": "float64"}), [[p.literal(x, dt.float64)] for x in xs]
+        )
+        join = {
+            "join": {
+                "type": "JOIN_TYPE_LEFT_SEMI",
+                "left": left,
+                "right": right,
+                "expression": p.call("signbit", [p.field_ref(1)]),
+            }
+        }
+        cast = p.project_rel(join, 1, [p.call("varchar_bigint", [p.field_ref(0)])])
+        null = p.project_rel(cast, 1, [p.call("is_null", [p.field_ref(0)])])
+        return p.plan(c, cast, ["v"]), p.plan(c, null, ["ok"])
+
+
+def test_a_refused_error_check_is_not_no_error():
+    """Lean evaluates no `signbit(NaN)`, so `--raises` is refused, while `--rows` stops at the
+    first match and gives the raising cast's placeholder (#6850)."""
+    from sverify._lean_eval import LeanRaised, lean_values
+
+    transform, null = _cast_beside([-1.0, math.nan])
+    assert "(0)" in run_checker(("--rows",), json.dumps(transform))[1]
+    with pytest.raises(subprocess.CalledProcessError) as refused:
+        lean_values(json.dumps(transform))
+    assert "black box Lean does not evaluate" in refused.value.stderr
+    assert search({}, [], {}, transform, null, budget=1) is None
+    # Without the NaN the error itself is found, and without a match there is none.
+    with pytest.raises(LeanRaised, match="domain"):
+        lean_values(json.dumps(_cast_beside([-1.0])[0]))
+    for xs in ([], [None], [1.0]):
+        assert lean_values(json.dumps(_cast_beside(xs)[0])) == []
 
 
 def test_a_computed_timestamp_beyond_the_calendar_is_shown_not_raised():

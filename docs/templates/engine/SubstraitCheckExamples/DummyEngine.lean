@@ -31,8 +31,9 @@ open scoped Substrait.DuckDB
 section
 variable [Boxes.Ambient]
 
-/-- The engine: Spark's, under another name and version. A real engine states
-its own profile, table, rows, translation and functions. -/
+/-- The engine: Spark's, under another name. Its version is a placeholder, since no run
+reads it. A real engine states the versions its facts were probed at, its own profile,
+table, rows, translation and functions. -/
 def Engine.dummy : Engine :=
   { Engine.spark with
     name := "dummy", table := { Profile.spark.table with name := "dummy", version := "0.1.0" },
