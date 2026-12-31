@@ -100,9 +100,9 @@ def _moments(kind: str, xs, ys, ws) -> dict:
     return out
 
 
-def _limbs(engine: str, kind: str, ks, xs, ys, ws, key_type: str = "int64") -> dict:
+def _slots(engine: str, kind: str, ks, xs, ys, ws, key_type: str = "int64") -> dict:
     """The engine's limbs of the rows, added up per group and code, read
-    back as each group's moments (`_exact_sum.moments`)."""
+    back as each group's slots."""
     from sverify.engine import connect, put_table, run_plan, written_plan
 
     e = _exact_sum.Exact(0, kind)
@@ -124,6 +124,13 @@ def _limbs(engine: str, kind: str, ks, xs, ys, ws, key_type: str = "int64") -> d
         slot, limb = divmod(rest, _exact_sum._LIMBS)
         g = slots.setdefault(_exact_sum.key_of([r["k0"]]), {})
         g[slot] = g.get(slot, 0) + (int(r[value]) << (_exact_sum._BITS * limb))
+    return slots
+
+
+def _limbs(engine: str, kind: str, ks, xs, ys, ws, key_type: str = "int64") -> dict:
+    """`_slots` as each group's moments (`_exact_sum.moments`)."""
+    e = _exact_sum.Exact(0, kind)
+    slots = _slots(engine, kind, ks, xs, ys, ws, key_type)
     assert all(_exact_sum.BROKEN not in g for g in slots.values())
     return {k: _exact_sum.moments(e, g) for k, g in slots.items() if any(g.values())}
 
@@ -271,6 +278,76 @@ def test_attach_finishes_from_limbs_and_guards_them():
     stray = one.set_column(0, "k0", pa.array([1, 2], pa.int64()))
     with pytest.raises(ValueError, match="no own row of its group"):
         _exact_sum.attach(stray, ["k0"], e, check=False)
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_failed_splits_of_an_insert_and_a_delete_do_not_cancel(monkeypatch, engine):
+    """#5877: a failed split counts by its copies, whatever its weight's sign, and
+    the finish names it also where the group has no value left. A row that doesn't
+    count for the measure (a NULL) counts for nothing."""
+    split = _exact_sum._split
+
+    def failing(t, c):
+        t = split(t, c)
+        one, zero = ibis.literal(1, "int64"), ibis.literal(0, "int64")
+        return t.mutate(**{f"{c}_bad": ibis.ifelse(t[c].isin([7.0, 9.0]), one, zero)})
+
+    monkeypatch.setattr(_exact_sum, "_split", failing)
+    ks, xs, ws = [0, 0, 0, 1, 1], [7.0, 9.0, None, 1.5, 2.5], [2, -2, 1, 1, -1]
+    slots = _slots(engine, "fsum", ks, xs, xs, ws)
+    broken = {k[0]: g.get(_exact_sum.BROKEN, 0) for k, g in slots.items()}
+    assert broken == {0: 4, 1: 0}
+    e = [_exact_sum.Exact(0, "fsum")]
+    with pytest.raises(ValueError, match="split into limbs failed"):
+        _exact_sum.attach(_state(0, {(_exact_sum.BROKEN, 0): 4}), ["k0"], e, check=False)
+
+
+NULL_LIMBS = {
+    "new group": ([(0, 0.5)], [(1, 0.75)]),
+    "held limb": ([(0, 0.5)], [(0, 0.75)]),
+    "beside another": ([(0, None)], [(0, 0.5), (0, 0.75)]),
+    "first build": ([(0, 0.5), (0, 0.75)], []),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize(("held", "added"), NULL_LIMBS.values(), ids=NULL_LIMBS)
+def test_a_null_limb_stops_the_refresh(monkeypatch, engine, held, added):
+    """#5876: an engine that lets a value overflow, here those of 0.75, gives NULL,
+    which `SUM` skips. The limb stays NULL whatever it is added to, so the finish
+    refuses it. 0.5 and 0.75 fall into the same limb."""
+    limbs = _exact_sum.limbs
+
+    def overflowing(rows, keys, measures):
+        gone = (rows[measures[0][1]] == 0.75).fill_null(False)
+        null = {_exact_sum.VALUE: ibis.null(_exact_sum.LIMB_TYPE)}
+        lost = limbs(rows.filter(gone), keys, measures).mutate(**null)
+        return limbs(rows.filter(~gone), keys, measures).union(lost, distinct=False)
+
+    # Before the first refresh, which plans the ones after it.
+    monkeypatch.setattr(_exact_sum, "limbs", overflowing)
+    src = StaticSource(table(held), name="t")
+    node = src.pipe(sums)
+    if added:
+        node.refresh(engine=engine)
+        src.apply(Changes(inserts=table(added)))
+    with pytest.raises(ValueError, match="is NULL: its sum overflowed"):
+        node.refresh(engine=engine)
+
+
+def test_a_negative_result_that_rounds_to_zero_is_plain_zero():
+    """#5875: Lean's code of a rounded zero has no sign. A negative subnormal
+    halved is a tie to even, zero; the smallest one that isn't keeps its sign."""
+    f = _exact_sum.finish
+    tiny = -(2**1074)  # -2⁻¹⁰⁷⁴ in a covariance's units
+    for got in [
+        f("favg", [-1, 0, 0, 0], 2),
+        f("cov", [0, 0, tiny // 2, 0, 0, 0], 1),
+        f("corr", [0, 0, -1, 2**2148, 2**2148, 0, 0, 0], 2),
+        f("fsum", [0, 0, 0, 0], 1),
+    ]:
+        assert got == 0 and math.copysign(1, got) == 1, got
+    assert f("favg", [-2, 0, 0, 0], 2) == f("cov", [0, 0, tiny, 0, 0, 0], 1) == -5e-324
 
 
 def test_finish_rounds_once():
