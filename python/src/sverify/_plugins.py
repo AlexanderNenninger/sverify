@@ -351,7 +351,8 @@ class Runner:
     `Finite`: True checks every overflow to ±∞, False none, and "aggregates"
     only a `SUM`'s or `AVG`'s. `rows` as `run`'s, passed on a guard-free run
     where the caller gives it. For `sverify.engines.run_sharded` and guard-free
-    runs."""
+    runs, both on the engine's own session: a run on a session of the caller's
+    goes through `run`, with its checks."""
     fallbacks: Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None = None
     """`fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
     parsed) the engine runs outside its chosen executor over these tables
@@ -378,8 +379,12 @@ class Runner:
     (`sverify.routes.run_version`) and checks it against the profile (D70)."""
     read_settings: Callable[[Sequence[str], Any], Mapping[str, Any]] | None = None
     """`read_settings(names, session)`: the values of the named settings in
-    `session` (None: the session the next run uses); empty where it cannot tell
-    yet. None: they are read where the engine runs."""
+    `session`, or with None in the engine's own session, the one the next run
+    uses. It answers every name and opens that session if it must; a runner
+    that starts its own session with fixed values reports those. A verified run
+    treats a setting without a value as one that differs from the profile's, and
+    refuses where the plan relies on it. Only an engine whose profile assumes no
+    settings leaves the hook out."""
     restore: Callable[[Setting], str] | None = None
     """`restore(setting)`: how the user puts a setting back."""
     refuse_plan: Callable[[dict, Mapping[str, Any]], None] | None = None
@@ -947,6 +952,15 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
 #: engine lists of `sverify._engines` register their refresh here, so this
 #: module imports none of them.
 _ON_CHANGE: list[Callable[[], None]] = []
+
+
+def reads_no_settings(names: Sequence[str]) -> str:
+    """Why an engine is refused whose profile assumes the settings `names` and whose
+    runner reads none (ruling 687, R4)."""
+    return (
+        f"its profile's facts hold under settings ({', '.join(names)}), and its runner has no "
+        "`Runner.read_settings` to read them with"
+    )
 
 
 #: Why an engine's manifest can't be used, or None: `sverify._checker` sets it,
