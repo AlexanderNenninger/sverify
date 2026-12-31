@@ -133,8 +133,13 @@ def _bracketed(node: Any, new: dict[str, Any] | None, *, by: Callable[[Any], Any
     return node if new is None else node.__recreate__(new)
 
 
-#: For an expression Ibis runs: a cast to the operand's own type, on every backend.
-_run = partial(_bracketed, by=lambda x: ops.Cast(x, to=x.dtype))
+def _run(node: Any, new: dict[str, Any] | None) -> Any:
+    """For an expression Ibis runs: such an operand in a cast to its own type, on every
+    backend. So is a map's length, which is unsigned on DuckDB (IB-32, #6795)."""
+    node = _bracketed(node, new, by=lambda x: ops.Cast(x, to=x.dtype))
+    return ops.Cast(node, to=node.dtype) if isinstance(node, ops.MapLength) else node
+
+
 #: For a text: `COALESCE(x)`, which `exact_text` writes as `(x)`.
 _marked = partial(_bracketed, by=lambda x: ops.Coalesce((x,)))
 
@@ -173,7 +178,7 @@ def _typed(node: Any, new: dict[str, Any] | None) -> Any:
 
 def exact_decimals(expr: Any) -> Any:
     """`expr`, a condition, as Ibis can write it: with the parentheses that its SQL
-    leaves out (`_bracketed`), and each `Decimal` at a type that holds it. A
+    leaves out (`_bracketed`), a map's length signed, and each `Decimal` at a type that holds it. A
     comparison with a number finer than its other side widens that side, which
     is exact.
 
