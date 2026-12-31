@@ -124,6 +124,15 @@ RULES: Mapping[str, str] = {
     # construct that turns an error into a value (`TRY_CAST`) may read them (ruling 641 B).
     "Upper": "sf-ev-003",
     "Lower": "sf-ev-003",
+    # `CONCAT` and `CONCAT_WS` are read as `||` (`_check_text_functions`)
+    "Length": "sf-ev-061",
+    "Substring": "sf-ev-040",
+    "Like": "sf-ev-024",
+    "Contains": "sf-ev-024",
+    "StartsWith": "sf-ev-024",
+    "EndsWith": "sf-ev-024",
+    "MD5": "sf-ev-063",
+    "SHA2": "sf-ev-063",
     # Aggregates
     "Count": "sf-ev-056",
     "Min": "sf-ev-056",
@@ -533,6 +542,66 @@ def _is_text(t: Any) -> bool:
     return t.is_type("varchar", "text") and not t.expressions
 
 
+def _joined(parts: Sequence[Any]) -> Any:
+    """The texts `parts`, joined by `||`."""
+    return functools.reduce(
+        lambda a, b: sge.DPipe(this=a, expression=b, safe=True),
+        [sge.Paren(this=p.copy()) for p in parts],
+    )
+
+
+def _check_text_functions(tree: Any) -> Any:
+    """Read `CONCAT(a, b)` as `a || b` and `CONCAT_WS(s, a, b)` as `a || s || b`: both are
+    NULL where a value is. Take the marks of Snowflake's dialect from `LENGTH` and `SUBSTR`,
+    whose start 0 is 1, and read `SHA2(x)` as `SHA2(x, 256)`."""
+    for node in reversed(list(tree.find_all(sge.Concat, sge.ConcatWs))):  # inner ones first
+        parts = node.expressions
+        if isinstance(node, sge.ConcatWs):
+            sep, *parts = parts
+            if not (isinstance(sep, sge.Literal) and sep.is_string):
+                raise _refuse(
+                    f"{_sql(node)}: the separator of CONCAT_WS is read as a constant only",
+                    "write it as a text in quotes",
+                    "CONCAT_WS",
+                )
+            parts = [p for part in parts for p in (sep, part)][1:]
+        if len(parts) < 2:
+            raise _refuse(
+                f"{_sql(node)} joins one value, which is not read in Snowflake SQL yet",
+                "write the value alone",
+                "CONCAT",
+            )
+        node.replace(sge.Paren(this=_joined(parts)))
+    for node in tree.find_all(sge.Length):
+        node.set("binary", None)  # `LENGTH` of a BINARY: `values` reads of a text only
+    for node in tree.find_all(sge.Substring):
+        node.set("zero_start", None)
+        start = node.args.get("start")
+        if isinstance(start, sge.Literal) and not start.is_string and start.this == "0":
+            node.set("start", sge.Literal.number(1))
+        if isinstance(start, sge.Neg):
+            raise _refuse(
+                f"{_sql(node)}: SUBSTR from the end is not read in Snowflake SQL yet",
+                "compute it in Ibis",
+                "SUBSTR",
+            )
+        for key in ("start", "length"):
+            if (n := node.args.get(key)) is None:
+                continue
+            whole = isinstance(n, sge.Literal) and not n.is_string and n.this.isdigit()
+            if not (whole and int(n.this) < 2**31):
+                raise _refuse(
+                    f"{_sql(node)}: the start and the length of SUBSTR are read as constant whole "
+                    "numbers below 2^31 only, and the length not below 0",
+                    "write numbers, such as SUBSTR(x, 1, 3)",
+                    "SUBSTR",
+                )
+    for node in tree.find_all(sge.SHA2):
+        if node.args.get("length") is None:
+            node.set("length", sge.Literal.number(256))
+    return tree
+
+
 def _check_date_add(tree: Any) -> Any:
     """Read `DATEADD` of days only, and take the unit away: it is no value."""
     for node in tree.find_all(sge.DateAdd):
@@ -750,6 +819,16 @@ def _compares(types: Sequence[Any]) -> bool:
     return max(p - s for p, s in ds) + max(s for _, s in ds) <= MAX_DIGITS
 
 
+#: The functions the lift reads of texts only. `SUBSTR`'s positions are constants
+#: (`_check_text_functions`), as is `LIKE`'s pattern.
+_OF_TEXT = frozenset(
+    {
+        *("Trim", "Upper", "Lower", "Length", "Like", "Contains", "StartsWith", "EndsWith"),
+        *("MD5", "SHA2"),
+    }
+)
+
+
 def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Snowflake's SQL at. `CAST` has its own
     (`_cast_reads`), `SUM` and arithmetic are read of numbers, and numbers are compared
@@ -774,8 +853,12 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
         return bool(known) and _number(known[0])
     if construct == "Neg":
         return all(map(_number, known))
-    if construct in ("DPipe", "Trim", "Upper", "Lower"):
+    if construct == "DPipe":
+        return all(t.is_string() or t.is_boolean() or _number(t) for t in known)
+    if construct in _OF_TEXT:
         return all(t.is_string() for t in known)
+    if construct == "Substring":
+        return bool(known) and (known[0].is_string() or len(known) < len(operands))
     if construct in _COMPARED and known and all(map(_number, known)):
         return _compares(known)
     return True
@@ -997,6 +1080,28 @@ def _round(lf: Any, node: Any, sub: Any, scope: Any) -> E:
             "ROUND",
         )
     return lf.to(e, dt.Decimal(min(p + 1, MAX_DIGITS), places, nullable=True), written=True)
+
+
+def _pipe(lf: Any, node: Any, sub: Any, scope: Any) -> E:
+    """`a || b`, with a number or a boolean beside a text as `CAST(a AS VARCHAR)` gives it."""
+    sub = read_once(sub)
+    es = [sub(node.this), sub(node.expression)]
+    if not any(e.type.is_string() for e in es):
+        raise _refuse(
+            f"{_sql(node)}: || without a text is not read in Snowflake SQL yet",
+            "cast one side to VARCHAR",
+            "||",
+        )
+
+    def text(e: E) -> E:
+        if e.type.is_string() or e.type.is_null():
+            return e
+        cast = sge.Cast(this=sge.null(), to=sge.DataType.build("VARCHAR"))
+        return SHARED[sge.Cast](lf, cast, lambda _: e, scope)
+
+    left, right = map(text, es)
+    plain = sge.DPipe(this=sge.null(), expression=sge.null(), safe=True)
+    return SHARED[sge.DPipe](lf, plain, lambda n: left if n.arg_key == "this" else right, scope)
 
 
 def _trim(lf: Any, node: Any, sub: Any, scope: Any) -> E:
@@ -1227,6 +1332,7 @@ TRANSLATIONS: Mapping[type, Any] = {
     sge.Coalesce: _coalesce,
     sge.Column: _column,
     sge.DateAdd: _date_add,
+    sge.DPipe: _pipe,
     sge.Literal: _literal,
     sge.Neg: _neg,
     sge.Paren: _paren,
@@ -1269,6 +1375,7 @@ def snowflake_sql() -> Surface:
             _fold_aliases,
             _check_ctes,
             _bind_aliases,
+            _check_text_functions,
             _check_coalesce,
             _check_date_add,
             _check_round,
