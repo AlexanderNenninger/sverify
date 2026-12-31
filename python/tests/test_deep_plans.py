@@ -25,7 +25,9 @@ from sverify._run_schema import declared_columns
 from sverify._user_text import plan_doubles
 from sverify.counterexample import _plan_literals
 from sverify.engine import connect, plan_json, written_plan
+from sverify.ibis_substrait import to_substrait
 from sverify.partition import _columns
+from sverify.plan_json import Unsupported
 from sverify.sql.core import UnionAll
 from sverify.sql.core._base import Read, parse_plan, unchecked_slots
 
@@ -154,3 +156,27 @@ def test_an_expression_above_twenty_left_joins_is_checked():
     joins = " ".join(f"LEFT JOIN r{i} ON t.id = r{i}.id" for i in range(n))
     report = sv.verify(f"SELECT t.id, t.v + r0.x AS s FROM t {joins}", tables=tables)
     assert [i.kind for i in report.issues] == ["overflow"]
+
+
+def _steps(n: int, step: Any) -> ibis.Table:
+    t = ibis.table({"id": "int64", "k": "int64"}, name="t")
+    return functools.reduce(step, range(n), t.select("id", z=t.k.cast("float64")))
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        pytest.param(lambda q, i: q.filter(q.id > -i), id="handed on"),
+        pytest.param(lambda q, i: q.rename(z="y") if i % 2 else q.rename(y="z"), id="renamed"),
+        pytest.param(lambda q, i: q.mutate(z=q.z * 0.5), id="computed"),
+    ],
+)
+def test_a_double_column_goes_through_400_steps(step):
+    """#6745: `exact` followed the column with a call per step and ended in a
+    RecursionError."""
+    assert to_substrait(_steps(400, step))["relations"][0]["root"]["names"] == ["id", "z"]
+
+
+def test_a_pipeline_past_pythons_stack_is_refused():
+    with pytest.raises(Unsupported, match="more steps than fit in one plan"):
+        to_substrait(_steps(sys.getrecursionlimit(), lambda q, i: q.filter(q.id > -i)))
