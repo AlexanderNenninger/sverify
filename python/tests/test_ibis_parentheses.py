@@ -41,6 +41,11 @@ FORMS: dict[str, tuple[Callable[[Any], Any], Callable[[Any, Any], Any], list[Any
         lambda t, x: x.identical_to(t.q),
         [True, False, True, None, True, False, True],
     ),
+    "(p ^ q) identical": (
+        lambda t: t.p ^ t.q,
+        lambda t, x: x.identical_to(t.q),
+        [True, True, False, False, None, True, None],
+    ),
     "~q < p": (lambda t: ~t.q, lambda t, x: x < t.p, [False, True, True, None, None, True, None]),
     "(p < q).isin": (
         lambda t: t.p < t.q,
