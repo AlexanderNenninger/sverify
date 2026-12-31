@@ -44,17 +44,21 @@ def test_each_blocking_operator_is_listed_with_where():
     assert refusal(both) == PREFIX + "left join over o, c; fetch over o; aggregate over o"
 
 
-def test_a_table_named_as_a_change_is_refused():
+@pytest.mark.parametrize("name", ["t$delta", "t$DELTA", "T$Delta"])
+def test_a_table_named_as_a_change_is_refused(name):
     """#5871: the plan read `t$delta` both as the table and as the changes of `t`."""
     t = ibis.table({"a": "int64", "x": "int64"}, name="t")
-    other = ibis.table({"a": "int64", "x": "int64"}, name="t$delta")
+    other = ibis.table({"a": "int64", "x": "int64"}, name=name)
     joined = t.join(other, "a").select(t.a, t.x, y=other.x)
-    with pytest.raises(ValueError, match=r"the plan reads t\$delta"):
+    with pytest.raises(ValueError, match=r"(?i)the plan reads t\$delta.*Rename the table"):
         delta_plans(plan_json(connect(), joined))
 
 
 @pytest.mark.parametrize("column", ["__weight", "__WEIGHT"])
 def test_a_column_named_as_the_weight_is_refused(column):
     t = ibis.table({"a": "int64", column: "int64"}, name="t")
-    with pytest.raises(ValueError, match="t has a column __weight"):
+    with pytest.raises(ValueError, match="t has a column __weight.*Rename the column"):
         delta_plans(plan_json(connect(), t.filter(t.a > 0)))
+    t = ibis.table({"a": "int64", "x": "int64"}, name="t")
+    with pytest.raises(ValueError, match="the result has a column __weight.*Rename the column"):
+        delta_plans(plan_json(connect(), t.select("a", **{column: t.x})))

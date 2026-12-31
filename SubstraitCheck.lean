@@ -132,10 +132,16 @@ def delta (plan : Plan) : IO UInt32 := do
     IO.eprintln msg; return code
   -- The delta plan reads the changes of `t` as `t$delta`, so neither may be the plan's own (#5871).
   if let some (t, _) := plan.tables.find? (fun (t, _) => Write.isDeltaName t) then
-    IO.eprintln s!"the plan reads {t}: a name that ends in $delta is that of a table's changes"
+    IO.eprintln s!"the plan reads {t}: a name that ends in $delta is that of a table's changes. \
+      Rename the table"
     return 2
   if let some (t, _) := plan.tables.find? (fun (_, _, s) => Write.hasWeight s) then
-    IO.eprintln s!"{t} has a column __weight, which its changes have beside its columns"
+    IO.eprintln s!"{t} has a column __weight, which its changes have beside its columns. \
+      Rename the column"
+    return 2
+  if plan.names.any Write.isWeightName then
+    IO.eprintln "the result has a column __weight, which its changes have beside its columns. \
+      Rename the column"
     return 2
   -- `isIncremental_iff`: this decides `Rel.Incremental`.
   if !plan.root.isIncremental then

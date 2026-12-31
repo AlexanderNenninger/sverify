@@ -1590,12 +1590,16 @@ def roundtrips (p : Parse.Plan) (statesWidths : Bool := true) : Bool :=
 
 def deltaName (t : String) : String := t ++ "$delta"
 
-def isDeltaName (t : String) : Bool := t.endsWith "$delta"
+/-- In any case, as an engine may read names without it. -/
+def isDeltaName (t : String) : Bool := t.toLower.endsWith "$delta"
 
-/-- Whether the `baseSchema` names a column `__weight`, in any case, as an engine reads names. -/
+/-- Whether a column is named as the weight of a change, in any case (`isDeltaName`). -/
+def isWeightName (c : String) : Bool := c.toLower == "__weight"
+
+/-- Whether the `baseSchema` names a column so. -/
 def hasWeight (base : Json) : Bool :=
   match base.getObjValAs? (Array String) "names" with
-  | .ok ns => ns.any (·.toLower == "__weight") | .error _ => false
+  | .ok ns => ns.any isWeightName | .error _ => false
 
 /-- Change tables have the base table's columns plus a trailing `__weight`. -/
 def deltaSchema (base : Json) : Json :=
