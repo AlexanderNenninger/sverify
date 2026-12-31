@@ -96,6 +96,7 @@ from sverify import observation as _observation
 from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double, has_profile  # noqa: F401
 from sverify._checker import _no_profile as _no_profile
 from sverify._enums import listed
+from sverify._hashes import hash_of
 from sverify._hooks import COLLECTING, Collected
 from sverify._meta import fresh
 from sverify._plugins import (
@@ -1730,16 +1731,33 @@ def _key_reasons(
     """`report` with the reason each unproved `unique(...)` is not a key, in
     terms of the input it comes from (#688): declare the input's key where
     that proves it (checked), say the key is lost on the way where it is
-    already declared, or that no key on an input reaches the column."""
+    already declared, or that no key on an input reaches the column. A hash is no key
+    whatever the keys of the columns it is computed from are, and says so."""
     keys = {_label(c): c for c in ensures if isinstance(c, _Unique)}
+    unproved = any(not c.proved and c.label in keys for c in report.ensures)
+    plan = json.loads(report.internal_plan) if unproved and report.internal_plan else {}
     ensured = []
     for c in report.ensures:
         key = keys.get(c.label)
         if c.proved or key is None or c._open_measure is not None:
             ensured.append(c)
             continue
-        src = _key_sources(transform, key.cols, schemas)
         out = ", ".join(f"`{x}`" for x in key.cols)
+        made_of = hash_of(plan, key.cols[0]) if len(key.cols) == 1 else None
+        if made_of is not None:
+            reason = (
+                f"{out} is a hash: two values can have the same one, so no key of the columns "
+                "it is computed from proves it unique"
+            )
+            if made_of:
+                code = "sv.unique(" + ", ".join(repr(x) for x in made_of) + ")"
+                reason += (
+                    f". `{code}`, on the columns it is computed from, may be proved, but does "
+                    "not say that the hash is unique"
+                )
+            ensured.append(replace(c, detail=reason, hash_of=made_of))
+            continue
+        src = _key_sources(transform, key.cols, schemas)
         if src is None:
             reason = (
                 f"{out} {'is' if len(key.cols) == 1 else 'are'} computed, or "
