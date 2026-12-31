@@ -2449,23 +2449,15 @@ def BinFn.returnsArg : BinFn → Bool
   | .greatest | .least | .pair | .listFn _ => true
   | _ => false
 
-/-- Is it a literal under a function that needs no rounding? A plan may hold a literal's cast
-unfolded, and then the engine rounds an integer past `2⁵³` or a decimal. -/
-def exactLit : Expr → Bool
-  | .un .itof (.lit (.int n)) => n.natAbs ≤ 2 ^ 53
-  | .un .itof (.lit .null) | .un (.dtof _) (.lit .null) | .un .fneg (.lit _)
-  | .un .widen (.lit _) => true
-  | _ => false
-
 /-- May the value of `e` depend on a computed double, over columns of the kinds `ks`, of which
-`cs` says which may? A comparison of stored doubles computes none, nor does an exact literal
-(`exactLit`). Whether a value is NULL depends on none by itself, but a comparison inside may
-(`jumpsComputed`), so a decision asks `decidesComputed`. -/
+`cs` says which may? A comparison of stored doubles computes none, nor does a literal, whose
+casts the parser folds. Whether a value is NULL depends on none by itself, but a comparison inside
+may (`jumpsComputed`), so a decision asks `decidesComputed`. -/
 def computes (ks : List Kind) (cs : List Bool) : Expr → Bool
   | .lit _ | .un .isNull _ | .un (.raise _) _ => false
   | .field i => cs.getD i true
   | e@(.un f a) => computes ks cs a ||
-      (!UnFn.returnsPart f && !exactLit e && (holdsDouble ks a || holdsDouble ks e))
+      (!UnFn.returnsPart f && (holdsDouble ks a || holdsDouble ks e))
   | e@(.bin f a b) => computes ks cs a || computes ks cs b ||
       (!BinFn.returnsArg f && f.compared == .no &&
         (holdsDouble ks a || holdsDouble ks b || holdsDouble ks e))
@@ -2559,19 +2551,18 @@ def computed (schemas : Write.Schemas) (cat : Catalog) : Rel → List Bool × Bo
 where
   kinds (r : Rel) : List Kind := (Write.relKinds schemas cat r).map Write.WKind.toKind
 
--- Over a stored double: a comparison, `IS NULL`, `GREATEST` and a cast literal compute none; each
--- operator, a root, a cast and a function in a lambda does.
+-- Over a stored double: a comparison, `IS NULL` and `GREATEST` compute none; each operator, a root,
+-- a cast and a function in a lambda does.
 #guard letI := Boxes.Ambient.none
   let c := computes [.float, .int, .list .float] [false, false, false]
   let x : Expr := .field 0
   let one : Expr := .lit (.float FloatCode.one)
-  [x, one, .bin .lt x one, .bin .lt x (.un .itof (.lit (.int 3))), .un .isNull x,
+  [x, one, .bin .lt x one, .un .isNull x,
     .bin .greatest x one, .bin .add (.field 1) (.field 1),
     .hof .filter (.field 2) (.bin .lt (.field 0) one)].all (!c ·) &&
   [.bin .fadd x one, .bin .fsub x one, .bin .fmul x one, .bin .fdiv x one, .un (.fmath .sqrt) x,
     .un .fneg x, .un .itof (.field 1), .un .ftoi x, .bin .lt (.bin .fmul x one) one,
-    .hof .transform (.field 2) (.bin .fmul (.field 0) one),
-    .bin .lt x (.un .itof (.lit (.int (2 ^ 53 + 1))))].all c
+    .hof .transform (.field 2) (.bin .fmul (.field 0) one)].all c
 
 -- `x * 1 IS NULL` reads no computed value; `NULLIF(x * 1, 1) IS NULL` compares one.
 #guard letI := Boxes.Ambient.none

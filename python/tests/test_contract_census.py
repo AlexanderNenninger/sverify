@@ -10,6 +10,7 @@ moves a contract from one outcome to another shows up here; regenerate with
 """
 
 import json
+from decimal import Decimal
 
 import ibis
 import pytest
@@ -128,7 +129,6 @@ COMPUTED = {
     "window sum": WINDOW.filter(_.w < 1e9).select("id"),
     "null by a comparison": D.filter((D.x * 0.1).nullif(1.0).isnull()),
     "null by a case": D.filter(ibis.cases((D.x * 0.1 > 1, 1)).notnull()),
-    "literal the engine rounds": D.filter(D.x > ibis.literal(2**53 + 1).cast("float64")),
     "integer cast from a double": D.filter(D.x.cast("int64") > 3),
     "key": D.group_by(k=D.x * 0.1).agg(n=_.count()),
     "distinct": D.select(k=D.x * 0.1).distinct(),
@@ -137,6 +137,9 @@ COMPUTED = {
 STORED = {
     "filter": D.filter(D.x > 3),
     "integer literal": D.filter(D.x > ibis.literal(2**53).cast("float64")),
+    # The checker rounds these casts when it reads the plan, not the engine.
+    "integer literal past 2^53": D.filter(D.x > ibis.literal(2**53 + 1).cast("float64")),
+    "decimal literal": D.filter(D.x > ibis.literal(Decimal("0.1")).cast("float64")),
     "folded literal": f"SELECT id FROM t WHERE x > {2**53 + 1}",
     "null": D.filter(D.x.notnull()),
     "null of a computed double": D.filter((D.x * 0.1).isnull()),
