@@ -191,6 +191,7 @@ from sverify.report import (
     violating_rows,
     violations,
 )
+from sverify.report import ConditionMeaning as _ConditionMeaning
 from sverify.report import InferredWarning as _InferredWarning
 from sverify.report import Issue as _Issue
 from sverify.report import PostconditionError as _PostconditionError
@@ -345,8 +346,8 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         o["option"] for o in unbased if len(o.get(semantics) or ()) == 1 and "open_scope" not in o
     }
 
-    def lost(own: dict) -> dict:
-        reached = own.get("tainted_by") or opened
+    def lost(own: _ConditionMeaning) -> dict:
+        reached = list(own.tainted_by) or opened
         return {
             "profile_open": reached or ["an option"],
             "profile_why": _user_text.profile_options(
@@ -357,17 +358,19 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         }
 
     ensures = []
-    for ref, own in zip(out["ensures"], meaning["ensures"], strict=True):
-        row = {**ref, "proved": bool(own.get("proved"))}
+    for ref, own in zip(out["ensures"], _ConditionMeaning._rows(meaning, "ensures"), strict=True):
+        row = {**ref, "proved": own.proved}
         if ref.get("proved") and not row["proved"]:
             row.update(lost(own))
         ensures.append(row)
     keys = [
         {
             **{k: v for k, v in own.items() if k != "tainted_by"},
-            **(lost(own) if ref.get("proved") and not own.get("proved") else {}),
+            **(lost(row) if ref.get("proved") and not row.proved else {}),
         }
-        for ref, own in zip(out["keys"], meaning["keys"], strict=True)
+        for ref, own, row in zip(
+            out["keys"], meaning["keys"], _ConditionMeaning._rows(meaning, "keys"), strict=True
+        )
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
     # Where the plan orders values as the portable profile does and this one doesn't, its
@@ -2203,7 +2206,7 @@ def _prove_once(
     # under its own profile, the portable one raises there.
     own = meaning if (meaning or {}).get("profile") == asked else None
     without_assumed = {
-        k: iter([_reply.is_yes(r, "without_assumed") for r in (own or {}).get(k) or ()])
+        k: iter([r.without_assumed for r in _ConditionMeaning._rows(own, k)])
         for k in ("ensures", "keys")
     }
     result = _result_schema(transform, schemas, semantics)

@@ -649,8 +649,6 @@ def _open(model: Any) -> None:
 @pytest.mark.parametrize(
     ("sql", "column"),
     [
-        ("select id, upper(status) as up from RAW.PUBLIC.orders", "up"),
-        ("select id, lower(upper(status)) as up from RAW.PUBLIC.orders", "up"),
         ("select id, amount from RAW.PUBLIC.orders where lower(status) = 'a'", "amount"),
         ("select upper(status) as id, count(*) as n from RAW.PUBLIC.orders group by 1", "n"),
         (
@@ -659,14 +657,12 @@ def _open(model: Any) -> None:
             "amount",
         ),
     ],
-    ids=["output", "nested", "filter", "group key", "join key"],
+    ids=["filter", "group key", "join key"],
 )
-def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
+def test_upper_or_lower_that_picks_the_rows_leaves_every_test_unproved(
     tmp_path: Path, sql: str, column: str
 ) -> None:
-    """Even where the source's values are plain letters, or the test reads neither function:
-    sverify-dbt decides for the whole model (`_engine_open`). A proof of `id` alone would
-    hold: a call that raises fails the statement, which stores no row (ruling 641 B1)."""
+    """Even where the source's values are plain letters, or the test reads neither function."""
     tests = [
         *KEYS,
         _test(SRC, "accepted_values", "status", values=["a", "b"]),
@@ -674,13 +670,99 @@ def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
         _test(SRC, "not_null", "amount"),
         *(_test(STG, "not_null", c) for c in ("id", column)),
         _test(STG, "unique", "id"),
-        _test(STG, "accepted_values", column, values=["A", "B"]),
     ]
-    if column != "up":  # an accepted value is a text
-        tests.pop()
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, counterexamples=50).values()
     assert stg.tests
     _open(stg)
+    assert not any("No proved test depends" in n for n in stg.notes)
+
+
+@pytest.mark.parametrize("up", ["upper(status)", "lower(upper(status))"])
+def test_upper_or_lower_as_an_output_leaves_the_other_columns_tests_proved(
+    tmp_path: Path, up: str
+) -> None:
+    """#6507: each test has the checker's verdict on its own conditions under Snowflake's
+    profile. A call that raises fails the statement, which stores no row (ruling 641 B1)."""
+    tests = [
+        *KEYS,
+        _test(SRC, "accepted_values", "status", values=["a", "b"]),
+        _test(SRC, "not_null", "status"),
+        _test(STG, "not_null", "id"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "up"),
+        _test(STG, "accepted_values", "up", values=["A", "B"]),
+    ]
+    sql = f"select id, {up} as up from RAW.PUBLIC.orders"
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, counterexamples=50).values()
+    on_id, on_up = stg.tests[:2], stg.tests[2:]
+    assert [(t.status, t.skippable) for t in on_id] == [("proved", True)] * 2
+    for t in on_up:
+        assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False)
+        assert "case_mapping" in t.why and t.counterexample is None and not t.would_hold
+    [note] = [n for n in stg.notes if "No proved test depends" in n]
+    assert "case_mapping" in note and "the model's build fails" in note
+    assert stg.may_fail == [] and stg.needed == [] and not stg.deterministic
+
+
+def test_the_tests_have_the_checkers_verdicts(tmp_path: Path) -> None:
+    """sverify-dbt adds no rule of its own for an option that reaches the whole plan: a
+    `DISTINCT` of a double leaves every test unproved, by the checker's rows alone."""
+    import sverify as sv
+
+    yaml = {"id": "number(9,0)", "f": "float", "status": "text"}
+    tests = [*KEYS, *(_test(STG, k, "id") for k in ("not_null", "unique"))]
+    for i, (sql, proved) in enumerate(
+        (
+            ("select distinct f, id from RAW.PUBLIC.orders", False),
+            ("select f, id from RAW.PUBLIC.orders where f = f", False),
+            ("select f, id, upper(status) as up from RAW.PUBLIC.orders", True),
+        )
+    ):
+        root = tmp_path / str(i)
+        root.mkdir()
+        [stg] = _check(
+            root, [_model("stg_orders", sql, SRC)], tests, yaml=yaml, catalog=None
+        ).values()
+        r = sv.verify(
+            sql.replace("RAW.PUBLIC.orders", "orders"),
+            tables={"orders": {"id": "decimal(9,0)", "f": "double", "status": "varchar"}},
+            requires={"orders": ["id is not null", sv.unique("id")]},
+            ensures=["id is not null", sv.unique("id")],
+            dialect="snowflake",
+            semantics="snowflake",
+            counterexamples=0,
+        )
+        assert r.meaning is not None and r.meaning.open and all(c.portable for c in r.ensures)
+        rows = [m is not None and m.proved for m in r.meaning.of(r.ensures)]
+        assert rows == [t.status == "proved" for t in stg.tests] == [proved] * 2
+
+
+def test_a_source_test_the_model_needs_is_named_beside_an_open_option(tmp_path: Path) -> None:
+    """A test no open option reaches still waits for the source tests without which the
+    model may fail."""
+    sql = "select id, amount + 1 as more, upper(status) as up from RAW.PUBLIC.orders"
+    tests = [*KEYS, _test(STG, "not_null", "id"), _test(STG, "unique", "id")]
+    yaml = {**YAML, "status": "text", "amount": "number(38,0)"}
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml=yaml, catalog=None
+    ).values()
+    assert stg.refused is None and stg.needed
+    assert [t.status for t in stg.tests] == ["not_proved"] * 2
+
+
+def test_a_sum_that_may_overflow_keeps_the_tests_of_its_key(tmp_path: Path) -> None:
+    """Snowflake's profile leaves open what happens where the `SUM` doesn't fit its type.
+    That reaches the sum's tests, not the key's."""
+    sql = "select id, sum(amount) as total from RAW.PUBLIC.orders group by id"
+    on = [(STG, "not_null", "id"), (STG, "unique", "id"), (STG, "not_null", "total")]
+    tests = [*KEYS, _test(SRC, "not_null", "amount"), *(_test(*t) for t in on)]
+    yaml = {**YAML, "status": "text", "amount": "number(38,0)"}
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml=yaml, catalog=None
+    ).values()
+    assert stg.refused is None
+    assert [(t.status, t.skippable) for t in stg.tests[:2]] == [("proved", True)] * 2
+    assert (stg.tests[2].reason, stg.tests[2].skippable) == ("profile_open", False)
 
 
 def test_a_reader_of_a_model_with_upper_is_proved_from_its_tests(tmp_path: Path) -> None:

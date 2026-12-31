@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses, Within
-    from sverify.report import ColumnFacts, Issue, Meaning, Needed, Report
+    from sverify.report import ColumnFacts, ConditionMeaning, Issue, Meaning, Needed, Report
     from sverify.routes import Route
 
 #: The version of the report's JSON format (`format` in the document).
@@ -430,20 +430,35 @@ def meaning_json(m: Meaning) -> Json:
         "verdict": m.verdict.value,
         "bases": dict(m.bases),
         "open": list(m.open),
+        **{
+            k: [_condition_meaning_json(r) for r in rows]
+            for k, rows in (("ensures", m.ensures), ("keys", m.keys))
+            if rows
+        },
         "any_value": list(m._any_value),
         "any_value_label": m._any_value_label,
         "portable_proved": m._portable,
     }
 
 
+def _condition_meaning_json(r: ConditionMeaning) -> Json:
+    return {
+        "proved": r.proved,
+        **({"tainted_by": list(r.tainted_by)} if r.tainted_by else {}),
+        **({"without_assumed": True} if r.without_assumed else {}),
+    }
+
+
 def meaning(d: Mapping[str, Any]) -> Meaning:
-    from sverify.report import Meaning, Verdict
+    from sverify.report import ConditionMeaning, Meaning, Verdict
 
     return Meaning(
         semantics=d["semantics"],
         verdict=Verdict(d["verdict"]),
         bases=dict(d.get("bases") or {}),
         open=tuple(d.get("open") or ()),
+        ensures=ConditionMeaning._rows(d, "ensures"),
+        keys=ConditionMeaning._rows(d, "keys"),
         _any_value=tuple(d.get("any_value") or ()),
         _any_value_label=d.get("any_value_label") or "",
         _portable=d.get("portable_proved"),

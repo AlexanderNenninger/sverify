@@ -535,7 +535,7 @@ An option with no basis leaves the postconditions it can reach unproved under
 the profile, and `Report.meaning.open` names it. An option whose scope is every
 call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
-`Report.meaning` (`sverify.types.Meaning`) has four fields:
+`Report.meaning` (`sverify.types.Meaning`) has six fields:
 
 - `semantics`, the engine whose profile it is;
 - `verdict`, a `Verdict`: proved or proved with checks where every option has a
@@ -543,7 +543,11 @@ call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
   cites `Report.verdict`, which one open option leaves proved where no
   postcondition reads what it can move;
 - `bases`, the basis of each option where the engine's table allows more;
-- `open`, the options with no basis.
+- `open`, the options with no basis;
+- `ensures` and `keys`, the verdict on each condition on a row and on each
+  `unique` postcondition (`sverify.types.ConditionMeaning`): whether it is
+  proved, which open options reach it, and whether it holds without what the
+  report assumes. `Meaning.of(report.ensures)` gives each postcondition's.
 
 The report's JSON keeps it as `meaning`, so a report read back routes as the
 live one ([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
