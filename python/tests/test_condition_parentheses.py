@@ -38,6 +38,9 @@ CASES = {
     "identical != q": (_.k.identical_to(_.m) != _.q, [0, 3, 4, 5]),
     "identical(isnull)": (_.q.identical_to(_.k.isnull()), [1, 2, 3, 4]),
     "identical(and)": ((_.p & _.q).identical_to(_.q), [1, 3]),
+    "(~p == q) identical": (((~_.p) == _.q).identical_to(_.q), [0, 2, 3]),
+    "(q == ~p) identical": ((_.q == ~_.p).identical_to(_.q), [0, 2, 3]),
+    "identical (~p == q)": (_.q.identical_to((~_.p) == _.q), [0, 2, 3]),
     "~q < q": ((~_.q) < _.q, [0, 4, 5]),
     "~q >= p": ((~_.q) >= _.p, [2, 3, 4]),
     "isin": ((_.k < _.m).isin([False]), [2, 4, 5]),
@@ -88,6 +91,10 @@ def test_assert_contract_holds_the_data_to_the_condition(case):
         ((~_.q) < _.q, "(NOT (q)) < q"),
         ((_.p & _.q).identical_to(_.q), "(p AND q) IS NOT DISTINCT FROM q"),
         ((_.k < _.m).isin([False]), "(k < m) IN (FALSE)"),
+        (((~_.p) == _.q).identical_to(_.q), "(NOT (p) = q) IS NOT DISTINCT FROM q"),
+        # An operand in brackets inside another one.
+        (((~_.p) < _.q).isin([_.q]), "((NOT (p)) < q) IN (q)"),
+        (~(~(_.k & 3)) == 0, "~(~(k & 3)) = 0"),
         (
             (_.p ^ _.q) ^ _.q,
             "(((p AND (NOT q)) OR ((NOT p) AND q)) AND (NOT q)) OR "
@@ -110,6 +117,7 @@ def test_a_text_has_the_parentheses_ibis_leaves_out(cond, text):
         ((_.k < _.m).identical_to(_.q), "(k < m) IS NOT DISTINCT FROM q"),
         (~_.k.isin([1, 2]) & _.p, "NOT (k IN (1, 2)) AND p"),
         (_.k.isin([1, 2]).isin([False]), "k IN (1, 2) IN (FALSE)"),
+        (_.k.isin([1, 2]).between(False, True), "k IN (1, 2) BETWEEN FALSE AND TRUE"),
     ],
 )
 def test_a_text_that_was_right_stays(cond, text):
