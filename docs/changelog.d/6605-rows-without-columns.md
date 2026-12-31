@@ -1,9 +1,5 @@
-### Counts of a table with only struct, map or binary columns on Polars
+### A node over a table with only struct, map or binary columns is computed again on Polars
 
-On Polars, an Ibis query that used no column of its table lost the rows if every column was a
-struct, a map or binary ([#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)):
-`t.count()` gave 0, `t.select(k=ibis.literal(1))` gave no rows, and a count after `limit` or `filter`
-gave 0. SQL queries, and tables with a column of another type, were right. DuckDB and Spark refuse
-such a query.
-
-Such a node is computed again once at its first refresh on Polars.
+0.13.2 corrected the counts of such a table on Polars, in SQL and in Ibis, but left a wrong count that was
+already stored until a source of the node next changed
+([#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)). Now such a node is computed again once, at its first refresh on Polars.
