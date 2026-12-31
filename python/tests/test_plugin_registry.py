@@ -1,0 +1,181 @@
+"""A plugin that sverify can't use stops no other engine, and no way in uses it
+(#6837, #6838, #6839, #6840, #6841)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import warnings
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import sverify as sv
+from sverify import _plugins
+from sverify.engines import PLUGIN_API, EnginePlugin, Profile, Runner, SQLFrontEnd
+from sverify.errors import EnginePluginWarning, PluginConflictError
+from sverify.sql import Dialect, dialect_of
+
+
+def _acme(**fields: Any) -> EnginePlugin:
+    record: dict[str, Any] = {"engine": "acme", "built_for": PLUGIN_API, **fields}
+    return EnginePlugin(**record)
+
+
+MISTYPED = {
+    "built_for": ({"built_for": "20"}, "states built_for as str, not a whole number"),
+    "built_for nan": ({"built_for": float("nan")}, "states built_for as float"),
+    "built_for bool": ({"built_for": True}, "states built_for as bool"),
+    "engine": ({"engine": None}, "states engine as NoneType, not str"),
+    "title": ({"title": None}, "states title as NoneType, not str"),
+    "profile": ({"profile": {}}, "states profile as dict, not Profile"),
+    "sql": ({"sql": object()}, "states sql as object, not SQLFrontEnd"),
+    "runner": ({"runner": object()}, "states runner as object, not Runner"),
+    "dialect": ({"dialect": "duckdb"}, "states dialect as str"),
+    "store": ({"store": object}, "states store as type"),
+    "refuses": ({"refuses": ["md5"]}, "states refuses as list"),
+    "a refusal's key": ({"refuses": {(): ("a reason", "")}}, "states refuses as dict"),
+    "a refusal's reason": ({"refuses": {"md5": "no MD5"}}, "states refuses as dict"),
+    "a part's field": ({"runner": Runner(run=None)}, "states runner.run as NoneType"),  # type: ignore[arg-type]
+    "a lift": ({"sql": SQLFrontEnd("acme", None)}, "states sql.lift as NoneType"),  # type: ignore[arg-type]
+    "a version": ({"profile": Profile(versions=(1.2,))}, r"states profile.versions as tuple"),  # type: ignore[arg-type]
+}
+
+
+@pytest.mark.parametrize(("fields", "why"), MISTYPED.values(), ids=MISTYPED)
+def test_a_field_of_another_type_skips_the_record_alone(fields: dict[str, Any], why: str) -> None:
+    with (
+        pytest.warns(EnginePluginWarning, match=f"{why}.*: skipped"),
+        sv.engines.installed(_acme(**fields)),
+    ):
+        assert "acme" not in _plugins.plugins()
+        assert _plugins.plugins()["duckdb"].engine == "duckdb"
+
+
+def test_the_installed_records_are_what_their_annotations_say() -> None:
+    wrong = {e: _plugins._mistyped(p) for e, p in _plugins.plugins().items()}
+    assert {e: w for e, w in wrong.items() if w} == {}
+
+
+def test_a_list_is_taken_for_a_tuple() -> None:
+    record = _acme(
+        profile=Profile(versions=["1.2.0"]),  # type: ignore[arg-type]
+        refuses={"md5": ["no MD5", ""]},  # type: ignore[dict-item]
+    )
+    with sv.engines.installed(record):
+        assert _plugins.plugins()["acme"] is record
+
+
+def test_a_failed_check_is_made_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first lookup raised, and the second handed out the record unchecked (#6839)."""
+
+    def fails(plugin: EnginePlugin) -> str:
+        raise IndexError("a check that breaks")
+
+    with sv.engines.installed(_acme()):
+        monkeypatch.setattr(_plugins, "_unknown_name", fails)
+        for _ in range(2):
+            with pytest.raises(IndexError):
+                _plugins.plugins()["acme"]
+        monkeypatch.undo()
+        assert _plugins.plugins()["acme"].engine == "acme"
+
+
+def test_a_block_that_is_not_entered_registers_nothing() -> None:
+    """Entering raises where the warning about a record is an error (#6837)."""
+    before = sv.engines.ENGINES
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", EnginePluginWarning)
+        with (
+            pytest.raises(EnginePluginWarning, match="no built_for"),
+            sv.engines.installed(_acme(), EnginePlugin(engine="broken")),
+        ):
+            pytest.fail("entered")
+        assert "acme" not in _plugins.plugins()
+    assert before == sv.engines.ENGINES
+
+
+@pytest.fixture
+def package(tmp_path: Path) -> Callable[..., str]:
+    """`package(source, *names)`: what a fresh process prints of an installed package whose
+    module holds `source`, with an entry point for each of `names`."""
+
+    def run(source: str, *names: str) -> str:
+        info = tmp_path / "acme-1.0.dist-info"
+        info.mkdir()
+        (tmp_path / "acme_engine.py").write_text(source, encoding="utf-8")
+        (info / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: acme\nVersion: 1.0\n", encoding="utf-8"
+        )
+        eps = "".join(f"{n} = acme_engine:PLUGIN\n" for n in names)
+        (info / "entry_points.txt").write_text(f"[sverify.engines]\n{eps}", encoding="utf-8")
+        code = (
+            "from sverify import engines; found = engines.plugins(); "
+            "print('acme' in found, found['duckdb'].engine)"
+        )
+        path = os.pathsep.join([str(tmp_path), *filter(None, sys.path)])
+        done = subprocess.run(
+            [sys.executable, "-W", "always", "-c", code],
+            env={**os.environ, "PYTHONPATH": path},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert done.returncode == 0, done.stderr
+        return done.stdout + done.stderr
+
+    return run
+
+
+RECORD = (
+    "from sverify.engines import EnginePlugin, PLUGIN_API\n"
+    "PLUGIN = EnginePlugin(engine='acme', built_for=PLUGIN_API)\n"
+)
+
+
+def test_a_module_that_exits_is_a_plugin_that_did_not_load(package: Callable[..., str]) -> None:
+    out = package("raise SystemExit(2)\n", "acme")
+    assert out.startswith("False duckdb") and "did not load: SystemExit(2)" in out
+
+
+def test_a_misnamed_entry_point_hides_no_other(package: Callable[..., str]) -> None:
+    out = package(RECORD, "aaa", "acme")
+    assert out.startswith("True duckdb") and "'aaa' (acme) registers the engine 'acme'" in out
+
+
+def test_a_refused_records_dialect_is_refused_under_its_other_name() -> None:
+    def lift(*_: Any) -> Any:
+        pytest.fail("lifted")
+
+    record = _acme(sql=SQLFrontEnd("sqlite", lift), refuses={"md55": ("no such function", "")})
+    with sv.engines.installed(record):
+        for ask in (
+            lambda: _plugins.plugins()["acme"],
+            lambda: _plugins.sql_front_end("sqlite"),
+            lambda: _plugins.dialect_tables("sqlite", {"t": {"x": "int64"}}),
+            lambda: _plugins.lift_sql("sqlite", "SELECT 1", {}, "portable"),
+        ):
+            with pytest.raises(PluginConflictError, match="lists refuses 'md55'"):
+                ask()
+
+
+def test_the_default_writer_is_checked_as_a_named_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    duck = _plugins.plugins()["duckdb"]
+
+    def renamed() -> Dialect:
+        return replace(dialect_of("duckdb"), name="acme")
+
+    monkeypatch.setenv("SVERIFY_ENGINE", "acme")
+    with sv.engines.installed(_acme(dialect=duck.dialect, runner=duck.runner)):
+        for named in ("acme", None):
+            with pytest.raises(PluginConflictError, match="writes SQL in a dialect named 'duckdb'"):
+                dialect_of(named)
+    with sv.engines.installed(_acme(dialect=renamed, runner=duck.runner)):
+        assert dialect_of(None).name == "acme"
+    refused = _acme(dialect=renamed, runner=duck.runner, refuses={"md55": ("", "")})
+    with sv.engines.installed(refused), pytest.raises(PluginConflictError, match="'md55'"):
+        dialect_of(None)

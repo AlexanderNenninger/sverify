@@ -452,6 +452,7 @@ It runs the operations that group, match and read rows on small tables with NaN,
 - `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.engines` and that `SQLFrontEnd`'s first argument is the name you pass.
 - An `EnginePluginWarning` that the plugin is built for another plugin interface: its `built_for` lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.
 - An `EnginePluginWarning` that the entry point did not load: the plugin raised on import. The warning names the error.
+- An `EnginePluginWarning` that the record states a field as another type: the warning names the field and the type it takes. Correct the record.
 - An `EnginePluginWarning` that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
 - `EngineMissingError: the checker in use has no profile of the engine 'toysql'`: the record names a profile, and its checker isn't beside the module. Build the checker and copy it there ([Adding a profile](#adding-a-profile)).

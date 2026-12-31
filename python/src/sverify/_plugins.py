@@ -41,7 +41,7 @@ import re
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import KW_ONLY, dataclass, field
+from dataclasses import KW_ONLY, dataclass, field, fields, is_dataclass
 from importlib.metadata import (
     PackageNotFoundError,
     distribution,
@@ -50,8 +50,17 @@ from importlib.metadata import (
     version,
 )
 from pathlib import Path
-from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, get_args
+from types import MappingProxyType, UnionType
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    NoReturn,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, release
 from sverify._unsupported import (
@@ -836,6 +845,48 @@ def _reserved(name: str) -> bool:
     return True
 
 
+_type_hints = functools.cache(get_type_hints)
+
+
+def _fits(x: Any, hint: Any) -> bool:
+    """Whether `x` is what the annotation `hint` of a record's field takes, as
+    far as sverify can tell without a call: a function of any signature, and a
+    list where it says a tuple."""
+    origin, args = get_origin(hint) or hint, get_args(hint)
+    if origin in (Union, UnionType):
+        return any(_fits(x, a) for a in args)
+    if origin is Any:
+        return True
+    if origin is Literal:  # which names it takes is checked at first use (`_unknown_name`)
+        return isinstance(x, str)
+    if origin is Callable:
+        return callable(x)
+    if origin is type:
+        return isinstance(x, type) and issubclass(x, args[0])
+    if origin is Mapping:
+        return isinstance(x, Mapping) and all(
+            _fits(k, args[0]) and _fits(v, args[1]) for k, v in x.items()
+        )
+    if origin is tuple:
+        if not isinstance(x, (tuple, list)):
+            return False
+        each = args[:1] * len(x) if args[-1] is ... else args
+        return len(x) == len(each) and all(map(_fits, x, each))
+    return isinstance(x, origin) and not (origin is int and isinstance(x, bool))
+
+
+def _mistyped(record: Any, at: str = "") -> str | None:
+    """The first field of `record`, or of a part of it, that isn't what its
+    annotation says, as a refusal says it, or None (#6838)."""
+    for f in fields(record):
+        x = getattr(record, f.name)
+        if not _fits(x, _type_hints(type(record))[f.name]):
+            return f"states {at}{f.name} as {type(x).__name__}, not {f.type}"
+        if is_dataclass(x) and not isinstance(x, type) and (why := _mistyped(x, f"{f.name}.")):
+            return why
+    return None
+
+
 def _invalid(plugin: EnginePlugin) -> str | None:
     """Why `plugin` is a record sverify cannot use, or None."""
     lo, hi = PLUGIN_API_OLDEST, PLUGIN_API
@@ -843,10 +894,14 @@ def _invalid(plugin: EnginePlugin) -> str | None:
     n = plugin.built_for
     if n is None:
         return f"states no built_for; {takes}"
+    if not _fits(n, int):
+        return f"states built_for as {type(n).__name__}, not a whole number; {takes}"
     if n > hi:
         return f"is built for plugin interface {n}, newer than this sverify: {takes}"
     if n < lo:
         return f"is built for plugin interface {n}, older than this sverify takes: {takes}"
+    if why := _mistyped(plugin):
+        return why
     # `find` and a connection look a name up in lower case.
     if plugin.engine != plugin.engine.lower():
         return f"names the engine {plugin.engine!r}; an engine's name is lower case"
@@ -907,7 +962,8 @@ class _InCode:
     """A record registered in code (`installed`), read as an entry point is."""
 
     def __init__(self, plugin: EnginePlugin) -> None:
-        self.name, self._plugin = plugin.engine, plugin
+        # A name of another type is refused with the record (`_mistyped`).
+        self.name, self._plugin = str(plugin.engine), plugin
 
     def load(self) -> EnginePlugin:
         return self._plugin
@@ -933,13 +989,12 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
             sv.connect("toysql")
     """
     added = [_InCode(r) for r in records]
-    _IN_CODE.extend(added)
-    _changed()
     try:
+        _IN_CODE.extend(added)
+        _changed()  # raises where a warning is an error
         yield
     finally:
-        for a in added:
-            _IN_CODE.remove(a)
+        _IN_CODE[:] = [a for a in _IN_CODE if a not in added]
         _changed()
 
 
@@ -1025,9 +1080,9 @@ class _Registry(dict[str, EnginePlugin]):
     def _refuse(self, engine: str) -> None:
         if engine not in self.checked and dict.__contains__(self, engine):
             # The first use of an engine checks the names its record states (#5002).
-            self.checked.add(engine)
             if reason := _unknown_name(dict.__getitem__(self, engine)):
                 self.blocked[engine] = f"the record of the engine {engine!r} {reason}"
+            self.checked.add(engine)  # not where the check itself raised (#6839)
         if engine not in self.blocked:
             self._refuse_manifest(engine)
             return
@@ -1087,8 +1142,9 @@ def _moved(name: str, dist: str) -> str:
 def plugins() -> dict[str, EnginePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
     point that loads no `EnginePlugin` warns and is skipped, and so does a
-    record whose engine name is not lower case or not the entry point's, or
-    whose store leaves an operation out. The first use of an engine checks the
+    record with a field of another type than its annotation says, whose engine
+    name is not lower case or not the entry point's, or whose store leaves an
+    operation out. The first use of an engine checks the
     names its record states, and one sverify does not know raises
     `sverify.errors.PluginConflictError` wherever the engine is used
     (#5002). A use by name checks (`plugins()[e]`, `.get`);
@@ -1107,20 +1163,22 @@ def plugins() -> dict[str, EnginePlugin]:
     eps = list(entry_points(group=GROUP))
     if not any(_builtin(ep) for ep in eps):
         warnings.warn(MISSING_BUILTINS, EnginePluginWarning, stacklevel=2)
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     # Built-ins first, and the records registered in code last.
     for ep in [*sorted(eps, key=lambda ep: not _builtin(ep)), *_IN_CODE]:
         value = getattr(ep, "value", None)
-        if value is not None and value in seen:
+        # By name too: a misnamed one must not hide the right one beside it (#6840).
+        if value is not None and (ep.name.lower(), value) in seen:
             continue  # one module:attribute, as an editable install beside a wheel
         if _reserved(ep.name):
             continue  # not loaded either: a failed load would block the name
         if value is not None:
-            seen.add(value)
+            seen.add((ep.name.lower(), value))
         try:
             plugin = ep.load()
-        except Exception as err:  # a broken plugin must not break sverify
-            msg = f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) did not load: {err}"
+        except (Exception, SystemExit) as err:  # a broken plugin must not break sverify
+            why = repr(err) if isinstance(err, SystemExit) else err
+            msg = f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) did not load: {why}"
             warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked.setdefault(ep.name.lower(), msg)
             failed.add(ep.name.lower())
@@ -1133,7 +1191,7 @@ def plugins() -> dict[str, EnginePlugin]:
             )
             continue
         e = plugin.engine
-        if _reserved(e):
+        if isinstance(e, str) and _reserved(e):
             continue
         if reason := _invalid(plugin) or _misnamed(ep.name, e):
             warnings.warn(
@@ -1240,7 +1298,9 @@ def sql_front_end(dialect: str) -> tuple[EnginePlugin, SQLFrontEnd]:
     if dialect in registry.blocked_dialects:
         raise PluginConflictError(registry.blocked_dialects[dialect])
     found = registry.fronts
-    if dialect not in found:
+    if dialect in found:
+        registry.get(found[dialect][0].engine)  # a dialect may have another name (#6841)
+    else:
         names = ", ".join(repr(n) for n in sorted(found)) or "none installed"
         raise not_installed(dialect) or ValueError(f"dialect must be {names}, not {dialect!r}")
     return found[dialect]
