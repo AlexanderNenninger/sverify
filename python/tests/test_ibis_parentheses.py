@@ -68,9 +68,14 @@ def test_row_23_an_operand_that_loses_its_parentheses(form):
     con = sv.connect("duckdb")
     con.put("t", ROWS)
     t = con.table("t")
-    report = sv.verify(t.select(v=outer(t, operand(t))), on_inferred="ignore")
-    ours = report.run(con, "duckdb", unverified=True)["v"].to_pylist()
+
+    def run(x: Any) -> tuple[Any, list[Any]]:
+        report = sv.verify(t.select(v=outer(t, x)), on_inferred="ignore")
+        return report.verdict, report.run(con, "duckdb", unverified=True)["v"].to_pylist()
+
+    verdict, ours = run(operand(t))
     assert ours != theirs
+    assert run(ibis.coalesce(operand(t))) == (verdict, ours)  # the remedy changes nothing here
     # The remedy: the operand in a call, which a cast to its own type isn't in Ibis's SQL.
     assert _theirs(lambda t: outer(t, ibis.coalesce(operand(t)))) == ours
     assert _theirs(lambda t: outer(t, operand(t).cast(operand(t).type()))) == theirs
