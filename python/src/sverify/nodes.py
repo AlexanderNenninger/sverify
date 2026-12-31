@@ -3292,7 +3292,9 @@ def _route(
     e = routes.engine_name(engine)
     need_profile(e)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
-    if (unverified or warns) and (not routes.verified(report) or routes.no_route(report, e)):
+    verified = routes.verified(report)
+    # "warn" accepts a contract that isn't proved, not an engine that no route reaches.
+    if (unverified and routes.no_route(report, e)) or ((unverified or warns) and not verified):
         routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine)
         why = " (on_unproved='warn')" if warns else ""
@@ -3319,12 +3321,12 @@ def _route(
         )
         return chosen
     if chosen.refused:
-        why = chosen.why.replace(
-            "run(..., unverified=True) runs it anyway",
-            "refresh(unverified=True), or on_unproved='warn' on the transform, runs it anyway",
-        )
+        ways = "refresh(unverified=True)"
+        if not verified:
+            ways += ", or on_unproved='warn' on the transform,"
+        why = chosen.why.replace("run(..., unverified=True) runs", f"{ways} runs")
         refused = replace(chosen, why=f"{name}: {why}")
-        if not routes.verified(report):
+        if not verified:
             raise UnverifiedRunError(report, refused)
         raise routes.RouteError(refused)
     return chosen

@@ -785,6 +785,29 @@ def test_a_refresh_runs_unverified_on_an_engine_without_a_manifest(
     assert {r.route.taken for r in out.nodes if r.route} == {"unverified"}
 
 
+def test_warn_runs_no_proved_plan_that_has_no_route(install_plugins, tmp_path: Path) -> None:
+    """`on_unproved="warn"` accepts a contract that isn't proved. An engine that no route
+    reaches takes `refresh(unverified=True)`, and the refusal names only that."""
+
+    @sv.transform(
+        requires={"orders": [ibis._.id.notnull()]},
+        ensures=[ibis._.id.notnull()],
+        on_unproved="warn",
+    )
+    def ids(orders):
+        return orders.select("id")
+
+    store = _plugins.plugins()["polars"].store
+    install_plugins(("mydb", replace(_outside(None), store=store)))
+    node = ids(make_orders(tmp_path / "orders", [(1, "ada", 5)]))
+    assert node.report.verdict == "proved"
+    with pytest.raises(routes.RouteError, match=r"refresh\(unverified=True\) runs") as refused:
+        node.refresh(engine="mydb")
+    assert "on_unproved" not in str(refused.value)
+    with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
+        node.refresh(engine="mydb", unverified=True)
+
+
 @pytest.mark.parametrize("words", ["", "its lowering"])
 @pytest.mark.parametrize("small", [False, True], ids=["table", "small"])
 def test_the_manifest_decides_the_route(install_plugins, tmp_path: Path, small, words) -> None:
