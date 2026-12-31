@@ -235,6 +235,12 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, 4, D("0.05"), False),
         ],
     ),
+    "greatest and least of whole numbers": (
+        "SELECT id, GREATEST(MONTH(d), DAY(d)) AS a, LEAST(MONTH(d), 7) AS b, LEAST(3, 2) AS c,"
+        " GREATEST(ROW_NUMBER() OVER (ORDER BY id), 3) AS e, LEAST(YEAR(d), NULL) AS f"
+        " FROM orders WHERE id < 4",
+        [(1, 1, 1, 2, 3, None), (2, None, None, 2, 3, None), (3, 29, 2, 2, 3, None)],
+    ),
     "date_trunc of a date is a date": (
         "SELECT id, DATE_TRUNC('MONTH', d) AS a, DATE_TRUNC(month, d::DATE) = d AS b FROM orders",
         [(1, 19723, True), (2, None, None), (3, 19754, False), (4, 19723, True)],

@@ -1299,6 +1299,9 @@ def _extremum(lf: Any, node: Any, sub: Any, scope: Any) -> E:
         name = f"{type(node).__name__.upper()}_IGNORE_NULLS"
         raise _refuse(f"{name} is not read in Snowflake SQL yet", "compute it in Ibis", name)
     es = {id(n): sub(n) for n in (node.this, *node.expressions)}
+    if all(e.type.is_integer() or e.type.is_null() for e in es.values()):
+        # Snowflake's whole numbers are NUMBERs, which the comparison is read for.
+        es = {n: e if e.type.is_null() else lf.to(e, _widened(e)) for n, e in es.items()}
     best = SHARED[type(node)](lf, node, lambda n: es[id(n)], scope)
     nulls = [(fn("is_null", [e.json], dt.boolean), literal(None, best.type)) for e in es.values()]
     return E(_if_then(nulls, best.json), best.type)
