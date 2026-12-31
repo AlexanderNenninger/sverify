@@ -50,6 +50,31 @@ def test_every_wheel_test_runs_on_a_stamped_checkout():
 
 
 @needs_repo
+def test_the_shards_of_a_python_are_its_whole_run() -> None:
+    """`test-pythons` splits the whole suite, which outgrew the job's 150 minutes on 12-31:
+    each platform and Python runs every part of its split once."""
+    jobs = _jobs()
+    (step,) = jobs["test-matrix"]["steps"]
+    script = step["run"].split("<<'PY'\n")[1].split("\nPY")[0]
+    out = subprocess.run(
+        [sys.executable, "-c", script],
+        env={**os.environ, "PYTHONS": '["3.13", "3.14", "3.15"]'},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    parts: dict[tuple, list[str]] = {}
+    for row in json.loads(out.removeprefix("include=")):
+        parts.setdefault((row["os"], row["python"], row["full"]), []).append(row["shard"])
+    assert len(parts) == 8
+    for (_, python, full), shards in parts.items():
+        assert full == (python == "3.15")
+        assert shards == (["1/2", "2/2"] if full else ["1/1"])
+    runs = [s.get("run", "") for s in jobs["test-pythons"]["steps"]]
+    assert sum("--shard ${{ matrix.shard }}" in run for run in runs) == 1
+
+
+@needs_repo
 def test_the_wheel_tests_give_spark_the_heap_ci_gives_it() -> None:
     """Spark's default 1 GB heap ran out in the nightly's wheel tests (OutOfMemoryError,
     12-21), as it did in CI before `PYSPARK_SUBMIT_ARGS` (#4238): both set one value."""

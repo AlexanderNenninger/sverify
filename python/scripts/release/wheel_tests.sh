@@ -6,8 +6,8 @@
 # that read repository files must carry `needs_repo` (tests/_repo.py); a
 # test that imports a package missing below fails here.
 #
-#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--one-case] [--python <version>] [pytest args...]
-#   wheel_tests.sh --editable <python dir> [--fast] [--one-case] [--python <version>] [pytest args...]
+#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--one-case] [--shard <i/n>] [--python <version>] [pytest args...]
+#   wheel_tests.sh --editable <python dir> [--fast] [--one-case] [--shard <i/n>] [--python <version>] [pytest args...]
 #
 # The engine packages (`engines/<engine>/`, #1189) install beside sverify:
 # from their built wheels (`--engine-wheel`, one per package), or editable
@@ -22,6 +22,9 @@
 # of the few `tests/_suite.py` lists (`EVERY_CASE`). `outside-repo` passes it:
 # a test that reads the repository or lacks a package nearly always fails in
 # its first case, and the nightly Wheels run tests every case.
+#
+# `--shard 1/2` runs the first of two parts of the tests (`SVERIFY_SHARD`,
+# `tests/_suite.py`). The Wheels workflow splits the whole suite that way.
 set -euo pipefail
 
 # The absolute path of a file, as uv reads it: Git Bash on Windows writes
@@ -42,7 +45,7 @@ engines=(polars spark duckdb snowflake)
 #: apart (`check_packages.py snowflake`, #4256). Without a lake build there,
 #: the editable install has no checker, as in the development environment, and
 #: its profile tests skip.
-install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= editable= engine_wheels=() sources=()
+install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= editable= engine_wheels=() sources=() shard=
 while [ $# -gt 0 ]; do
   case "$1" in
     --wheel)
@@ -55,6 +58,7 @@ while [ $# -gt 0 ]; do
       shift 2 ;;
     --fast) export SVERIFY_PROFILE=dev; select=(-m "not slow"); shift ;;
     --one-case) export SVERIFY_ONE_CASE=1; shift ;;
+    --shard) shard="$2"; shift 2 ;;
     --python) python=(--python "$2"); shift 2 ;;
     *) break ;;
   esac
@@ -145,16 +149,16 @@ pins+=(--with "hypothesis==$(locked hypothesis)")
 # sverify's packages would resolve to the workspace's folders (the root
 # `[tool.uv.sources]`) and clash with `--wheel`'s and `--engine-wheel`'s:
 # `sources` drops them all there. `--editable` installs those folders and keeps them.
-# `SVERIFY_SHARD` (CI's sharded jobs set it) would run a part of the tests, and
+# An exported `SVERIFY_SHARD` (CI's sharded jobs set it) would run a part of the tests unasked, and
 # in `--wheel` mode an exported `SVERIFY_CHECKER` (the checker action sets it)
-# would replace the wheel's own checker: both are dropped.
+# would replace the wheel's own checker: both are dropped, and only `--shard` splits the run.
 # Spark's JVM gets a 2 GB heap, as in CI's test jobs (`ci.yml`'s `PYSPARK_SUBMIT_ARGS`):
 # its default 1 GB ran out parsing the nested CASE SQL of an exact sum's limb state,
 # and failed the 12-21 nightly's three wheel tests with OutOfMemoryError (#4238).
 export PYSPARK_SUBMIT_ARGS="${PYSPARK_SUBMIT_ARGS:---driver-memory 2g pyspark-shell}"
 unset=(-u SVERIFY_SHARD)
 [ -z "$wheel" ] || unset+=(-u SVERIFY_CHECKER)
-env "${unset[@]}" uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \
+env "${unset[@]}" ${shard:+"SVERIFY_SHARD=$shard"} uv run --isolated --no-project ${sources[@]+"${sources[@]}"} ${python[@]+"${python[@]}"} "${install[@]}" \
   "${pins[@]}" --with pytest --with pytest-xdist --with pyyaml --with mpmath \
   --with "pyiceberg[sql-sqlite]" \
   pytest -p no:cacheprovider -W "ignore:The 'future.infer_string' option is deprecated" \
