@@ -522,6 +522,9 @@ class Sink:
     """The record that this process's state goes on from: the one it wrote,
     skipped to, resumed from or was computed to replace. A change is written
     only on top of it; another one there is another job's commit (#963)."""
+    _noted: tuple[Contract | None, Contract | None, str | None] | None = None
+    """What `contract()` and `_record()` gave when this refresh began, and the commit's id
+    (`_note`)."""
     _seen: Mapping[str, Any] | None = None
     """The cursors (`Contract.cursors`) of the record this process knows: the
     one it wrote last, skipped to or started from; `{}` where it started from
@@ -790,6 +793,39 @@ class Sink:
             done = self.contract()
             self._landed(view, None if done is None else view._as_now(done, self.keeps_retired))
 
+    def _note(self) -> None:
+        """Keep which record the sink has, before a refresh reads its sources: the refresh
+        writes over no other (`_refuse_unread_record`)."""
+        own = self.contract()
+        self._noted = own, self._record(own), self._read_id
+
+    def _noted_own(self) -> Contract | None:
+        """This sink's own record as this refresh began: `_commit` looks for a later one."""
+        return self.contract() if self._noted is None else self._noted[0]
+
+    def _unread_plan(self, view: IncrementalView, own: Contract | None) -> str | None:
+        """The plan of the record that another job has committed since `_note`, unless it is one
+        of this sink's and this plan's, which `_commit` compares source by source: `own`, as
+        `contract()` just gave it. The state of this refresh may be older than the one there,
+        and the versions alone can't always tell (ruling 567, R2, #6772)."""
+        now = self._record(own)
+        if self._noted is None or now is None or (now, self._read_id) == self._noted[1:]:
+            return None
+        plan = view._as_now(now, self.keeps_retired).plan
+        return None if plan == view.digest and now == own else plan
+
+    def _refuse_unread_record(self, view: IncrementalView, own: Contract | None) -> None:
+        """Raise where `_unread_plan` finds a record: nothing of this refresh is written."""
+        if (plan := self._unread_plan(view, own)) is None:
+            return
+        self._written = None
+        if plan != view.digest:
+            raise self._replanned()
+        raise ConcurrentWriteError(
+            f"{self.location}: another job committed to the sink during this refresh, under "
+            "another app_id. Nothing was written; the next refresh reads the sources again"
+        )
+
     def _holds(self, view: IncrementalView) -> bool:
         """Whether this job's last commit of the sink is of the state that the view has, at
         the versions it has read."""
@@ -802,12 +838,13 @@ class Sink:
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
         contract = view_contract_record(view)
-        done = self.contract()
+        done = own = self.contract()
         if done is not None:
             done = view._as_now(done, self.keeps_retired)
             check_same_sources(self.location, done, contract)
         self._landed(view, done)
         self._pending = None
+        self._refuse_unread_record(view, own)
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
@@ -1043,7 +1080,7 @@ class Sink:
         another read of a source with a cursor than the source stands at."""
         from sverify.io._source import Source
 
-        if self._seen is None or (done := self.contract()) is None:
+        if self._seen is None or (done := self._noted_own()) is None:
             return False
         done = view._as_now(done, self.keeps_retired)
         if self._pending is not None and same_cursor(done.cursors, self._pending[1].cursors):
@@ -1056,9 +1093,9 @@ class Sink:
         return self._read_apart(done, view.digest, now)
 
     def _newest(self, view: IncrementalView) -> Contract | None:
-        """The record in the sink now, or None if there is none or it is of
+        """The record in the sink as this refresh began, or None if there is none or it is of
         this process's last write, which raised after its commit landed."""
-        done = self.contract()
+        done = self._noted_own()
         if done is None:
             return None
         done = view._as_now(done, self.keeps_retired)
