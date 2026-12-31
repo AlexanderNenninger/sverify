@@ -224,6 +224,45 @@ def test_a_late_row_is_rejected(engine):
     assert (sorted(map(repr, node.to_arrow().to_pylist())), node.versions) == before
 
 
+@pytest.mark.parametrize("hours", [(1,), (1, 2), (2, 1)])
+def test_an_expired_row_is_counted_once(tmp_path, hours):
+    """Each `arrives_within` on the column judges the row; the node lost one (#5872)."""
+    late = [sv.arrives_within("ts", timedelta(hours=h)) for h in hours]
+
+    @sv.transform(requires={"samples": [*late, *BOUNDS]})
+    def hourly(samples):
+        return samples.group_by(samples.ts.truncate("h").name("bucket")).aggregate(
+            n=samples.count()
+        )
+
+    rows = [("a", m, 1) for m in range(0, 300, 30)]
+    src = StaticSource(samples(rows), name="samples")
+    sink = DeltaSink(str(tmp_path / "out"))
+    node = src.pipe(hourly).write(sink)
+    node.refresh()
+    src.apply(Changes(deletes=samples([rows[0]])))
+    node.refresh()
+    record = sink.contract()
+    assert record is not None and record.retention is not None
+    assert record.retention["expired"] == view(node).expired_rows == 1
+
+
+def test_a_delete_from_a_node_without_final_buckets_is_no_expiry():
+    """The node applies it, so the report names no final bucket (#5872)."""
+
+    @sv.transform(requires={"samples": [sv.arrives_within("ts", timedelta(hours=1))]})
+    def same(samples):
+        return samples.select("host", "ts")
+
+    rows = [("a", m, 1) for m in range(0, 300, 30)]
+    src = StaticSource(samples(rows), name="samples")
+    node = src.pipe(same)
+    node.refresh()
+    src.apply(Changes(deletes=samples([rows[0]])))
+    assert "expired" not in arrivals(node.refresh()["same"])
+    assert node.to_arrow().num_rows == len(rows) - 1
+
+
 def test_a_delete_in_a_final_bucket_is_an_expiry():
     rows = [("a", m, 1) for m in range(0, 300, 30)]
     src = StaticSource(samples(rows), name="samples")
@@ -902,7 +941,7 @@ def test_each_node_decides_its_own_expiry():
 def test_a_batch_counts_each_copy_of_a_row():
     """#4423: two identical rows arrive as one entry of weight 2 (or -2);
     the expired, late and NULL counts are of rows, not entries."""
-    from sverify._retention import check_batch
+    from sverify._retention import Retention, check_batch
     from sverify._weighted import weighted
 
     cond = sv.arrives_within("ts", timedelta(hours=1))
@@ -911,7 +950,8 @@ def test_a_batch_counts_each_copy_of_a_row():
     def batch(rows, weight):
         return weighted(samples(rows), weight)
 
-    _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest)
+    hourly = Retention("samples", "ts", cond.lateness, "b", timedelta(hours=1))
+    _, expired, _ = check_batch(batch([("a", 0, 1)], -2), cond, latest, [(hourly, latest)])
     assert expired == [2]
     found, _, _ = check_batch(batch([("a", 0, 1)], 3), cond, latest)
     assert found is not None and found.late == 3

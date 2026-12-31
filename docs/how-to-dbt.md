@@ -95,8 +95,8 @@ A model is refused if its SQL uses one of these, and so is every model that read
 
 - `/`, `%`, `FLOOR` and other number functions but `ROUND`, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
 - `SUM` of a `FLOAT`, `AVG`, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;
-- window functions other than `ROW_NUMBER`, `LAG` and `LEAD`, and these two with a number as the default, such as `LAG(amount, 1, 0)`;
-- text functions such as `INITCAP`, `REPLACE`, `CONCAT` and `MD5`, and `LIKE` (`||` and `TRIM` are read, and so are `UPPER` and `LOWER`, but [no test of a model with them is proved](dbt-reference.md#what-is-read));
+- window functions such as `NTILE`, `AVG` and `RATIO_TO_REPORT` over a window, and `LAG` and `LEAD` with a number as the default, such as `LAG(amount, 1, 0)`. `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `FIRST_VALUE`, `LAST_VALUE`, `COUNT`, `SUM`, `MIN` and `MAX` are read, with `ROWS` frames, but no `RANGE` frame, no `IGNORE NULLS`, and no `SUM` of a column of more than 19 digits, such as an `INTEGER`. [No test of a model with a `SUM` over a window is proved](dbt-reference.md#what-is-read) yet;
+- text functions such as `INITCAP`, `REPLACE`, `LEFT`, `SPLIT_PART` and the `REGEXP` ones, `ILIKE`, and `LIKE` with an `ESCAPE` or a pattern from a column. `||`, `CONCAT`, `TRIM`, `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `MD5`, `SHA2` and other `LIKE`s are read. So are `UPPER`, `LOWER` and `SUBSTR`, but [no test of a model with them is proved](dbt-reference.md#what-is-read);
 - date functions such as `TO_DATE`, `LAST_DAY`, `EXTRACT`, `DATE_PART` and `DAYOFWEEK`, `DATE_TRUNC` to a week, `DATEDIFF` in another unit than days, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `DATE_TRUNC` of a `DATE` is read to a month only, and of a timestamp from a second to a year. `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` are read. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - a function or a cast to `DATE` of a `TIMESTAMP_NTZ` or `TIMESTAMP` column without a precision, which has nanoseconds. Such a column may be passed on, compared with another one, grouped by, counted, or be the argument of `MIN` and `MAX`. A `DATE` column doesn't have this limit. A `TIMESTAMP_NTZ(6)` column doesn't either, but `target/catalog.json` lists it without its precision, and sverify-dbt then takes it for one with nanoseconds;
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
@@ -104,13 +104,14 @@ A model is refused if its SQL uses one of these, and so is every model that read
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 
-[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `LAG`, `LEAD`, `DATEADD` and `DATEDIFF` of days, `DATE_TRUNC`, `YEAR`, `MONTH`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
+[The SQL sverify reads](portable-semantics.md#what-the-sql-lift-reads) lists what is read of Snowflake SQL: joins, CTEs, `GROUP BY`, `QUALIFY`, `ROW_NUMBER`, `RANK`, `LAG`, `LEAD`, `COUNT` and `SUM` over a window, `DATEADD` and `DATEDIFF` of days, `DATE_TRUNC`, `YEAR`, `MONTH`, `ROUND`, `CASE`, `COALESCE`, casts between numbers and more. [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262) tracks the rest.
 
 ### Why a test can stay unproved
 
 - **A `FLOAT` that is compared.** The tests of a model stay unproved if it compares a `FLOAT` column: in `GROUP BY`, `DISTINCT`, `UNION`, a join or a filter. Snowflake's profile leaves `zero_sign` open there. A `FLOAT` column that the model doesn't use, or that it selects without comparing it, changes nothing.
 - **A sum or product that may have too many digits.** The tests of a model with `quantity + 1` are proved only where a bound on `quantity` rules out a result of more than 38 digits ([how to state one](dbt-reference.md#what-is-read)).
 - **A missing test on the input.** The proof of a `not_null` or `unique` test often needs the same test on the source's column. `sverify-dbt suggest .` prints the tests to add.
+- **A key made by `MD5`.** Two texts can have the same hash, so the `unique` test of a surrogate key, such as `dbt_utils.generate_surrogate_key` makes, always runs. Its `not_null` test can be proved, and so can the tests of the other columns. A `dbt_utils.unique_combination_of_columns` test of the columns the key is made from can be proved too, where the model selects them. It doesn't replace the key's own test.
 - **An ephemeral model.** Its tests are left to dbt.
 
 ## Skip the proved tests
