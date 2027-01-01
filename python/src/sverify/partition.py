@@ -64,7 +64,7 @@ from sverify._run_schema import table_problems
 from sverify._scan import _is_binary, _is_text
 from sverify._threads import in_threads
 from sverify._unsupported import SverifyError
-from sverify._weighted import _call, _indices, _is_in
+from sverify._weighted import _call, _indices, _is_in, modelled
 from sverify.engine import check_values, checker_failed, run_checker, sorts_stated, writer_plan
 from sverify.observation import Lenses, Within, rounded_up
 
@@ -691,7 +691,7 @@ def run_sharded(
     workers = min(32, (os.cpu_count() or 1) + 4) if max_workers is None else max_workers
     parts = list(in_threads(run, shards, workers))
     partials = pa.concat_tables(parts)
-    result = run_tables(combine, {PARTIALS: partials})
+    result = modelled(run_tables(combine, {PARTIALS: partials}))
     if not tolerance and not isinstance(floats, Within):
         return result
     out = tolerances(s, partials, result)
