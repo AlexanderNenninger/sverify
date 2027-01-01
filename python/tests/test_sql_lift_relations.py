@@ -6,6 +6,7 @@ import datetime as dt
 import json
 from decimal import Decimal
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -372,6 +373,11 @@ def test_sorts_put_nulls_last_unless_told():
         ("SELECT id FROM orders POSITIONAL JOIN customers", "POSITIONAL JOIN"),
         # DuckDB has no pipe syntax; SQLGlot reads it, in another order (SG-19).
         ("FROM orders |> LIMIT 1 |> WHERE id > 1", "pipe syntax"),
+        # DuckDB joins two strings only across a line break; SQLGlot always does (SG-22).
+        ("SELECT id FROM orders WHERE 'ab' = 'a' 'b'", "side by side"),
+        ("SELECT id FROM orders WHERE 'a' IN ('a' 'b')", "side by side"),
+        ("SELECT id FROM orders WHERE 'ab' = 'a' /* c */\n'b'", "side by side"),
+        ("SELECT id FROM orders WHERE 'abc' = 'a'\n'b' 'c'", "side by side"),
         # What SQLGlot hangs on a table.
         ("FROM orders o1, orders o2 SELECT count(*)", "with joins"),
         ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "SAMPLE is not"),
@@ -531,6 +537,26 @@ def test_sorts_put_nulls_last_unless_told():
 def test_refusals_say_what(query, message):
     with pytest.raises(Refused, match=message):
         lift(query, SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    "strings",
+    ["'a'\n'b'", "'a' -- 'x'\n\t'b'", "'a'\r'b'", "'a'\n'b'\n''", "'a'\n-- c\n-- d\n'b'"],
+)
+def test_strings_join_across_a_line_break(strings):
+    """#6937: as in DuckDB, also after a character of two code units, and beside a NULL."""
+    query = f"SELECT id, {strings} AS s, '😀' = {strings} AS e, NULL = {strings} AS n FROM orders"
+    result = check(query, TABLES)
+    assert result.ok, f"{result.stage}: {result.detail}"
+    assert duckdb.execute(f"SELECT {strings}").fetchall() == [("ab",)]
+
+
+@pytest.mark.parametrize("text", ["s IN ('a' 'b')", "s = 'a' 'b'"])
+def test_a_condition_with_strings_side_by_side_is_refused(text):
+    """#6937: a forgotten comma made another list, which was proved."""
+    t = ibis.table({"s": "string"}, name="t")
+    with pytest.raises(sv.errors.ConditionError, match="side by side"):
+        sv.verify(t.filter(t.s == "ab"), ensures=[text])
 
 
 # #344: INTERSECT and EXCEPT [ALL] keep multiplicities as DuckDB does, with
