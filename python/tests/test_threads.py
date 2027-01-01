@@ -47,6 +47,26 @@ def test_the_results_keep_the_order_and_errors_their_place():
     ]
 
 
+class Freed:
+    def __del__(self) -> None:
+        pass
+
+
+def test_an_interrupt_that_python_drops_is_raised_at_the_next_place():
+    """#6992: dropped in a callback of an object that was freed, it ended the search for
+    places early. The count says how many a test reached, so it must not stop there."""
+
+    def call() -> None:
+        Freed()
+        for _ in range(10):
+            len("")
+
+    nth = 0
+    while interrupted(nth := nth + 1, call, lambda code: code is call.__code__):
+        pass
+    assert nth > 10
+
+
 def test_an_interrupt_while_threads_work_ends():
     # From 3.14, one placed in Python's own `threading` can keep a lock that every new
     # thread needs, with no code of sverify's: only the places in sverify's own are ours.
