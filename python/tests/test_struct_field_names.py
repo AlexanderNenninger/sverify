@@ -518,6 +518,34 @@ def test_a_built_struct_with_decimals_meets_a_tables(built: Any) -> None:
         assert got == want, name
 
 
+@pytest.mark.parametrize("key", ["coalesce", "case"])
+@pytest.mark.parametrize("rows", [[None, None], [{"p": 1}, {"p": 3}, {"p": None}, None, {"p": 1}]])
+def test_a_join_on_a_built_struct(key: str, rows: list[Any]) -> None:
+    """Polars panicked on a `when` of structs that a join's condition compares (PL-26): on a
+    table's struct beside a wider one (#7051), and on any `CASE` of structs."""
+    pytest.importorskip("sverify_polars")
+    wide = key == "coalesce"  # the plan's own struct has 38 digits
+    of = pa.struct([("p", pa.decimal128(6, 2) if wide else pa.int64())])
+    con = sv.connect(engine="polars")
+    left = [{"a": i, "k": k} for i, k in enumerate(rows)]
+    con.put("t", pa.Table.from_pylist(left, pa.schema([("a", pa.int64()), ("k", of)])))
+    right = [{"b": i, "k": k} for i, k in enumerate([{"p": 1}, {"p": 3}][: len(rows) - 1])]
+    con.put("u", pa.Table.from_pylist(right, pa.schema([("b", pa.int64()), ("k", of)])))
+    t, u = con.table("t"), con.table("u")
+    one = ibis.literal({"p": Decimal(1) if wide else 1}, type=t.k.type())
+    if wide:
+        w = u.select("b", k=ibis.coalesce(u.k, one))
+        joined = t.join(w, t.k == w.k).select(t.a, w.b)
+        want = {(i, r["b"]) for i, k in enumerate(rows) for r in right if k == r["k"]}
+    else:
+        joined = t.join(u, ibis.cases((t.a < 1, one), else_=t.k) == u.k).select(t.a, u.b)
+        keys = [{"p": 1}, *rows[1:]]
+        want = {(i, r["b"]) for i, k in enumerate(keys) for r in right if k == r["k"]}
+    report = sv.verify(joined)
+    assert report.verdict == sv.Verdict.PROVED
+    assert {(r["a"], r["b"]) for r in report.run(con, "polars").to_pylist()} == want
+
+
 def test_structs_of_other_scales_are_refused() -> None:
     unify = pytest.importorskip("sverify_polars.expr").unify
     import polars as pl

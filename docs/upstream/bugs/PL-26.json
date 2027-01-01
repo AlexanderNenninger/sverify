@@ -1,0 +1,32 @@
+{
+  "id": "PL-26",
+  "project": "polars",
+  "kind": "bug",
+  "version": "2.2.0",
+  "status": "unverified",
+  "status_note": "Reproduced on Polars 2.2.0, the latest release on 2027-01-01. A search of the issues for the panic's message found none; main isn't checked.",
+  "title": "A comparison of a `when` over structs panics in the filter of a cross join",
+  "summary": [
+    "`pl.when(c).then(x).otherwise(y)` of structs, compared with `==` to a struct column in a filter over a cross join, can stop with a `PanicException`: assertion `left == right` failed, in `crates/polars-core/src/chunked_array/mod.rs`. It depends on the rows and their number. Of 600 random small joins, 135 panicked with `then(None)`, over both engines.",
+    "The streaming engine panics as well: on two rows with a NULL struct beside one row, for example. No join gave wrong rows. The same expression with `.struct.with_fields([])` after it, which changes nothing, never panicked."
+  ],
+  "repro": "```python\nimport polars as pl\n\ns = pl.Struct({\"p\": pl.Int64})\na = pl.LazyFrame({\"k\": [{\"p\": 1}, {\"p\": 3}, {\"p\": None}, None, {\"p\": 1}]}, schema={\"k\": s})\nb = pl.LazyFrame({\"j\": [{\"p\": 1}, {\"p\": 3}]}, schema={\"j\": s})\nk = pl.when(pl.col(\"k\").struct.field(\"p\") == 3).then(None).otherwise(pl.col(\"k\"))\nq = a.join(b, how=\"cross\").filter((k == pl.col(\"j\")).eq_missing(True))\nq.collect(engine=\"in-memory\")   # PanicException\n```",
+  "handling": "The Polars writer puts `.struct.with_fields([])` after each `CASE` of structs, and gives a struct new field names or wider decimals with `with_fields` in place of a `when` (`relabel`, `engines/polars/src/sverify_polars/expr.py`).",
+  "found_by": "random joins in the review of #7072 (#7051)",
+  "issues": [
+    7051
+  ],
+  "files": [
+    "engines/polars/src/sverify_polars/expr.py",
+    "python/tests/test_struct_field_names.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-01",
+      "against": {
+        "polars": "2.2.0"
+      },
+      "note": "In memory and streaming on macOS arm64: flat and nested structs and a struct with a list, 240 random joins each. 55 of each panicked, and none with `with_fields([])`."
+    }
+  ]
+}

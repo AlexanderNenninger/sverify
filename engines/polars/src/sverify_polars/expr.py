@@ -337,7 +337,8 @@ def relabel(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
             _inside(e.struct.field(h.name), h.dtype, w.dtype).alias(w.name)
             for h, w in zip(hs, ws, strict=True)
         ]
-        return pl.when(e.is_null()).then(None).otherwise(pl.struct(fields))
+        # It keeps a NULL struct NULL, and a `when` can panic in a join's condition (PL-26).
+        return e.struct.rename_fields([w.name for w in ws]).struct.with_fields(fields)
     if isinstance(have, pl.List) and isinstance(want, pl.List):
         return e.list.eval(_inside(pl.element(), have.inner, want.inner))
     return e
@@ -1807,8 +1808,13 @@ class Exprs:
                 .then(relabel(then.expr, then.dtype, dtype))
                 .otherwise(relabel(out.expr, out.dtype, dtype))
             )
+            if is_decimal(dtype):
+                value = value.cast(dtype)
+            elif isinstance(dtype, pl.Struct):
+                # The same value, which Polars compares without a panic (PL-26).
+                value = value.struct.with_fields([])
             out = Val(
-                value.cast(dtype) if is_decimal(dtype) else value,
+                value,
                 dtype,
                 (
                     *c.issues,
