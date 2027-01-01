@@ -1627,7 +1627,7 @@ def refuse_day_counts(name: str, backend: Any, ways: Collection[str]) -> None:
             pass
         raise UnsupportedError(
             f"{name}: it {what}, and {backend.name} doesn't count days there as the proof does. "
-            f"Read the tables into sverify.connect() and run it on DuckDB"
+            f"Run it on DuckDB instead, with the tables read into sverify.connect()"
             f"{', or ' + instead if instead else ''}"
         )
 

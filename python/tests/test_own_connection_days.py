@@ -1,6 +1,7 @@
 """DuckDB's `d + 1` is the next day. SQLite computes with the year, so a transform that counts days
 so is refused on a connection of the caller's that gives another value (#7025)."""
 
+from datetime import date
 from typing import Any
 
 import ibis
@@ -30,7 +31,11 @@ def step(query):
 FRAME = "RANGE BETWEEN 1 PRECEDING AND CURRENT ROW"
 # The way to count days, the body, and DuckDB's values of its one column.
 COUNTS: dict[str, tuple[str, Any, list[Any]]] = {
-    "plus": ("adds a number", step("SELECT (d + 1) - e AS x FROM t"), [1, 3, 4]),
+    "plus": (
+        "adds a number",
+        step("SELECT d + 1 AS x FROM t"),
+        [date(2024, 1, n) for n in (2, 4, 5)],
+    ),
     "a number first": ("adds a number", step("SELECT n FROM t WHERE 1 + d > e"), [1, 1, 1]),
     "minus a number": ("adds a number", step("SELECT n FROM t WHERE d - 1 > e"), [1, 1]),
     "constants": ("adds a number", step("SELECT n FROM t WHERE d < DATE '2024-01-02' + 1"), [1]),
@@ -55,11 +60,12 @@ COUNTS: dict[str, tuple[str, Any, list[Any]]] = {
 }
 
 
+@pytest.mark.filterwarnings("ignore")
 @pytest.mark.parametrize("check", [True, False])
 @pytest.mark.parametrize("case", COUNTS)
 def test_sqlite_is_refused_and_duckdb_counts_days(case, check):
     what, body, values = COUNTS[case]
-    go = sv.transform(check_requires=check)(body)
+    go = sv.transform(check_requires=check, on_inferred="warn")(body)
     for rows in ([], [None], ROWS):
         with pytest.raises(UnsupportedError, match=f"it {what}.*sqlite doesn't count days"):
             go(table("sqlite", *rows))
@@ -110,7 +116,7 @@ def test_a_step_in_an_argument_is_refused():
     ],
 )
 def test_other_steps_run_on_sqlite_as_on_duckdb(query):
-    go = sv.transform()(step(query))
+    go = sv.transform(requires=[lambda t: t.n.between(0, 9)])(step(query))
     found = [sorted(go(table(b, *ROWS)).to_pyarrow()["x"].to_pylist()) for b in BACKENDS]
     assert found[0] == found[1]
 
