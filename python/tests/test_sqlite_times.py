@@ -152,6 +152,8 @@ TIMES_IN_THE_BODY = {
 }
 SQL_STEPS = [
     "SELECT n FROM t WHERE d < TIMESTAMP '2024-01-01 12:00:00'",
+    "SELECT n FROM t WHERE d < CAST('2024-01-01' AS DATETIME)",
+    "SELECT n FROM t WHERE d < TIMESTAMP '2024-01-01 00:00:00'",
     "SELECT n FROM t WHERE CAST(d AS TIMESTAMP) < '2024-01-02'",
     "SELECT n FROM t WHERE s::TIMESTAMP IS NULL",
     "SELECT n FROM t WHERE d + INTERVAL 1 HOUR > d",
@@ -164,6 +166,25 @@ SQL_STEPS = [
 def test_a_time_that_the_body_computes_is_refused(body):
     with pytest.raises(UnsupportedError, match=REFUSED):
         transform(TIMES_IN_THE_BODY[body], [])(sqlite("TEXT"))
+
+
+def test_a_midnight_in_a_sql_step_is_refused():
+    """Its plan compares dates. It was proved and returned the row of the day itself, as
+    `2024-01-01` sorts before `2024-01-01 00:00:00`."""
+    pytest.importorskip("sqlglot")
+    query = "SELECT d FROM q WHERE d < TIMESTAMP '2024-01-01 00:00:00'"
+    day = ibis.date("2024-01-01")
+    go = transform(lambda t: sv.sql(query, tables={"q": t}), [lambda t: t.d < day])
+    with pytest.raises(UnsupportedError, match=REFUSED):
+        go(sqlite("TEXT", "a"))
+    assert go(duckdb("TEXT", "a")).count().execute() == 0
+
+
+def test_a_date_in_a_sql_step_runs():
+    pytest.importorskip("sqlglot")
+    query = "SELECT d FROM q WHERE d >= DATE '2024-01-01' AND n > 0"
+    go = transform(lambda t: sv.sql(query, tables={"q": t}), [lambda t: t.d.notnull()])
+    assert go(sqlite("TEXT", "a")).count().execute() == 1
 
 
 @pytest.mark.parametrize("query", SQL_STEPS)

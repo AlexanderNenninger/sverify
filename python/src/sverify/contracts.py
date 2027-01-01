@@ -158,6 +158,7 @@ from sverify.engine import (
     names_time,
     plan_and_differences,
     run_checker,
+    step_names_time,
     tables_read_of,
 )
 from sverify.plan_json import NATIVE_VERDICT
@@ -4243,7 +4244,12 @@ class ContractedTransform:
         mentioned = _mentioning(body, requires, ensures)
         schemas = {**leaf_tables(body), **(unread or {})}
         columns = (c for s in schemas.values() for c, t in s.items() if mentioned(c) and is_time(t))
-        computed = any(is_time(v.dtype) for v in body.op().find(ops.Value))  # type: ignore[attr-defined]
+        from sverify.ibis_substrait import SQLModel
+
+        computed = any(is_time(v.dtype) for v in body.op().find(ops.Value)) or any(  # type: ignore[attr-defined]
+            step_names_time(s.query, s.dialect)
+            for s in body.op().find(SQLModel)  # type: ignore[attr-defined]
+        )
         # The plans say it of a SQL step and of the conditions.
         column = next(columns, None)
         if column is None and not computed and not names_time(report._checked_request(), schemas):

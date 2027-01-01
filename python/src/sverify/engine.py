@@ -1546,6 +1546,19 @@ def names_time(request: Any, tables: Collection[str]) -> bool:
     return False
 
 
+def step_names_time(query: str, dialect: str | None) -> bool:
+    """Whether the SQL step `query` names a type that holds a timestamp or a time of day. Its
+    plan can lack it: the lift reads `d < TIMESTAMP '2024-01-01 00:00:00'` as a comparison of
+    dates, and SQLite still compares the two texts."""
+    import sqlglot as sg
+    from sqlglot import exp
+
+    dates = {exp.DataType.Type.DATE, exp.DataType.Type.DATE32}
+    times = exp.DataType.TEMPORAL_TYPES - dates
+    named = sg.parse_one(query, read=dialect or SQL_DIALECT).find_all(exp.DataType)
+    return any(t.this in times for t in named)
+
+
 def keeps_times_as_text(backend: Any) -> bool:
     """Whether `backend` has no type of its own for a timestamp or a time of day, and keeps
     text, by what its `typeof` says of each. One that doesn't run `typeof` passes (#6905)."""
