@@ -111,6 +111,16 @@ CASES = {
         {"main.orders": lambda con: con.table("u")},
         [2, 20, None],
     ),
+    "a name read with its schema": (
+        "SELECT k FROM main.orders",
+        {"orders": lambda con: con.table("u")},
+        [2, 20, None],
+    ),
+    "one name in two schemas": (
+        "SELECT p.k FROM a.orders p LEFT JOIN b.orders q ON p.k = q.k WHERE q.k IS NULL",
+        {"a.orders": lambda con: con.table("u"), "b.orders": lambda con: con.table("s")},
+        [2, 20, None],
+    ),
     "a CTE of its name in another case": (
         "WITH Orders AS (SELECT k FROM orders WHERE k < 5) SELECT k FROM ORDERS",
         {"orders": lambda con: con.table("orders")},
@@ -131,6 +141,16 @@ def test_each_name_reads_its_input(case, backend):
     con = connect(backend)
     got = sv.sql(query, tables={n: table(con) for n, table in tables.items()})
     assert sorted(got.to_pyarrow()["k"].to_pylist(), key=lambda k: (k is None, k)) == want
+
+
+def test_a_name_that_may_be_two_inputs():
+    """The plan reads `main.orders`. The SQL for Ibis is written without the dialect's default."""
+    con = connect("duckdb")
+    step = sv.sql(
+        "SELECT k FROM orders", tables={"main.orders": con.table("u"), "a.orders": con.table("s")}
+    )
+    with pytest.raises(sv.errors.UnsupportedError, match="either of two inputs"):
+        step.to_pyarrow()
 
 
 def test_a_step_over_a_step():
@@ -166,6 +186,27 @@ def few(orders):
         "WITH x AS (SELECT k FROM orders) SELECT k FROM x",
         tables={"orders": orders.filter(orders.k < 5)},
     )
+
+
+@sv.transform(ensures=["k = 1"])
+def one(o):
+    return sv.sql(
+        "WITH c AS (SELECT 1 AS k) SELECT k FROM "
+        "(WITH x AS (SELECT k FROM c), c AS (SELECT k FROM o) SELECT k FROM x) z",
+        tables={"o": o},
+    )
+
+
+@pytest.mark.parametrize("backend", ["duckdb", "sqlite"])
+@pytest.mark.parametrize("name", ["o", "s"])
+def test_a_nested_cte_hides_no_outer_one(backend, name):
+    """SQLite read the input's rows, 7, for the outer CTE's 1."""
+    con = connect(backend)
+    con.raw_sql("CREATE TABLE o (k INTEGER)")
+    con.raw_sql("INSERT INTO o VALUES (7)")
+    out = one(con.table(name))
+    assert one.report and one.report.verdict == "proved"
+    assert out.to_pyarrow()["k"].to_pylist() == [1]
 
 
 def test_a_proved_condition_holds_of_the_rows():

@@ -293,6 +293,27 @@ def _check(expr: ir.Table, semantics: str) -> None:
         raise checker_failed("--check", err or out)
 
 
+def _input_read(table: tuple[str, ...], given: Mapping[tuple[str, ...], str]) -> str | None:
+    """What the input that a query reads as `table` is called in `given`, both by catalog,
+    schema and name; None for a table that is no input. The lift has read the query, so a part
+    that one side leaves out is the default, as in `main.orders` for the input `orders`."""
+    if table in given:
+        return given[table]
+    found = [
+        new
+        for key, new in given.items()
+        if all(a == b or not (a and b) for a, b in zip(key, table, strict=True))
+    ]
+    if len(found) > 1:
+        from sverify.sql import Unsupported
+
+        raise Unsupported(
+            f"{'.'.join(filter(None, table))} may be either of two inputs in the SQL that Ibis "
+            "runs: write its schema in the query as in the input's name"
+        )
+    return found[0] if found else None
+
+
 def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semantics):  # noqa: ANN001, ANN202, ARG001
     """The query with each input as a CTE: what Ibis runs on a backend of the caller's.
 
@@ -325,10 +346,13 @@ def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semanti
         taken.add(name := fresh("sverify_cte", taken))
         return name
 
-    given = {folded(keyed_table(name, read).name): unique() for name in names}
+    def path(table: sg.exp.Table) -> tuple[str, ...]:
+        return tuple(p and folded(p) for p in (table.catalog, table.db, table.name))
+
+    given = {path(keyed_table(name, read)): unique() for name in names}
     own = {id(cte): unique() for cte in out.find_all(sg.exp.CTE)}
     for table, cte in list(names_read(out, folded)):
-        new = given.get(folded(table.name)) if cte is None else own[id(cte)]
+        new = own[id(cte)] if cte is not None else _input_read(path(table), given)
         if new is None:
             continue
         if not table.alias:
