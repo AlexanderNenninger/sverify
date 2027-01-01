@@ -1535,7 +1535,7 @@ class Report:
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
         sql = self._write(
-            plan, d, finite, stated=True, checks=self._margin_checks, assumed=self.assumed
+            plan, d, finite, stated=True, checks=self._margin_checks, assumed=self._assumptions()
         )
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
@@ -1545,6 +1545,13 @@ class Report:
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
+    def _assumptions(self, names: Mapping[str, str] | None = None) -> list[str]:
+        """What the report assumes, in words, each with the tables its check reads; `names`:
+        what those are called outside the report (`Provenance.inputs`)."""
+        reads = read_tables(self._assumed_check[0]) if self._assumed_check else []
+        over = f" (over {', '.join((names or {}).get(t, t) for t in reads)})" if reads else ""
+        return [f"{_assumption(i)}{over}" for i in self.assumed]
+
     def _written(
         self,
         plan: str,
@@ -1552,7 +1559,7 @@ class Report:
         *,
         stated: bool,
         checks: Sequence[Mapping[str, Any]],
-        assumed: Sequence[Issue],
+        assumed: Sequence[str],
     ) -> str:
         """`plan`, this report's plan or one that runs it (a node's), as SQL
         in `dialect` by the report's route: the engine's own doubles where
@@ -1572,7 +1579,7 @@ class Report:
         *,
         stated: bool,
         checks: Sequence[Mapping[str, Any]],
-        assumed: Sequence[Issue],
+        assumed: Sequence[str],
     ) -> str:
         """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
@@ -1596,7 +1603,8 @@ class Report:
                 f"(report.run and node.refresh do, on {on})"
             )
         # The query's own check stops only where the engine computes the value (#6944).
-        for what in dict.fromkeys(" ".join(_assumption(i).split()) for i in assumed):
+        # Each on one line, whatever a column or table is called.
+        for what in dict.fromkeys(" ".join(a.split()) for a in assumed):
             notes.append(
                 f"-- the proof holds where {what}; this query may return rows where it doesn't "
                 "(report.run and node.refresh check it first)"

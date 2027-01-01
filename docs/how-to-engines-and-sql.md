@@ -49,9 +49,9 @@ Snowflake or Spark SQL. They refuse a plan that is not proved, as `refresh` and
 `run` refuse it. Before a query, `run` checks on the data each threshold on a sum
 of doubles ([Float error bounds](float-bounds.md)) and each assumption in
 `report.assumed`. Nothing checks the data you run the SQL on, so it starts with a
-comment that names each of these conditions. The query itself also stops where it
-computes a value that breaks an assumption, but an engine may skip a value that the
-result doesn't need.
+comment that names each of these conditions, and for an assumption its tables. The
+query itself also stops where it computes a value that breaks an assumption, but an
+engine may skip a value that the result doesn't need.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.

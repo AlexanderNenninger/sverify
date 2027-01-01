@@ -337,7 +337,7 @@ class Node:
         # them (`IncrementalView._margins`).
         checks = report._margin_checks
         # A step's report assumes what its own query needs, and nothing of the steps before it.
-        assumed = [*report.assumed, *(i for p in _chain(self) for i in p.report.assumed)]
+        assumed = [a for p in _chain(self) for a in p.report._assumptions(p.inputs)]
         expr = self._query()._expr
         if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
             checks = joined_report(expr, prov.external, report.semantics)._margin_checks

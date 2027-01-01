@@ -24,6 +24,7 @@ import duckdb
 import ibis
 import pyarrow as pa
 import pytest
+import sqlglot
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from ibis import _
@@ -136,7 +137,9 @@ def test_the_sql_names_what_a_run_would_check(dialect, shape):
     report = _verify(shape)
     notes = [line for line in report.to_sql(dialect).splitlines() if line.startswith("--")]
     for label in {i.assumption for i in report.assumed}:
-        assert [n for n in notes if f"where {label}; this query may return rows" in n], notes
+        assert [
+            n for n in notes if f"where {label} (over t" in n and "; this query may return" in n
+        ], notes
 
 
 def test_duckdb_runs_exported_sql_on_data_that_breaks_its_assumption():
@@ -145,6 +148,20 @@ def test_duckdb_runs_exported_sql_on_data_that_breaks_its_assumption():
     con = duckdb.connect()
     con.register("t", BAD)
     assert con.execute(report.to_sql("duckdb")).fetchall() == [(1, 1.0), (-1, 1e308), (-1, -1e308)]
+
+
+def test_the_notes_leave_the_sql_usable_inside_a_statement():
+    """A line comment ends with its line, so what stands before or after the SQL still counts."""
+    report = _verify("product-coalesce")
+    con = duckdb.connect()
+    con.register("t", GOOD)
+    sql = report.to_sql("duckdb")
+    con.execute(f"CREATE TABLE made AS {sql}")
+    assert con.execute(f"SELECT count(*) FROM ({sql}\n) AS q").fetchall() == [(3,)]
+    assert con.execute("SELECT * FROM made").fetchall() == con.execute(sql).fetchall()
+    for dialect in ("duckdb", "spark", "snowflake"):
+        [tree] = sqlglot.parse(report.to_sql(dialect), read=dialect)
+        assert isinstance(tree, sqlglot.exp.Query)
 
 
 def test_a_note_about_an_assumption_is_one_line_and_said_once():
@@ -172,7 +189,7 @@ def test_a_nodes_sql_names_what_an_earlier_step_assumes():
     node = StaticSource(GOOD.select(["a", "x"]), name="orders").pipe(_totals).pipe(_keys)
     assert node.report is not None and not node.report.assumed
     notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
-    assert len(notes) == 1 and "fits 64 bits" in notes[0]
+    assert len(notes) == 1 and "fits 64 bits" in notes[0] and "(over orders)" in notes[0]
 
 
 def test_sql_without_an_assumption_says_nothing():
