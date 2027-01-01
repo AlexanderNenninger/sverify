@@ -263,6 +263,7 @@ tables below use. The other columns are:
 | Option | Core | Substrait | Portable | DuckDB |
 |---|---|---|---|---|
 | `negative_start` (`substring`) | `WRAP_FROM_END`, `LEFT_OF_BEGINNING`, `ERROR` | the three | `WRAP_FROM_END` | `WRAP_FROM_END` native ([R13](../engines/duckdb/facts/duckdb-R13.json)) |
+| `zero_start` (sverify's: a start of 0) | `LEFT_OF_BEGINNING`, `AS_FIRST` | unspecified | `LEFT_OF_BEGINNING`: position 0 is before the first character ([D83](decisions.md#d83-a-substrings-start-of-0-is-an-option)) | `LEFT_OF_BEGINNING` ([R13](../engines/duckdb/facts/duckdb-R13.json)) |
 | `substring_range` (sverify's: an offset outside `[-2³², 2³²)`) | raise, compute | no limit | raise | raises ([substring-range](../engines/duckdb/facts/duckdb-substring-range.json)) |
 | `case_sensitivity` (`like`, `contains`, `starts_with`, `ends_with`, `strpos`, regexes) | the three of the YAML | `CASE_SENSITIVE`, `CASE_INSENSITIVE`, `CASE_INSENSITIVE_ASCII` | `CASE_SENSITIVE` | `CASE_SENSITIVE` (no fact) |
 | `char_set` (`upper`, `lower`) | `UTF8`, `ASCII_ONLY` | the two | `UTF8`, the mapping the engines agree on ([D51](decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on)) | `UTF8` with simple one-to-one mappings (`ß` → `ẞ`); the written plan raises on the scalars the engines map differently ([case-mapping](../engines/duckdb/facts/duckdb-case-mapping.json), [ST-10](upstream/bugs/ST-10.json)) |
@@ -497,6 +498,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 |---|---|---|
 | Characters | Unicode code points (Lean `Char`); `length`, `substring`, `strpos` count them. Strings compare by code point, which is UTF-8 byte order. | ✓ |
 | `substring` with a negative start | `negative_start` omitted means `WRAP_FROM_END`: `substring('hello', -2, 2) = 'lo'`. A plan that sets `LEFT_OF_BEGINNING` gets that. | ✓ (R13) |
+| `substring` with a start of 0 | Position 0 is before the first character: `substring('hello', 0, 2) = 'h'` ([D83](decisions.md#d83-a-substrings-start-of-0-is-an-option)). Spark's own `substring` reads 0 as 1 and gives `'he'`; the written query takes the substring from position 1. | ✓ (`zero_start`) |
 | `substring` range | An offset outside `[-2³², 2³²)` or a length of `2³²` or more is an error, as in DuckDB ("Substring offset outside of supported range"); NULL arguments give NULL. `verify` reports it as a domain error unless the offset's bounds rule it out, for example `_.start >= -2**32` and `_.start < 2**32` in `requires`. | ✓: `Text.substrInRange`, `Issue.domain`; DuckDB raises itself, and the written plan guards the offset its wrap-around arithmetic shifts |
 | `replace` with an empty pattern | The string unchanged, NULL for a NULL replacement, as DuckDB's ([duckdb-replace-empty-pattern](../engines/duckdb/facts/duckdb-replace-empty-pattern.json), [ST-17](upstream/bugs/ST-17.json)). Polars's own `replace_all` inserts the replacement at every character; the plan folds the empty pattern to the string. | ✓ |
 | Matching | Case-sensitive only (`case_sensitivity` = `CASE_SENSITIVE`); `LIKE` has `%`, `_` and a backslash escape. | ✓ |

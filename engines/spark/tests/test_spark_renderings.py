@@ -485,15 +485,25 @@ def test_strftime_is_written_from_the_date_parts() -> None:
 
 @pytest.mark.parametrize("length", [0, 1, 3, 10, None])
 def test_substring_from_a_start_below_one(length: int | None) -> None:
-    """Spark counts a negative start from the end and reads 0 as 1
-    (spark-substring); the reference takes the positions that exist."""
-    starts = [None, -(2**31), -7, -3, -1, 0, 1, 2, 5, 6, 2**31 - 1]
+    """Spark counts a negative start from the end, reads 0 as 1 (spark-substring) and raises on
+    a `BIGINT` from 2**31 on; the reference takes the positions that exist."""
+    starts = [None, -(2**31), -7, -3, -1, 0, 1, 2, 5, 6, 2**31 - 1, 2**31, 2**32 - 1]
     rows = [(s, a) for s in (None, "", "abcde") for a in starts]
     _agree_by_row(
         {"s": pa.string(), "a": pa.int64()},
         rows,
         lambda r: r.select("i", o=r.s.substr(r.a - 1, length)),
     )
+
+
+def test_sparks_own_substring_counts_position_zero_as_the_first() -> None:
+    """`zero_start` is `AS_FIRST` in Spark's profile (D83), and the end of `INT` is in range."""
+    spark = spark_engine.session()
+    call = "SELECT substring('hello', CAST({} AS BIGINT), 2) AS r"
+    got = {a: spark.sql(call.format(a)).collect()[0].r for a in (0, 1, 2**31 - 1)}
+    assert got == {0: "he", 1: "he", 2**31 - 1: ""}
+    with pytest.raises(Exception, match="CAST_OVERFLOW"):
+        spark.sql(call.format(2**31)).collect()
 
 
 # -- functions the writer composes, or checks beside the engine's own call -----

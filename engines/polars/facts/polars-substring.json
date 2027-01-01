@@ -7,10 +7,12 @@
   "area": "strings",
   "options": [
     "negative_start",
+    "zero_start",
     "string_positions"
   ],
   "rows": [
     {"group": "str.sub", "option": "negative_start", "types": ["string"]},
+    {"group": "str.sub", "option": "zero_start", "types": ["string"]},
     {"group": "str.sub", "option": "string_positions", "types": ["string"]}
   ],
   "constructs": [
@@ -26,7 +28,8 @@
   },
   "description": [
     "`str.slice(offset, length)` counts characters (code points) from 0; a negative offset counts from the end, and the part before the start is cut off (`slice(-10, 7)` of `hello` is `he`). An offset past the end gives `''`. A length of NULL takes the rest; a negative length is refused (`InvalidOperationError`, cast to `u64`).",
-    "With the offset shifted by one for positive starts, it matches Substrait's `substring` with `WRAP_FROM_END` on every probe row."
+    "With the offset shifted by one for positive starts, it matches Substrait's `substring` with `WRAP_FROM_END` on every probe row.",
+    "`str.slice` has no start of 0 as `substring` counts it: the translation takes one character less from offset 0 there, so `substring('hello', 0, 2)` is `h`, in memory and streaming (`substr_pad_slice.py`, starts from `-n - 2` to 2)."
   ],
   "reference": "`substring(s, start, length)`, 1-based, `negative_start: WRAP_FROM_END` (#209); offsets outside `[-2³², 2³²)` raise (#336).",
   "status": "no-finding",

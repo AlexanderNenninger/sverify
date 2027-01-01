@@ -224,6 +224,9 @@ def optionScope (o : String) (c : Ctor) (args : List Value)
   | "nan_kind" => !c.valueBlind && (Value.anyNaN args || r.hasNaN)
   -- Strings, dates and lists.
   | "negative_start" => args.any fun | .int a => decide (a < 0) | _ => false
+  | "zero_start" => match args with
+    | [_, .int a] => a == 0
+    | _ => false
   | "substring_range" => iss == some .domain
   | "non_ascii_text" => iss == some Issue.nonAscii
   | "case_mapping" => iss == some Issue.caseDiffers
@@ -319,7 +322,8 @@ theorem optionApplies_of_scope {o : String} {c : Ctor} {args : List Value} {q : 
 def scopedOptions : List String :=
   ["overflow", "on_division_by_zero", "division_type", "min_mod_neg_one", "shift_range",
    "decimal_rescale", "rounding", "on_domain_error", "on_log_zero", "nan_creation", "zero_sign",
-   "round_zero_sign", "pow_one_inf", "nan_equality", "nan_order", "nan_kind", "negative_start", "substring_range",
+   "round_zero_sign", "pow_one_inf", "nan_equality", "nan_order", "nan_kind", "negative_start", "zero_start",
+   "substring_range",
    "non_ascii_text", "case_mapping",
    "case_sensitivity", "char_set", "null_handling", "date_range", "time_interval_months",
    "list_null_order", "sum_order", "stat_algo", "window_sum_algo", "stat_degenerate",
