@@ -811,7 +811,8 @@ class EnginePlugin:
     store: type[Store] | None = None
     """Keeps an incremental pipeline's state on the engine. None: the engine
     keeps none, and a node refreshed on it is an error. A plugin with a store
-    names a runner too. `sverify.testing.assert_store` tests a store."""
+    names a runner too. `sverify.testing.assert_store` and `assert_refresh` test
+    a store."""
     refuses: (
         Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
     ) = field(default_factory=dict)

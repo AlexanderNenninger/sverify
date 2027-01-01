@@ -1,0 +1,31 @@
+{
+  "id": "SG-23",
+  "project": "sqlglot",
+  "kind": "bug",
+  "version": "30.35.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on 30.35.0 (pinned) and on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for `eliminate_qualify` found none about a table's name outside a window (2027-01-01); #8446, closed, is about a column of an output alias's name.",
+  "title": "`eliminate_qualify` keeps a table's name in the outer filter, where there is no such table",
+  "summary": "A column that QUALIFY names with its table outside a window, `o.a > 1`, goes to the outer `WHERE` as it is. The outer query reads only the subquery `_t`, so `o` names nothing there and the query fails in every dialect that gets this form.",
+  "repro": [
+    "```python\nimport sqlglot\nsql = 'SELECT o.a FROM t AS o QUALIFY ROW_NUMBER() OVER (ORDER BY o.b) = 1 AND o.a > 1'\nsqlglot.transpile(sql, read='duckdb', write='postgres')[0]\n# SELECT a FROM (SELECT o.a, ROW_NUMBER() OVER (ORDER BY o.b) AS _w FROM t AS o) AS _t WHERE _w = 1 AND o.a > 1\n```"
+  ],
+  "handling": "The SQL lift gives such a column an alias of its own in the inner select before the rewrite, and the filter reads the alias (`_name_inputs`).",
+  "found_by": "the review of a change to QUALIFY",
+  "issues": [
+    6981
+  ],
+  "files": [
+    "python/src/sverify/sql_lift/relations.py",
+    "python/tests/test_sql_lift_relations.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-01",
+      "against": {
+        "sqlglot": "30.41.0"
+      },
+      "note": "the repro, on 30.35.0 (pinned) and 30.41.0"
+    }
+  ]
+}
