@@ -1,0 +1,62 @@
+{
+  "id": "duckdb-column-collation",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A column's collation follows its values through views and functions, and no type shows it",
+  "verdict": "`=`, `<`, grouping, `DISTINCT` and joins of a `VARCHAR COLLATE NOCASE` column ignore case, also through a view, `lower` or a cast to `VARCHAR`, while `typeof` and `DESCRIBE` say `VARCHAR`",
+  "area": "strings",
+  "options": [
+    "case_sensitivity"
+  ],
+  "constructs": [
+    "COLLATE",
+    "=",
+    "<",
+    "GROUP BY",
+    "DISTINCT",
+    "JOIN",
+    "min",
+    "max",
+    "typeof"
+  ],
+  "settings": {
+    "default_collation": [
+      "the default",
+      "nocase"
+    ]
+  },
+  "description": [
+    "A table's column can be declared `VARCHAR COLLATE NOCASE`, `NOACCENT`, `NFC` or with a language of the `icu` extension. Over `A`, `a` and `b` in a `NOCASE` column, `y = 'a'` keeps `A` and `a`, `GROUP BY y` and `DISTINCT` give two groups, `count(DISTINCT y)` is 2, and a join on `y` matches `A` with `a`, also where the other column has no collation. `min` and `max` compare by it too.",
+    "The collation stays on the value: it holds through a view, a subquery, `y || ''`, `lower`, `coalesce`, `trim`, `CASE` and `y::VARCHAR`. `COLLATE \"binary\"`, `COLLATE \"C\"` and `COLLATE POSIX` on the operand compare by code points again; `COLLATE BINARY` without the quotes is a syntax error.",
+    "`typeof`, `DESCRIBE`, `duckdb_columns()` and a relation's types say `VARCHAR`. Only the text of the statement in `duckdb_tables()` has the collation, which no view or query has. An Arrow table read from the column is a plain `string`.",
+    "A type inside a struct or a list can't be declared with a collation (a syntax error), but `{'a': y}` and `[y]` keep the collation of `y`, also in a table made from them: `s.a = 'a'` and `l[1] = 'a'` keep `A`.",
+    "Under `SET default_collation = 'nocase'` every text without a collation of its own compares so, literals included."
+  ],
+  "reference": "Text compares by its code points. On the caller's own Ibis connection, `check_collations` (`python/src/sverify/engine.py`) compares five texts as values of each text that a transform uses, also in a list, a struct or a map, and refuses a column with a collation (#6984). A run of sverify's own refuses a changed `default_collation` (duckdb-exec-settings).",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "session sql-lane (#6984), DuckDB 2.0.1 on macOS and Linux",
+      "evidence": [
+        {
+          "sql": "CREATE TABLE t (y VARCHAR COLLATE NOCASE); INSERT INTO t VALUES ('A'), ('a'); SELECT y, typeof(y) FROM t WHERE y = 'a'",
+          "observed": "('A', 'VARCHAR'), ('a', 'VARCHAR')"
+        },
+        {
+          "sql": "CREATE TABLE t (y VARCHAR COLLATE NOCASE); INSERT INTO t VALUES ('A'), ('a'); SELECT y FROM t WHERE y COLLATE \"binary\" = 'a'",
+          "observed": "('a',)"
+        },
+        {
+          "file": "python/tests/test_own_connection_collations.py",
+          "note": "Also in a struct, a list and a map. Each of `NOCASE`, `NOACCENT`, `NOCASE.NOACCENT` and `NFC` in a table, a view and a filtered query, a computed column, an empty and a NULL column, and `default_collation`."
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6984
+  ]
+}

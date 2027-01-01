@@ -100,11 +100,11 @@ theorem ExtraIn.inScope {u : ProfileTable} {os : List String} {c : Ctor} {args :
 
 /-- No option of `os` is one `AllowedP` reads a choice at: an aggregate's
 (`aggInterpreted`), a sort's or a window sum's, or one read before a
-measure's NULLs are dropped (`agg_nulls`, `MeasureExtra`). Those must be
-transferred. -/
+measure's NULLs are dropped (`agg_nulls`, `MeasureExtra`), or for the member of a class
+that `FIRST` and `LAST` give (`tie_pick`, `AggFn.TieOpen`). Those must be transferred. -/
 def ScopedOnly (os : List String) : Prop :=
   ∀ o ∈ os, o ∉ aggInterpreted ∧ o ≠ "null_order" ∧ o ≠ "clustered" ∧ o ≠ "window_sum_algo" ∧
-    o ≠ "agg_nulls"
+    o ≠ "agg_nulls" ∧ o ≠ "tie_pick"
 
 omit [Boxes.Ambient] in
 theorem sortReads_not_scoped {os : List String} (hos : ScopedOnly os) {keys : List SortKey} :
@@ -117,10 +117,11 @@ theorem sortReads_not_scoped {os : List String} (hos : ScopedOnly os) {keys : Li
     · rw [List.mem_singleton.mp hp] at ho; exact (hos _ ho).2.2.1 rfl
     · simp at hp
 
-/-- A measure's inputs are Lean's where none of its expressions is in scope. -/
-theorem Measure.inputs_eq_of_noHits {bad : CallPred} {I : Impl}
+/-- The values a measure keeps are Lean's where none of its expressions is in scope. -/
+theorem Measure.keptVals_eq_of_noHits {bad : CallPred} {I : Impl}
     (hI : I.LeanOff bad) {m : Measure} {rows : Relation}
-    (h : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits bad row) : m.inputs rows I = m.inputs rows := by
+    (h : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits bad row) :
+    m.keptVals rows I = m.keptVals rows Impl.lean := by
   have hk : m.kept rows I = m.kept rows := by
     unfold Measure.kept
     cases hc : m.filter with
@@ -132,9 +133,18 @@ theorem Measure.inputs_eq_of_noHits {bad : CallPred} {I : Impl}
     unfold Measure.kept at hr; split at hr
     · exact hr
     · exact (List.mem_filter.mp hr).1
-  unfold Measure.inputs
+  unfold Measure.keptVals
   simp only [hk, List.map_congr_left fun row hrow =>
     Expr.eval_eq_of_leanOff hI (h row (hkr row hrow) m.arg (by simp [Measure.exprs]))]
+
+/-- A measure's inputs are Lean's where none of its expressions is in scope. -/
+theorem Measure.inputs_eq_of_noHits {bad : CallPred} {I : Impl}
+    (hI : I.LeanOff bad) {m : Measure} {rows : Relation}
+    (h : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits bad row) : m.inputs rows I = m.inputs rows := by
+  have hv := Measure.keptVals_eq_of_noHits hI h
+  unfold Measure.keptVals at hv
+  unfold Measure.inputs
+  simp only [hv]
 
 /-- A group of a key the aggregate may emit is one of `aggGroups`. -/
 theorem groupRows_mem_aggGroups {gs : List Expr} {rows : Relation} {ks : List Row}
@@ -151,11 +161,11 @@ def ProfileTable.RefAt (v : ProfileTable) (os : List String) : Prop :=
   ∀ o ∈ os, ∀ g ps, v.allows g o ps = Profile.reference.table.allows g o ps
 
 /-- `v` allows a function no behaviour beyond the reference's at an option its group
-has, other than the ones `AggFn.AllowedP` interprets: what `v` allows a call or an
+has, other than the ones that open no value of their own (`callInterpreted`): what `v` allows a call or an
 aggregate there is the reference's, so neither is an extra (`CallExtra`, `AggExtra`). -/
 def ProfileTable.ExtraFree (v : ProfileTable) : Prop :=
   ∀ (c : Ctor) (r : Functions.FnRow) (gos : List String), Functions.rowOf c = some r →
-    Functions.groups.lookup r.group = some gos → ∀ o ∈ gos, o ∉ aggInterpreted →
+    Functions.groups.lookup r.group = some gos → ∀ o ∈ gos, o ∉ callInterpreted →
       ∀ b ∈ v.allows r.group o (c.asks o), b ∈ Profile.reference.table.allows r.group o (c.asks o)
 
 /-- The options `os` may be left unreached toward `v`: no choice `AllowedP`
@@ -200,7 +210,8 @@ theorem AggFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
         simp only [AggFn.reads, ctorReads, hr, hos', Option.getD_some, List.mem_append,
           List.mem_map, List.mem_filter]
         exact .inl ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩
-      exact absurd (hos.2.2 _ _ _ hr hos' o ho hi _ (ProfileTable.LeAt.mem (hle _ hp hoo) hi hb)) hnb
+      exact absurd (hos.2.2 _ _ _ hr hos' o ho hi _ (ProfileTable.LeAt.mem (hle _ hp hoo)
+        (not_mem_aggInterpreted hi) hb)) hnb
 
 /-- A table within `vt` at a measure's reads off `os` gives it no `MeasureExtra`:
 `agg_nulls` is never in `os`, and `vt` adds no aggregate a behaviour. -/
@@ -211,9 +222,9 @@ theorem MeasureExtra.false_of_target {u vt : ProfileTable} {os : List String}
   have hm : (r.group, "agg_nulls", ([] : List String)) ∈ m.reads :=
     List.mem_append_right _ (List.mem_append_left _
       (List.mem_append_left _ (MeasureExtra.mem_ctorReads hr hgos ho)))
-  have hi : "agg_nulls" ∉ aggInterpreted := by simp [aggInterpreted]
+  have hi : "agg_nulls" ∉ callInterpreted := by simp [callInterpreted, aggInterpreted]
   exact hn (hos.2.2 _ _ _ hr hgos _ ho hi _
-    ((hle _ hm fun h => (hos.1 _ h).2.2.2.2 rfl).mem hi hb))
+    ((hle _ hm fun h => (hos.1 _ h).2.2.2.2.1 rfl).mem (not_mem_aggInterpreted hi) hb))
 
 /-- A measure with Lean's functions whose inputs are in no unreached scope. -/
 theorem Measure.allowedP_lean_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
@@ -222,14 +233,17 @@ theorem Measure.allowedP_lean_target_of {u vt : ProfileTable} {os : List String}
     (hgrp : ∀ s : Relation, s.Perm rows → ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : m.AllowedP u Impl.lean rows v) :
     m.AllowedP vt Impl.lean rows v := by
-  obtain ⟨s, hs, hsort, ha⟩ := h
-  refine ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => hle p ?_ ?_) (hsort hso), ?_⟩
+  obtain ⟨w, ⟨s, hs, hsort, ha⟩, hw⟩ := h
+  refine ⟨w, ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => hle p ?_ ?_) (hsort hso), ?_⟩,
+    hw.imp_right (And.imp_left fun ht => ht.of_leAt (hle _ (List.mem_append_right _
+      (List.mem_append_left _ (List.mem_append_left _ ht.mem_ctorReads)))
+      fun h => (hos.1 _ h).2.2.2.2.2 rfl))⟩
   · exact List.mem_append_right _ (List.mem_append_right _
       (List.mem_append_left _ (by simp only [Measure.sortReads, hso, ↓reduceIte]; exact hp)))
   · exact sortReads_not_scoped hos.1 p hp
   · exact .inl (AggFn.allowedP_target_of hos
       (fun p hp => hle p (List.mem_append_right _ (List.mem_append_left _ hp)))
-      (hgrp s hs) (ha.resolve_right (MeasureExtra.false_of_target hos hle)))
+      (hgrp s hs) (ha.resolve_right fun hk => MeasureExtra.false_of_target hos hle hk.1))
 
 theorem Measure.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {I : Impl} (hI : I.LeanOff (ExtraIn u os)) {m : Measure}
@@ -237,10 +251,13 @@ theorem Measure.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos
     (hrow : ∀ row ∈ rows, ∀ e ∈ m.exprs, ¬e.Hits (ExtraIn u os) row)
     (hgrp : ∀ s : Relation, s.Perm rows → ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : m.AllowedP u I rows v) : m.AllowedP vt Impl.lean rows v := by
-  obtain ⟨s, hs, hsort, ha⟩ := h
-  have ha := ha.resolve_right (MeasureExtra.false_of_target hos hle)
+  obtain ⟨w, ⟨s, hs, hsort, ha⟩, hw⟩ := h
+  have ha := ha.resolve_right fun hk => MeasureExtra.false_of_target hos hle hk.1
   rw [Measure.inputs_eq_of_noHits hI fun row hr e he => hrow row (hs.mem_iff.mp hr) e he] at ha
-  exact Measure.allowedP_lean_target_of hos hle hgrp ⟨s, hs, hsort, .inl ha⟩
+  refine Measure.allowedP_lean_target_of hos hle hgrp ⟨w, ⟨s, hs, hsort, .inl ha⟩,
+    hw.imp_right (And.imp_right fun hc => ?_)⟩
+  unfold Measure.SameClass at hc ⊢
+  rwa [← Measure.keptVals_eq_of_noHits hI hrow]
 
 theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {f : WinFn} (hle : ∀ p ∈ f.reads, p.2.1 ∉ os → u.LeAt vt p)
@@ -264,8 +281,13 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
           (by simp [aggInterpreted]) hb⟩
     · rename_i ho
       simp only [ho, Bool.false_eq_true, ↓reduceIte]
-      exact .inl (h.resolve_right
-        (MeasureExtra.false_of_target hos fun p hp => hle p (List.mem_append_left _ hp)))
+      obtain ⟨w, hw, hv⟩ := h
+      exact ⟨w, .inl (hw.resolve_right fun hk =>
+        MeasureExtra.false_of_target hos (fun p hp => hle p (List.mem_append_left _ hp)) hk.1),
+        hv.imp_right (And.imp_left fun ht => ht.of_leAt (hle _ (List.mem_append_left _
+          (List.mem_append_right _ (List.mem_append_left _
+            (List.mem_append_left _ ht.mem_ctorReads))))
+          fun h => (hos.1 _ h).2.2.2.2.2 rfl))⟩
   | _ => simp only [WinFn.AllowedP] at h ⊢; exact h
 
 theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
@@ -486,7 +508,8 @@ theorem Rel.allowedI_target_of_unreached {u vt : ProfileTable} {os : List String
       · have hp : (row.group, o, c.asks o) ∈ r.reads := Rel.ctorReads_sub hc _ (by
           simp only [ctorReads, hr, hos', Option.getD_some, List.mem_map, List.mem_filter]
           exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩)
-        exact absurd (hos.2.2 _ _ _ hr hos' o ho hi _ (ProfileTable.LeAt.mem (hl _ hp hoo) hi hb)) hnb
+        exact absurd (hos.2.2 _ _ _ hr hos' o ho hi _ (ProfileTable.LeAt.mem (hl _ hp hoo)
+          (not_mem_aggInterpreted hi) hb)) hnb
   have hJ : J.LeanOff (ExtraIn u os) := ⟨fun f v => ?_, fun f v w => ?_⟩
   · exact Rel.allowedI_target_of hos hJ hl hn ((Rel.allowedI_congr hag out).mp ho)
   · by_cases hf : Functions.Ctor.un f ∈ r.ctors

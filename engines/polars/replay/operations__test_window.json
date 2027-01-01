@@ -415,12 +415,12 @@
     },
     "test_std[Float32]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: std_dev of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not ",
+      "construct": "ProducerUnsupported: std() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 3
     },
     "test_std[Float64]": {
       "outcome": "unproved",
-      "reason": "values",
+      "reason": "std(values)",
       "collects": 3
     },
     "test_std[Int32]": {
@@ -476,7 +476,7 @@
     },
     "test_window_chunked_std_17102": {
       "outcome": "unproved",
-      "reason": "B",
+      "reason": "std(B)",
       "collects": 2
     },
     "test_window_filtered_aggregation": {

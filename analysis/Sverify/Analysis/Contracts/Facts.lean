@@ -1459,8 +1459,8 @@ theorem aggCol {ms : List Measure} {grp : Relation} {k : Row} {vs : List Value}
     exact (h hs).canon
   · rw [hm] at ha; cases ha
 
-/-- `aggCol` with equality, for measures that do not select by comparison
-(`AggFn.classPick`: `MIN`, `MAX`, `QUANTILE_DISC`). -/
+/-- `aggCol` with equality, for measures that select no class
+(`AggFn.classPick`: `MIN`, `MAX`, `MODE`, `QUANTILE_DISC`). -/
 theorem aggCol_eq {ms : List Measure} {grp : Relation} {k : Row} {vs : List Value}
     (hv : Forall2 (fun m v => m.OrderAllowed grp v) ms vs) :
     ∀ i (m : Measure), ms[i]? = some m → m.fn.sorts = false → m.fn.classPick = false →

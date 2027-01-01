@@ -4,11 +4,11 @@
   "license": "MIT",
   "module": "operations__aggregation__test_aggregations",
   "summary": {
-    "agree": 261,
+    "agree": 284,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 148,
-    "unproved": 29,
+    "refused": 96,
+    "unproved": 58,
     "skipped": 815
   },
   "results": {
@@ -57,8 +57,8 @@
       "reason": "raises"
     },
     "test_agg_invalid_same_engines_behavior[False-df0-first-expr15]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df0-is_empty-expr2]": {
@@ -70,8 +70,8 @@
       "reason": "translator: Function IsEmpty"
     },
     "test_agg_invalid_same_engines_behavior[False-df0-last-expr16]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df0-max-expr7]": {
@@ -145,8 +145,7 @@
       "reason": "raises"
     },
     "test_agg_invalid_same_engines_behavior[False-df1-first-expr15]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df1-is_empty-expr2]": {
@@ -158,8 +157,7 @@
       "reason": "translator: Function IsEmpty"
     },
     "test_agg_invalid_same_engines_behavior[False-df1-last-expr16]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df1-max-expr7]": {
@@ -827,7 +825,7 @@
     },
     "test_agg_invalid_same_engines_behavior[False-df17-first-expr15]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df17-is_empty-expr2]": {
@@ -840,12 +838,12 @@
     },
     "test_agg_invalid_same_engines_behavior[False-df17-last-expr16]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df17-max-expr7]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df17-mean-expr8]": {
@@ -858,7 +856,7 @@
     },
     "test_agg_invalid_same_engines_behavior[False-df17-min-expr6]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df17-product-expr10]": {
@@ -1443,7 +1441,7 @@
     },
     "test_agg_invalid_same_engines_behavior[False-df8-mean-expr8]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: avg of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: mean() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df8-median-expr9]": {
@@ -1464,17 +1462,17 @@
     },
     "test_agg_invalid_same_engines_behavior[False-df8-std-expr12]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: std_dev of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not ",
+      "construct": "ProducerUnsupported: std() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df8-sum-expr14]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: sum of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: sum() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df8-var-expr13]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: variance of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: var() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[False-df9-all-expr1]": {
@@ -1564,108 +1562,108 @@
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-all-expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-any-expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-approx_n_unique-expr17]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-arg_max-expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-arg_min-expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-bitwise_and-expr18]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-bitwise_or-expr19]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-bitwise_xor-expr20]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-first-expr15]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-is_empty-expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-is_empty_ignore_nulls-expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-last-expr16]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-max-expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-mean-expr8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-median-expr9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-min-expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-product-expr10]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-quantile-expr11]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-std-expr12]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-sum-expr14]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df0-var-expr13]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int32, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int32>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-all-expr1]": {
@@ -1677,98 +1675,79 @@
       "reason": "fails, skips or is xfailed in Polars's own run"
     },
     "test_agg_invalid_same_engines_behavior[True-df1-approx_n_unique-expr17]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-arg_max-expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-arg_min-expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-bitwise_and-expr18]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-bitwise_or-expr19]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-bitwise_xor-expr20]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-first-expr15]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-is_empty-expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-is_empty_ignore_nulls-expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-last-expr16]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-max-expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-mean-expr8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-median-expr9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-min-expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-product-expr10]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-quantile-expr11]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-std-expr12]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-sum-expr14]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df1-var-expr13]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32}), the plan expects Struct({…: Int64}); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df10-all-expr1]": {
@@ -2382,107 +2361,107 @@
     },
     "test_agg_invalid_same_engines_behavior[True-df17-all-expr1]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-any-expr0]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-approx_n_unique-expr17]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-arg_max-expr4]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-arg_min-expr5]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-bitwise_and-expr18]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-bitwise_or-expr19]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-bitwise_xor-expr20]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-first-expr15]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-is_empty-expr2]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-is_empty_ignore_nulls-expr3]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-last-expr16]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-max-expr7]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-mean-expr8]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-median-expr9]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-min-expr6]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-product-expr10]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-quantile-expr11]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-std-expr12]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-sum-expr14]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df17-var-expr13]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_agg_invalid_same_engines_behavior[True-df2-all-expr1]": {
@@ -3431,18 +3410,18 @@
       "reason": "translator: Agg First of an input that may hold NULL"
     },
     "test_approx_quantile_orders_like_sort[s0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Categorical), the plan expects List(String); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is large_list<item: dictionary<values=large_string, indices=uint32, order",
       "collects": 7
     },
     "test_approx_quantile_orders_like_sort[s1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Enum(categories=[…, …, …])), the plan expects List(String); run it with engine=… (see the open coverage issue",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is large_list<item: dictionary<values=large_string, indices=uint8, ordere",
       "collects": 7
     },
     "test_approx_quantile_orders_like_sort[s2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Null), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is large_list<item: null>, the plan expects list<item: int64>: refused be",
       "collects": 6
     },
     "test_approx_quantile_orders_like_sort[s3]": {
@@ -3450,13 +3429,13 @@
       "collects": 7
     },
     "test_approx_quantile_orders_like_sort[s4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(List(Categorical)), the plan expects List(List(String)); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is large_list<item: large_list<item: dictionary<values=large_string, indi",
       "collects": 7
     },
     "test_approx_quantile_orders_like_sort[s5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Array(Int64, shape=(N,))), the plan expects List(List(Int64)); run it with engine=… (see the open coverage is",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is large_list<item: fixed_size_list<item: int64>[N]>, the plan expects li",
       "collects": 7
     },
     "test_approx_quantile_orders_like_sort[s6]": {
@@ -3544,8 +3523,7 @@
       "reason": "collects nothing"
     },
     "test_binary_op_agg_context_no_simplify_expr_12423": {
-      "outcome": "refused",
-      "construct": "run: multiply of Int8 and Int8; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_boolean_aggs": {
@@ -3564,7 +3542,7 @@
     },
     "test_duration_aggs": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, time_difference, is not supported unless it is the time between two timestamps; select a number of",
       "collects": 6
     },
     "test_duration_function_literal": {
@@ -3646,8 +3624,8 @@
       "reason": "translator: Agg FirstNonNull"
     },
     "test_first_last_nested[dtype2-first_value2-last_value2-False-False]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int16, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int16>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_first_last_nested[dtype2-first_value2-last_value2-False-True]": {
@@ -3700,12 +3678,12 @@
     },
     "test_group_by_single_value_var_std_30712[Float32-Float32-values1-expected1]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: variance of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: var() of a float32, FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify has no single-precision arithmeti",
       "collects": 2
     },
     "test_group_by_single_value_var_std_30712[Float64-Float64-values0-expected0]": {
       "outcome": "unproved",
-      "reason": "x",
+      "reason": "var(x) or std(x)",
       "collects": 2
     },
     "test_group_by_single_value_var_std_30712[Int64-Float64-values2-expected2]": {
@@ -4342,8 +4320,7 @@
       "collects": 8
     },
     "test_multi_arg_structify_15834": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32, …: Float64}), the plan expects Struct({…: Int64, …: Float64}); run it with engine=… (see the ope",
+      "outcome": "agree",
       "collects": 2
     },
     "test_multi_quantile_group_by_unsupported_26956": {
@@ -4352,7 +4329,7 @@
     },
     "test_nan_inf_aggregation": {
       "outcome": "unproved",
-      "reason": "value",
+      "reason": "data: N row(s) of polars_input_0 violate (_.value >= -1e+N): refused before the run",
       "collects": 1
     },
     "test_nan_min_max_extension": {
@@ -5133,7 +5110,7 @@
     },
     "test_sum_empty_and_null_set": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: sum of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: sum() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 2
     },
     "test_sum_inf_not_nan_25849": {

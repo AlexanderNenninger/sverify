@@ -1146,7 +1146,7 @@ theorem EnvMem.measures_all {env : List AVal} {fs : List Fact} {grp : Relation}
   · obtain ⟨s, hp, hsorts, hpick⟩ := hr.eval
     simp only [hm, hb, Option.map_some, Option.getD_some]
     by_cases hs : m.fn.sorts = true
-    · rw [hsorts hs]
+    · refine AVal.mem_of_canonV_eq (hsorts hs).canon ?_
       exact Measure.abs_sound (grp := s) (fun y hy => hall y (hp.mem_iff.mp hy)) m nonEmpty
         (fun hg hs => hne hg (List.eq_nil_of_length_eq_zero (by rw [← hp.length_eq, hs]; rfl))) rows
         (fun n hn => hp.length_eq ▸ hrows n hn)
@@ -1279,8 +1279,7 @@ theorem Rel.ratioPart_sound_allSzWith {cat : Catalog} (hcat : cat.WF) {A : Strin
         (fun k m sort fr hk hpick => ?_) fun y hy => ?_
       · rcases hvs.getElem? k with ⟨f, v, hf, hv, hfv⟩ | ⟨hf, -⟩
         · rw [hk] at hf; cases hf
-          simp only [WinFn.Allowed, hpick, Bool.false_eq_true, ite_false] at hfv
-          rw [hv, hfv]
+          rw [hv, (Measure.picks_of_not_classPick hpick).mp hfv]
         · rw [hk] at hf; cases hf
       · have hy' := hp.mem_iff.mp (hin y (mem_frame_sides hy))
         exact ⟨aeval_sound_allSzWith hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi y hy',

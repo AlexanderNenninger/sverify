@@ -110,23 +110,23 @@ cd python && uv run python -m sverify_dev.slt --jobs 2
 ```
 
 <!-- slt:start -->
-Totals over 49226 queries of DuckDB's tests: 15276 agree, 28 disagree, 20862 refused, 13060 skipped (1236 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
+Totals over 49226 queries of DuckDB's tests: 15294 agree, 28 disagree, 20842 refused, 13062 skipped (1236 files skipped whole). The fuzzer's ledgers (`fuzz/*`) hold 75299 generated queries: 75299 agree, 0 disagree.
 
 | Area | Agree | Eval only | Disagree | Disagree side | Refused | Skipped | Files skipped | Refused by |
 |---|---:|---:|---:|---|---:|---:|---:|---|
-| [aggregate](../replay/aggregate.json) | 944 | 8 | 2 | engine 1, lean 1 | 1429 | 940 | 17 | lift 1336, checker 79 |
+| [aggregate](../replay/aggregate.json) | 951 | 6 | 2 | engine 1, lean 1 | 1422 | 940 | 17 | lift 1336, checker 72 |
 | [alter](../replay/alter.json) | 138 | 39 | 0 |  | 41 | 129 | 2 | lift 25, tables 16 |
 | [attach](../replay/attach.json) | 9 | 0 | 0 |  | 181 | 113 | 18 | lift 114, tables 67 |
-| [binder](../replay/binder.json) | 79 | 0 | 0 |  | 127 | 105 | 3 | lift 126, checker 1 |
-| [cast](../replay/cast.json) | 72 | 4 | 1 | both 1 | 1077 | 172 | 2 | lift 674, checker 385 |
-| [catalog](../replay/catalog.json) | 115 | 0 | 0 |  | 549 | 763 | 4 | lift 538, tables 11 |
+| [binder](../replay/binder.json) | 80 | 0 | 0 |  | 126 | 105 | 3 | lift 126 |
+| [cast](../replay/cast.json) | 72 | 3 | 1 | both 1 | 1077 | 172 | 2 | lift 674, checker 385 |
+| [catalog](../replay/catalog.json) | 117 | 0 | 0 |  | 547 | 763 | 4 | lift 536, tables 11 |
 | [collate](../replay/collate.json) | 6 | 0 | 0 |  | 32 | 273 | 9 | lift 31, checker 1 |
 | [conjunction](../replay/conjunction.json) | 21 | 0 | 0 |  | 0 | 0 | 0 |  |
 | [connect](../replay/connect.json) | 0 | 0 | 0 |  | 2 | 0 | 5 | lift 1, tables 1 |
 | [constraints](../replay/constraints.json) | 55 | 1 | 0 |  | 5 | 28 | 0 | lift 5 |
 | [copy](../replay/copy.json) | 39 | 0 | 0 |  | 1118 | 888 | 396 | lift 1113, tables 5 |
 | [copy_database](../replay/copy_database.json) | 3 | 0 | 0 |  | 27 | 9 | 0 | lift 23, tables 4 |
-| [create](../replay/create.json) | 18 | 0 | 0 |  | 9 | 2 | 2 | lift 8, tables 1 |
+| [create](../replay/create.json) | 20 | 0 | 0 |  | 7 | 2 | 2 | lift 6, tables 1 |
 | [cte](../replay/cte.json) | 174 | 0 | 0 |  | 402 | 160 | 14 | lift 402 |
 | [delete](../replay/delete.json) | 83 | 0 | 0 |  | 4 | 30 | 3 | lift 4 |
 | [detailed_profiler](../replay/detailed_profiler.json) | 4 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
@@ -134,7 +134,7 @@ Totals over 49226 queries of DuckDB's tests: 15276 agree, 28 disagree, 20862 ref
 | [execution](../replay/execution.json) | 13 | 0 | 0 |  | 11 | 0 | 0 | lift 11 |
 | [explain](../replay/explain.json) | 3 | 0 | 0 |  | 3 | 5 | 0 | lift 3 |
 | [export](../replay/export.json) | 4 | 2 | 0 |  | 11 | 49 | 11 | lift 8, tables 3 |
-| [extensions](../replay/extensions.json) | 0 | 0 | 0 |  | 408 | 12 | 9 | lift 408 |
+| [extensions](../replay/extensions.json) | 0 | 0 | 0 |  | 406 | 14 | 9 | lift 406 |
 | [filter](../replay/filter.json) | 125 | 0 | 0 |  | 86 | 57 | 5 | lift 48, tables 28 |
 | [function](../replay/function.json) | 1 | 0 | 0 |  | 4 | 0 | 0 | lift 4 |
 | [function/array](../replay/function__array.json) | 13 | 0 | 0 |  | 77 | 11 | 0 | lift 75, checker 1 |
@@ -177,7 +177,7 @@ Totals over 49226 queries of DuckDB's tests: 15276 agree, 28 disagree, 20862 ref
 | [optimizer](../replay/optimizer.json) | 716 | 0 | 1 | engine 1 | 575 | 183 | 20 | lift 429, tables 140 |
 | [order](../replay/order.json) | 562 | 0 | 0 |  | 67 | 100 | 3 | lift 62, tables 3 |
 | [ordinality](../replay/ordinality.json) | 0 | 0 | 0 |  | 6 | 0 | 1 | lift 6 |
-| [overflow](../replay/overflow.json) | 126 | 0 | 1 | lean 1 | 15 | 10 | 0 | lift 10, checker 5 |
+| [overflow](../replay/overflow.json) | 127 | 1 | 1 | lean 1 | 14 | 10 | 0 | lift 10, checker 4 |
 | [parallelism](../replay/parallelism.json) | 833 | 0 | 0 |  | 16 | 2 | 6 | lift 12, checker 4 |
 | [parser](../replay/parser.json) | 249 | 0 | 0 |  | 325 | 377 | 3 | lift 287, checker 36 |
 | [peg_parser](../replay/peg_parser.json) | 50 | 0 | 0 |  | 36 | 55 | 60 | lift 36 |
@@ -193,7 +193,7 @@ Totals over 49226 queries of DuckDB's tests: 15276 agree, 28 disagree, 20862 ref
 | [secrets](../replay/secrets.json) | 0 | 0 | 0 |  | 49 | 14 | 4 | lift 49 |
 | [select](../replay/select.json) | 16 | 0 | 0 |  | 32 | 21 | 0 | lift 32 |
 | [serialization](../replay/serialization.json) | 13 | 0 | 0 |  | 13 | 0 | 1 | lift 12, tables 1 |
-| [setops](../replay/setops.json) | 96 | 0 | 0 |  | 25 | 173 | 0 | lift 24, checker 1 |
+| [setops](../replay/setops.json) | 97 | 0 | 0 |  | 24 | 173 | 0 | lift 24 |
 | [settings](../replay/settings.json) | 611 | 0 | 0 |  | 167 | 91 | 8 | lift 167 |
 | [show_select](../replay/show_select.json) | 1 | 0 | 0 |  | 30 | 0 | 1 | lift 27, tables 2 |
 | [sql_export](../replay/sql_export.json) | 233 | 3 | 0 |  | 521 | 1322 | 9 | lift 511, tables 8 |
@@ -213,19 +213,19 @@ Totals over 49226 queries of DuckDB's tests: 15276 agree, 28 disagree, 20862 ref
 | [types/bit](../replay/types__bit.json) | 0 | 0 | 0 |  | 85 | 59 | 0 | lift 68, tables 17 |
 | [types/blob](../replay/types__blob.json) | 0 | 0 | 0 |  | 46 | 5 | 0 | checker 25, lift 16 |
 | [types/date](../replay/types__date.json) | 59 | 0 | 0 |  | 144 | 6 | 0 | lift 125, checker 15 |
-| [types/decimal](../replay/types__decimal.json) | 1814 | 1 | 0 |  | 323 | 16 | 0 | lift 238, checker 85 |
+| [types/decimal](../replay/types__decimal.json) | 1817 | 1 | 0 |  | 320 | 16 | 0 | lift 238, checker 82 |
 | [types/enum](../replay/types__enum.json) | 0 | 0 | 0 |  | 3 | 201 | 1 | lift 2, tables 1 |
 | [types/float](../replay/types__float.json) | 344 | 0 | 12 | both 12 | 196 | 65 | 0 | lift 166, checker 30 |
 | [types/geo](../replay/types__geo.json) | 0 | 0 | 0 |  | 263 | 141 | 7 | lift 137, tables 126 |
 | [types/hugeint](../replay/types__hugeint.json) | 3 | 0 | 0 |  | 205 | 132 | 0 | lift 205 |
-| [types/interval](../replay/types__interval.json) | 56 | 0 | 0 |  | 220 | 74 | 0 | lift 211, checker 9 |
-| [types/list](../replay/types__list.json) | 274 | 22 | 0 |  | 235 | 41 | 0 | lift 228, tables 4 |
+| [types/interval](../replay/types__interval.json) | 56 | 0 | 0 |  | 220 | 74 | 0 | lift 212, checker 8 |
+| [types/list](../replay/types__list.json) | 275 | 22 | 0 |  | 234 | 41 | 0 | lift 228, tables 4 |
 | [types/map](../replay/types__map.json) | 0 | 0 | 0 |  | 40 | 1 | 0 | lift 39, tables 1 |
 | [types/nested](../replay/types__nested.json) | 124 | 9 | 1 | both 1 | 590 | 175 | 5 | lift 532, checker 35 |
 | [types/null](../replay/types__null.json) | 6 | 1 | 0 |  | 2 | 21 | 0 | lift 2 |
 | [types/numeric](../replay/types__numeric.json) | 67 | 0 | 0 |  | 314 | 37 | 0 | lift 252, tables 54 |
 | [types/string](../replay/types__string.json) | 7 | 0 | 0 |  | 1 | 0 | 0 | lift 1 |
-| [types/struct](../replay/types__struct.json) | 62 | 57 | 0 |  | 602 | 98 | 7 | lift 587, tables 12 |
+| [types/struct](../replay/types__struct.json) | 62 | 51 | 0 |  | 602 | 98 | 7 | lift 587, tables 12 |
 | [types/time](../replay/types__time.json) | 11 | 0 | 0 |  | 98 | 42 | 3 | lift 81, tables 11 |
 | [types/timestamp](../replay/types__timestamp.json) | 37 | 0 | 0 |  | 275 | 35 | 6 | lift 215, tables 34 |
 | [types/type](../replay/types__type.json) | 0 | 0 | 0 |  | 0 | 6 | 0 |  |

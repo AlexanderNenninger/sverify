@@ -1,0 +1,19 @@
+{
+  "id": "F655.D",
+  "date": "2027-01-01",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "`MODE` joins D45: the reference allows the value it picks, another of the measure's values in that value's class, or the class's canonical value, grouped and over a window frame. Spark always gives the canonical value, and DuckDB and Polars do for some types. Rel.eval does not change; a `MODE` over doubles keeps its certificate at the class level only.",
+  "issues": [
+    6583
+  ],
+  "prs": [
+    6994
+  ],
+  "amends": [
+    "D45"
+  ],
+  "source": "fable-ruling-655-6545-agg-nulls-may-be-described-for-the-own-verdict-as-tested-and-the-core-should-say-what-keep-computes.md",
+  "note": "Amendments D (D1-D3, D7) and E (E1-E5) of ruling 655. D45 is the maintainer's decision, so this amendment was put to the maintainer, who may reverse it. Reversing it alone would need F655's class case, which covers `first` and `last`, extended to `mode`."
+}

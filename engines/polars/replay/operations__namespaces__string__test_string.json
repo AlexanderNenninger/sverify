@@ -799,7 +799,7 @@
     },
     "test_str_to_lowercase": {
       "outcome": "unproved",
-      "reason": "data: N row(s) of polars_input_0 violate (~_[…].re_search(…)): refused before the run. The precondition was inferred from … (text the engines……[İΣ\\u1c89\\ua7cb-\\",
+      "reason": "data: N row(s) of polars_input_0 violate _[…].isnull() | (~_[…].re_search(…)): refused before the run. The precondition was inferred from … (text the engines………",
       "collects": 2
     },
     "test_str_to_uppercase": {

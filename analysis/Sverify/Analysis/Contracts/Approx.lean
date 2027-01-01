@@ -126,8 +126,12 @@ theorem Measure.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List
     (m : Measure) (nonEmpty : Bool) (hne : nonEmpty = true → grp ≠ []) (rows : Option Nat)
     (hrows : ∀ n, rows = some n → grp.length ≤ n) {v : Value}
     (hv : m.AllowedP t Impl.lean grp v) : (m.absA env fs nonEmpty rows true).Mem v := by
-  obtain ⟨s, hp, hsort, hf⟩ := hv
-  have hf := (hf.resolve_right (ht.noMeasureExtra _ _ _)).resolve_right (ht.noAggExtra _ _ _)
+  suffices hs : ∀ w, m.PickP t Impl.lean grp w → (m.absA env fs nonEmpty rows true).Mem w from
+    let ⟨_, hw, he⟩ := hv.canon
+    AVal.mem_of_canonV_eq he (hs _ hw)
+  clear hv v
+  intro v ⟨s, hp, hsort, hf⟩
+  have hf := (hf.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1).resolve_right (ht.noAggExtra _ _ _)
   have halls : ∀ y ∈ s, EnvMem env y ∧ FactsHold fs y := fun y hy => hall y (hp.mem_iff.mp hy)
   have hnes : nonEmpty = true → s ≠ [] := fun hg h0 =>
     hne hg (List.eq_nil_of_length_eq_zero (by rw [← hp.length_eq, h0]; rfl))
@@ -215,8 +219,12 @@ took. -/
 theorem Measure.allowedP_canon {t : ProfileTable} (ht : t.Approx) {m : Measure} {grp : Relation}
     {v : Value} (hfn : m.fn = .min ∨ m.fn = .max ∨ m.fn = .iavg) (hv : m.AllowedP t Impl.lean grp v) :
     v.canonV = (m.eval grp).canonV := by
-  obtain ⟨s, hp, -, hf⟩ := hv
-  have hf := (hf.resolve_right (ht.noMeasureExtra _ _ _)).resolve_right (ht.noAggExtra _ _ _)
+  suffices hs : ∀ w, m.PickP t Impl.lean grp w → w.canonV = (m.eval grp).canonV from
+    let ⟨_, hw, he⟩ := hv.canon
+    he.trans (hs _ hw)
+  clear hv v
+  intro v ⟨s, hp, _, hf⟩
+  have hf := (hf.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1).resolve_right (ht.noAggExtra _ _ _)
   have ho : m.orderFree = true := by
     rcases hfn with h | h | h <;> simp [Measure.orderFree, AggFn.orderFree, AggFn.decomposable, h]
   have hs : m.fn.sorts = false := by rcases hfn with h | h | h <;> simp [AggFn.sorts, h]
@@ -412,8 +420,8 @@ the table does not interpret them, and they do not depend on the order it took. 
 theorem Measure.allowedP_sumCount {t : ProfileTable} (ht : t.Approx) {m : Measure} {grp : Relation}
     {v : Value} (hfn : m.fn = .sum ∨ m.fn = .count) (hv : m.AllowedP t Impl.lean grp v) :
     v = m.eval grp := by
-  obtain ⟨s, hp, -, hf⟩ := hv
-  have hf := (hf.resolve_right (ht.noMeasureExtra _ _ _)).resolve_right (ht.noAggExtra _ _ _)
+  obtain ⟨s, hp, -, hf⟩ := hv.pick fun ⟨⟨_, h⟩, _⟩ => by rcases hfn with h' | h' <;> simp [h'] at h
+  have hf := (hf.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1).resolve_right (ht.noAggExtra _ _ _)
   have ho : m.orderFree = true := by
     rcases hfn with h | h <;> simp [Measure.orderFree, AggFn.orderFree, AggFn.decomposable, h]
   have hs : m.fn.sorts = false := by rcases hfn with h | h <;> simp [AggFn.sorts, h]
@@ -549,19 +557,12 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
         · exact Measure.absA_sound_approx ht hallf m _ (fun h => Frame.rows_ne_nil h) rows hfr h
         · exact absurd hf hs
       · simp only [ho, Bool.false_eq_true, ite_false, WinFn.Allowed] at h
-        replace h := h.resolve_right (ht.noMeasureExtra _ _ _)
+        obtain ⟨w, hw, hv⟩ := h
+        replace hw := hw.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1
+        refine AVal.mem_of_canonV_eq (v := v) (w := w) (hv.elim (· ▸ rfl) (·.2.1)) ?_
         refine Measure.absA_of_abs hs ?_
-        have hm := Measure.abs_sound hallf m fr.holdsSelf (fun h => Frame.rows_ne_nil h) rows hfr
-        by_cases hc : m.fn.classPick = true
-        · simp only [hc, ite_true] at h
-          have hsf : m.fn.sorts = false := by
-            revert hc; cases m.fn <;> simp [AggFn.classPick, AggFn.sorts]
-          rw [Measure.eval_eq hsf] at hm
-          rcases h with h | ⟨_, hcv, _⟩
-          · rw [h]; exact hm
-          · exact AVal.mem_of_canonV_eq hcv hm
-        · simp only [hc, Bool.false_eq_true, ite_false] at h
-          rw [h]; exact hm
+        exact AVal.mem_of_canonV_eq (Measure.Picks.canon hw)
+          (Measure.abs_sound hallf m fr.holdsSelf (fun h => Frame.rows_ne_nil h) rows hfr)
   | _ =>
     simp only [WinFn.absA, WinFn.AllowedP] at h ⊢
     rw [h]

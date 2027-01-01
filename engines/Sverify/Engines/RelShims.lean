@@ -76,8 +76,8 @@ theorem forall2_of_map_left {α β γ : Type} {R : β → γ → Prop} {f : α �
 
 theorem Measure.AllowedP.of_writeSorts (hu : u.SortsRef) {I : Impl} {m : Measure}
     {rows : Relation} {v : Value} (h : m.writeSorts.AllowedP u I rows v) : m.AllowedP u I rows v := by
-  obtain ⟨s, hs, hsort, hf⟩ := h
-  refine ⟨s, hs, fun hm => ?_, hf⟩
+  obtain ⟨w, ⟨s, hs, hsort, hf⟩, hw⟩ := h
+  refine ⟨w, ⟨s, hs, fun hm => ?_, hf⟩, hw⟩
   have := (NullsSortedP.of_sortsRef hu).mp (hsort hm)
   rw [Measure.sort_writeSorts, sortLe_written] at this
   exact (NullsSortedP.of_sortsRef hu).mpr this
@@ -108,9 +108,10 @@ theorem WinFn.AllowedP.of_writeSorts (hu : u.SortsRef) {pb : List Row} {x : Row}
       exact h.imp (Measure.AllowedP.of_writeSorts hu) id
     · rename_i hf
       simp only [hf, Bool.false_eq_true, ↓reduceIte] at h
-      exact h.imp (fun h => by
-        rwa [Measure.fn_writeSorts, Measure.inputs_writeSorts, Measure.eval_writeSorts] at h)
-        fun h => h
+      obtain ⟨w, hw, hv⟩ := h
+      refine ⟨w, hw.imp (fun h => ?_) fun h => h, hv⟩
+      unfold Measure.Picks at h ⊢
+      rwa [Measure.fn_writeSorts, Measure.inputs_writeSorts, Measure.eval_writeSorts] at h
   | _ => exact h
 
 theorem windowRowsP.of_writeSorts (hu : u.SortsRef) {part : List Nat} {fns : List WinFn} :

@@ -174,15 +174,13 @@ theorem builtinEntries_honoursNulls :
 
 -- Ruling 295 W (#2697): where an engine's model allows any value at every call of a group
 -- (`ProfileTable.anyValueReads`). The list only shrinks: each entry goes when a proof needs
--- its option's scope narrowed. `agg.first` is `first` and `last`, split from
--- `agg.pick` (D78), with the same `tie_pick` rows.
+-- its option's scope narrowed.
 #guard letI := Boxes.Ambient.none; builtinEntries.map (fun e => (e.engine.name, e.engine.table.anyValueReads)) ==
   [("duckdb", [("int.shift", "shift_range"),
       ("cast.num", "float_to_int"),
-      ("str.case", "char_set"), ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
+      ("str.case", "char_set")]),
    ("polars", [("int.shift", "shift_range"), ("dec.arith", "decimal_rescale"),
-      ("fp.div", "rounding"), ("fp.round", "rounding"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set"),
-      ("agg.pick", "tie_pick"), ("agg.first", "tie_pick")]),
+      ("fp.div", "rounding"), ("fp.round", "rounding"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set")]),
    ("spark", [("fp.floor", "float_to_int"), ("cast.dec", "decimal_rescale"), ("str.case", "char_set")])]
 
 
