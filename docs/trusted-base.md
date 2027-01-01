@@ -426,7 +426,10 @@ Sverify's words claim no more than these theorems give
     ties isn't covered: the check sums the frames of one order, and another
     order gives others. Its check, and what rests on it, an issue marked
     `rests_on` included, stand on the run's own guard, or the engine's error,
-    and on tests. `assumed_check.tested_because` says so and names the remedy.
+    and on tests. The check and the result are two statements that read the tied
+    rows in one order, which holds only while the input doesn't change between
+    them. `assumed_check.tested_because` says why the check is tested and names
+    the remedy.
   - A `SUM(DISTINCT x)` of anything but a decimal isn't covered either
     (`Rel.sumCoveredIn`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the

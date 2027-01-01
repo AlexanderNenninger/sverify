@@ -1091,6 +1091,10 @@ class Report:
     statement of its own on any runner (`assumed_check.standalone`: the plan is
     well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the
     checker gives no answer, as an older one does."""
+    _assumed_evidence: dict[str, Any] | None = field(default=None, repr=False)
+    """What a pass of the assumed check proves: `covered`, whether a theorem covers each
+    assumed issue, and `tested_because`, why not. None without a check, or where the checker
+    or the document didn't say."""
     _assumed_moved: list[tuple[str, str, tuple[str, ...]]] = field(default_factory=list, repr=False)
     """Under an engine's own verdict, the assumed issues whose check reads rows that the
     engine may choose otherwise in each statement, by the checker's kind and expression,
