@@ -7,9 +7,9 @@
     "agree": 0,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 6,
+    "refused": 7,
     "unproved": 0,
-    "skipped": 154
+    "skipped": 153
   },
   "results": {
     "test_list_add_alignment": {
@@ -194,8 +194,9 @@
       "reason": "collects nothing"
     },
     "test_list_arithmetic_same_size[expected0-<lambda>-column_names0]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (a, nested): give the rows as mappings from column name to value"
+      "outcome": "refused",
+      "construct": "run: refused on polars: list_concat runs on duckdb only: run it with engine=… (polars does not run it yet; see the open coverage issues, ",
+      "collects": 1
     },
     "test_list_arithmetic_same_size[expected1-<lambda>-column_names1]": {
       "outcome": "skipped",
