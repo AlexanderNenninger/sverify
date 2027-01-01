@@ -56,6 +56,10 @@ engine may skip a value that the result doesn't need.
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.
 
+A transform also takes a table of your own Ibis connection. The query then runs in
+that database, which the proof covers only as far as it computes like the portable
+semantics. SQLite isn't supported for now.
+
 A call that names no engine runs on the engine the environment variable
 `SVERIFY_ENGINE` names, or else on the only engine installed that runs plans.
 With DuckDB and Polars both installed, as the `polars` extra installs them, and
