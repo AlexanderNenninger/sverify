@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -434,7 +434,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>The examples on this page run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<p>The examples run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
@@ -574,7 +574,7 @@ main section.level2 {
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co"># paid:</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co"># ...</span></span></code></pre></div>
 <p>You choose the engine at refresh time: <code>"duckdb"</code> (in memory), <code>"polars"</code>, <code>"spark"</code> or a Spark session. A call that names none runs on the one local engine installed, and raises where DuckDB and Polars are both installed until you pass <code>engine=</code> or set <code>SVERIFY_ENGINE</code>. The nodes keep their state while the process runs, and a stored node’s table is its durable state.</p>
-<p>For a job that refreshes every minute, log <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary()</a>, one line per node. <code>str()</code> keeps the full report. A node’s entry is in full when its refresh did something notable: its first refresh, a source recomputed for want of a change feed, a schema change, or a sink overwriting its table. A failed precondition raises, and its message counts the rows that failed and names what they broke; the exception’s <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> holds up to ten examples of them. A failed postcondition reports its condition and a count only:</p>
+<p>For a job that refreshes every minute, log <a href="../reference/cli.summary.html#sverify.cli.summary" class="gdls-link gdls-code">summary()</a>, one line per node. <code>str()</code> keeps the full report. A node’s entry is in full when its refresh did something notable: its first refresh, a source recomputed for lack of a change feed, a schema change, or a sink overwriting its table. A failed precondition raises, and its message counts the rows that failed and names what they broke; the exception’s <a href="../reference/io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> holds up to ten examples of them. A failed postcondition reports its condition and a count only:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>customers.<span class="bu">apply</span>(Changes(inserts<span class="op">=</span>[(<span class="st">"dan"</span>, <span class="st">"Oslo"</span>)]))</span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(c.refresh().summary())</span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="co"># cities: changes from orders v1, customers v1→v2 (change feed)</span></span></code></pre></div>

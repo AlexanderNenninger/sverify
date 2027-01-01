@@ -183,6 +183,15 @@ refused
 Why the model was not checked at all.
 
 
+## `ModelResult.cause`
+
+``` python
+cause
+```
+
+The unique id of the refused model this one's refusal comes from, through any number of models between them; None where the reason is the model's own.
+
+
 ## `ModelResult.enforced`
 
 ``` python

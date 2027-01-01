@@ -13,6 +13,7 @@ engines.Lifted(
     differences=(),
     context=None,
     partial_sums=dict(),
+    typed_lists=frozenset()
 )
 ```
 
@@ -37,3 +38,6 @@ The Ibis types of `sverify_context`'s columns where the plan reads it (D80): the
 
 `partial_sums: Mapping[str, tuple[tuple[str, str, str], …]] = dict()`  
 The partial sums the plan states (`Surface.partial_sums`), by the width they raise past (`64 bits`, `38 digits`): the aggregate's name, the engine and the fact, by which a report names their issue (ruling 400).
+
+`typed_lists: frozenset[str] = frozenset()`  
+The list columns whose type the query gives, as `CAST([n] AS INTEGER[])` does, though the plan may not show it. The report gives any other computed list as a list of BIGINTs, and so for every column of a lift that leaves this out (ruling 675).

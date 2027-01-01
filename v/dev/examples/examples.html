@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -542,7 +542,7 @@ main section.level2 {
 <span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
 <span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="co"># 1 row(s) of orders violate (_.qty != 0): refused before the run</span></span></code></pre></div>
 <p>The other fix is a rewrite under which no row needs the precondition. Put <code>t.filter(t.qty != 0)</code> before the division, or use a <code>CASE</code>. With <code>on_inferred="warn"</code> or <code>"ignore"</code>, sverify assumes the inferred preconditions and checks them on the data, as it does declared ones.</p>
-<p>A guard before the operation in the same <code>AND</code> or <code>OR</code> counts too: sverify’s frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE, so <code>(qty != 0) &amp; (total // qty &gt; 1)</code> is proved without the precondition, as is a guard on the division itself, <code>ibis.cases((_.qty != 0, _.total // _.qty)) &gt; 1</code>. <code>semantics="duckdb"</code> evaluates both operands, and the guard no longer counts (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>).</p>
+<p>A guard before the operation in the same <code>AND</code> or <code>OR</code> counts too. Sverify’s frontends read <code>p AND q</code> so that <code>q</code> runs only where <code>p</code> is not FALSE. <code>(qty != 0) &amp; (total // qty &gt; 1)</code> is therefore proved without the precondition, as is a guard on the division itself, <code>ibis.cases((_.qty != 0, _.total // _.qty)) &gt; 1</code>. <code>semantics="duckdb"</code> evaluates both operands, and the guard no longer counts (<a href="../semantics/portable-semantics.html#null">errors under <code>AND</code> and <code>OR</code></a>).</p>
 </section>
 <section id="4-the-same-plan-on-polars-by-a-route" class="level1">
 <h1>4. The same plan on Polars, by a route</h1>
@@ -582,7 +582,7 @@ main section.level2 {
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(tight.details())</span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="co"># lenses: equivalent(floats=within(abs=1e-12)); the plan's bound on its doubles is 1.2e-10; NOT met: no engine meets the tolerance</span></span>
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="co">#   on duckdb: agg.fsum's sum_order: mean_x is within abs=1.11578e-10 of the portable profile's value, and the postcondition asks within(abs=1e-12): state sv.equivalent(floats=sv.within(abs=2e-10)) or looser in ensures, ...</span></span></code></pre></div>
-<p><code>floats="exact"</code> asks for the same bits, and the report lists the engines that give them on its <code>lenses:</code> line: for this mean, none.</p>
+<p><code>floats="exact"</code> asks for the same bits, and the report lists the engines that give them on its <code>lenses:</code> line. For this mean there are none.</p>
 <p>Three helpers state what a postcondition observes:</p>
 <ul>
 <li><code>sv.equivalent(rows=..., floats=..., ...)</code> in <code>ensures</code> names the lenses. Rows are a multiset unless it says <code>rows="sequence"</code>. Doubles are the same bits unless it gives a tolerance or <code>floats="plan"</code>. Every component left out is exact. Without <code>sv.equivalent</code>, <code>ensures</code> observes rows as a multiset and doubles within the plan’s bound.</li>
@@ -629,7 +629,7 @@ main section.level2 {
 </section>
 <section id="7-a-plan-checked-under-duckdbs-profile" class="level1">
 <h1>7. A plan checked under DuckDB’s profile</h1>
-<p><code>semantics="duckdb"</code> checks a plan under what DuckDB does, from its <a href="../ledgers/duckdb-facts.html">characterization</a>. A route to Polars then runs the checker’s transfer check, proved in <a href="../design/proved-theorems.html">proved-theorems.md</a>. The transfer check takes the proof across only where Polars’s choices are within DuckDB’s on every option the plan reads. Where they are not, it names the options and facts.</p>
+<p><code>semantics="duckdb"</code> checks a plan under what DuckDB does, from its <a href="../ledgers/duckdb-facts.html">characterization</a>. A route to Polars then runs the checker’s transfer check, proved in <a href="../design/proved-theorems.html">proved-theorems.md</a>. A proof passes the transfer check only where Polars’s choices are within DuckDB’s on every option the plan reads. Where they are not, the check names the options and facts.</p>
 <p>For example, <code>ROUND(x)</code> of a double reads the <code>rounding</code> option. DuckDB rounds halves away from zero (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json">duckdb-R15-round</a>), and Polars rounds them to even (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json">polars-round</a>). So a rounded column fails the transfer check:</p>
 <div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>t <span class="op">=</span> con.table(<span class="st">"orders"</span>)</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>rounded <span class="op">=</span> sv.verify(t.select(<span class="st">"id"</span>, r<span class="op">=</span>(t.total <span class="op">/</span> <span class="dv">3</span>).<span class="bu">round</span>()), semantics<span class="op">=</span><span class="st">"duckdb"</span>)</span>
@@ -654,7 +654,7 @@ main section.level2 {
 <span id="cb10-21"><a href="#cb10-21" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> RouteError <span class="im">as</span> e:</span>
 <span id="cb10-22"><a href="#cb10-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
 <span id="cb10-23"><a href="#cb10-23" aria-hidden="true" tabindex="-1"></a><span class="co"># refused on polars: verify with semantics='portable' to run on polars...</span></span></code></pre></div>
-<p>The transfer check fails on the comparison’s zero and the division’s options. A re-check would prove the plan again under Polars’s profile, and the checker cannot do that yet. So the refusal names the portable semantics as the way: verified under it, the plan runs on Polars with the shim of step 4. <a href="../design/engine-profiles.html">engine-profiles.md</a> describes the profiles. <code>substrait-check --dependencies</code> lists a plan’s options with each profile’s choice.</p>
+<p>The transfer check fails on the comparison’s zero and the division’s options. A re-check would prove the plan again under Polars’s profile, and the checker cannot do that yet. So the refusal tells you to verify under the portable semantics. A plan verified under it runs on Polars with the shim of step 4. <a href="../design/engine-profiles.html">engine-profiles.md</a> describes the profiles. <code>substrait-check --dependencies</code> lists a plan’s options with each profile’s choice.</p>
 </section>
 <section id="8-substraits-own-semantics" class="level1">
 <h1>8. Substrait’s own semantics</h1>
@@ -695,7 +695,7 @@ main section.level2 {
 </section>
 <section id="10-a-proved-plan-for-any-substrait-consumer" class="level1">
 <h1>10. A proved plan for any Substrait consumer</h1>
-<p><code>report.to_substrait()</code> returns the plan the checker proved, written for any conforming consumer of Substrait 0.106. Each call in the plan names its YAML’s URN, its compound name and its output type. Each option the proof depends on is pinned at the portable profile’s behaviour. The contract travels with the plan, and <code>sv.Report.from_substrait</code> proves it again. No theorem says the written plan is the proved one, so this second proof, from the plan as written, is the check (<a href="../design/trusted-base.html">what is trusted</a>; <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a> tracks the gap):</p>
+<p><code>report.to_substrait()</code> returns the plan the checker proved, written for any conforming consumer of Substrait 0.106. Each call in the plan names its YAML’s URN, its compound name and its output type. Each option the proof depends on is pinned at the portable profile’s behaviour. The written plan contains the contract, and <code>sv.Report.from_substrait</code> proves it again. No theorem says the written plan is the proved one, so this second proof, from the plan as written, is the check (<a href="../design/trusted-base.html">what is trusted</a>; <a href="https://github.com/AlexanderNenninger/sverify/issues/1484">#1484</a> tracks the gap):</p>
 <div class="sourceCode" id="cb13"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> ExportError</span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>unit <span class="op">=</span> sv.verify(</span>
@@ -723,10 +723,10 @@ main section.level2 {
 <p><a href="../reference/types.Route.html#sverify.types.Route.shims" class="gdls-link gdls-code">shims</a> takes three values:</p>
 <ul>
 <li><code>"apply"</code>, the default, rewrites the plan so that every conforming consumer gives the portable profile’s result.</li>
-<li><code>"annotate"</code> leaves the plan as written and ships the choice as an assumption.</li>
+<li><code>"annotate"</code> leaves the plan as written and records the choice as an assumption.</li>
 <li><code>"refuse"</code> refuses the export.</li>
 </ul>
-<p><a href="../examples/how-to-export.html#exporting-to-substrait">Exporting to Substrait</a> lists what the export carries.</p>
+<p><a href="../examples/how-to-export.html#exporting-to-substrait">Exporting to Substrait</a> lists what the export contains.</p>
 </section>
 <section id="three-complete-jobs" class="level1">
 <h1>Three complete jobs</h1>

@@ -32,20 +32,20 @@ Most of the text here was written by agents. Read it as you would read a colleag
 - The theorems. The Lean kernel checks every proof. [The trusted base](trusted-base.md) lists what the kernel does not check: the project's one axiom, the `opaque` and `implemented_by` constants, what tests cover and what nothing covers. A test fails when a new one of these appears without a row there.
 - The engine facts. Each fact records its evidence (a probe, a fuzz run, an engine test or the source) with the engine's version. [`sverify_dev.facts`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tools/sverify_dev/facts.py) checks the documents, and which rows of the engine tables they settle (`tests/test_facts.py`).
 - The goldens. The checker's answers to contract requests, and the plans it writes, are pinned in [`tests/`](https://github.com/AlexanderNenninger/sverify/tree/main/tests) and [`python/tests/sql_snapshots/`](https://github.com/AlexanderNenninger/sverify/tree/main/python/tests/sql_snapshots). CI runs them on every pull request that can change them.
-- The upstream ledger. Each entry in [upstream/](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/REPORT.md) names the version it reproduces on and carries the repro.
+- The upstream ledger. Each entry in [upstream/](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/REPORT.md) names the version it reproduces on and has the repro.
 
 
 # Where a person's judgement enters
 
 - The decisions. Where the portable semantics could take two values, a person chooses and the log says why ([the decision log](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md)).
-- The engine facts' provenance. A fact says whether it was probed, read from documentation or inferred. When two pieces of evidence disagree, a person decides which wins.
+- The engine facts' provenance. A fact says whether it was probed, read from documentation or inferred. When two pieces of evidence disagree, a person decides which one holds.
 - What sverify refuses. Sverify refuses a construct the proof can't cover, and names its exit. A person decides which refusals stay short and enumerable ([the raise set](rejections.md)).
 
 
 # How a change lands
 
 1.  An issue states the change and its acceptance.
-2.  A pull request carries the change, the measured improvement to the area it touches, and an answer to "how do we teach this" ([the template](https://github.com/AlexanderNenninger/sverify/blob/main/.github/pull_request_template.md)).
+2.  A pull request holds the change, the measured improvement to the area it touches, and an answer to "how do we teach this" ([the template](https://github.com/AlexanderNenninger/sverify/blob/main/.github/pull_request_template.md)).
 3.  CI builds the proofs with warnings as errors, and runs the tests, the engine jobs and the notebooks.
 4.  A reviewer session labels the pull request `reviewed`, and the mergeq service merges it in a batch once its `qa` check is green.
 5.  Generated tables are rewritten on main after each merge.

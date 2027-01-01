@@ -13,7 +13,7 @@ engines.plan.delta_plans(plan_json)
 
 output is the change to the view.
 
-The delta plan reads the view's input tables `t` at their old contents and their changes as tables `t$delta`, which have the columns of `t` and an extra `__weight` column (+1 for an inserted row, -1 for a deleted one). Its output has the view's columns and a weight column likewise.
+The delta plan reads the view's input tables `t` at their old contents and their changes as tables `t$delta`, which have the columns of `t` and an extra `__weight` column (+1 for an inserted row, -1 for a deleted one). Its output has the view's columns and a weight column likewise: the last one, also where the view has a column of that name.
 
 
 ## Parameters
@@ -41,4 +41,4 @@ outputs add up to the change; callers concatenate the outputs.
 The plan has an operator without a verified delta rule.
 
 `ValueError`  
-The checker rejects the plan.
+The checker rejects the plan, or a table or a column of a table has a name that the changes use.

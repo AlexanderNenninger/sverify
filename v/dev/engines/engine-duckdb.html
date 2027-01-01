@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -484,7 +484,7 @@ main section.level2 {
 </section>
 <section id="settings" class="level1">
 <h1>Settings</h1>
-<p>A run reads DuckDB’s settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns (<a href="../examples/how-to-production.html#checking-engine-settings-and-versions">Checking engine settings and versions</a>). The settings include <code>default_null_order</code>, <code>default_order</code>, <code>integer_division</code>, <code>error_on_division_by_zero</code>, <code>ieee_floating_point_ops</code>, <code>default_collation</code> and <code>scalar_subquery_error_on_multiple_rows</code>, among others (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean"><code>EngineTables.lean</code></a>). Sverify runs each plan on a cursor of its own, so a <code>SET</code> on another cursor leaves it alone and <code>SET GLOBAL</code> reaches it.</p>
+<p>A run reads DuckDB’s settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns (<a href="../examples/how-to-production.html#checking-engine-settings-and-versions">Checking engine settings and versions</a>). The settings include <code>default_null_order</code>, <code>default_order</code>, <code>integer_division</code>, <code>error_on_division_by_zero</code>, <code>ieee_floating_point_ops</code>, <code>default_collation</code> and <code>scalar_subquery_error_on_multiple_rows</code>, among others (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/SubstraitLean/EngineTables.lean"><code>EngineTables.lean</code></a>). Sverify runs each plan on a cursor of its own, so a <code>SET</code> on another cursor doesn’t affect it and <code>SET GLOBAL</code> does.</p>
 </section>
 <section id="limits" class="level1">
 <h1>Limits</h1>

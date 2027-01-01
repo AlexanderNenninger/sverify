@@ -57,7 +57,7 @@ docker run --rm --volume "$PWD:/work" sverify sverify refresh pipelines/orders.p
 
 In these lines the first [sverify](../reference/io.Stored.md#sverify.io.Stored.sverify) is the image's name and the second the program. The exit code of `docker run` is the command's ([the codes](../examples/how-to-command-line.md#in-github-actions)). A Python script that calls [verify](../reference/verify.md#sverify.verify) runs as `docker run --rm --volume "$PWD:/work" sverify python my_script.py`.
 
-The container writes as uid 1000. Files it creates in the mounted directory belong to that user, and a read-only project fails the command that writes. Run as your own user to keep the files yours. `--env HOME=/tmp` gives that user a writable home, which it has no entry for in the image:
+The container writes as uid 1000. Files it creates in the mounted directory belong to that user, and a command that writes fails in a read-only project. Run as your own user to keep the files yours. `--env HOME=/tmp` gives that user a writable home, which it has no entry for in the image:
 
 ``` bash
 # skip: runs the image built above on the reader's files

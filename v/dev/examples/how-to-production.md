@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ``` python
 import ibis
@@ -95,7 +95,7 @@ A profile's facts were probed under the engine's default settings, at a pinned v
 
 - An unprobed patch of the probed minor warns ([EngineVersionWarning](../reference/errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and is recorded on the route ([Route.unprobed_version](../reference/types.Route.md#sverify.types.Route.unprobed_version)). Another minor or major is refused ([EngineVersionError](../reference/errors.EngineVersionError.md#sverify.errors.EngineVersionError)) until the probes are re-run. You can still run it with `run(..., unverified=True)` ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)). To refuse every unprobed version, turn the warning into an error: `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
-  An engine that is a service may state a wider range in its profile ([version_range](../reference/engines.Profile.md#sverify.engines.Profile.version_range)), because you don't choose the version it runs: there an unprobed release warns too. A published package can't know what a later release of the service changed. If one changes a value that sverify relies on, the next release of the package lowers the range and its changelog says so.
+  An engine that is a service may state a wider range in its profile ([version_range](../reference/engines.Profile.md#sverify.engines.Profile.version_range)), because you don't choose the version it runs. There, an unprobed release warns too. A published package can't know what a later release of the service changed. If one changes a value that sverify relies on, the next release of the package lowers the range and its changelog says so.
 
 For SQL of your own, use `lines.get_backend()`, the connection's Ibis DuckDB backend (the backend of a table of the connection). For example: `lines.get_backend().raw_sql("SELECT current_setting('threads')")`.
 
@@ -133,7 +133,7 @@ The checker also rewrites the transformation with what the preconditions establi
 Installing sverify registers a pytest plugin, so your suite can test its transforms without a conftest. Your tests can use these:
 
 - `sverify.testing.assert_contract(node)` asserts that a node's contract is proved. With `data=` and `expected=` it also runs the node on those rows, checks the preconditions and postconditions on them, and diffs the output against the expected rows.
-- `assert_engines_agree(node, data)` runs the node on every installed engine that runs in your process (DuckDB and Polars, not Spark) and diffs their results.
+- `assert_engines_agree(node, data)` runs the node on every installed engine that runs in your process (DuckDB and Polars; Spark doesn't) and diffs their results.
 - `cases(node)` is a Hypothesis strategy of inputs that meet the preconditions. It checks them on an engine, so it needs `pip install 'sverify[testing]'` beside an engine's extra, such as `sverify[testing,duckdb]`.
 - The fixture `sv_source(rows, schema, name=...)` is an in-memory source.
 - The fixture `sv_engine` runs a test once per installed engine that runs in your process, as [assert_engines_agree](../reference/testing.assert_engines_agree.md#sverify.testing.assert_engines_agree) does (`--sv-engines=duckdb,polars` picks them).

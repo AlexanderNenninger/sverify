@@ -111,7 +111,7 @@ Whether sverify proved the `sverify_contract` facet's contract
 `verified: bool`
 
 
-again: the facet carries its plan exported to Substrait, and the checker proves the plan's postconditions (`sv.Report.from_substrait`). The facet's [plan](io.Stored.md#sverify.io.Stored.plan) digest names the plan as the sink's contract record has it, which the export does not reproduce, so [requires](ContractedTransform.md#sverify.ContractedTransform.requires) proves each claim of the export itself.
+again: the facet contains its plan exported to Substrait, and the checker proves the plan's postconditions (`sv.Report.from_substrait`). The facet's [plan](io.Stored.md#sverify.io.Stored.plan) digest names the plan as the sink's contract record has it, which the export does not reproduce, so [requires](ContractedTransform.md#sverify.ContractedTransform.requires) proves each claim of the export itself.
 
 
 ------------------------------------------------------------------------

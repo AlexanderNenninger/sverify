@@ -23,7 +23,8 @@ io.Stored(
     conditions=None,
     contract=None,
     keeps_retired=False,
-    _commit_id=None
+    _commit_id=None,
+    _fields=dict()
 )
 ```
 
@@ -81,6 +82,9 @@ Whether the sink keeps the final buckets a view drops ([Sink.keeps_retired](io.S
 
 `_commit_id: str | None = None`  
 The id of the commit that wrote the rows (`Sink._drawn`), or None where it has none.
+
+`_fields: dict[str, dict[str, list[int]]] = dict()`  
+By source, the field ids its column names stood for, where the table may forget them (`_TableSink._beside`).
 
 
 ## Attributes

@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1967,7 +1967,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L302-L407" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L315-L425" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Runner</span>(</span>
@@ -2024,7 +2024,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">run_tables</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[…, Any] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p><code>run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)</code> runs a plan over Arrow tables by name. <code>guard_free=True</code> leaves out the per-row checks a <code>guard_free</code> contract report discharged, keeping the assumed issues’ checks (<a href="engines.Profile.html#sverify.engines.Profile.guard_free_theorem" class="gdls-link gdls-code">Profile.guard_free_theorem</a>). <a href="sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">finite</a> is a <a href="engines.Finite.html#sverify.engines.Finite" class="gdls-link gdls-code">Finite</a>: True checks every overflow to ±∞, False none, and “aggregates” only a <code>SUM</code>’s or <code>AVG</code>’s. <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> as <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>’s, passed on a guard-free run where the caller gives it. For <a href="engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> and guard-free runs.</p>
+<p><code>run_tables(plan_json, tables, *, guard_free=False, finite=True, rows=…)</code> runs a plan over Arrow tables by name. <code>guard_free=True</code> leaves out the per-row checks a <code>guard_free</code> contract report discharged, keeping the assumed issues’ checks (<a href="engines.Profile.html#sverify.engines.Profile.guard_free_theorem" class="gdls-link gdls-code">Profile.guard_free_theorem</a>). <a href="sql.Dialect.html#sverify.sql.Dialect.finite" class="gdls-link gdls-code">finite</a> is a <a href="engines.Finite.html#sverify.engines.Finite" class="gdls-link gdls-code">Finite</a>: True checks every overflow to ±∞, False none, and “aggregates” only a <code>SUM</code>’s or <code>AVG</code>’s. <a href="io.Fact.html#sverify.io.Fact.rows" class="gdls-link gdls-code">rows</a> as <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>’s, passed on a guard-free run where the caller gives it. For <a href="engines.run_sharded.html#sverify.engines.run_sharded" class="gdls-link gdls-code">sverify.engines.run_sharded</a> and guard-free runs, both on the engine’s own session: a run on a session of the caller’s goes through <a href="Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a>, with its checks.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">fallbacks</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2048,7 +2048,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">read_settings</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[Sequence[str], Any], Mapping[str, Any]] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p><code>read_settings(names, session)</code>: the values of the named settings in <a href="engines.Runner.html#sverify.engines.Runner.session" class="gdls-link gdls-code">session</a> (None: the session the next run uses); empty where it cannot tell yet. None: they are read where the engine runs.</p>
+<p><code>read_settings(names, session)</code>: the values of the named settings in <a href="engines.Runner.html#sverify.engines.Runner.session" class="gdls-link gdls-code">session</a>, or with None in the engine’s own session, the one the next run uses. It answers every name and opens that session if it must; a runner that starts its own session with fixed values reports those. A verified run treats a setting without a value as one that differs from the profile’s, and refuses where the plan relies on it. Only an engine whose profile assumes no settings leaves the hook out.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">restore</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[Setting], str] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

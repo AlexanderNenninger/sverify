@@ -146,7 +146,7 @@ except PreconditionError as e:
 
 The other fix is a rewrite under which no row needs the precondition. Put `t.filter(t.qty != 0)` before the division, or use a `CASE`. With `on_inferred="warn"` or `"ignore"`, sverify assumes the inferred preconditions and checks them on the data, as it does declared ones.
 
-A guard before the operation in the same `AND` or `OR` counts too: sverify's frontends read `p AND q` so that `q` runs only where `p` is not FALSE, so `(qty != 0) & (total // qty > 1)` is proved without the precondition, as is a guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`. `semantics="duckdb"` evaluates both operands, and the guard no longer counts ([errors under `AND` and `OR`](../semantics/portable-semantics.md#null)).
+A guard before the operation in the same `AND` or `OR` counts too. Sverify's frontends read `p AND q` so that `q` runs only where `p` is not FALSE. `(qty != 0) & (total // qty > 1)` is therefore proved without the precondition, as is a guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`. `semantics="duckdb"` evaluates both operands, and the guard no longer counts ([errors under `AND` and `OR`](../semantics/portable-semantics.md#null)).
 
 
 # 4. The same plan on Polars, by a route
@@ -200,7 +200,7 @@ print(tight.details())
 #   on duckdb: agg.fsum's sum_order: mean_x is within abs=1.11578e-10 of the portable profile's value, and the postcondition asks within(abs=1e-12): state sv.equivalent(floats=sv.within(abs=2e-10)) or looser in ensures, ...
 ```
 
-`floats="exact"` asks for the same bits, and the report lists the engines that give them on its `lenses:` line: for this mean, none.
+`floats="exact"` asks for the same bits, and the report lists the engines that give them on its `lenses:` line. For this mean there are none.
 
 Three helpers state what a postcondition observes:
 
@@ -253,7 +253,7 @@ The second refresh adds the insert to its group's exact sum and rounds it once, 
 
 # 7. A plan checked under DuckDB's profile
 
-`semantics="duckdb"` checks a plan under what DuckDB does, from its [characterization](../ledgers/duckdb-facts.md). A route to Polars then runs the checker's transfer check, proved in [proved-theorems.md](../design/proved-theorems.md). The transfer check takes the proof across only where Polars's choices are within DuckDB's on every option the plan reads. Where they are not, it names the options and facts.
+`semantics="duckdb"` checks a plan under what DuckDB does, from its [characterization](../ledgers/duckdb-facts.md). A route to Polars then runs the checker's transfer check, proved in [proved-theorems.md](../design/proved-theorems.md). A proof passes the transfer check only where Polars's choices are within DuckDB's on every option the plan reads. Where they are not, the check names the options and facts.
 
 For example, `ROUND(x)` of a double reads the `rounding` option. DuckDB rounds halves away from zero ([duckdb-R15-round](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R15-round.json)), and Polars rounds them to even ([polars-round](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-round.json)). So a rounded column fails the transfer check:
 
@@ -283,7 +283,7 @@ except RouteError as e:
 # refused on polars: verify with semantics='portable' to run on polars...
 ```
 
-The transfer check fails on the comparison's zero and the division's options. A re-check would prove the plan again under Polars's profile, and the checker cannot do that yet. So the refusal names the portable semantics as the way: verified under it, the plan runs on Polars with the shim of step 4. [engine-profiles.md](../design/engine-profiles.md) describes the profiles. `substrait-check --dependencies` lists a plan's options with each profile's choice.
+The transfer check fails on the comparison's zero and the division's options. A re-check would prove the plan again under Polars's profile, and the checker cannot do that yet. So the refusal tells you to verify under the portable semantics. A plan verified under it runs on Polars with the shim of step 4. [engine-profiles.md](../design/engine-profiles.md) describes the profiles. `substrait-check --dependencies` lists a plan's options with each profile's choice.
 
 
 # 8. Substrait's own semantics
@@ -335,7 +335,7 @@ The floored remainder holds on the run. The verdict under Polars's own profile, 
 
 # 10. A proved plan for any Substrait consumer
 
-`report.to_substrait()` returns the plan the checker proved, written for any conforming consumer of Substrait 0.106. Each call in the plan names its YAML's URN, its compound name and its output type. Each option the proof depends on is pinned at the portable profile's behaviour. The contract travels with the plan, and `sv.Report.from_substrait` proves it again. No theorem says the written plan is the proved one, so this second proof, from the plan as written, is the check ([what is trusted](../design/trusted-base.md); [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484) tracks the gap):
+`report.to_substrait()` returns the plan the checker proved, written for any conforming consumer of Substrait 0.106. Each call in the plan names its YAML's URN, its compound name and its output type. Each option the proof depends on is pinned at the portable profile's behaviour. The written plan contains the contract, and `sv.Report.from_substrait` proves it again. No theorem says the written plan is the proved one, so this second proof, from the plan as written, is the check ([what is trusted](../design/trusted-base.md); [\#1484](https://github.com/AlexanderNenninger/sverify/issues/1484) tracks the gap):
 
 ``` python
 from sverify.errors import ExportError
@@ -371,10 +371,10 @@ except ExportError as e:
 [shims](../reference/types.Route.md#sverify.types.Route.shims) takes three values:
 
 - `"apply"`, the default, rewrites the plan so that every conforming consumer gives the portable profile's result.
-- `"annotate"` leaves the plan as written and ships the choice as an assumption.
+- `"annotate"` leaves the plan as written and records the choice as an assumption.
 - `"refuse"` refuses the export.
 
-[Exporting to Substrait](how-to-export.md#exporting-to-substrait) lists what the export carries.
+[Exporting to Substrait](how-to-export.md#exporting-to-substrait) lists what the export contains.
 
 
 # Three complete jobs

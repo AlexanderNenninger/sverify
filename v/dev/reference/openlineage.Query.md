@@ -29,7 +29,7 @@ The job that owns the datasets, as `namespace/name`: a dbt model, or an Airflow 
 Its run id.
 
 `sql: str`  
-The statement the [sql](types.Needed.md#sverify.types.Needed.sql) facet carries.
+The statement the [sql](types.Needed.md#sverify.types.Needed.sql) facet contains.
 
 `select: str`  
 The query in it: the statement itself, or the select a `create table as` or `create view as` wraps.

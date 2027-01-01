@@ -38,10 +38,10 @@ The bearer token for an HTTP target, by name or reference ([sverify.io.Secret](i
 Seconds an HTTP target may take per event. Default 5.
 
 `plan: bool = ``True`  
-Whether the `sverify_contract` facet carries the verified plan exported to Substrait, which a downstream job needs to prove the contract again. Default True.
+Whether the `sverify_contract` facet contains the verified plan exported to Substrait, which a downstream job needs to prove the contract again. Default True.
 
 `trace: bool = ``False`  
-Whether the FAIL event of a refresh that raised carries the Python stack trace, with the paths and source lines of your machine. Default False: the message names the exception's type, and gives its text only for sverify's own errors, since another library's text may name a bucket, an endpoint or a catalog URI.
+Whether the FAIL event of a refresh that raised contains the Python stack trace, with the paths and source lines of your machine. Default False: the message names the exception's type, and gives its text only for sverify's own errors, since another library's text may name a bucket, an endpoint or a catalog URI.
 
 
 `OPENLINEAGE_DISABLED=true` turns every target off. A target that fails warns ([LineageWarning](openlineage.LineageWarning.md#sverify.openlineage.LineageWarning)) and the refresh goes on.

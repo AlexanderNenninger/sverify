@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-[verify](../reference/verify.md#sverify.verify) returns a report you could give an auditor. It says what was assumed, what was proved, and what was not proved and why. For each engine, it says what the proof's reach there rests on.
+[verify](../reference/verify.md#sverify.verify) returns a report you could give an auditor. It says what was assumed, what was proved, and what was not proved and why. For each engine, it says what supports the claim that the proof holds there.
 
 
 # Proving a plan
@@ -82,6 +82,6 @@ A report runs nothing. `report.run(con, engine)` runs the plan it checked, in fo
 
 An entry in `report.routes` says which route a run took, not that its input passed: a batch refused in step 2 or 3 leaves its route recorded.
 
-`report.run` refuses a plan that is not proved ([UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError)), unless `unverified=True` says otherwise. A plan whose only unproved postconditions are `on_unproved="check"` runs without it: the run checks them on the output. `report.to_json()` writes the report for another tool, and `report.to_substrait()` exports the proved plan with its contract.
+`report.run` refuses a plan that is not proved ([UnverifiedRunError](../reference/errors.UnverifiedRunError.md#sverify.errors.UnverifiedRunError)), unless you pass `unverified=True`. A plan whose only unproved postconditions are `on_unproved="check"` runs without it: the run checks them on the output. `report.to_json()` writes the report for another tool, and `report.to_substrait()` exports the proved plan with its contract.
 
 [Contracts](../examples/how-to-contracts.md) shows reports in full. [The raise set](rejections.md) lists where a plan may raise and how a report names what it needs.

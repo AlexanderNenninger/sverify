@@ -32,9 +32,9 @@ inductive Value where
 
 - `Value.le` is the order that `ORDER BY`, windows and `MIN`/`MAX` use. Lists compare lexicographically: a prefix comes first, and NULL elements come after every other value. DuckDB sorts `[] < [1] < [1, 2] < [1, NULL] < [NULL]`. NULL moves to the end of the type order (booleans \< integers \< strings \< lists \< NULL).
 
-  Only nested NULLs see that position. Sort keys place top-level NULLs by `NULLS FIRST/LAST` before comparing values, and `MIN`/`MAX` skip them. `Value.le` stays a total order, proved by mutual recursion over values and lists (`Value.le_trans`, `Value.le_total`, `Value.le_antisymm`).
+  That position applies only to nested NULLs. Sort keys place top-level NULLs by `NULLS FIRST/LAST` before comparing values, and `MIN`/`MAX` skip them. `Value.le` stays a total order, proved by mutual recursion over values and lists (`Value.le_trans`, `Value.le_total`, `Value.le_antisymm`).
 
-- The comparison operators `<` and `<=` on lists are three-valued. `MIN` and `MAX` of lists order them as `ORDER BY` does ([Nested lists and structs](../semantics/portable-semantics.md#nested-lists-and-structs)). DuckDB says `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
+- The comparison operators `<` and `<=` on lists are three-valued. `MIN` and `MAX` of lists order them as `ORDER BY` does ([Nested lists and structs](../semantics/portable-semantics.md#nested-lists-and-structs)). In DuckDB, `[1, NULL] < [1, 2]` and `[NULL] < [1]` are FALSE.
 
 
 # Abstract values
@@ -74,7 +74,7 @@ Ibis writes `array_agg` with the filter `x IS NOT NULL`. The model's measure ski
 
 # Unnest
 
-Substrait has no standard relation for unnest (`table_functions.md` is unfinished). The plan carries it as an `ExtensionSingleRel` with sverify's own detail:
+Substrait has no standard relation for unnest (`table_functions.md` is unfinished). In the plan it is an `ExtensionSingleRel` with sverify's own detail:
 
 ``` json
 {"extensionSingle": {"input": …, "detail": {
@@ -125,7 +125,7 @@ To change a struct's field types, cast its fields and read them with `s.a`. Or b
 
 Lambdas have lexical scope ([lexical scope](../semantics/portable-semantics.md#nested-lists-and-structs)). The body is evaluated on `x :: row`. It reads its parameter as field 0 and the row's column `i` as field `i + 1`. A nested lambda reads its own parameter as 0 and the outer one as 1.
 
-The functions that renumber a row's columns also renumber a body under one binder (`mapFields`, `shift`, `subst`, `dropCols`). The analyses read a body over the element in front of the row, that is, over the list's elements, without facts. Ibis's `contains(v)` still takes a constant `v`. Polars runs lambdas that read only their parameter, since `pl.element()` sees nothing else, and refuses the others.
+The functions that renumber a row's columns also renumber a body under one binder (`mapFields`, `shift`, `subst`, `dropCols`). The analyses read a body over the element in front of the row, that is, over the list's elements, without facts. Ibis's `contains(v)` still takes a constant `v`. Polars runs lambdas that read only their parameter, since `pl.element()` refers to nothing else, and refuses the others.
 
 - Errors: the body runs on every element, so its issues on any element are the row's (`Expr.issues`, `Expr.mayIssues_sound`). [verify](../reference/verify.md#sverify.verify) reports `x -> x * 2` as possibly wrapping around, and Polars raises where it does.
 - Contracts: `any_match` and `all_match` give a boolean or NULL. They give TRUE only where the body may be TRUE, and FALSE likewise. [transform](../reference/transform.md#sverify.transform) gives a list of the body's values over an element. `filter` gives a list of the elements, no longer than the list (`HoFn.abs`).

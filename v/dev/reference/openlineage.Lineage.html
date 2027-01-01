@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -2010,11 +2010,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">plan</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>Whether the <code>sverify_contract</code> facet carries the verified plan exported to Substrait, which a downstream job needs to prove the contract again. Default True.</p>
+<p>Whether the <code>sverify_contract</code> facet contains the verified plan exported to Substrait, which a downstream job needs to prove the contract again. Default True.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">trace</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">False</span></span></code></dt>
 <dd>
-Whether the FAIL event of a refresh that raised carries the Python stack trace, with the paths and source lines of your machine. Default False: the message names the exception’s type, and gives its text only for sverify’s own errors, since another library’s text may name a bucket, an endpoint or a catalog URI.
+Whether the FAIL event of a refresh that raised contains the Python stack trace, with the paths and source lines of your machine. Default False: the message names the exception’s type, and gives its text only for sverify’s own errors, since another library’s text may name a bucket, an endpoint or a catalog URI.
 </dd>
 </dl>
 </div>

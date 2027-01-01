@@ -17,9 +17,9 @@ main section.level2 {
 
 You see which rewrites the checker applied to a verified plan, why a run took the plan as written, and turn the rewrite on or off per run. You need a report from `sv.verify` and an engine; DuckDB runs the examples.
 
-The checker rewrites a plan with the facts its preconditions state: for example, a `DISTINCT` over a key goes. Each rule is proved to give the plan's rows on data that meets the preconditions ([Optimizations](../design/optimizations.md#3-constraint-based-semantic-rewrites) has each rule, its proof and its measured gain), so a run takes the rewrite only after it has checked them on its data.
+The checker rewrites a plan with the facts its preconditions state. For example, it drops a `DISTINCT` over a key. Each rule is proved to give the plan's rows on data that meets the preconditions ([Optimizations](../design/optimizations.md#3-constraint-based-semantic-rewrites) has each rule, its proof and its measured gain), so a run takes the rewrite only after it has checked them on its data.
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ``` python
 import pyarrow as pa
@@ -36,7 +36,7 @@ orders = con.table("orders")
 
 # Reading which rules applied
 
-`report.rewrites` says what the checker rewrote. Here the columns hold the key `id`, so their rows are distinct and the `DISTINCT` goes:
+`report.rewrites` says what the checker rewrote. Here the columns hold the key `id`, so their rows are distinct and the checker drops the `DISTINCT`:
 
 ``` python
 report = sv.verify(

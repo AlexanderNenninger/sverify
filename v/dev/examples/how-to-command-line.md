@@ -98,7 +98,7 @@ sverify explain may_be_false                 # what a [code] of check's output m
 
 Several targets are checked in turn, each with its own time budget, and the command exits with the worst of their codes. Among several targets, a `.py` file that defines no contracted transform is skipped (exit 0, with a note in the text). So a glob or a pre-commit hook can pass every module. Alone, such a file is a usage error (exit 2).
 
-With `--format json` each target's document is one compact line, and one target is one line too, and with `--format sarif` the targets share one run. `--fix`, `--diff` and `--against-sink` take one target.
+With `--format json`, each target's document is one compact line, also when there is one target. With `--format sarif`, the targets share one run. `--fix`, `--diff` and `--against-sink` take one target.
 
 A `.sql` file holds one query, and a second statement is a usage error (exit 2). A comment may follow the final semicolon. The query must read at least one input table. `--schema FILE` gives the types of the tables it reads, as YAML or JSON in the shape `{table: {column: type}}`. Each type is written as the file's dialect names it (`BIGINT`, `VARCHAR NOT NULL`): in DuckDB's SQL `INT8` is BIGINT and `FLOAT` is REAL. Among several targets, `--schema`, `--dialect` and `--semantics` apply to the `.sql` ones, and a batch without a `.sql` target rejects them.
 
@@ -146,7 +146,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.2
     with:
       targets: pipelines/orders.py pipelines/revenue.py
       require-proved: "true"
@@ -155,7 +155,7 @@ steps:
 [The check action](../ci/action-check.md) lists the inputs and outputs, the versions to pin and the permissions. A target that is a dbt project's directory is compiled and checked by [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md), and the job summary lists the proved tests that `dbt build --exclude selector:sverify_proved` skips.
 
 ``` yaml
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.2
     with:
       targets: .
       dbt-adapter: dbt-duckdb
@@ -191,7 +191,7 @@ With 6 or 7, [refresh](../reference/Node.refresh.md#sverify.Node.refresh) prints
 
 `--timeout` bounds proof, planning and checking. Its default is 30 s, or `SVERIFY_TIMEOUT`, and 0 turns it off. A dbt project has no default timeout: `sverify check` hands it to sverify-dbt, which sets a limit only when you pass `--timeout`.
 
-A refresh moving data has no time limit. `--memory-limit` (or `SVERIFY_MEMORY_LIMIT`, such as `2GB`) bounds it. On DuckDB the limit is DuckDB's `memory_limit`, past which DuckDB spills to a temporary directory (`SVERIFY_TEMP_DIRECTORY`). On Spark it is the driver memory. Sverify sets no default of its own. When the limit is unset, each engine keeps its own: DuckDB 80 % of the machine's memory ([DuckDB's configuration](https://duckdb.org/docs/stable/configuration/overview)) and Spark's driver 1 GB ([Spark's configuration](https://spark.apache.org/docs/latest/configuration.html)).
+A refresh moving data has no time limit. `--memory-limit` (or `SVERIFY_MEMORY_LIMIT`, such as `2GB`) bounds its memory. On DuckDB the limit is DuckDB's `memory_limit`, past which DuckDB spills to a temporary directory (`SVERIFY_TEMP_DIRECTORY`). On Spark it is the driver memory. Sverify sets no default of its own. When the limit is unset, each engine keeps its own: DuckDB 80 % of the machine's memory ([DuckDB's configuration](https://duckdb.org/docs/stable/configuration/overview)) and Spark's driver 1 GB ([Spark's configuration](https://spark.apache.org/docs/latest/configuration.html)).
 
 The limit does not reach Polars, which has no memory cap to set ([issue \#783](https://github.com/AlexanderNenninger/sverify/issues/783)). With `--engine polars` the command says so. A proof has its own cap, `SVERIFY_CHECKER_MEMORY_MB` ([Environment variables](#environment-variables)), since its memory does not grow with the data.
 
@@ -225,11 +225,11 @@ Each variable sets what a flag or a keyword sets. A flag or a keyword you give w
 | `SVERIFY_CHECKER_MEMORY_MB` |  |  | 4096 | the memory, in MB, one checker request may take before the checker is stopped and the request raises [sverify.errors.MemoryLimitError](../reference/errors.MemoryLimitError.md#sverify.errors.MemoryLimitError) (Linux and macOS); 0 turns the cap off |
 | `SVERIFY_COUNTEREXAMPLES` |  | `verify(counterexamples=)` | 200 | how many inputs are tried per unproved postcondition; 0 skips the search |
 | `SVERIFY_TIMEOUT` | `--timeout` |  | 30 | seconds for proof, planning and checking; 0 turns it off |
-| `SVERIFY_MEMORY_LIMIT` | `--memory-limit` |  | each engine's own | DuckDB's `memory_limit` and Spark's driver memory, such as `2GB`; not Polars |
+| `SVERIFY_MEMORY_LIMIT` | `--memory-limit` |  | each engine's own | DuckDB's `memory_limit` and Spark's driver memory, such as `2GB`; it doesn't reach Polars |
 | `SVERIFY_TEMP_DIRECTORY` |  |  | a directory under the system's temporary one | DuckDB's `temp_directory`, where it spills past the memory limit |
 | `SVERIFY_STATE_LOCATION` |  |  | a directory under the system's temporary one | where Polars and Spark write an incremental view's state as Parquet parts, in a run directory per process: a directory (a relative one is taken in the working directory of the first write), or a URI (`s3://bucket/state`) that the driver and every executor read and write ([View state](../design/how-it-works.md#view-state)) |
 | `SVERIFY_CACHE` |  |  | on | [off](../reference/types.RetentionReport.md#sverify.types.RetentionReport.off), `0`, `false` or `no` turns the proof cache off ([Checking without running](#checking-without-running)) |
-| `SVERIFY_CACHE_DIR` |  |  | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | where the proof cache lives |
+| `SVERIFY_CACHE_DIR` |  |  | `$XDG_CACHE_HOME/sverify`, else `~/.cache/sverify` | the proof cache's directory |
 | `SVERIFY_SECRETS` |  | `Resolver.from_config(path)` | the nearest `pyproject.toml` | the TOML file whose `[tool.sverify.secrets]` table configures named secrets ([Credentials](how-to-credentials.md)) |
 | `SVERIFY_ALLOW_CLEARTEXT` |  |  | off | `1` or `true` lets a token go over `http://` to another host, for a network that is private itself: the secrets backend's token and the lineage API key ([Credentials](how-to-credentials.md)) |
 | `SVERIFY_PREBUILT_CHECKER` |  |  |  | for contributors: an editable install links this checker and skips `lake build` |

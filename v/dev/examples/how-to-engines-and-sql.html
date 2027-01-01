@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -512,7 +512,7 @@ main section.level2 {
 <section id="routes-classes-and-profiles" class="level1">
 <h1>Routes, classes and profiles</h1>
 <p>A proof is about the plan under one semantics, called a profile. The profile is the portable profile by default. <code>semantics="duckdb"</code> is what DuckDB does, and <code>semantics="substrait"</code> is Substrait’s extension YAMLs, open wherever they say nothing. Each profile narrows one core, which leaves open every point where engines or Substrait differ (<a href="../design/core-and-profiles.html">core, profiles and engines</a>).</p>
-<p>An engine computes its own semantics, so running a proved plan raises a question: does the proof hold for what the engine computes? A route answers it. <code>report.run(con, engine, route="auto")</code> and <code>node.refresh(engine=..., route="auto")</code> pick one of three routes, and run the plan only if one applies:</p>
+<p>An engine computes its own semantics. A route says whether the proof holds for what the engine computes. <code>report.run(con, engine, route="auto")</code> and <code>node.refresh(engine=..., route="auto")</code> pick one of three routes, and run the plan only if one applies:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -535,7 +535,7 @@ main section.level2 {
 </tr>
 </tbody>
 </table>
-<p>A run on Polars of a plan on its exact route, as written, over inputs that <a href="../design/trusted-base.html#the-trusted-parts-in-detail">can’t change between the check of the preconditions and the run</a>, is covered end to end by a theorem, which the route names (<a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>); a request with <code>semantics="polars"</code> runs through the portable route, with Polars’s verdict beside it as <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
+<p>A theorem covers a run on Polars end to end when the plan is on its exact route and runs as written, over inputs that <a href="../design/trusted-base.html#the-trusted-parts-in-detail">can’t change between the check of the preconditions and the run</a>. The route names the theorem (<a href="https://github.com/AlexanderNenninger/sverify/issues/3811">#3811</a>). A request with <code>semantics="polars"</code> runs through the portable route, with Polars’s verdict beside it as <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>.</p>
 <p><code>report.routes[engine]</code> records the route with its class. The class says what you can rely on. A route prints its class first, then the evidence, and the route where it is not <code>translated</code>: <code>shim (integer division rewritten to truncate); evidence proved by Rel.polars_sound, Lowering.polars_exact</code>, or <code>exact; transfer: verified under semantics="duckdb"; …</code>.</p>
 <table class="caption-top table">
 <thead>

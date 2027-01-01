@@ -146,9 +146,9 @@ A refresh holds the table as the files of the new version, after DuckDB checks t
 
 ## View state
 
-An incremental view's state is a weighted table: its rows, each once, with their number of copies (`sverify._weighted`). Where the state lives depends on the engine:
+An incremental view's state is a weighted table: its rows, each once, with their number of copies (`sverify._weighted`). Where the state is kept depends on the engine:
 
-- On DuckDB, DuckDB holds the state between refreshes, and the view's rows are a DuckDB view of it. The state is a `Resident` table in DuckDB's table store. That table lives in the process's one DuckDB database, which the engine and every connection's Ibis backend share.
+- On DuckDB, DuckDB holds the state between refreshes, and the view's rows are a DuckDB view of it. The state is a `Resident` table in DuckDB's table store. That table is in the process's one DuckDB database, which the engine and every connection's Ibis backend share.
 - On Polars and Spark, the state is a list of Parquet parts that the engine writes and reads (`sverify._parts`).
 
 On every engine, one plan adds up states and changes (`sverify._state.Merger`), and `substrait-check` checks that plan. The plan takes the union of two weighted tables and groups it by every column. It sums the weights and leaves out the groups of weight 0. Each engine's lowering groups rows as the portable semantics compares them, so the merge gives the same state on every engine (`python/tests/test_state.py` runs it on each).
@@ -174,19 +174,20 @@ These rules keep the files on disk within about twice the added-up state. A refr
 
 On Polars, with a state of 2 or 8 million rows, inserting 100,000 rows takes 0.1 s at either size. A refresh that deletes a row takes 0.4 s and 1.6 s. The first read of the table after four inserts takes 0.2 s and 0.5 s ([\#1712](https://github.com/AlexanderNenninger/sverify/pull/1712)).
 
-On Spark each change is a Spark job that writes Parquet. A refresh therefore costs more than it did while the state sat in the driver. On a local session, four inserts of a quarter of the rows each into a filter view take about 2.9 times as long (17.3 s against 6.0 s for 2 million rows). The driver peaks at 525 MB where it peaked at 708 MB, and for 8 million rows at 1104 MB where it peaked at 1849 MB ([\#1680](https://github.com/AlexanderNenninger/sverify/pull/1680)).
+On Spark each change is a Spark job that writes Parquet. A refresh therefore costs more than it did while the driver held the state. On a local session, four inserts of a quarter of the rows each into a filter view take about 2.9 times as long (17.3 s against 6.0 s for 2 million rows). The driver peaks at 525 MB where it peaked at 708 MB, and for 8 million rows at 1104 MB where it peaked at 1849 MB ([\#1680](https://github.com/AlexanderNenninger/sverify/pull/1680)).
 
 On Spark, inserting 100,000 rows into a built state takes 1.0 s at 2 or 8 million rows. A refresh that deletes a row takes 2.8 s and 9.3 s. The first read of the table after four inserts takes 2.9 s and 10.1 s. On both engines, a read after every refresh and a refresh that deletes a row each pay the merge over the whole state.
 
-`SVERIFY_STATE_LOCATION` names where the parts live: a directory, or a URI that the driver and every executor read and write ([Environment variables](../examples/how-to-command-line.md#environment-variables)). sverify doesn't write into that location directly. Each process keeps its parts in a run directory of its own inside it, `run-<host>-<pid>-<id>`, and removes that directory at exit. While the process runs, it holds a lock on a file in its run directory. A process that crashes leaves its run directory behind, and the system frees its lock. In a directory, the next process to start on the same host removes every run directory of that host whose lock no process holds. Two exceptions:
+`SVERIFY_STATE_LOCATION` names where the parts are kept: a directory, or a URI that the driver and every executor read and write ([Environment variables](../examples/how-to-command-line.md#environment-variables)). sverify doesn't write into that location directly. Each process keeps its parts in a run directory of its own inside it, `run-<host>-<pid>-<id>`, and removes that directory at exit. While the process runs, it holds a lock on a file in its run directory. A process that crashes leaves its run directory behind, and the system frees its lock. In a directory, the next process to start on the same host removes every run directory of that host whose lock no process holds. Three exceptions:
 
 - Under a URI there is no lock. Delete the run directories of processes that have ended yourself, for example with a lifecycle rule on the bucket.
-- Windows has no `flock`, so nothing is swept there.
+- Windows has no `flock`, so nothing is swept there. The run directory is named `unlocked-run-<host>-<pid>-<id>`.
+- Where the lock fails, as it can on a network drive that has run out of locks, the run directory has that same name, and no process sweeps it. If such a process crashes, delete its run directory yourself.
 
 
 ## Sinks
 
-A sink's first write, and every write that replaces its rows, commits Parquet files the node's engine writes: DuckDB, Polars and Spark each write the state, cast to the sink's schema with its NOT NULL columns and Iceberg's field ids, in a new directory of the table's (the runtime's [write_files](../reference/engines.Store.md#sverify.engines.Store.write_files)). The state never comes back to the Python process. Before the commit, the engine checks the rows against each constraint the sink adds, by the guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A refused write removes its files.
+A sink's first write, and every write that replaces its rows, commits Parquet files that the node's engine writes (the runtime's [write_files](../reference/engines.Store.md#sverify.engines.Store.write_files)). DuckDB, Polars and Spark each write the state in a new directory of the table's, cast to the sink's schema with its NOT NULL columns and Iceberg's field ids. The state never comes back to the Python process. Before the commit, the engine checks the rows against each constraint the sink adds, by the guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A refused write removes its files.
 
 A change, on DuckDB, is written by DuckDB too (`sverify_duckdb.sink`, its runtime's [sink_writer](../reference/engines.Store.md#sverify.engines.Store.sink_writer)): the rows the change inserts, cast to the sink's schema. To find the rows a change deletes, DuckDB joins the sink's scan to the deleted rows by the model's row equality. The scan carries each row's file and position, and the join takes one position per deleted copy. On Polars and Spark a change goes through delta-rs and pyiceberg, since it is the size of the change.
 
@@ -195,7 +196,7 @@ Sverify then commits the files:
 - For Delta, it commits add and remove actions in one transaction, with the transaction `(app_id, epoch)`. The files holding deleted rows are rewritten without them.
 - For Iceberg, it commits a data file with the table's field ids and a position delete file, in one snapshot.
 
-The statistics come from the files' footers: row and NULL counts always, and a column's bounds only where the engine's Parquet writer fact says its footers bound the values (`<engine>-parquet-writer`). Spark's footers give NaN as a double's maximum, so a Spark-written sink has no double bounds. DuckDB's take -0.0 and 0.0 as one value, which readers that skip files order apart, so a DuckDB-written sink has none either.
+The statistics come from the files' footers: row and NULL counts always, and a column's bounds only where the engine's Parquet writer fact says its footers bound the values (`<engine>-parquet-writer`). Spark's footers give NaN as a double's maximum, so a Spark-written sink has no double bounds. DuckDB's footers take -0.0 and 0.0 as one value, while readers that skip files order the two apart, so a DuckDB-written sink has no double bounds either.
 
 Readers of the sink's change feed see the rewritten files as deleted and added, which nets to the change. `python/tests/test_io_engine_sinks.py` writes the same nodes through DuckDB, and through delta-rs and pyiceberg. It compares the tables after every refresh, and the statistics both record.
 
@@ -246,7 +247,7 @@ A few operations have no node of their own:
 
 Ibis writes a `LIMIT` that is not an integer as a subquery over the table, and sverify refuses it.
 
-A correlated `[NOT] EXISTS` subquery in a filter becomes a semi (anti) join on the subquery's condition. A correlated scalar subquery can reduce with `count`, `sum`, `mean`, `min` and `max`, its table filtered by equalities of its columns with the outer table's, as in `t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())`. It becomes a left join with those aggregates grouped by its keys, as the SQL lift's does. That gives one row per key, so each outer row is kept once. A key with no rows reads NULL, or 0 for `count`, as the subquery does ([\#3119](https://github.com/AlexanderNenninger/sverify/issues/3119), [\#813](https://github.com/AlexanderNenninger/sverify/issues/813)). Other correlated subqueries are refused. A filter against a mean of doubles runs on an engine only as an exact compare, `x * COUNT(y) > SUM(y)`, correlated or not ([the doubles' threshold rule](float-bounds.md#what-a-postcondition-on-a-double-asks-of-the-route)).
+A correlated `[NOT] EXISTS` subquery in a filter becomes a semi (anti) join on the subquery's condition. A correlated scalar subquery can reduce with `count`, `sum`, `mean`, `min` and `max`. Its table is filtered by equalities of its columns with the outer table's, as in `t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())`. The subquery becomes a left join with those aggregates grouped by its keys, as the SQL lift's does. That gives one row per key, so each outer row is kept once. A key with no rows reads NULL, or 0 for `count`, as the subquery does ([\#3119](https://github.com/AlexanderNenninger/sverify/issues/3119), [\#813](https://github.com/AlexanderNenninger/sverify/issues/813)). Other correlated subqueries are refused. A filter against a mean of doubles runs on an engine only as an exact compare, `x * COUNT(y) > SUM(y)`, correlated or not ([the doubles' threshold rule](float-bounds.md#what-a-postcondition-on-a-double-asks-of-the-route)).
 
 Uncorrelated subqueries go into the plan as Substrait subquery expressions. The checker lifts them into joins (`liftSubquery` in `frontend/Sverify/Frontend/Parse.lean`):
 

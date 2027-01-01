@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1967,16 +1967,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L184-L203" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L193-L216" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
-<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Lifted</span>(
-    <span class="va">plan</span>,
-    <span class="va">schema</span>,
-    <span class="va">differences</span><span class="op">=</span>(),
-    <span class="va">context</span><span class="op">=</span><span class="cn-none">None</span>,
-    <span class="va">partial_sums</span><span class="op">=</span><span class="bu">dict</span>(),
-)</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Lifted</span>(</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="va">plan</span>,</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="va">schema</span>,</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="va">differences</span><span class="op">=</span>(),</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="va">context</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="va">partial_sums</span><span class="op">=</span><span class="bu">dict</span>(),</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="va">typed_lists</span><span class="op">=</span><span class="bu">frozenset</span>()</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>schema, and what the reading states beside them. Each optional field’s default claims nothing: no dialect difference, no context read, no partial sum.</p>
@@ -2003,7 +2004,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">partial_sums</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, tuple[tuple[str, str, str], …]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-The partial sums the plan states (<code>Surface.partial_sums</code>), by the width they raise past (<code>64 bits</code>, <code>38 digits</code>): the aggregate’s name, the engine and the fact, by which a report names their issue (ruling 400).
+<p>The partial sums the plan states (<code>Surface.partial_sums</code>), by the width they raise past (<code>64 bits</code>, <code>38 digits</code>): the aggregate’s name, the engine and the fact, by which a report names their issue (ruling 400).</p>
+</dd>
+<dt><code><span class="doc-parameter-name">typed_lists</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">frozenset[str]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">frozenset()</span></code></dt>
+<dd>
+The list columns whose type the query gives, as <code>CAST([n] AS INTEGER[])</code> does, though the plan may not show it. The report gives any other computed list as a list of BIGINTs, and so for every column of a lift that leaves this out (ruling 675).
 </dd>
 </dl>
 </div>

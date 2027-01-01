@@ -2839,6 +2839,69 @@ Found by the review of \#6759.
 - Checked 2026-12-30 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above, and test_ibis_decimal_texts.py
 
 
+## IB-31: Ibis brackets the operands of a binary operator only where they are binary themselves or a null test
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+Ibis brackets the operands of a binary operator only where they are binary themselves or a null test. `(~k) % 5` is written `~k % 5`, which DuckDB reads as `~(k % 5)`; `~(k & m)` as `~k & m`, read as `(~k) & m`; `q == k.identical_to(m)` as `q = k IS NOT DISTINCT FROM m`, read as `(q = k) IS NOT DISTINCT FROM m`; and `(~q) < q` of booleans as `NOT (q) < q`, read as `NOT (q < q)`. `identical_to`, `isin` and `between` bracket none of their operands, so a comparison, `&`, `|` or `~` below one is read otherwise, or DuckDB raises. Ibis builds SQLGlot's tree without the `Paren` nodes, and SQLGlot prints what the tree holds, so the parentheses are Ibis's to add. Unary minus is bracketed and `**` is a function: both are right. `ibis.coalesce(x)` around the operand avoids the fault, and a `.cast` to its own type doesn't, since Ibis drops it.
+
+Reproduction:
+
+- ``` python
+  import ibis, pyarrow as pa
+  con = ibis.duckdb.connect()
+  t = con.create_table('t', ibis.memtable(pa.table({'k': [4], 'm': [3], 'q': [False]})))
+  con.execute(t.select(x=(~t.k) % 5))  # -5; ~4 is -5, and -5 % 5 is 0
+  con.execute(t.select(x=~(t.k & t.m)))  # 3; 4 & 3 is 0, and ~0 is -1
+  con.execute(t.select(x=t.q == t.k.identical_to(t.m)))  # False; both sides are False
+  ```
+
+How sverify handles it:
+
+- A plan has the expression as it is built. For a condition that Ibis runs or writes, `_bracketed` (`ibis_substrait/numbers.py`) puts such an operand in a cast to its own type, and in parentheses in a text.
+
+Status: Reproduces on Ibis 12.0.0, the latest release, with DuckDB 2.0.1. A search of the issues for lost parentheses and operator precedence found [ibis-project/ibis#9975](https://github.com/ibis-project/ibis/issues/9975) (closed), about binary operators, and none for these operands. Not checked against Ibis main.
+
+See: issues [\#6779](https://github.com/AlexanderNenninger/sverify/issues/6779), [\#6786](https://github.com/AlexanderNenninger/sverify/issues/6786); files [`python/src/sverify/ibis_substrait/numbers.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/numbers.py), [`python/tests/test_condition_parentheses.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_condition_parentheses.py).
+
+Found by the operator sweep for \#6774, and \#6779.
+
+- Checked 2026-12-31 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above, and 11,000 pairs of nested operators over nine rows
+
+
+## IB-32: Ibis writes a map's `.length()` as DuckDB's `CARDINALITY`, a UBIGINT, with no cast, and types it `int64`
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+Ibis writes a map's `.length()` as DuckDB's `CARDINALITY`, a UBIGINT, with no cast, and types it `int64`. `~` of it, a minus and a difference below zero are then computed unsigned: `~m.length()` of a map of two is 18446744073709551613, and `-m.length()` raises. A list's length is `ARRAY_LENGTH`, a BIGINT, and is right.
+
+Reproduction:
+
+- ``` python
+  import ibis
+  m = ibis.map({'x': 1, 'y': 2})
+  con = ibis.duckdb.connect()
+  con.execute((~m.length()) < 0)  # False; ~2 is -3
+  con.execute(-m.length())  # Out of Range Error: Overflow in negation of numeric value!
+  ```
+
+How sverify handles it:
+
+- A plan refuses a map's length. For a condition that Ibis runs, `_run` (`ibis_substrait/numbers.py`) casts it to `int64`.
+
+Status: Reproduces on Ibis 12.0.0 with DuckDB 2.0.1. Ibis's issues weren't searched for a duplicate, and Ibis main wasn't checked.
+
+See: issues [\#6795](https://github.com/AlexanderNenninger/sverify/issues/6795); files [`python/src/sverify/ibis_substrait/numbers.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/ibis_substrait/numbers.py), [`python/tests/test_condition_parentheses.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_condition_parentheses.py).
+
+Found by the review of \#6794, and \#6795.
+
+- Checked 2026-12-31 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above
+
+
 # Polars
 
 
@@ -4291,7 +4354,7 @@ Reproduction:
 
 How sverify handles it:
 
-- The lift refuses the `|>` token in every dialect (`sql_lift.parse._check_pipe`). sverify-dbt, the OpenLineage reader and Fabric's preamble reader parse a query and write it back before the lift, so each looks for the token in the text itself. Not caught: `con.sql` or `t.alias(…).sql` of Ibis with `dialect="spark"` on a backend of another dialect, where Ibis transpiles the text through SQLGlot before sverify sees it.
+- The lift refuses the `|>` token in every dialect (`sql_lift.parse._check_pipe`). sverify-dbt and the OpenLineage reader give the lift the text as written. Fabric's preamble reader writes its query back from the tree, so it looks for the token itself. Not caught: `con.sql` or `t.alias(…).sql` of Ibis with `dialect="spark"` on a backend of another dialect, where Ibis transpiles the text through SQLGlot before sverify sees it.
 
 Status: Reproduces on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for the pipe aggregate found none.
 
@@ -4331,6 +4394,68 @@ See: issues [\#6359](https://github.com/AlexanderNenninger/sverify/issues/6359);
 Found by the SQL search with untidy column names.
 
 - Checked 2026-12-27 against sqlglot 30.41.0: the repro, on 30.35.0 (pinned) and 30.41.0 (latest)
+
+
+## SG-21: After a prefix `NOT` and an operand with `IS [NOT] NULL`, `ISNULL` or `NOTNULL`, a `||` takes the whole …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> SQLGlot 30.35.0 bug
+
+
+After a prefix `NOT` and an operand with `IS [NOT] NULL`, `ISNULL` or `NOTNULL`, a `||` takes the whole `NOT` as its left operand. `NOT` binds looser than `||` in DuckDB, so the text is `NOT ((b IS NULL) || 'x')`: a boolean, not a text. Without the `NOT`, `b IS NULL || 'x'` is a parse error in SQLGlot. The tree is written back without parentheses, so the difference doesn't show in the text.
+
+Reproduction:
+
+- ``` python
+  import sqlglot
+  t = sqlglot.parse_one("SELECT NOT b IS NULL || 'x'", read="duckdb").expressions[0]
+  type(t).__name__, type(t.this).__name__  # ('DPipe', 'Not')
+  ```
+
+- observed: `SELECT typeof(NOT b IS NULL || '') FROM (VALUES (true)) v(b)` is BOOLEAN on DuckDB 2.0.1, and with `|| 'x'` DuckDB raises `Could not convert string 'falsex' to BOOL`.
+
+How sverify handles it:
+
+- The SQL lift refuses an arithmetic or text operator whose left operand is a `NOT` without parentheses (`_check_predicate_precedence`), in every dialect.
+
+Status: Reproduces on 30.35.0 (pinned) and on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for NOT beside a concatenation found none (2026-12-31).
+
+See: issues [\#6929](https://github.com/AlexanderNenninger/sverify/issues/6929); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py), [`python/tests/test_sql_lift_core.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_core.py).
+
+Found by a search over 41,772 texts of two operators without parentheses, each run on DuckDB as written and with the parentheses of SQLGlot's tree.
+
+- Checked 2026-12-31 against sqlglot 30.41.0, duckdb 2.0.1: the repro, on 30.35.0 (pinned) and 30.41.0
+
+
+## SG-22: SQLGlot's parser joins strings that stand side by side into one `Concat`, in every dialect and whatever …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> SQLGlot 30.35.0 bug
+
+
+SQLGlot's parser joins strings that stand side by side into one `Concat`, in every dialect and whatever stands between them. DuckDB, like PostgreSQL, joins them only across a line break and rejects `'a' 'b'` on one line, so `x IN ('a' 'b')`, with a forgotten comma, parses as a list of one string.
+
+Reproduction:
+
+- ``` python
+  import sqlglot
+  sqlglot.parse_one("SELECT 'a' 'b'", read='duckdb').sql('duckdb')
+  # SELECT CONCAT('a', 'b')
+  ```
+
+  DuckDB 2.0.1 gives a parser error.
+
+How sverify handles it:
+
+- The lift compares the tokens with what the dialect joins (`sql_lift.parse._check_strings`, `Surface.joins_strings`) and refuses the others. Fabric's preamble reader writes its query back from the tree, so it looks at the tokens itself. Not caught: Ibis's `con.sql` or `t.alias(…).sql` with a [dialect](../reference/types.Reading.md#sverify.types.Reading.dialect) other than the backend's, where Ibis transpiles the text through SQLGlot before sverify sees it. Ibis runs that text too.
+
+Status: Reproduces on 30.41.0, the latest release. A search of tobymao/sqlglot's issues found only \#7780, closed, on strings without a blank between them in BigQuery.
+
+See: facts [duckdb-adjacent-strings](https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/duckdb-facts.md#duckdb-adjacent-strings); issues [\#6937](https://github.com/AlexanderNenninger/sverify/issues/6937); files [`python/src/sverify/sql_lift/parse.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/parse.py), [`engines/duckdb/src/sverify_duckdb/sql.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/src/sverify_duckdb/sql.py), [`engines/fabric/src/sverify_fabric/preamble.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/src/sverify_fabric/preamble.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py), [`engines/spark/tests/test_sql_lift_spark.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_sql_lift_spark.py), [`engines/fabric/tests/test_sql_lift_tsql.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/fabric/tests/test_sql_lift_tsql.py).
+
+Found by the review of \#6934.
+
+- Checked 2026-12-31 against sqlglot 30.41.0, duckdb 2.0.1: the repro, on 30.35.0 (pinned) and 30.41.0 (latest)
 
 
 # Spark
@@ -5061,3 +5186,37 @@ Found by reviewer B on \#5527.
 
 - Checked 2026-12-24 against deltalake 1.7.0: raises
 - Checked 2026-12-24 against deltalake 1.6.6: lists the table both ways
+
+
+## DL-8: `DeltaTable.alter.add_constraint` rewrites a CHECK constraint and leaves parentheses out, so the table …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> delta-rs 1.6.6 bug
+
+
+`DeltaTable.alter.add_constraint` rewrites a CHECK constraint and leaves parentheses out, so the table holds another condition. `q = (p IS NOT DISTINCT FROM r)` is stored as `q = r IS NOT DISTINCT FROM p`, which reads `(q = r) IS NOT DISTINCT FROM p`; `(NOT q) <= p` is stored as `NOT q <= p`, which reads `NOT (q <= p)`. The table then accepts rows that break the condition and refuses rows that hold. `(q = p) IS NOT DISTINCT FROM r` and `(p AND q) IS NOT DISTINCT FROM q` keep theirs.
+
+Reproduction:
+
+- ``` python
+  import deltalake, pyarrow as pa
+  s = pa.schema([('q', pa.bool_()), ('p', pa.bool_())])
+  deltalake.write_deltalake('t', pa.table([[], []], schema=s))
+  deltalake.DeltaTable('t').alter.add_constraint({'c': '(NOT q) <= p'})
+  print(deltalake.DeltaTable('t').metadata().configuration)  # 'NOT q <= p'
+  # q false, p true: NOT false is true, and true <= true holds. The table refuses the row.
+  deltalake.write_deltalake('t', pa.table([[False], [True]], schema=s), mode='append')
+  ```
+
+How sverify handles it:
+
+- As for DL-6: [DeltaSink](../reference/io.DeltaSink.md#sverify.io.DeltaSink) adds the constraints to an empty scratch table first and reads them back, and refuses one that delta-rs stores as another condition before any row is written (`_refuse_misread` in `io/delta.py`).
+
+Status: Reproduced on deltalake 1.6.6, the release sverify pins on 2026-12-31, and on 1.7.0; the duplicate search is left to the upstream-report pass.
+
+See: issues [\#6786](https://github.com/AlexanderNenninger/sverify/issues/6786); files [`python/src/sverify/io/delta.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/io/delta.py), [`python/tests/test_condition_parentheses.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_condition_parentheses.py).
+
+Found by the restart tests for \#6786.
+
+- Checked 2026-12-31 against deltalake 1.6.6: ten conditions over nullable booleans and integers, four rows each: four stored as another condition, two not planned (a boolean compared with a boolean expression of integers)
+- Checked 2026-12-31 against deltalake 1.7.0: ten conditions over nullable booleans and integers, four rows each: four stored as another condition, two not planned (a boolean compared with a boolean expression of integers)

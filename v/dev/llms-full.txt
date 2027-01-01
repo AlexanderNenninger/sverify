@@ -1221,7 +1221,7 @@ on one input column. `Report.needs` lists those the proof needs
 rule out one runtime error, and `Postcondition.needs` those under
 which an unproved postcondition is proved.
 
-Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, without_assumed: 'bool' = False, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, _open_measure: 'str | None' = None, detail: 'str | None' = None, _profile_open: 'tuple[str, ...]' = (), _profile_why: 'str | None' = None, _raises: 'tuple[str, ...]' = (), ties: 'bool' = False) -> None
+Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, without_assumed: 'bool' = False, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, _open_measure: 'str | None' = None, detail: 'str | None' = None, hash_of: 'tuple[str, ...] | None' = None, _profile_open: 'tuple[str, ...]' = (), _profile_why: 'str | None' = None, _raises: 'tuple[str, ...]' = (), ties: 'bool' = False) -> None
 
 One postcondition in a `Report`, and what became of its proof.
 Frozen: a transform's cached report serves every call (#4502 Z2).
@@ -3055,7 +3055,7 @@ condition, and where it comes from ("Delta constraint", "file stats @v3").
 The metadata is trusted; facts only discharge preconditions through Lean
 (`contract_sound` on the table itself), never by name.
 
-Stored(location: 'str', location_key: 'str', plan: 'str', sources: 'dict[str, int]', digests: 'dict[str, str]', table: 'pa.Table', table_ids: 'dict[str, str] | None' = None, engine: 'str | None' = None, engine_version: 'str | None' = None, sverify: 'str | None' = None, semantics: 'str | None' = None, package: 'str | None' = None, conditions: 'dict[str, dict[str, str]] | None' = None, contract: 'Contract | None' = None, keeps_retired: 'bool' = False, _commit_id: 'str | None' = None) -> None
+Stored(location: 'str', location_key: 'str', plan: 'str', sources: 'dict[str, int]', digests: 'dict[str, str]', table: 'pa.Table', table_ids: 'dict[str, str] | None' = None, engine: 'str | None' = None, engine_version: 'str | None' = None, sverify: 'str | None' = None, semantics: 'str | None' = None, package: 'str | None' = None, conditions: 'dict[str, dict[str, str]] | None' = None, contract: 'Contract | None' = None, keeps_retired: 'bool' = False, _commit_id: 'str | None' = None, _fields: 'dict[str, dict[str, list[int]]]' = <factory>) -> None
 
 A node's state as a sink stored it, which a restarted job's first
 refresh resumes from (`DeltaSource.stored`, `IcebergSource.stored`).
@@ -3522,7 +3522,8 @@ output is the change to the view.
 The delta plan reads the view's input tables `t` at their old contents
 and their changes as tables `t$delta`, which have the columns of `t` and
 an extra `__weight` column (+1 for an inserted row, -1 for a deleted
-one). Its output has the view's columns and a weight column likewise.
+one). Its output has the view's columns and a weight column likewise: the last
+one, also where the view has a column of that name.
 
 Args:
     plan_json: A Substrait plan as protobuf JSON, as
@@ -3536,7 +3537,8 @@ Returns:
 Raises:
     sverify.errors.NotIncrementalError: The plan has an operator without a
         verified delta rule.
-    ValueError: The checker rejects the plan.
+    ValueError: The checker rejects the plan, or a table or a column of a
+        table has a name that the changes use.
 
 read_tables(plan: 'dict') -> 'list[str]'
 
@@ -3649,7 +3651,7 @@ those rows. Where the contract states an observation
 (`sv.equivalent(...)` in `ensures`), they are compared under it, with
 doubles within the plan's bound where the observation's doubles are the
 plan's (`Report.lenses`), and in order where it observes a sequence.
-The bound is the contract's own plan's: an error its inputs carry from
+The bound is the contract's own plan's: an error its inputs have from
 earlier transforms is not in it. Where the report has none, as for a
 double `SUM` of any number of rows, doubles are compared exactly. An
 expected value the output's type does not hold is a difference, and an
@@ -4052,7 +4054,7 @@ the column NOT NULL, and `primaryKey` or `unique` for its keys. Value
 sets become `invalidValues` rules, row caps `rowCount` rules, keys over
 several columns `duplicateValues` rules, and other row conditions `sql`
 rules (`SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(<condition>,
-FALSE)`, which must be 0). Every flag and rule carries the custom
+FALSE)`, which must be 0). Every flag and rule has the custom
 property `sverify` with its `status`: `proved`, `checked` (on the data,
 `on_unproved="check"`) or `declared`. The document's own `sverify`
 property names the node, the plan's sha256 (as the sink's contract
@@ -4181,10 +4183,10 @@ Args:
         `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private. Default:
         `OPENLINEAGE_API_KEY`.
     timeout: Seconds an HTTP target may take per event. Default 5.
-    plan: Whether the `sverify_contract` facet carries the verified plan
+    plan: Whether the `sverify_contract` facet contains the verified plan
         exported to Substrait, which a downstream job needs to prove the
         contract again. Default True.
-    trace: Whether the FAIL event of a refresh that raised carries the
+    trace: Whether the FAIL event of a refresh that raised contains the
         Python stack trace, with the paths and source lines of your
         machine. Default False: the message names the exception's type,
         and gives its text only for sverify's own errors, since another
@@ -4273,7 +4275,7 @@ Attributes:
     job: The job that owns the datasets, as `namespace/name`: a dbt model,
         or an Airflow task.
     run: Its run id.
-    sql: The statement the `sql` facet carries.
+    sql: The statement the `sql` facet contains.
     select: The query in it: the statement itself, or the select a
         `create table as` or `create view as` wraps.
     dialect: The facet's `dialect`, else the scheme of its input
@@ -4382,7 +4384,7 @@ construct and what to write instead. It refuses a semantics it does not
 read with `ValueError`. `docs/build-an-engine-plugin.md` builds a
 front-end with its tests.
 
-Lifted(plan: 'dict[str, Any]', schema: 'ibis.Schema', differences: 'tuple[DialectDifference, ...]' = (), context: 'Mapping[str, Any] | None' = None, partial_sums: 'Mapping[str, tuple[tuple[str, str, str], ...]]' = <factory>) -> None
+Lifted(plan: 'dict[str, Any]', schema: 'ibis.Schema', differences: 'tuple[DialectDifference, ...]' = (), context: 'Mapping[str, Any] | None' = None, partial_sums: 'Mapping[str, tuple[tuple[str, str, str], ...]]' = <factory>, typed_lists: 'frozenset[str]' = frozenset()) -> None
 
 A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
 schema, and what the reading states beside them. Each optional field's
@@ -4393,8 +4395,9 @@ plugins() -> 'dict[str, EnginePlugin]'
 
 The installed engines, by name, sverify's own among them. An entry
 point that loads no `EnginePlugin` warns and is skipped, and so does a
-record whose engine name is not lower case or not the entry point's, or
-whose store leaves an operation out. The first use of an engine checks the
+record with a field of another type than its annotation says, whose engine
+name is not lower case or not the entry point's, or whose store leaves an
+operation out. The first use of an engine checks the
 names its record states, and one sverify does not know raises
 `sverify.errors.PluginConflictError` wherever the engine is used
 (#5002). A use by name checks (`plugins()[e]`, `.get`);

@@ -56,7 +56,7 @@ The login steps read their settings from the job's environment, which the templa
 
 | [store](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.store) | Login | Environment it reads |
 |----|----|----|
-| `repository` | none: the tables sit on the `data` branch in `_data/` | none |
+| `repository` | none: the tables are on the `data` branch in `_data/` | none |
 | `s3` | `aws-actions/configure-aws-credentials` | `SVERIFY_AWS_ROLE`, `AWS_REGION` |
 | `gcs` | `google-github-actions/auth` | `SVERIFY_GCP_PROVIDER`, `SVERIFY_GCP_SERVICE_ACCOUNT` |
 | `azure` | `azure/login`, then `AZURE_USE_AZURE_CLI=true` for delta-rs | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` |

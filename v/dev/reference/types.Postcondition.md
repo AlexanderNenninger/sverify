@@ -28,6 +28,7 @@ types.Postcondition(
     _inferred_used=False,
     _open_measure=None,
     detail=None,
+    hash_of=None,
     _profile_open=(),
     _profile_why=None,
     _raises=(),
@@ -101,6 +102,9 @@ Proved on the orders of the rows, where the plan has an open measure and the con
 
 `detail: str | None = None`  
 Why it is not proved, in the user's terms, where the report found more than the checker's value says (`_key_reasons`, `_null_reasons`, \#688): [why](types.Route.md#sverify.types.Route.why) reads it first.
+
+`hash_of: tuple[str, …] | None = None`  
+For an unproved [unique](unique.md#sverify.unique) of one column that is a hash (`md5`, `sha256`), which no key of the columns it is computed from makes unique: those columns' names in the result, and `()` where the result leaves one of them out. A [unique](unique.md#sverify.unique) of them may be proved, and does not replace this one: two rows that differ there can still have one hash. None for any other condition.
 
 `_profile_open: tuple[str, …] = ()`  
 Proved under the portable semantics, and not under the engine's own profile the report's verdict is under (`semantics="duckdb"`, ruling 375): the options that profile leaves open with no basis.

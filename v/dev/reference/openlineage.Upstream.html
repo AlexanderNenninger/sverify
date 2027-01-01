@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -2127,7 +2127,7 @@ Why the facet’s contract counts as evidence only, or None if it
 <p><code><span class="doc-parameter-name">verified</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span></code></p>
 </div>
 <div class="doc-text">
-<p>again: the facet carries its plan exported to Substrait, and the checker proves the plan’s postconditions (<code>sv.Report.from_substrait</code>). The facet’s <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a> digest names the plan as the sink’s contract record has it, which the export does not reproduce, so <a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> proves each claim of the export itself.</p>
+<p>again: the facet contains its plan exported to Substrait, and the checker proves the plan’s postconditions (<code>sv.Report.from_substrait</code>). The facet’s <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a> digest names the plan as the sink’s contract record has it, which the export does not reproduce, so <a href="ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> proves each claim of the export itself.</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">

@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -437,9 +437,9 @@ main section.level2 {
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[snowflake]'</span>       <span class="co"># and Snowflake SQL and its profile</span></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[all]'</span>             <span class="co"># every engine in the promise, Delta, Iceberg and the rest</span></span></code></pre></div>
 <ul>
-<li>Each engine is a package of its own, released with sverify at the same version: <code>sverify-duckdb</code>, <code>sverify-polars</code> and <code>sverify-spark</code>. A package carries the engine’s plugin, its dialect where it has one, and its facts. Its <code>[run]</code> extra brings the runtime: <code>duckdb</code>, <code>polars</code> and <code>numpy</code>, or <code>pyspark</code>.</li>
-<li><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> itself brings no engine package. It verifies Ibis expressions; a SQL query or a condition written as SQL raises an error that names what to install. It brings Ibis, PyArrow and SQLGlot, and its wheel holds the checker as a native binary.</li>
-<li>Every other engine package depends on <code>sverify-duckdb</code> without its <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> extra. It is there as the reader of SQL and brings no DuckDB.</li>
+<li>Each engine is a package of its own, released with sverify at the same version: <code>sverify-duckdb</code>, <code>sverify-polars</code> and <code>sverify-spark</code>. A package has the engine’s plugin, its dialect where it has one, and its facts. Its <code>[run]</code> extra installs the runtime: <code>duckdb</code>, <code>polars</code> and <code>numpy</code>, or <code>pyspark</code>.</li>
+<li><a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a> itself installs no engine package. It verifies Ibis expressions; a SQL query or a condition written as SQL raises an error that names what to install. It installs Ibis, PyArrow and SQLGlot, and its wheel holds the checker as a native binary.</li>
+<li>Every other engine package depends on <code>sverify-duckdb</code> without its <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> extra. It reads SQL for them and installs no DuckDB.</li>
 <li><code>sverify[duckdb]</code> adds DuckDB, which runs plans and is also sverify’s table store. <code>sverify[polars]</code> and <code>sverify[spark]</code> install the engine’s package with its runtime.</li>
 <li><code>pip install sverify-spark</code> without the extra verifies under Spark’s profile and writes Spark SQL without PySpark.</li>
 <li>Sverify finds every installed engine through its plugin (<a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">sverify.engines.EnginePlugin</a>). The plugin is registered in the entry-point group <code>sverify.engines</code>. A package of your own adds an engine, with a SQL dialect to read, a runtime or a profile (<a href="../design/build-an-engine-plugin.html">Build an engine plugin</a>).</li>

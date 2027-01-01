@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1975,7 +1975,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1648-L1721" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1664-L1740" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">io</span><span class="op">.</span><span class="sig-name">Stored</span>(</span>
@@ -1994,8 +1994,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="va">conditions</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="va">contract</span><span class="op">=</span><span class="cn-none">None</span>,</span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="va">keeps_retired</span><span class="op">=</span><span class="cn-bool">False</span>,</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="va">_commit_id</span><span class="op">=</span><span class="cn-none">None</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="va">_commit_id</span><span class="op">=</span><span class="cn-none">None</span>,</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="va">_fields</span><span class="op">=</span><span class="bu">dict</span>()</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
 </div>
 <div class="doc-text">
 <p>refresh resumes from (<a href="io.DeltaSource.html#sverify.io.DeltaSource.stored" class="gdls-link gdls-code">DeltaSource.stored</a>, <a href="io.IcebergSource.html#sverify.io.IcebergSource.stored" class="gdls-link gdls-code">IcebergSource.stored</a>). Trusted: the sink’s table holds exactly the node’s rows at <a href="io.Stored.html#sverify.io.Stored.sources" class="gdls-link gdls-code">sources</a>; it does while the sink is the only writer, and the sources check that the last commit is the sink’s.</p>
@@ -2066,7 +2067,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">_commit_id</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-The id of the commit that wrote the rows (<code>Sink._drawn</code>), or None where it has none.
+<p>The id of the commit that wrote the rows (<code>Sink._drawn</code>), or None where it has none.</p>
+</dd>
+<dt><code><span class="doc-parameter-name">_fields</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, dict[str, list[int]]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
+<dd>
+By source, the field ids its column names stood for, where the table may forget them (<code>_TableSink._beside</code>).
 </dd>
 </dl>
 </div>
@@ -2141,7 +2146,7 @@ The state <a href="io.Sink.html#sverify.io.Sink.contract" class="gdls-link gdls-
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1702-L1721" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/incremental.py#L1721-L1740" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.FUNCTION">
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>of(location, location_key, contract, table)</span></code></pre></div>

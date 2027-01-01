@@ -82,7 +82,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1967,7 +1967,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L133-L181" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L142-L190" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">SQLFrontEnd</span>(
@@ -1992,7 +1992,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">lift</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[str, Mapping[str, Any], str], Lifted]</span></code></dt>
 <dd>
-<p><code>lift(query, schemas, semantics)</code>: the <a href="engines.Lifted.html#sverify.engines.Lifted" class="gdls-link gdls-code">Lifted</a> query, its plan over the Ibis schemas <a href="ContractedTransform.html#sverify.ContractedTransform.schemas" class="gdls-link gdls-code">schemas</a> (by table name) under the profile <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> names, with its <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a>, <a href="Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <a href="engines.Lifted.html#sverify.engines.Lifted.differences" class="gdls-link gdls-code">differences</a>, <a href="engines.Lifted.html#sverify.engines.Lifted.context" class="gdls-link gdls-code">context</a> and <a href="engines.Lifted.html#sverify.engines.Lifted.partial_sums" class="gdls-link gdls-code">partial_sums</a>. Sverify calls it with <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> the plugin’s engine or <code>"portable"</code> and refuses any other before the lift; the lift may refuse <code>"portable"</code> (<a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a>), never by reading the query as another dialect.</p>
+<p><code>lift(query, schemas, semantics)</code>: the <a href="engines.Lifted.html#sverify.engines.Lifted" class="gdls-link gdls-code">Lifted</a> query, its plan over the Ibis schemas <a href="ContractedTransform.html#sverify.ContractedTransform.schemas" class="gdls-link gdls-code">schemas</a> (by table name) under the profile <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> names, with its <a href="io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a>, <a href="Node.schema.html#sverify.Node.schema" class="gdls-link gdls-code">schema</a>, <a href="engines.Lifted.html#sverify.engines.Lifted.differences" class="gdls-link gdls-code">differences</a>, <a href="engines.Lifted.html#sverify.engines.Lifted.context" class="gdls-link gdls-code">context</a>, <a href="engines.Lifted.html#sverify.engines.Lifted.partial_sums" class="gdls-link gdls-code">partial_sums</a> and <a href="engines.Lifted.html#sverify.engines.Lifted.typed_lists" class="gdls-link gdls-code">typed_lists</a>. Sverify calls it with <a href="io.Stored.html#sverify.io.Stored.semantics" class="gdls-link gdls-code">semantics</a> the plugin’s engine or <code>"portable"</code> and refuses any other before the lift; the lift may refuse <code>"portable"</code> (<a href="sql.Unsupported.html#sverify.sql.Unsupported" class="gdls-link gdls-code">Unsupported</a>), never by reading the query as another dialect.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">assumes</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">str</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="st">""</span></span></code></dt>
 <dd>

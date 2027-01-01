@@ -68,6 +68,6 @@ The profile is a sibling of the portable semantics. The portable semantics overr
 
 # Where engine behaviour lives
 
-An engine's behaviour is stated once, in its profile and its facts. The translation from the portable profile to an engine lives in that engine's lowering, and a compensation lives in its shims. The core never mentions an engine, so adding one adds a profile and its facts and changes no proof about the core.
+An engine's behaviour is stated once, in its profile and its facts. The translation from the portable profile to an engine is in that engine's lowering, and a compensation is in its shims. The core never mentions an engine, so adding one adds a profile and its facts and changes no proof about the core.
 
 [The trusted base](trusted-base.md) lists what each result rests on. [Engine profiles](engine-profiles.md) has each engine's translation and shims.

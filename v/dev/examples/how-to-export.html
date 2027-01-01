@@ -85,7 +85,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -450,7 +450,7 @@ main section.level2 {
 <tbody>
 <tr class="odd">
 <td>ST-1, ST-2, ST-5, ST-9 (overflow), ST-11, ST-12, ST-20</td>
-<td>none needed: the portable semantics raises there, and the preconditions, which travel with the plan, rule those inputs out (<code>unexercised</code> in the manifest)</td>
+<td>none needed: the portable semantics raises there, and the preconditions, which are exported with the plan, rule those inputs out (<code>unexercised</code> in the manifest)</td>
 </tr>
 <tr class="even">
 <td>ST-9 (rounding of doubles)</td>
@@ -502,7 +502,7 @@ main section.level2 {
 <section id="exporting-nodes-with-their-contract" class="level2">
 <h2 class="anchored" data-anchor-id="exporting-nodes-with-their-contract">Exporting nodes with their contract</h2>
 <p><code>node.to_substrait()</code> and <code>transform.to_substrait()</code> export the report of a node and of a transform’s last call. A node’s plan is its last transform’s plan. In it, a contracted node upstream is a table named after that node’s transform, and the contract’s <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> on that table are what the upstream node guarantees. To cover a pipeline, export each node.</p>
-<p>The contract travels in the plan’s <code>advanced_extensions.optimization</code> as an <code>io.sverify.substrait.v1.Contract</code> message (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a>). A consumer that does not know the message ignores it. The message holds the preconditions (declared, inferred and assumed) and the postconditions, each in your terms. A row condition also comes as a Substrait plan of one boolean column. A text column’s fact and a table condition come as the fields of their entry, with no plan, as numbers of a double: an integer bound over 2**53, such as <code>sv.max_rows(2**53 + 3)</code>, raises <a href="../reference/errors.ExportError.html#sverify.errors.ExportError" class="gdls-link gdls-code">ExportError</a> instead of changing. The message also holds a manifest (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a>). Within 1.x the message and the manifest only gain fields, and <code>sv.Report.from_substrait</code> reads every earlier 1.x export (<a href="../semantics/stability.html#the-substrait-contract-message">the Substrait contract message</a>). The manifest has these keys:</p>
+<p>The contract is in the plan’s <code>advanced_extensions.optimization</code>, as an <code>io.sverify.substrait.v1.Contract</code> message (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/substrait_contract.proto"><code>substrait_contract.proto</code></a>). A consumer that does not know the message ignores it. The message holds the preconditions (declared, inferred and assumed) and the postconditions, each in your terms. A row condition also comes as a Substrait plan of one boolean column. A text column’s fact and a table condition come as the fields of their entry, with no plan, as numbers of a double: an integer bound over 2**53, such as <code>sv.max_rows(2**53 + 3)</code>, raises <a href="../reference/errors.ExportError.html#sverify.errors.ExportError" class="gdls-link gdls-code">ExportError</a> instead of changing. The message also holds a manifest (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/schemas/substrait-manifest.schema.json"><code>substrait-manifest.schema.json</code></a>). Within 1.x the message and the manifest only gain fields, and <code>sv.Report.from_substrait</code> reads every earlier 1.x export (<a href="../semantics/stability.html#the-substrait-contract-message">the Substrait contract message</a>). The manifest has these keys:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -529,7 +529,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><a href="../reference/types.Route.html#sverify.types.Route.evidence" class="gdls-link gdls-code">evidence</a></td>
-<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option. It speaks of the plan under the listed <code>assumptions</code>, and claims nothing about a consumer</td>
+<td><a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a>, or <code>tested</code> where IEEE 754’s default rounding stands in for an option. It describes the plan under the listed <code>assumptions</code>, and claims nothing about a consumer</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/types.Route.html#sverify.types.Route.lenses" class="gdls-link gdls-code">lenses</a>, <code>lenses_components</code></td>
@@ -570,7 +570,7 @@ main section.level2 {
 </section>
 <section id="odcs-contracts" class="level1">
 <h1>ODCS contracts</h1>
-<p>Sverify writes a node’s contract as ODCS and reads ODCS contracts as conditions. The <a href="https://bitol-io.github.io/open-data-contract-standard/">Open Data Contract Standard</a> (ODCS, Bitol, Linux Foundation AI &amp; Data) describes a dataset’s contract in YAML: its schema, quality rules, descriptions and owners. Sverify writes ODCS v3.2.0 (its <code>apiVersion</code>), and the tests validate every export against that release’s JSON schema (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/standards/odcs-json-schema-v3.2.0.json">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_odcs.py">test_odcs.py</a>). YAML needs PyYAML: <code>pip install 'sverify[odcs]'</code>. JSON needs nothing. The conditions <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">odcs.read</a> gives are SQL, so verifying with them needs an engine’s extra, such as <code>sverify[duckdb]</code>.</p>
+<p>Sverify writes a node’s contract as ODCS and reads ODCS contracts as conditions. The <a href="https://bitol-io.github.io/open-data-contract-standard/">Open Data Contract Standard</a> (ODCS, Bitol, Linux Foundation AI &amp; Data) describes a dataset’s contract in YAML: its schema, quality rules, descriptions and owners. Sverify writes ODCS v3.2.0 (its <code>apiVersion</code>), and the tests validate every export against that release’s JSON schema (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/standards/odcs-json-schema-v3.2.0.json">tests/standards/</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_odcs.py">test_odcs.py</a>). YAML needs PyYAML: <code>pip install 'sverify[odcs]'</code>. JSON needs no extra. The conditions <a href="../reference/odcs.read.html#sverify.odcs.read" class="gdls-link gdls-code">odcs.read</a> gives are SQL, so verifying with them needs an engine’s extra, such as <code>sverify[duckdb]</code>.</p>
 <p>Sverify reads the standard’s own published examples, the 42 contracts of ODCS v3.2.0’s <code>docs/examples</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/standards/odcs-examples-v3.2.0/SOURCE">vendored</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/odcs_examples.json">ledger</a>, <code>python -m sverify_dev.odcs_examples</code>). It reads 151 conditions from them. It leaves 22 rules unread, each with its reason and either the issue that would read it or why it does not by design. Of the 104 schema objects with conditions:</p>
 <ul>
 <li>95 export and read back to the same conditions;</li>

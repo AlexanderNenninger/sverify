@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-Each how-to page covers one task, and [Finding a page](#finding-a-page) lists them. If you are new to sverify, start with [Getting started](examples.md), the on-ramp in ten steps, also [on the site](examples.md). The examples here run in order (`python/tests/test_readme.py`), from this setup:
+Each how-to page covers one task, and [Finding a page](#finding-a-page) lists them. If you are new to sverify, start with the ten steps of [Getting started](examples.md), also [on the site](examples.md). The examples here run in order (`python/tests/test_readme.py`), from this setup:
 
 ``` python
 import ibis

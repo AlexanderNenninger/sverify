@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ``` python
 import ibis

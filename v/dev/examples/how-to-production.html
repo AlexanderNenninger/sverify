@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -428,7 +428,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>The examples on this page run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
+<p>The examples run in order (<code>python/tests/test_readme.py</code>), from this setup:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
@@ -487,7 +487,7 @@ main section.level2 {
 <li><p>Spark: a session of yours refuses the run where its settings differ from <code>sverify_spark.dialect.SPARK_CONF</code> and the plan relies on them. Those settings include ANSI mode, <code>TIMESTAMP_NTZ</code> and the UTC session time zone. The session sverify starts sets <code>SPARK_CONF</code> and reads it back before it runs anything.</p></li>
 <li><p>The settings read are recorded on the route (<a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">Route.settings</a>, the report JSON’s <a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">settings</a>), so a run’s record says what it ran under.</p></li>
 <li><p>An unprobed patch of the probed minor warns (<a href="../reference/errors.EngineVersionWarning.html#sverify.errors.EngineVersionWarning" class="gdls-link gdls-code">EngineVersionWarning</a>) and is recorded on the route (<a href="../reference/types.Route.html#sverify.types.Route.unprobed_version" class="gdls-link gdls-code">Route.unprobed_version</a>). Another minor or major is refused (<a href="../reference/errors.EngineVersionError.html#sverify.errors.EngineVersionError" class="gdls-link gdls-code">EngineVersionError</a>) until the probes are re-run. You can still run it with <code>run(..., unverified=True)</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range">D70</a>). To refuse every unprobed version, turn the warning into an error: <code>warnings.simplefilter("error", sverify.errors.EngineVersionWarning)</code>.</p>
-<p>An engine that is a service may state a wider range in its profile (<a href="../reference/engines.Profile.html#sverify.engines.Profile.version_range" class="gdls-link gdls-code">version_range</a>), because you don’t choose the version it runs: there an unprobed release warns too. A published package can’t know what a later release of the service changed. If one changes a value that sverify relies on, the next release of the package lowers the range and its changelog says so.</p></li>
+<p>An engine that is a service may state a wider range in its profile (<a href="../reference/engines.Profile.html#sverify.engines.Profile.version_range" class="gdls-link gdls-code">version_range</a>), because you don’t choose the version it runs. There, an unprobed release warns too. A published package can’t know what a later release of the service changed. If one changes a value that sverify relies on, the next release of the package lowers the range and its changelog says so.</p></li>
 </ul>
 <p>For SQL of your own, use <code>lines.get_backend()</code>, the connection’s Ibis DuckDB backend (the backend of a table of the connection). For example: <code>lines.get_backend().raw_sql("SELECT current_setting('threads')")</code>.</p>
 <p>Sverify runs plans on a cursor of its own. A plain <code>SET</code> on the backend leaves sverify’s runs alone, and a <code>SET GLOBAL</code> reaches them, which the check sees:</p>
@@ -518,7 +518,7 @@ main section.level2 {
 <p>Installing sverify registers a pytest plugin, so your suite can test its transforms without a conftest. Your tests can use these:</p>
 <ul>
 <li><code>sverify.testing.assert_contract(node)</code> asserts that a node’s contract is proved. With <code>data=</code> and <code>expected=</code> it also runs the node on those rows, checks the preconditions and postconditions on them, and diffs the output against the expected rows.</li>
-<li><code>assert_engines_agree(node, data)</code> runs the node on every installed engine that runs in your process (DuckDB and Polars, not Spark) and diffs their results.</li>
+<li><code>assert_engines_agree(node, data)</code> runs the node on every installed engine that runs in your process (DuckDB and Polars; Spark doesn’t) and diffs their results.</li>
 <li><code>cases(node)</code> is a Hypothesis strategy of inputs that meet the preconditions. It checks them on an engine, so it needs <code>pip install 'sverify[testing]'</code> beside an engine’s extra, such as <code>sverify[testing,duckdb]</code>.</li>
 <li>The fixture <code>sv_source(rows, schema, name=...)</code> is an in-memory source.</li>
 <li>The fixture <code>sv_engine</code> runs a test once per installed engine that runs in your process, as <a href="../reference/testing.assert_engines_agree.html#sverify.testing.assert_engines_agree" class="gdls-link gdls-code">assert_engines_agree</a> does (<code>--sv-engines=duckdb,polars</code> picks them).</li>

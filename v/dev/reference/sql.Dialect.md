@@ -35,6 +35,7 @@ The engine's name, used in [Unsupported](sql.Unsupported.md#sverify.sql.Unsuppor
 | Name | Description |
 |----|----|
 | [asof_range](#asof_range) | The engine runs an as-of join's range join without comparing most of |
+| [binds_in_arms](#binds_in_arms) | A `CASE` in a subquery computes each arm only on the rows that take it, wherever |
 | [context_native](#context_native) | The engine's own function for each context column, at its native type, |
 | [engine_plan](#engine_plan) | The engine's writer takes the plan the checker writes for the engine |
 | [list_sort_keys](#list_sort_keys) | The engine orders lists as `Value.le` does, a NULL element greatest |
@@ -59,6 +60,21 @@ The engine runs an as-of join's range join without comparing most of
 
 
 its pairs (DuckDB's, \#1463), so an as-of join with a tolerance, which no engine's own as-of join takes, runs as the plan states it. A dialect without it refuses the plan (ruling 424, amendment E).
+
+
+------------------------------------------------------------------------
+
+
+#### binds_in_arms
+
+
+A `CASE` in a subquery computes each arm only on the rows that take it, wherever
+
+
+`binds_in_arms: bool = ``False`
+
+
+the engine moves it, so the writer may compute an arm's operand once below (F681).
 
 
 ------------------------------------------------------------------------
