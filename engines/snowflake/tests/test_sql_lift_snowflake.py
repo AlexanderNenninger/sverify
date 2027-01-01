@@ -917,6 +917,58 @@ def test_what_snowflake_reads_otherwise_is_refused(name: str) -> None:
         lift_snowflake(query, SCHEMAS, "portable")
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "flag = flag IS NULL",
+        "flag <> flag IS NOT NULL",
+        "id < cust IS NULL",
+        "NOT flag = flag IS NULL",
+        "flag = flag IS TRUE",
+        "flag = flag IS DISTINCT FROM flag",
+        "flag IS DISTINCT FROM flag = flag",
+        "id = 1 AND flag = flag IS NULL",
+    ],
+)
+def test_is_beside_a_comparison_needs_parentheses(text: str) -> None:
+    """Whether `IS` binds looser than `=`, as in standard SQL, Snowflake doesn't say."""
+    for query in (
+        f"SELECT id FROM orders WHERE {text}",
+        f"SELECT * FROM (SELECT CASE WHEN {text} THEN 1 ELSE 0 END AS x FROM orders)",
+    ):
+        with pytest.raises(Unsupported, match="IS beside a comparison without parentheses"):
+            lift_snowflake(query, SCHEMAS, "portable")
+
+
+def test_is_beside_a_comparison_is_refused_beside_its_twin_with_parentheses() -> None:
+    """`flag = (flag IS NULL)` elsewhere in the query doesn't say what the other one means."""
+    for twin in ("flag = (flag IS NULL)", "(flag = flag) IS NULL"):
+        with pytest.raises(Unsupported, match="IS beside a comparison without parentheses"):
+            lift_snowflake(
+                f"SELECT CASE WHEN flag = flag IS NULL THEN 1 ELSE 0 END AS x, {twin} AS y"
+                " FROM orders",
+                SCHEMAS,
+                "portable",
+            )
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("(flag = flag) IS NULL", [2]),
+        ("flag = (cust IS NULL)", [3, 4]),
+        ("(cust IS NULL) = flag", [3, 4]),
+        ("cust IS NULL = flag", [3, 4]),
+        ("NOT status IS NULL", [1, 3, 4]),
+        ("id = 1 OR status IS NULL", [1, 2]),
+        ("amount + 1 IS NULL AND id < 9", [3]),
+        ("status = 'x' AND NOT cust IS NULL", [1]),
+    ],
+)
+def test_is_reads_where_its_operand_is_plain(text: str, want: list[int]) -> None:
+    assert rows(f"SELECT id FROM orders WHERE {text}") == [(i,) for i in want]
+
+
 def test_no_division_reaches_the_shared_lift() -> None:
     """The shared lift divides as doubles, and Snowflake as decimals (F577)."""
     assert TRANSLATIONS[sge.Div] is not SHARED[sge.Div]
@@ -1328,6 +1380,31 @@ def test_qualify_reads_the_column_beside_an_alias_of_its_name(key: str) -> None:
     given = {"cust": [(D(1), "a"), (D(2), "A"), (D(3), "a")]}
     got = lean_values(json.dumps(with_tables(plan, given)))
     assert sorted(got) == [(D(1), "A"), (D(2), "A")]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT x.a FROM t x FULL OUTER JOIN t y ON x.a = y.b",
+        "SELECT a, y.b FROM t x FULL JOIN t y USING (a)",
+        "WITH s AS (SELECT * FROM t), j AS (SELECT s.a, y.b FROM s FULL JOIN t y ON s.a = y.a)"
+        " SELECT a, b FROM j",
+    ],
+)
+@pytest.mark.parametrize("listed", ["VARIANT", "TIMESTAMP_TZ", "TIMESTAMP_LTZ", "NUMBER"])
+def test_a_full_join_beside_a_column_not_read(listed: str, query: str) -> None:
+    tables = _placed("middle", listed)
+    assert sv.verify(query, tables=tables, dialect="snowflake").verdict == "proved"
+
+
+def test_a_full_join_says_which_column_it_cannot_carry() -> None:
+    why = "X.V has the type timestamp_ltz.*can't be carried from the left side of a FULL JOIN"
+    with pytest.raises(Unsupported, match=why):
+        query = "SELECT x.v FROM t x FULL JOIN t y ON x.a = y.a"
+        lift_snowflake(query, _placed("middle", "timestamp_ltz"), "portable")
+    with pytest.raises(Unsupported, match="listed without its precision and scale"):
+        query = "SELECT x.v FROM t x FULL JOIN t y ON x.a = y.a"
+        lift_snowflake(query, _placed("middle", "NUMBER"), "portable")
 
 
 # -- the clock (ruling 632) ---------------------------------------------------

@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 
 import sverify as sv
-from sverify import _lean_tables, routes
+from sverify import _engine_settings, routes
 from sverify._checker import run_checker
 from sverify._scan import Scan
 from sverify.engine import written_plan
@@ -24,8 +24,8 @@ KEYS = "ContractCheck.keys_polars_runs_exact"
 
 
 def test_the_entry_names_the_theorems() -> None:
-    assert _lean_tables.exact_runs("polars") == (POST, KEYS)
-    assert _lean_tables.exact_runs("nope") is None
+    assert routes._exact_runs("polars") == (POST, KEYS)
+    assert routes._exact_runs("nope") is None
 
 
 @pytest.fixture
@@ -74,14 +74,18 @@ def test_duckdb_names_no_theorem_where_a_setting_differs(con, monkeypatch) -> No
     monkeypatch.setattr(routes, "exact_route", lambda report, e: True)
     report = _plain(con)
     plan = written_plan(report.internal_plan or "")
-    default = routes.Route("duckdb", "translated", "portable", "", cls="exact")
-    assert routes.with_exact_run(report, default, plan, checked=True).exact_run
-    from sverify import _engine_settings
 
-    setting = _engine_settings.settings_of("duckdb")[0]
-    other = (setting.name, "a value the profile was not probed under")
-    changed = routes.replace(default, settings=(other,))
-    assert not routes.with_exact_run(report, changed, plan, checked=True).exact_run
+    read = _engine_settings.current("duckdb")
+    route = routes.Route("duckdb", "translated", "portable", "", cls="exact")
+
+    def named(settings: dict) -> tuple[str, ...]:
+        r = routes.replace(route, settings=tuple(settings.items()))
+        return routes.with_exact_run(report, r, plan, checked=True).exact_run
+
+    assert named(read)
+    name = next(iter(read))
+    assert not named({**read, name: "a value the profile was not probed under"})
+    assert not named({k: v for k, v in read.items() if k != name})  # nobody read it
 
 
 def test_an_ieee_division_by_a_constant_is_off_polars_exact_route() -> None:
@@ -218,6 +222,12 @@ def test_engines_without_the_flag_are_never_asked(con, monkeypatch, entry) -> No
     assert asked == []
 
 
+def _translated(engine: str = "polars") -> routes.Route:
+    """An exact route whose settings were read, as `routes.choose` gives."""
+    settings = tuple(_engine_settings.current(engine).items())
+    return routes.Route(engine, "translated", "portable", "", cls="exact", settings=settings)
+
+
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_each_builtin_engine_names_its_theorems(con, monkeypatch, engine) -> None:
     """Every built-in engine's entry states an exact run (#5021): a translated, exact
@@ -228,16 +238,12 @@ def test_each_builtin_engine_names_its_theorems(con, monkeypatch, engine) -> Non
         t.select("k", "x"), ensures=[sv.unique("k")], requires={"t": [sv.unique("k")]}
     )
     assert report.internal_plan is not None
-    route = routes.Route(engine, "translated", "portable", "", cls="exact")
+    route = _translated(engine)
     named = routes.with_exact_run(report, route, written_plan(report.internal_plan), checked=True)
     assert named.exact_run == (
         f"ContractCheck.verified_{engine}_runs_exact",
         f"ContractCheck.keys_{engine}_runs_exact",
     )
-
-
-def _translated() -> routes.Route:
-    return routes.Route("polars", "translated", "portable", "", cls="exact")
 
 
 def test_an_unproved_postcondition_does_not_name_the_theorem(con, monkeypatch) -> None:

@@ -162,6 +162,29 @@ def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
         )
 
 
+def _check_strings(s: Surface, query: str, tokens: Sequence[Any]) -> None:
+    """Refuse two strings side by side, `'a' 'b'`, but where `s.joins_strings` says that
+    the dialect joins them. SQLGlot joins them in every dialect, whatever stands between
+    (docs/upstream/bugs/SG-22.json), so a forgotten comma, `IN ('a' 'b')`, would be read as
+    another list; T-SQL reads the second one as an alias."""
+    from sqlglot.tokens import TokenType
+
+    for a, b in itertools.pairwise(tokens):
+        if not a.token_type == b.token_type == TokenType.STRING:
+            continue
+        between = query[a.end + 1 : b.start]
+        if s.joins_strings is None or not s.joins_strings.fullmatch(between):
+            pair = query[a.start : b.end + 1]
+            but = ", unless a line break alone separates them" if s.joins_strings else ""
+            raise SqlUnsupported(
+                f"{pair if len(pair) <= 60 else pair[:57] + '...'}: two strings side by side "
+                f"are not read in {s.title} SQL{but}",
+                hint="write a comma between them, or one string",
+                issue=s.issue,
+                construct="ADJACENT STRINGS",
+            )
+
+
 def _named(around: sge.Expr | None) -> bool:
     """Whether the parentheses `around` a join, or a pair around those, have an
     alias. Then the lift reads the join, else only its first side (#5350)."""
@@ -432,6 +455,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if tokens is not None:
         _check_pipe(s, tokens)
         _check_plus_key(s, tokens)
+        _check_strings(s, query, tokens)
         for check in s.checks:
             check(query, tokens)
     expanded = expand_table_shorthand(query, tokens)
@@ -1440,6 +1464,17 @@ def _check_predicate_precedence(s: Surface, tree: Any, query: str) -> None:
                 hint="write the operand that is meant in parentheses: (a = b) IS NULL, or "
                 "a = (b IS NULL)",
                 construct=_keywords(inner),
+                sql=_shown(node),
+            )
+    # `NOT b IS NULL || s` is `(NOT b IS NULL) || s` to SQLGlot, and `NOT (b IS NULL || s)`
+    # to the engines, as `NOT` binds looser than all but AND and OR (SG-21, #6929).
+    for node in tree.find_all(sge.Binary):
+        if isinstance(node.this, sge.Not) and not isinstance(node, sge.Connector | sge.Predicate):
+            raise SqlUnsupported(
+                f"{_shown(node)}: SQLGlot takes the NOT with its first operand alone, where "
+                f"{s.title} takes it with all of it",
+                hint="write (NOT b IS NULL) || 'x' to join the text to the NOT",
+                construct="NOT",
                 sql=_shown(node),
             )
 

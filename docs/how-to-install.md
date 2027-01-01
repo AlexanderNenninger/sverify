@@ -82,8 +82,8 @@ moves to the latest nightly:
 find-links = ["https://github.com/AlexanderNenninger/sverify/releases/expanded_assets/nightly"]
 ```
 
-Each build's wheels stay on the release for 30 days. `--find-links` sees
-every build on the page and picks the newest. To pin one build for those 30
+Each build's wheels stay on the release for 30 days. With
+`--find-links`, the installer reads every build on the page and picks the newest. To pin one build for those 30
 days, install its wheel by URL. Copy the URL from the release page:
 
 ```bash

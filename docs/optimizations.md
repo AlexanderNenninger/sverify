@@ -39,9 +39,9 @@ does not. The checker knows three such things:
 
 | Rank | Candidate | Why engines cannot do it | Status |
 |---|---|---|---|
-| 1 | Guard elimination | The checks are ours. An engine cannot know that a `CASE WHEN b = 0 THEN error(…)` never fires. | Public, proved: `Report.run` drops the checks of a plan whose report's internal `_guard_free` holds, after checking the preconditions on its data |
+| 1 | Guard elimination | The checks are sverify's. An engine cannot know that a `CASE WHEN b = 0 THEN error(…)` never fires. | Public, proved: `Report.run` drops the checks of a plan whose report's internal `_guard_free` holds, after checking the preconditions on its data |
 | 2 | Constraint-based rewrites | Snowflake, BigQuery and Spark/Databricks keep PK/FK/UNIQUE as unenforced metadata. Snowflake and Databricks use it only when the user asserts `RELY`, BigQuery whenever it is declared, and the result is then silently wrong if the data disagrees. Sverify's contracts are checked or proved. | `analysis/Sverify/Analysis/Semantic.lean`: DISTINCT elimination, implied filters, outer to inner joins, join elimination, GROUP BY through FDs, eager aggregation |
-| 3 | Sharded evaluation with exact semantics | Engines parallelise only inside one engine. Splitting work across engine instances, files or systems needs a proof that the plan commutes with the split, and the 64-bit and float catches below. | Public, proved, including split keys: `sverify.engines.run_sharded` |
+| 3 | Sharded evaluation with exact semantics | Engines parallelise only inside one engine. Splitting work across engine instances, files or systems needs a proof that the plan commutes with the split, and has the 64-bit and float problems below. | Public, proved, including split keys: `sverify.engines.run_sharded` |
 | 4 | Proved partition and file pruning | Engines prune from statistics they trust. Sverify can prune from predicates implied by contracts, which engines do not infer, and prove pruning sound against how statistics are defined (truncated strings, NaN, NULL counts). | Proved, [section 4](#4-partition-and-file-pruning) |
 | 5 | View matching and shared subplans | Needs plan equivalence across pipelines (`≈ᵣ`), which only the checker has. | Not started ([issue #82](https://github.com/AlexanderNenninger/sverify/issues/82)) |
 
@@ -151,7 +151,7 @@ filter over 10⁶ rows, with preconditions `0 ≤ a ≤ 10⁶` and `1 ≤ b ≤ 
 | Polars | 281 ms | 103 ms | 2.7× |
 | DuckDB | 30 ms | 26 ms | 1.1× (DuckDB checks overflow natively; only the `CASE`s go) |
 
-Two limits turned up along the way. `Bound.mul` of two non-constant ranges
+The elimination first had two limits. `Bound.mul` of two non-constant ranges
 used to be ⊤, so `a * b` kept its overflow guard even when both columns are
 bounded. It now multiplies the corners of two finite intervals
 (`Bound.mem_corners`), so such products go guard-free. A half-open range
@@ -427,7 +427,7 @@ Proved (`analysis/Sverify/Analysis/Partition.lean`, all without `sorry`):
 - `inI64_partial`. When all values have the same sign, every partial sum lies
   between 0 and the total, so it fits in 64 bits whenever the total does.
 
-Exact semantics meets four catches when a plan is sharded. Sverify handles
+Sharding a plan raises four problems for exact semantics. Sverify handles
 each as follows:
 
 - A 64-bit partial sum can overflow when the total does not, or the
@@ -496,7 +496,7 @@ splits.
 On one machine, a grouped aggregate over 10⁶ rows in 8 shards takes 157 ms
 against 112 ms in one Polars run (0.7×). Polars already parallelises a
 single query, and the threads share the GIL in the Python glue. Sharding
-pays off where the data already lives apart: Delta/Iceberg partitions
+pays off where the data is already stored apart: Delta/Iceberg partitions
 processed where they are stored, several engines or warehouses, or
 incremental maintenance of one partition at a time.
 
@@ -523,7 +523,8 @@ sverify knows hold:
   does an inner join on a NOT NULL foreign key (`sv.references`, as in
   the outer-to-inner conversion below). When an emit, a projection or an
   aggregate above reads no column of
-  `S`, the join goes (`Rel.joinElim`, `flatMap_single`, `aggregateEval_map`).
+  `S`, the join is removed (`Rel.joinElim`, `flatMap_single`,
+  `aggregateEval_map`).
 - DISTINCT elimination. If `Rel.keys` proves any key of
   `r`, its rows are pairwise distinct and `DISTINCT r` is `r`
   (`dedup_of_nodup`). The same goes for a `GROUP BY` without measures whose
@@ -607,7 +608,7 @@ Every rule above is proved for every plan (`Rel.optimize_sound`), and
 `report.rewrites.rules` names the rules the checker applied. An engine runs
 the rewrite in place of the plan as written only where its rule is on and
 every check of `Request.runPlanIn` passes (`SubstraitLean/RunPlan.lean`,
-#1787). This is the gate. Its checks, in order, each with the code
+#1787). This is the gate. Its checks are these, in order, each with the code
 `report.rewrites.gate` names it by where it fails:
 
 - `profile`: the request is under the portable semantics;
@@ -667,8 +668,8 @@ on. A later bench with a median below 1 beyond the spread on DuckDB, Polars
 or Spark turns a rule off again. The other rules stay reachable through the
 request's `"rules"`. The four off rules were measured again for
 [#3840](https://github.com/AlexanderNenninger/sverify/issues/3840), with the
-median of 15 runs; that issue has both sides' spreads. The filter the contract
-rules out was too, for
+median of 15 runs; that issue has both sides' spreads. The rule for a filter the
+contract rules out was measured again too, for
 [#5339](https://github.com/AlexanderNenninger/sverify/issues/5339), since it keeps
 its input under `FALSE`. Eager aggregation's row
 is its worst of six cases, one in ten line items matched over 2.5 × 10⁵
@@ -746,7 +747,7 @@ a demand down the plan through filters, emits, projections, unions and
 inner joins. At a join, it refines the join condition and the demand on
 the other input's abstract values (`Rel.aeval`), carrying bounds across
 comparisons of two columns (`geTransfer`). Under an aggregate, a window, a
-left join or a `FETCH` it gives up. `Rel.need_eval` proves that the view
+left join or a `FETCH` it derives no predicate. `Rel.need_eval` proves that the view
 gives the same result on any table that agrees with the original on the
 rows passing the predicate (`SameOn`). So a node's Delta or Iceberg source
 reads only those rows, adds the predicate to its `where`, and skips the
@@ -894,8 +895,8 @@ types `mean()` of integers as a double, which is left to touched-group
 recompute.
 
 `MIN` and `MAX` are linear under inserts: the `MIN` of a group's old values
-and the inserted ones is the `MIN` of the two (`minMax_combine`). A
-deleted extreme leaves no trace of the next one in the state, though. So
+and the inserted ones is the `MIN` of the two (`minMax_combine`). When a
+group's extreme is deleted, though, the state does not hold the next one. So
 the state keeps each `MIN` or `MAX` measure's extreme beside the counts and
 sums. A batch merges the groups it only inserts into. It recomputes the
 groups it deletes from out of the new input, with a semi-join on their keys,

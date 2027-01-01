@@ -248,6 +248,9 @@ class Surface:
             (F370 C1 and K1: T-SQL's string `=` is `rtrim(a, ' ') = rtrim(b, ' ')`).
             A translation may call the shared rule (`RULES`) where it doesn't
             change the meaning.
+        joins_strings: What stands between two strings that the dialect reads as
+            one, where an engine fact says so (DuckDB's: duckdb-adjacent-strings).
+            Other strings side by side are refused; None refuses them all.
         issue: The issue a refusal of a construct the dialect doesn't read yet
             names (#3499 for Spark's lift, #3016 for T-SQL's). None, the default,
             for DuckDB's, where such a refusal is DuckDB's own: it raises on a
@@ -284,6 +287,7 @@ class Surface:
     context: Mapping[str, Any] | None = None
     zone_exit: str | None = None
     translations: Mapping[type, Callable[..., Any]] = dataclasses.field(default_factory=dict)
+    joins_strings: re.Pattern[str] | None = None
     issue: int | None = None
 
     @property

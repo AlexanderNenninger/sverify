@@ -40,15 +40,15 @@ pip install 'sverify[all]'             # every engine in the promise, Delta, Ice
 
 - Each engine is a package of its own, released with sverify at the same
   version: `sverify-duckdb`, `sverify-polars` and `sverify-spark`. A
-  package carries the engine's plugin, its dialect where it has one, and
-  its facts. Its `[run]` extra brings the runtime: `duckdb`, `polars` and
+  package has the engine's plugin, its dialect where it has one, and
+  its facts. Its `[run]` extra installs the runtime: `duckdb`, `polars` and
   `numpy`, or `pyspark`.
-- `sverify` itself brings no engine package. It verifies Ibis expressions;
+- `sverify` itself installs no engine package. It verifies Ibis expressions;
   a SQL query or a condition written as SQL raises an error that names what
-  to install. It brings Ibis, PyArrow and SQLGlot, and its wheel holds the
+  to install. It installs Ibis, PyArrow and SQLGlot, and its wheel holds the
   checker as a native binary.
 - Every other engine package depends on `sverify-duckdb` without its `run`
-  extra. It is there as the reader of SQL and brings no DuckDB.
+  extra. It reads SQL for them and installs no DuckDB.
 - `sverify[duckdb]` adds DuckDB, which runs plans and is also sverify's
   table store. `sverify[polars]` and `sverify[spark]` install the engine's
   package with its runtime.

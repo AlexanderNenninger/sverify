@@ -20,6 +20,7 @@ import sqlglot.expressions as sge
 from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
 from sverify._enums import holds_enum, marked
+from sverify._plan_read import holds_opaque
 from sverify._plugins import Lifted
 from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify.plan_json import (
@@ -620,6 +621,8 @@ class _Lift:
                 rel, scope = self.lateral_unnest(rel, scope, join.this)
                 continue
             right, cols = self.source(join.this)
+            if side == "FULL":
+                rel, scope = self.without_opaque(rel, scope, node)
             if join.args.get("using"):
                 raise Unsupported(
                     "JOIN … USING is not supported; write the join with ON a.k = b.k",
@@ -641,6 +644,35 @@ class _Lift:
             if kind not in ("SEMI", "ANTI"):
                 scope = scope + cols
         return rel, scope
+
+    def without_opaque(
+        self, rel: Json, scope: list[Column], select: sge.Select
+    ) -> tuple[Json, list[Column]]:
+        """The left side of a FULL join in `select` without the columns of a type that sverify
+        doesn't read, or that holds one. The join gives them NULLs for the right side's rows, and
+        a plan may not unite such a column with NULLs (D67). One that `select` uses is refused by
+        name."""
+        opaque = [i for i, c in enumerate(scope) if holds_opaque(type_json(c.type))]
+        if not opaque:
+            return rel, scope
+        joins = select.args.get("joins") or []
+        # Not the subqueries in FROM, which read tables of their own.
+        parts = [v for k, v in select.args.items() if k not in ("from_", "joins", "with_")]
+        parts += [j.args.get("on") for j in joins]
+        roots = [n for p in parts for n in (p if isinstance(p, list) else [p])]
+        used = [n for r in roots if isinstance(r, sge.Expr) for n in r.find_all(sge.Column)]
+        for c in (scope[i] for i in opaque):
+            for n in used:
+                if n.name == c.name and n.table in ("", c.table):
+                    self.expr(n, [c])  # the dialect may refuse it for a reason of its own
+                    raise SqlUnsupported(
+                        f"{c.table}.{c.name} has the type {c.type.copy(nullable=True)}, which "
+                        "can't be carried from the left side of a FULL JOIN",
+                        hint="drop the column from this SELECT",
+                        construct="FULL JOIN",
+                    )
+        kept = [i for i in range(len(scope)) if i not in opaque]
+        return emit_rel(rel, kept), [scope[i] for i in kept]
 
     def source(self, node: sge.Expression) -> tuple[Json, list[Column]]:
         """A relation in FROM or JOIN, and its columns under its alias."""

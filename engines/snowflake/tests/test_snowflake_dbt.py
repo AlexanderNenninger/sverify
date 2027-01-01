@@ -64,11 +64,13 @@ def _check(
     *,
     yaml: dict[str, Any] = YAML,
     catalog: dict[str, str] | None = CATALOG,
+    listed: dict[str, dict[str, str]] = {},  # noqa: B006
     nodes: dict[str, Any] | None = None,
     counterexamples: int = 0,
 ) -> Any:
     """What `sverify-dbt check` says of a project with one source, `raw.orders`, and `models`,
-    by model name."""
+    by model name. The catalog has the source's columns as `catalog` and those of the models
+    in `listed`."""
     source = {
         "resource_type": "source",
         "name": "orders",
@@ -91,11 +93,14 @@ def _check(
     target.mkdir()
     (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     if catalog is not None:
-        columns = {
-            c: {"name": c, "type": t, "index": i} for i, (c, t) in enumerate(catalog.items())
-        }
+
+        def table(types: dict[str, str]) -> dict[str, Any]:
+            rows = enumerate(types.items())
+            return {"columns": {c: {"name": c, "type": t, "index": i} for i, (c, t) in rows}}
+
+        tables = {f"model.shop.{m}": table(types) for m, types in listed.items()}
         (target / "catalog.json").write_text(
-            json.dumps({"nodes": {}, "sources": {SRC: {"columns": columns}}}), encoding="utf-8"
+            json.dumps({"nodes": tables, "sources": {SRC: table(catalog)}}), encoding="utf-8"
         )
     return {m.name: m for m in sverify_dbt.check(root, counterexamples=counterexamples).models}
 
@@ -1091,8 +1096,9 @@ def test_an_inherited_refusal_names_the_model_where_it_starts(tmp_path: Path) ->
     )
     assert [m.cause for m in models.values()] == [None, *["model.shop.a"] * 3]
     why = models["a"].refused
-    assert models["b"].refused == f"ref('a') could not be read ({why})"
-    assert models["d"].refused == (f"ref('c') could not be read, as it depends on ref('a') ({why})")
+    assert models["b"].refused.startswith(f"ref('a') could not be read ({why}), ")
+    through = f"ref('c') could not be read, as it depends on ref('a') ({why}), "
+    assert models["d"].refused.startswith(through)
 
 
 @pytest.mark.parametrize("materialized", ["table", "incremental"])
@@ -1104,3 +1110,111 @@ def test_a_model_that_reads_its_own_table(tmp_path: Path, materialized: str) -> 
     )
     assert "its rows depend on those of the run before" in m.refused
     assert ("--full-refresh" in m.refused) is (materialized == "incremental")
+
+
+def test_a_test_with_an_unclear_comparison_stays_with_dbt(tmp_path: Path) -> None:
+    """`flag = other is null` is proved in one reading and fails in the other, and
+    Snowflake doesn't say which it has: neither the test nor a `where` is read (#6920)."""
+    expression = "dbt_utils.expression_is_true"
+    unclear = "flag = other is null"
+    res = _check(
+        tmp_path,
+        [
+            _model(
+                "stg_orders",
+                "select id, false as flag, false as other from RAW.PUBLIC.orders",
+                SRC,
+            )
+        ],
+        [
+            _test(STG, expression, None, expression=unclear),
+            _test(STG, expression, None, expression="id <> id")
+            | {"config": {"where": "flag <> other is null and flag"}},
+            _test(STG, expression, None, expression="flag = (other is null)"),
+        ],
+    )
+    tests = res["stg_orders"].tests
+    assert [t.status for t in tests] == ["not_checked", "not_checked", "proved"]
+    for t in tests[:2]:
+        assert "beside each other without parentheses" in str(t)
+
+
+# -- the readers of a refused model (ruling 640) ------------------------------
+
+NOTE = "which sverify could not read. The proofs assume the column types"
+
+
+def _past(root: Path, *, select: str = "id, amount", catalog: Any = None, **packed: Any) -> Any:
+    """`labels`, which reads `packed`, a model with a function that isn't read, and has a
+    `not_null` test. `packed` has the columns `catalog` in the catalog."""
+    sql = "select peel(id) as id, amount from RAW.PUBLIC.orders"
+    models = [
+        _model("packed", sql, SRC, **packed),
+        _model("labels", f"select {select} from ANALYTICS.PUBLIC.packed", "model.shop.packed"),
+    ]
+    tests = [_test(f"model.shop.{m['name']}", "not_null", "id") for m in models]
+    got = _check(root, models, tests, listed={"packed": catalog} if catalog else {})
+    assert got["packed"].refused
+    return got["labels"]
+
+
+def _skips(model: Any) -> list[tuple[str, bool]]:
+    return [(t.status, t.skippable) for t in model.tests]
+
+
+FULL = {"id": "number(38,0)", "amount": "number(12,2)"}
+
+
+def test_a_contract_on_a_refused_table_lets_its_reader_skip(tmp_path: Path) -> None:
+    labels = _past(tmp_path, contract=FULL)
+    assert _skips(labels) == [("proved", True)]
+    assert not any(NOTE in n for n in labels.notes)
+
+
+@pytest.mark.parametrize(
+    ("types", "place"),
+    [
+        ({"catalog": {c.upper(): t for c, t in FULL.items()}}, "target/catalog.json"),
+        ({"columns": _columns(FULL)}, "its YAML"),
+    ],
+)
+def test_the_reader_of_a_refused_model_has_its_stated_types(
+    tmp_path: Path, types: dict[str, Any], place: str
+) -> None:
+    labels = _past(tmp_path, **types)
+    assert _skips(labels) == [("proved", False)]
+    (note,) = [n for n in labels.notes if NOTE in n]
+    assert place in note and "An enforced contract on ref('packed'), materialized as" in note
+
+
+def test_a_contract_with_a_bare_number_names_the_column(tmp_path: Path) -> None:
+    labels = _past(tmp_path, select="id", contract=FULL | {"amount": "number"})
+    assert _skips(labels) == [("proved", False)]
+    (note,) = [n for n in labels.notes if NOTE in n]
+    assert "The contract of ref('packed') removes this once its YAML gives the full type" in note
+    assert "of AMOUNT, a number's with its precision and scale" in note
+    assert "An enforced contract" not in note
+
+
+def test_a_bare_number_of_a_refused_model_stops_only_the_reader_that_uses_it(
+    tmp_path: Path,
+) -> None:
+    for name, select in (("a", "id, amount"), ("b", "id")):
+        (tmp_path / name).mkdir()
+        listed = {"ID": "NUMBER(38,0)", "AMOUNT": "NUMBER"}
+        labels = _past(tmp_path / name, select=select, catalog=listed)
+        if name == "a":
+            assert "it uses AMOUNT of ref('packed')" in labels.refused
+        else:
+            assert _skips(labels) == [("proved", False)]
+
+
+def test_a_refused_models_timestamp_has_the_yamls_precision(tmp_path: Path) -> None:
+    labels = _past(
+        tmp_path,
+        select="id, placed_at",
+        columns=_columns({"id": "number(38,0)", "placed_at": "timestamp_ntz(6)"}),
+        catalog={"ID": "NUMBER(38,0)", "PLACED_AT": "TIMESTAMP_NTZ"},
+    )
+    assert _skips(labels) == [("proved", False)]
+    assert any("placed_at of ref('packed') has no digits finer" in n for n in labels.notes)
