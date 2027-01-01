@@ -1,0 +1,3 @@
+If another tool deleted rows of a `DeltaSink`'s table between two refreshes of one process, with `delta.enableDeletionVectors` on, and the node runs on DuckDB, check the table for rows stored twice and for deleted rows that came back ([#6909](https://github.com/AlexanderNenninger/sverify/issues/6909)). They stay after the update. Write the node to a new table to get rid of them.
+
+A new table is computed from the source alone. With `arrives_within`, final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and `VACUUM` it.

@@ -1,6 +1,6 @@
 # Prior work and credits
 
-Sverify builds on the projects it runs on, the ideas behind its design and the research it learned from. [Related tools](#related-tools) places sverify next to tools that do similar work. The survey reflects what we found in November 2026; corrections are welcome.
+Sverify builds on the projects it runs on and on the ideas and research behind its design. [Related tools](#related-tools) places sverify next to tools that do similar work. The survey reflects what we found in November 2026; corrections are welcome.
 
 ## What sverify builds on
 
@@ -93,7 +93,7 @@ removes the rules that allow more than one, so that every NaN an operation
 creates is the positive canonical one, and every profile is a subset of the
 full one. The core is the full profile. The portable semantics fixes the values Wasm's
 deterministic profile fixes, NaNs among them, and leaves the order of ties
-open; sverify proves a plan's result determined where no order is left open
+open. Sverify proves a plan's result determined where no order is left open
 ([D24](decisions.md#d24-tie-order-is-open-and-determinism-is-proved)), up to
 the member of each class of doubles ([D48](decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)). The
 portable semantics goes further on zeros: Wasm keeps `-0` and `+0` apart, and its
@@ -124,13 +124,13 @@ of defined values.
 ### Translation validation
 
 Pnueli, Siegel and Singerman validate each run of a translator, so that the
-translator itself can change without a new proof [PSS98], and Necula validates every pass of GCC this
-way [Necula00]; Alive2 does it per function, with bounded unrolling. CompCert
+translator itself can change without a new proof [PSS98]. Necula validates every pass of GCC this
+way [Necula00], and Alive2 does it per function, with bounded unrolling. CompCert
 mixes both: an unverified translator followed by a verified validator is a
 verified translator [Leroy09, Thm. 1], and register allocation is checked
 this way [Leroy09, §8.2.4]. Sverify's lowering and lift searches are of this
-kind at the granularity of table entries: an unproved search proposes an
-entry; the entry carries its lemma, which the build checks, and
+kind at the granularity of table entries. An unproved search proposes an
+entry, the entry has its lemma, which the build checks, and
 `Lowering.lower_correct` composes the entries. Single plans are checked only for translations sverify does not own (D7).
 
 ### Institutions

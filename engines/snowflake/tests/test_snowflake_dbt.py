@@ -64,11 +64,13 @@ def _check(
     *,
     yaml: dict[str, Any] = YAML,
     catalog: dict[str, str] | None = CATALOG,
+    listed: dict[str, dict[str, str]] = {},  # noqa: B006
     nodes: dict[str, Any] | None = None,
     counterexamples: int = 0,
 ) -> Any:
     """What `sverify-dbt check` says of a project with one source, `raw.orders`, and `models`,
-    by model name."""
+    by model name. The catalog has the source's columns as `catalog` and those of the models
+    in `listed`."""
     source = {
         "resource_type": "source",
         "name": "orders",
@@ -91,11 +93,14 @@ def _check(
     target.mkdir()
     (target / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     if catalog is not None:
-        columns = {
-            c: {"name": c, "type": t, "index": i} for i, (c, t) in enumerate(catalog.items())
-        }
+
+        def table(types: dict[str, str]) -> dict[str, Any]:
+            rows = enumerate(types.items())
+            return {"columns": {c: {"name": c, "type": t, "index": i} for i, (c, t) in rows}}
+
+        tables = {f"model.shop.{m}": table(types) for m, types in listed.items()}
         (target / "catalog.json").write_text(
-            json.dumps({"nodes": {}, "sources": {SRC: {"columns": columns}}}), encoding="utf-8"
+            json.dumps({"nodes": tables, "sources": {SRC: table(catalog)}}), encoding="utf-8"
         )
     return {m.name: m for m in sverify_dbt.check(root, counterexamples=counterexamples).models}
 
@@ -738,6 +743,8 @@ def test_a_condition_the_front_end_refuses_is_not_checked(tmp_path: Path, test: 
     [
         ("alter session set default_null_ordering = 'FIRST'", "DEFAULT_NULL_ORDERING"),
         ("alter session unset TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_TYPE_MAPPING"),
+        ("alter session set week_start = 7", "WEEK_START"),
+        ("alter session set week_start = 0", None),
         ("alter schema s set default_ddl_collation = 'en-ci'", "DEFAULT_DDL_COLLATION"),
         ("alter session set timestamp_type_mapping = 'timestamp_ntz', query_tag = 'dbt'", None),
         ("grant usage on schema s to role r", None),
@@ -768,13 +775,13 @@ def test_a_hook_that_changes_an_assumed_parameter(
 # -- an option Snowflake's profile leaves open ---------------------------------
 
 
-def _open(model: Any) -> None:
+def _open(model: Any, option: str = "case_mapping") -> None:
     """Every test is unproved for the open option, and the report names no error or source
     test that only the portable semantics has."""
     assert model.refused is None
     for t in model.tests:
         assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False), t.why
-        assert "case_mapping" in t.why
+        assert option in t.why
         assert t.counterexample is None and not t.would_hold
     assert model.may_fail == [] and model.needed == []
     assert not model.deterministic
@@ -990,6 +997,113 @@ def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
 # -- the clock ----------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    ("price", "proved"),
+    [
+        ("amount / 100", [True, True]),
+        ("greatest(amount, 0)", [True, True]),
+        ("amount / nullif(quantity, 0)", [True, False]),
+        # Nothing says that quantity isn't 0, where Snowflake raises.
+        ("amount / quantity", [False, False]),
+    ],
+)
+def test_the_tests_of_a_model_with_a_quotient(
+    tmp_path: Path, price: str, proved: list[bool]
+) -> None:
+    yaml = {**YAML, "status": "text", "quantity": "number(9,0)"}
+    tests = [
+        *KEYS,
+        _test(SRC, "not_null", "amount"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "price"),
+    ]
+    models = [_model("stg_orders", f"select id, {price} as price from RAW.PUBLIC.orders", SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=None).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
+def test_a_model_by_month_keeps_its_key(tmp_path: Path) -> None:
+    """A month's `DATE_TRUNC` groups the rows, so it is a key and not NULL."""
+    sql = (
+        "select date_trunc('month', day) as month, count(*) as n from RAW.PUBLIC.orders"
+        " where day is not null and datediff(day, '2020-01-01'::date, day) >= 0 group by 1"
+    )
+    tests = [_test(STG, "unique", "month"), _test(STG, "not_null", "month")]
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml={"day": "date"}, catalog=None
+    ).values()
+    assert [t.skippable for t in stg.tests] == [True, True]
+
+
+@pytest.mark.parametrize("catalog", [None, {**CATALOG, "PLACED_AT": "TIMESTAMP_NTZ"}])
+@pytest.mark.parametrize("declared", ["timestamp_ntz(6)", "timestamp_ntz"])
+def test_a_day_of_a_timestamp_needs_its_precision_in_the_yaml(
+    tmp_path: Path, declared: str, catalog: dict[str, str] | None
+) -> None:
+    """The catalog lists every precision as TIMESTAMP_NTZ, so the YAML's counts beside it."""
+    sql = "select id, date_trunc('day', placed_at) as day from RAW.PUBLIC.orders"
+    yaml = {**YAML, "status": "text", "placed_at": declared}
+    tests = [*KEYS, _test(STG, "unique", "id")]
+    models = [_model("stg_orders", sql, SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=catalog).values()
+    if declared.endswith("(6)"):
+        assert stg.refused is None and [t.status for t in stg.tests] == ["proved"]
+    else:
+        assert "has nanoseconds" in stg.refused
+
+
+@pytest.mark.parametrize(
+    ("sql", "tests", "proved"),
+    [
+        (
+            "select id, rank() over (partition by status order by amount desc) as r,"
+            " count(*) over (partition by status) as n from RAW.PUBLIC.orders",
+            [("unique", "id"), ("not_null", "r"), ("not_null", "n")],
+            [True, True, True],
+        ),
+        (
+            "select id, status from RAW.PUBLIC.orders"
+            " qualify dense_rank() over (partition by status order by id) = 1",
+            [("unique", "id"), ("not_null", "id"), ("not_null", "status")],
+            [True, True, False],
+        ),
+    ],
+)
+def test_the_tests_of_a_model_with_a_window(
+    tmp_path: Path, sql: str, tests: list[tuple[str, str]], proved: list[bool]
+) -> None:
+    listed = [*KEYS, *(_test(STG, kind, column) for kind, column in tests)]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], listed).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
+RUNNING = (
+    "select id, sum(amount) over (partition by status order by id"
+    " rows between unbounded preceding and current row) as total from RAW.PUBLIC.orders"
+)
+
+
+@pytest.mark.parametrize(
+    ("sql", "proved"),
+    [
+        (RUNNING, {"unique"}),
+        (f"select id, total from ({RUNNING}) t where total > 0", set()),
+        (f"select id, rank() over (order by total) as total from ({RUNNING}) t", {"unique"}),
+    ],
+)
+def test_a_sum_over_a_window_leaves_open_the_tests_that_depend_on_it(
+    tmp_path: Path, sql: str, proved: set[str]
+) -> None:
+    """The checker doesn't rule out yet that such a sum passes its digits."""
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "total")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    for t, kind in zip(stg.tests, ("unique", "not_null"), strict=True):
+        assert (t.status, t.skippable) == (
+            ("proved", True) if kind in proved else ("not_proved", False)
+        )
+        assert kind in proved or (t.reason == "profile_open" and "overflow" in t.why)
+
+
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
     """The stamp reaches the model's readers through each `select *` (ruling 632)."""
     stamped = (
@@ -1024,3 +1138,84 @@ def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: 
     assert "CURRENT_TIMESTAMP() is not read here" in stg.refused
     assert "'{{ run_started_at.date() }}'::date" in stg.refused
     assert "timestamptz" not in stg.refused  # the front-end refuses it
+
+
+# -- the readers of a refused model (ruling 640) ------------------------------
+
+NOTE = "which sverify could not read. The proofs assume the column types"
+
+
+def _past(root: Path, *, select: str = "id, amount", catalog: Any = None, **packed: Any) -> Any:
+    """`labels`, which reads `packed`, a model with a function that isn't read, and has a
+    `not_null` test. `packed` has the columns `catalog` in the catalog."""
+    sql = "select peel(id) as id, amount from RAW.PUBLIC.orders"
+    models = [
+        _model("packed", sql, SRC, **packed),
+        _model("labels", f"select {select} from ANALYTICS.PUBLIC.packed", "model.shop.packed"),
+    ]
+    tests = [_test(f"model.shop.{m['name']}", "not_null", "id") for m in models]
+    got = _check(root, models, tests, listed={"packed": catalog} if catalog else {})
+    assert got["packed"].refused
+    return got["labels"]
+
+
+def _skips(model: Any) -> list[tuple[str, bool]]:
+    return [(t.status, t.skippable) for t in model.tests]
+
+
+FULL = {"id": "number(38,0)", "amount": "number(12,2)"}
+
+
+def test_a_contract_on_a_refused_table_lets_its_reader_skip(tmp_path: Path) -> None:
+    labels = _past(tmp_path, contract=FULL)
+    assert _skips(labels) == [("proved", True)]
+    assert not any(NOTE in n for n in labels.notes)
+
+
+@pytest.mark.parametrize(
+    ("types", "place"),
+    [
+        ({"catalog": {c.upper(): t for c, t in FULL.items()}}, "target/catalog.json"),
+        ({"columns": _columns(FULL)}, "its YAML"),
+    ],
+)
+def test_the_reader_of_a_refused_model_has_its_stated_types(
+    tmp_path: Path, types: dict[str, Any], place: str
+) -> None:
+    labels = _past(tmp_path, **types)
+    assert _skips(labels) == [("proved", False)]
+    (note,) = [n for n in labels.notes if NOTE in n]
+    assert place in note and "An enforced contract on ref('packed'), materialized as" in note
+
+
+def test_a_contract_with_a_bare_number_names_the_column(tmp_path: Path) -> None:
+    labels = _past(tmp_path, select="id", contract=FULL | {"amount": "number"})
+    assert _skips(labels) == [("proved", False)]
+    (note,) = [n for n in labels.notes if NOTE in n]
+    assert "The contract of ref('packed') removes this once its YAML gives the full type" in note
+    assert "of AMOUNT, a number's with its precision and scale" in note
+    assert "An enforced contract" not in note
+
+
+def test_a_bare_number_of_a_refused_model_stops_only_the_reader_that_uses_it(
+    tmp_path: Path,
+) -> None:
+    for name, select in (("a", "id, amount"), ("b", "id")):
+        (tmp_path / name).mkdir()
+        listed = {"ID": "NUMBER(38,0)", "AMOUNT": "NUMBER"}
+        labels = _past(tmp_path / name, select=select, catalog=listed)
+        if name == "a":
+            assert "it uses AMOUNT of ref('packed')" in labels.refused
+        else:
+            assert _skips(labels) == [("proved", False)]
+
+
+def test_a_refused_models_timestamp_has_the_yamls_precision(tmp_path: Path) -> None:
+    labels = _past(
+        tmp_path,
+        select="id, placed_at",
+        columns=_columns({"id": "number(38,0)", "placed_at": "timestamp_ntz(6)"}),
+        catalog={"ID": "NUMBER(38,0)", "PLACED_AT": "TIMESTAMP_NTZ"},
+    )
+    assert _skips(labels) == [("proved", False)]
+    assert any("placed_at of ref('packed') has no digits finer" in n for n in labels.notes)

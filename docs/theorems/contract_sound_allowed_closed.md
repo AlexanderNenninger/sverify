@@ -40,10 +40,11 @@ The conclusion is the same: every value of every row of every result
 ## What it rules out
 
 - A proof that depends on the engine's order of addition, for a plan with a
-  double sum. The check is purely syntactic, so a plan can't pass it by luck.
+  double sum. The check is syntactic, so whether a plan passes it doesn't
+  depend on the data.
 - A plan with an open measure, such as a `QUANTILE_CONT`, being called
-  closed: it fails `closedB` and goes the longer way through
-  `FloatOpenSafe`.
+  closed: it fails `closedB` and needs a proof of `FloatOpenSafe`
+  instead.
 
 ## What it does not cover
 

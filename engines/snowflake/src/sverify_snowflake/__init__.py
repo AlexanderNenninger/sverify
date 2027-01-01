@@ -106,11 +106,8 @@ def _run_version(session: Any) -> str | None:
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     from sverify_snowflake import engine
 
-    # This package's own connection, once opened, has `engine.SESSION`.
-    opened = engine.connection.cache_info().currsize > 0
-    conn = session if session is not None else engine.connection() if opened else None
-    if conn is None:
-        return {}
+    # A verified run has opened this package's own connection before (`_run_version`).
+    conn = session if session is not None else engine.connection()
     values = engine.session_parameters(conn, [n for n in names if n != _BUNDLES_SETTING])
     if _BUNDLES_SETTING in names:
         values[_BUNDLES_SETTING] = engine.enabled_bundles(conn)
@@ -153,7 +150,7 @@ def _restore(setting: Setting) -> str:
 ASSUMES = (
     f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
     "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
-    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, WEEK_START=0, WEEK_OF_YEAR_POLICY=0, "
     "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
 )
 
@@ -393,7 +390,7 @@ COVERAGE = (
 PROFILE = EnginePlugin(
     engine="snowflake",
     title="Snowflake",
-    built_for=20,
+    built_for=21,
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,

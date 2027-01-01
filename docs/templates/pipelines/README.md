@@ -115,7 +115,7 @@ datasets. Its limits:
   table are vacuumed every 10 commits, past `SVERIFY_KEEP_DAYS` (7), and its
   log keeps at least 30 days: a table nobody writes keeps its history;
 - the tables are as public as the repository. A public repository's
-  catalog reads the `data` branch's files; a private one's carries a copy.
+  catalog reads the `data` branch's files; a private one's contains a copy.
 
 An enterprise keeps its own store, catalog and orchestrator, and GitHub
 stays the control plane for pull requests, checks, approvals and alerts.
