@@ -419,7 +419,7 @@ def inline_html(text: str) -> str:
 
 def strip_title(text: str) -> str:
     """A Markdown document without its first `# ` heading (the front matter
-    carries the title)."""
+    has the title)."""
     return re.sub(r"\A# [^\n]*\n+", "", text, count=1)
 
 
