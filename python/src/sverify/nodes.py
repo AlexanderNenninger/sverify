@@ -1982,7 +1982,7 @@ class _Stage:
             if lost in {
                 t.name for t in leaves if not isinstance(getattr(t, "source", None), Source)
             }:
-                # A table: the engine speaks of the read that failed. A source says it itself.
+                # A table: the engine's error is about the failed read. A source says it itself.
                 says = f"{lost} no longer keeps v{stored.sources[lost]}, which the sink recorded"
             why = f"could not resume from {stored.location}: {says}"
             if isinstance(gone, StoredRowsBreak):
@@ -3381,7 +3381,7 @@ def _routes(
     unverified, the stage runs by `"unverified"` with that report's reason.
     Its class is the worst over the chain's reports, and its evidence and
     rerun evidence are "proved" only where every report's is (amendment B).
-    The record speaks of each step: each equals what the portable semantics
+    The record is about each step: each equals what the portable semantics
     allows on the values it reads, up to the lenses. It is no bound on the
     stage's result against the portable value of the whole pipeline."""
     out: dict[int, Route] = {}
