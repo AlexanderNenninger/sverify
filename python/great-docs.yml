@@ -277,7 +277,7 @@ reference:
     desc: >
       The `sverify` command (`sverify.cli`): `check` (with `--diff` and
       `--fix`) and `refresh` a pipeline's file, `explain` a finding's code,
-      and `contract export`, from a shell, a CI job or an agent.
+      `contract export`, and `manifest` for an engine's plugin, from a shell, a CI job or an agent.
     contents:
       - cli.main
       - cli.discover

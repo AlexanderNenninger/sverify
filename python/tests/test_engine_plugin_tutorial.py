@@ -9,11 +9,10 @@ Python blocks run as `test_readme.py` runs a page's, with their printed
 output checked, where the package is installed: its distribution's metadata and
 entry points, made from its `pyproject.toml`, beside a copy of its sources on the
 path, as `pip install -e .` lays them out. A new process on the page is a new one
-here. The package's own tests run there too. Its manifest is DuckDB's under Toy
-SQL's name; the Outside engine workflow runs the tests with the one its Lean build prints.
+here. The package's own tests run there too. Its manifest is the one that the
+page's command writes.
 """
 
-import json
 import os
 import re
 import shutil
@@ -23,7 +22,7 @@ import tomllib
 from pathlib import Path
 
 from _repo import ROOT, needs_repo
-from test_load_manifests import _copy, _sealed
+from sverify.cli import main
 from test_readme import _blocks
 
 PACKAGE = ROOT / "docs" / "templates" / "engine" / "toysql"
@@ -71,10 +70,9 @@ def _install(site: Path) -> dict[str, str]:
         encoding="utf-8",
     )
     src = shutil.copytree(PACKAGE / "src", site.parent / "src")
-    manifest = _copy("duckdb", project["name"].removeprefix("sverify-"))
-    (src / "sverify_toysql" / "toysql.json").write_text(
-        json.dumps(_sealed(manifest)), encoding="utf-8"
-    )
+    (command,) = re.findall(r"^sverify (manifest derive .*)$", PAGE.read_text("utf-8"), re.M)
+    *args, out = command.split()
+    assert main([*args, str(site.parent / out)]) == 0
     path = [str(site), str(src), str(TESTS), os.environ.get("PYTHONPATH", "")]
     return {
         **os.environ,

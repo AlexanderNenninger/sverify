@@ -1,2 +1,2 @@
-# The manifest the Lean package prints for one sverify (`lake run manifest toysql`).
+# The manifest for one sverify (`sverify manifest derive duckdb toysql`).
 /src/sverify_toysql/toysql.json
