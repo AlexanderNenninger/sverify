@@ -30,7 +30,7 @@ import sverify as sv
 import sverify.engines
 from sverify import _checker, _lean_tables, _manifests, _plugins, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
-from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
+from sverify._plugins import PLUGIN_API, EnginePlugin, Profile, Runner
 from sverify.engine import engine_plan, written_plan
 from sverify.errors import PluginConflictError, UnsupportedError
 from sverify.sql.core import to_sql
@@ -743,3 +743,73 @@ def test_an_answer_in_another_shape_is_a_fault(tmp_path: Path, answer: str) -> N
     handed = _manifests.Handed("mydb", "0", str(tmp_path))
     with pytest.raises(RuntimeError, match="--load-manifests gave"):
         _manifests.answers([handed], 0, answer, "")
+
+
+SETTINGS = {"settings": [{"name": "mydb_mode"}]}
+
+
+@pytest.mark.parametrize(
+    ("runner", "manifest", "refused"),
+    [
+        (Runner(run=print), SETTINGS, True),
+        (Runner(run=print, read_settings=lambda names, session: {}), SETTINGS, False),
+        (Runner(run=print), {}, False),
+        (None, SETTINGS, False),
+    ],
+    ids=["no reader", "a reader", "no settings", "no runner"],
+)
+def test_an_engine_with_settings_and_no_reader_is_refused(
+    log: Path, install_plugins, tmp_path: Path, runner: Any, manifest: Any, refused: bool
+) -> None:
+    """Ruling 687, R4: nobody would read the settings its facts hold under."""
+    _write(path := tmp_path / "mydb.json", _named("mydb", **manifest))
+    record = replace(_record("mydb", path), runner=runner)
+    install_plugins(("mydb", record))
+    if refused:
+        with pytest.raises(PluginConflictError, match=r"'mydb'.*mydb_mode.*Runner\.read_settings"):
+            _plugins.plugins()["mydb"]
+    else:
+        assert _plugins.plugins()["mydb"] is record
+
+
+class _Session:
+    version = "2.2.0"
+
+
+@pytest.mark.parametrize("hook", [True, False], ids=["run_tables", "no run_tables"])
+def test_a_run_on_the_callers_session_goes_there(install_plugins, tmp_path: Path, hook) -> None:
+    """#6847: a guard-free plan ran by `Runner.run_tables`, which takes no session, so the
+    settings checked on the caller's session were not those of the run."""
+    polars = _plugins.plugins()["polars"]
+    own, profile = polars.runner, polars.profile
+    assert own is not None and own.run_tables is not None and profile is not None
+    own_tables = own.run_tables
+    _write(path := tmp_path / "lazy.json", _copy("polars", "lazy"))
+    ran: list[tuple[str, Any]] = []
+
+    def run(con: Any, plan: str, session: Any, **how: Any) -> Any:
+        ran.append(("run", session))
+        return own.run(con, plan, None, **how)
+
+    def run_tables(plan: str, tables: Any, **how: Any) -> Any:
+        ran.append(("run_tables", None))
+        return own_tables(plan, tables, **how)
+
+    runner = replace(
+        own,
+        run=run,
+        run_tables=run_tables if hook else None,
+        session=lambda obj: isinstance(obj, _Session),
+    )
+    profile = replace(profile, checker=None, manifest=path)
+    install_plugins(("lazy", replace(polars, engine="lazy", runner=runner, profile=profile)))
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
+    report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x.between(-100, 100)])
+    # The check of `requires` runs first, by `run` on the same session.
+    assert report.run(con, "lazy").column("y").to_pylist() == [4, 5]
+    assert ran == [("run", None), ("run_tables" if hook else "run", None)]
+    ran.clear()
+    session = _Session()
+    assert report.run(con, session).column("y").to_pylist() == [4, 5]
+    assert ran == [("run", session)] * 2

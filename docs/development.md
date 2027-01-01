@@ -92,7 +92,7 @@ branches run everything, so the batch is where the slower jobs gate.
 `outside-repo` runs the first case of each fast test, and every case of the
 tests that `EVERY_CASE` in
 [_suite.py](../python/tests/_suite.py) lists; the nightly Wheels run tests
-every case outside the repository. A pull request that changes only
+every case outside the repository, on one wheel. A pull request that changes only
 docs runs `static`, unless a page's examples run in `tests/test_readme.py`;
 one that changes only the ledgers (facts, probes,
 `docs/upstream/`) runs `static` and `ledger`, and one into a branch other
@@ -325,7 +325,10 @@ a test with a new entry.
 `uv build python --wheel` builds a wheel for the current platform. It bundles a
 stripped `substrait-check`, so installing it needs neither Lean nor elan. The
 [Wheels workflow](../.github/workflows/wheels.yml) builds and tests wheels for Linux
-(x86_64, aarch64) and macOS (arm64). A `v*` tag that matches the
+(x86_64, aarch64) and macOS (arm64). The whole suite runs on the x86 Linux wheel. The
+others run the tests marked `platform`, whose result can differ by operating system or
+processor: `PLATFORM` in [_suite.py](../python/tests/_suite.py) lists their modules, and a
+single test elsewhere carries `@pytest.mark.platform`. A `v*` tag that matches the
 version in `python/pyproject.toml` also publishes them to PyPI. Each night,
 when `main` has changed, it publishes them as the
 [`nightly` pre-release](https://github.com/AlexanderNenninger/sverify/releases/tag/nightly)

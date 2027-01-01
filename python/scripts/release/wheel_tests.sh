@@ -6,8 +6,8 @@
 # that read repository files must carry `needs_repo` (tests/_repo.py); a
 # test that imports a package missing below fails here.
 #
-#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast] [--one-case] [--shard <i/n>] [--python <version>] [pytest args...]
-#   wheel_tests.sh --editable <python dir> [--fast] [--one-case] [--shard <i/n>] [--python <version>] [pytest args...]
+#   wheel_tests.sh --wheel <path.whl> [--engine-wheel <path.whl>]... [--fast | --platform] [--one-case] [--shard <i/n>] [--python <version>] [pytest args...]
+#   wheel_tests.sh --editable <python dir> [--fast | --platform] [--one-case] [--shard <i/n>] [--python <version>] [pytest args...]
 #
 # The engine packages (`engines/<engine>/`, #1189) install beside sverify:
 # from their built wheels (`--engine-wheel`, one per package), or editable
@@ -18,10 +18,14 @@
 # `outside-repo` in `.github/workflows/ci.yml` (an editable install, on every
 # pull request that changes python/), so the two can't drift apart.
 #
+# `--platform` runs the tests marked `platform` alone, slow ones and every case
+# included: those whose result can differ by operating system or processor
+# (`PLATFORM` in `tests/_suite.py`).
+#
 # `--one-case` runs the first case of each parametrized test, and every case
 # of the few `tests/_suite.py` lists (`EVERY_CASE`). `outside-repo` passes it:
 # a test that reads the repository or lacks a package nearly always fails in
-# its first case, and the nightly Wheels run tests every case.
+# its first case, and the nightly Wheels run tests every case on one wheel.
 #
 # `--shard 1/2` runs the first of two parts of the tests (`SVERIFY_SHARD`,
 # `tests/_suite.py`). The Wheels workflow splits the whole suite that way.
@@ -57,6 +61,7 @@ while [ $# -gt 0 ]; do
       for e in polars spark duckdb; do install+=(--with-editable "$here/../engines/$e"); done
       shift 2 ;;
     --fast) export SVERIFY_PROFILE=dev; select=(-m "not slow"); shift ;;
+    --platform) select=(-m platform); shift ;;
     --one-case) export SVERIFY_ONE_CASE=1; shift ;;
     --shard) shard="$2"; shift 2 ;;
     --python) python=(--python "$2"); shift 2 ;;
