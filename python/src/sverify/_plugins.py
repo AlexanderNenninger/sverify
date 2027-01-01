@@ -38,6 +38,7 @@ import contextlib
 import functools
 import inspect
 import re
+import sys
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -1268,6 +1269,7 @@ def _registry() -> _Registry:
     return _Registry(dict(found), {}, set(), {})
 
 
+@functools.cache
 def _engine_extras() -> dict[str, str]:
     """The extras of sverify named for the engine package they install, with
     that package's module (`polars`: `sverify-polars`, so `sverify_polars`),
@@ -1716,13 +1718,17 @@ def runtime(engine: Any) -> dict[str, str | None]:
 def unstated(plugin: EnginePlugin) -> bool:
     """Whether the record of an engine from outside names nothing that states what the
     engine runs: neither a manifest nor a checker of its own (ruling 688 A, #6846). Only a
-    checker that `SVERIFY_CHECKER` names can state it then."""
+    checker that `SVERIFY_CHECKER` names can state it then. Never so for
+    sverify's own records and the engines it has an extra for, so no checker is asked
+    about those."""
     if (profile := plugin.profile) is None:
         return True
+    own = sys.modules.get(f"sverify._builtin.{plugin.engine}")
     return (
         profile.manifest is None
         and profile.checker is None
         and plugin.engine not in _engine_extras()
+        and plugin is not getattr(own, "PLUGIN", None)
     )
 
 

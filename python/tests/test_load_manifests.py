@@ -813,6 +813,25 @@ def test_an_answer_in_another_shape_is_a_fault(tmp_path: Path, answer: str) -> N
         _manifests.answers([handed], 0, answer, "")
 
 
+@pytest.mark.usefixtures("install_plugins")  # which loads the records again at the end
+def test_sverifys_own_records_ask_the_checker_nothing(monkeypatch) -> None:
+    """`semantics_names` runs before each `verify`: where no engine from outside is installed, a
+    checker that can't answer `--options` stops nothing there (#6846)."""
+
+    def asked() -> dict:
+        raise AssertionError("the checker was asked")
+
+    own = ("duckdb", "polars", "spark", "substrait")
+    found = [e for e in _plugins.entry_points(group=_plugins.GROUP) if e.name in own]
+    monkeypatch.setattr(
+        _plugins, "entry_points", lambda group: found if group == _plugins.GROUP else []
+    )
+    _plugins.plugins.cache_clear()
+    monkeypatch.setattr(_checker, "_options", asked)
+    names = sv.contracts.semantics_names()
+    assert "substrait" in names and names == ("portable", *sorted(e.name for e in found))
+
+
 def _small(engine: str, name: str) -> dict[str, Any]:
     """The manifest of an engine without a profile: which functions it runs, and no table."""
     m = _copy(engine, name)
