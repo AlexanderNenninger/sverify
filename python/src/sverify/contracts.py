@@ -3772,7 +3772,9 @@ def _fused(prov: Provenance) -> list[Provenance]:
     view) is data, whatever chose it."""
     chain = [prov]
     for p in chain:
-        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+        for u in p.upstream:
+            if all(u is not c for c in chain):
+                chain.append(u)
     return chain
 
 

@@ -72,7 +72,7 @@ def Expr.divisorsNonzero (u : ProfileTable) : Expr → Bool
       (call.constIssues, call.evaluable, quotient.divisorsNonzero .anyByZero)
     | false => ([], false, false)
   says row == ([(.domain, call)], false, false) &&
-    says { row with evaluates := fun _ => true } == ([], true, true)
+    says { row with evaluates := fun _ => true, raises? := fun _ => false } == ([], true, true)
 
 /-- The check over a plan: every expression, and no aggregate or window aggregate `u`
 gives an extra behaviour there. -/

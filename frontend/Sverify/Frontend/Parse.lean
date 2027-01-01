@@ -5100,6 +5100,45 @@ private def avgWindow (k : UnFn) (fr : Frame) : Rel :=
   (avgWindow (.dkind 24 6) { Frame.all with range := true }).settleDivs (decTable 20 2) ==
     avgWindow (.decimal 24 6) { Frame.all with range := true }
 
+/-- Does the parser read a call of `name` as a function, an aggregate or a window function of its
+own: one of the function table's, one it folds, or one it builds from others (`gt`, `concat`)? The
+builders are asked with columns and constants as arguments, since each knows its names by the
+arguments they take. -/
+def knowsName (name : String) : Bool :=
+  let x := Expr.field 0
+  let probes : List (List Expr) := [[x], [x, x], [x, x, x], [x, .lit (.str "")], [.lit (.str ""), x],
+    [x, .lit (.float FloatCode.nan)], [x, x, .lit .null], [x, .lit (.int 1)], []]
+  Functions.all.any (·.name == name) || (foldFn? name).isSome ||
+    (arithmeticFns ++ comparisonFns ++ stringFns.map (·.1) ++ otherNames).contains name ||
+    probes.any fun args => (mkCoreCall? name args <|> mkStringCall? name args <|>
+      mkTemporalCall? name args <|> mkNestedCall? name args).isSome
+where
+  /-- Names that `parseExpr` and `parseMeasure` read themselves. -/
+  otherNames := ["sverify_fmod", "sverify_approx", "date_diff", "date_bin", "array_length",
+    "regexp_match", "to_char", "count", "sum", "avg", "min", "max", "median", "quantile_cont",
+    "quantile_disc", "mode", "arg_min", "arg_max", "bit_and", "bit_or", "bit_xor", "variance",
+    "std_dev", "covar_samp", "covar_pop", "corr", "array_agg", "first", "last", "any_value",
+    "string_agg", "contains", "xor"]
+
+#guard ["negate", "trunc", "to_days", "gt", "concat", "date_trunc", "nanvl", "sverify_raise", "sum",
+  "row_number", "lag", "equal", "sverify_fmod"].all knowsName && !knowsName "base64"
+
+/-- Refuse a plan whose calls could mean a black box or another function (#6895, ruling 682 B4): one
+that calls a function from the black boxes' extension without a row, or a row whose name the parser
+knows, which it would take for that function. `Boxes.combine` refuses such a row in a catalogue. -/
+def checkBlackBoxes (plan : Json) : J Unit := do
+  let names := Boxes.Ambient.boxes.names
+  let urns ← (← arrD plan "extensionUrns").mapM fun u => do
+    pure (← natD u "extensionUrnAnchor", (field? u "urn").bind (·.getStr?.toOption))
+  for e in ← arrD plan "extensions" do
+    let some f := field? e "extensionFunction" | continue
+    let name := baseName (← (← field f "name").getStr?)
+    if names.contains name then
+      if knowsName name then
+        throw (Boxes.nameTaken name)
+    else if urns.contains (← natD f "extensionUrnReference", some BlackBox.blackBoxUrn) then
+      throw s!"'{name}' isn't a black box of this checker's engines"
+
 /-- Read a plan. A plan has two forms: a front end's, which `--contract` and the checks read,
 and the written form, which `--write` gives and an engine's runner takes. They
 differ in integer arithmetic without an output type: in the written form `+`, `-`, `*` and a
@@ -5112,6 +5151,7 @@ def parsePlan (s : String) (form : PlanForm) : J Plan := do
   let j ← Json.parse s
   onlyHints "the plan" j "advancedExtensions"
   let fns ← parseExtensions j
+  checkBlackBoxes j
   let some root := (← arrD j "relations").findSome? (field? · "root")
     | throw "plan has no root relation"
   -- The eager connectives the cap writes below `liftLevels`, at fresh anchors.
