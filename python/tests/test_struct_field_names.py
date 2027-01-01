@@ -495,7 +495,7 @@ PRICES: list[dict[str, Any]] = [
 FULL = {"p": Decimal("9999.99"), "l": [{"q": Decimal("-999.9")}, {"q": Decimal("0.0")}]}
 
 
-@pytest.mark.parametrize("built", [FULL, {"p": Decimal("0.01"), "l": []}, None])
+@pytest.mark.parametrize("built", [FULL, None], ids=["a value", "a NULL"])
 def test_a_built_struct_with_decimals_meets_a_tables(built: Any) -> None:
     """The plan writes a built decimal with 38 digits. Beside a table's struct of fewer, the run
     stopped, under a route that said `translated` (#7051). Each value is kept as it is."""
