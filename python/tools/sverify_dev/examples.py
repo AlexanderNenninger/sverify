@@ -12,40 +12,28 @@ names and columns can run them.
 
 import ibis
 
+from sverify import _refresh_checks as checks
+
 ORDERS_SCHEMA = {"id": "int64", "customer": "string", "amount": "int64"}
 CUSTOMERS_SCHEMA = {"name": "string", "city": "string"}
 
 orders = ibis.table(ORDERS_SCHEMA, name="orders")
 customers = ibis.table(CUSTOMERS_SCHEMA, name="customers")
-_other = orders.view()
 
-#: Pipelines in the incremental fragment.
+#: Pipelines in the incremental fragment, of those that `sverify.testing.assert_refresh`
+#: refreshes.
 PIPELINES: dict[str, ibis.Table] = {
-    "filter_project": orders.filter(orders.amount > 10).select(
-        orders.id, doubled=orders.amount * 2
-    ),
-    "inner_join": orders.join(customers, orders.customer == customers.name).select(
-        orders.id, customers.city
-    ),
-    "union_all": ibis.union(
-        orders.select("id"), orders.filter(orders.amount < 3).select("id"), distinct=False
-    ),
-    "cross_filter": orders.filter(orders.amount > 20)
-    .cross_join(customers)
-    .select(orders.id, customers.city),
-    "self_join": orders.join(_other, orders.customer == _other.customer).select(
-        id=orders.id, other=_other.id
-    ),
-    "filter_join_compute": orders.filter(orders.amount > 5)
-    .join(customers, orders.customer == customers.name)
-    .select(orders.id, customers.city, total=orders.amount + 1),
+    "filter_project": checks.filter_project(orders),
+    "inner_join": checks.inner_join(orders, customers),
+    "union_all": checks.union_all(orders),
+    "cross_filter": checks.cross_filter(orders, customers),
+    "self_join": checks.self_join(orders),
+    "filter_join_compute": checks.filter_join_compute(orders, customers),
 }
 
 #: Pipelines outside the fragment, which a standalone `IncrementalView` must refuse.
 UNSUPPORTED: dict[str, ibis.Table] = {
-    "left_join": orders.left_join(customers, orders.customer == customers.name).select(
-        orders.id, customers.city
-    ),
+    "left_join": checks.left_join(orders, customers),
     "aggregate": orders.group_by("customer").aggregate(mean=orders.amount.mean()),
 }
 
