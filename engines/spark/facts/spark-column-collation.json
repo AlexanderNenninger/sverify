@@ -1,0 +1,48 @@
+{
+  "id": "spark-column-collation",
+  "engine": "spark",
+  "engine_version": "4.3.0",
+  "title": "A `STRING COLLATE UTF8_LCASE` column compares and groups without case",
+  "verdict": "`=`, `GROUP BY` and `DISTINCT` ignore case; a comparison with a column of another collation raises `INDETERMINATE_COLLATION_IN_EXPRESSION`",
+  "area": "strings",
+  "options": [
+    "case_sensitivity"
+  ],
+  "constructs": [
+    "COLLATE",
+    "=",
+    "GROUP BY",
+    "DISTINCT",
+    "JOIN",
+    "UNION"
+  ],
+  "description": [
+    "Over `A`, `a` and `b` in a `STRING COLLATE UTF8_LCASE` column, `y = 'a'` keeps `A` and `a`, `GROUP BY y` gives two groups and `DISTINCT` two rows. A window with `PARTITION BY y ORDER BY` a key numbers `A` and `a` as one partition.",
+    "`y = z`, where `z` is a plain `STRING`, raises `INDETERMINATE_COLLATION_IN_EXPRESSION`. A `UNION` of a collated column with a plain string raises `INCOMPATIBLE_COLUMN_TYPE`, for `UTF8_LCASE`, `UNICODE` and `UTF8_BINARY_RTRIM` alike.",
+    "`DESCRIBE` and the DataFrame's types show the collation (`string collate UTF8_LCASE`). Ibis 12's schema of the table says `string`, and so does an Arrow table read from it.",
+    "`CREATE SCHEMA … DEFAULT COLLATION` is refused (`UNSUPPORTED_FEATURE.SCHEMA_LEVEL_COLLATIONS`), and a table's `DEFAULT COLLATION` gives its columns that collation."
+  ],
+  "reference": "Text compares by its UTF-8 bytes, as `UTF8_BINARY`. On the caller's own Ibis connection, `check_collations` refuses a text column that has another collation: its query unites plain texts with the column, which Spark refuses (#6984). SQL from `to_sql` assumes `UTF8_BINARY` columns.",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "session sql-lane (#6984), pyspark 4.3.0 on a GitHub runner",
+      "evidence": [
+        {
+          "url": "https://github.com/AlexanderNenninger/sverify/actions/runs/53093068329",
+          "note": "The statements and their rows, in the log of shard 1."
+        },
+        {
+          "sql": "CREATE TABLE t (y STRING COLLATE UTF8_LCASE) USING parquet; INSERT INTO t VALUES ('A'), ('a'), ('b'); SELECT y, count(*) FROM t GROUP BY y",
+          "observed": "('a', 2), ('b', 1)"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    6984
+  ]
+}

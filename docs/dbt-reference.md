@@ -22,6 +22,12 @@ A dbt-snowflake project needs `sverify-snowflake` beside sverify-dbt. No check c
 
 Sverify-dbt refuses the `databricks` adapter, because Databricks SQL's defaults differ from the settings Spark's profile reads. An engine plugin from outside adds an adapter by registering a SQL front-end whose dialect is the adapter's name ([#2450](https://github.com/AlexanderNenninger/sverify/issues/2450), [Build an engine plugin](build-an-engine-plugin.md)).
 
+## DuckDB projects
+
+Sverify-dbt reads the SQL under DuckDB's defaults for `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`. Where a hook names one of them, and doesn't just set it to the default, every model is refused. A model whose input declares a column with a collation, such as `varchar collate nocase`, is refused too.
+
+Sverify-dbt doesn't connect to your database, and DuckDB's catalog lists such a column as `VARCHAR`. So it can't see a collation that the YAML leaves out, or a setting from `profiles.yml`, and its proofs assume there is none. To find such columns, run `SELECT sql FROM duckdb_tables() WHERE sql ILIKE '%collate%'` in the database.
+
 ## Snowflake projects
 
 Install Snowflake's front-end, then [compile the project and check it](how-to-dbt.md#check-a-snowflake-project):
