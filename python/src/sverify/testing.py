@@ -55,6 +55,7 @@ import pyarrow as pa
 
 from sverify import _engines, _store, counterexample, observation, routes
 from sverify._keys import value_key
+from sverify._scan import quote
 from sverify._unsupported import EngineMissingError
 from sverify.conditions import References, TableCondition, label, resolve
 from sverify.contracts import Provenance, _lookup, leaf_tables
@@ -64,7 +65,6 @@ from sverify.engine import (
     ibis_schema,
     plain_schema,
     plan_json_over,
-    quote,
     raw_rows,
     run_plan,
 )
