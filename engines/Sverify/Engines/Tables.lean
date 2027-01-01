@@ -307,7 +307,9 @@ def EngineFunctions.problem? (f : EngineFunctions) : Option String :=
       let why : Option String :=
         if f.extra.contains r.name || f.window.contains r.name then some "a function the engine runs"
         else if r.reason.isEmpty then some "no reason"
-        else if r.ids == some [] then some "ids names no fact; write null" else none
+        else if r.ids.any fun ids => ids.isEmpty || ids.contains "" then
+          some "ids names no fact; write null"
+        else if r.issue == some 0 then some "issue 0 is no issue; write null" else none
       why.map (s!"functions.refused: {r.name}: " ++ ·)
 
 /-- Why the settings are wrong, by their key in a manifest, or none. -/
