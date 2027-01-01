@@ -192,6 +192,38 @@ def test_a_date_in_a_sql_step_runs():
     assert go(sqlite("TEXT", "a")).count().execute() == 1
 
 
+@pytest.mark.parametrize(
+    "where",
+    [
+        "s <> 'TIMESTAMP'",
+        "s <> 'CAST(d AS TIMESTAMP)'",
+        "s <> 'b' /* TIMESTAMP '2024-01-01 00:00:00' */",
+    ],
+)
+def test_the_word_in_a_constant_of_a_sql_step_is_no_reason(where):
+    """The check reads the types that the text names, and not its characters (ruling 686 K1)."""
+    pytest.importorskip("sqlglot")
+    query = f"SELECT d FROM q WHERE {where}"
+    go = transform(lambda t: sv.sql(query, tables={"q": t}), [])
+    assert go(sqlite("TEXT", "a")).count().execute() == 1
+
+
+@pytest.mark.parametrize(
+    "time",
+    [
+        "TIMESTAMP '2024-01-01 00:00:00'",
+        "CAST('2024-01-01 00:00:00' AS TIMESTAMP)",
+        "'2024-01-01 00:00:00'::timestamp",
+    ],
+)
+def test_a_literal_and_a_cast_in_a_sql_step_are_refused(time):
+    pytest.importorskip("sqlglot")
+    query = f"SELECT d FROM q WHERE d < {time}"
+    go = transform(lambda t: sv.sql(query, tables={"q": t}), [])
+    with pytest.raises(UnsupportedError, match=REFUSED):
+        go(sqlite("TEXT", "a"))
+
+
 @pytest.mark.parametrize("query", SQL_STEPS)
 def test_a_time_in_a_sql_step_is_refused(query):
     pytest.importorskip("sqlglot")
