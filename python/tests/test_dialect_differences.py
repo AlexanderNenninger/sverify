@@ -7,8 +7,10 @@ fields in which the two profiles differ and the reference does not raise.
 
 import dataclasses
 from pathlib import Path
+from typing import Any, Literal
 
 import ibis
+import pyarrow as pa
 import pytest
 
 import sverify as sv
@@ -251,6 +253,88 @@ def test_an_ibis_transformation_lists_nothing() -> None:
     t = ibis.table({"x": "float64"}, name="t")
     r = sv.verify(t.select(y=t.x.cast("int64")), counterexamples=0)
     assert r.dialect_differences == ()
+
+
+TABLES = {
+    "t": ibis.table(
+        {"x": "float64", "y": "float64", "l": "array<int64>", "m": "array<int64>", "n": "int64",
+         "d": "decimal(38,30)"},
+        name="t",
+    )
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb"])
+@pytest.mark.parametrize(
+    ("sql", "key"),
+    [
+        ("SELECT corr(x, y) AS v FROM t", "corr_degenerate"),
+        ("SELECT list_contains(m, n) AS v FROM t", "list_contains_null_needle"),
+        ("SELECT l < m AS v FROM t", "list_null_order"),
+        ("SELECT n = d AS v FROM t", "decimal_compare_cast"),
+        ("SELECT x < y AS v FROM t", None),
+    ],
+)
+def test_sql_inside_an_ibis_transformation_lists_what_the_text_does(
+    sql: str, key: str | None, semantics: Literal["portable", "duckdb"]
+) -> None:
+    """Through `sv.sql` the report had no differences (#6033)."""
+    schemas = {"t": TABLES["t"].schema()}
+    ensures = ["v IS NULL OR v IS NOT NULL"]
+
+    def report(query: str | ibis.Table, **kw: Any) -> Report:
+        return sv.verify(query, ensures=ensures, semantics=semantics, counterexamples=0, **kw)
+
+    text = report(sql, tables=schemas)
+    step = report(sv.sql(sql, tables=TABLES, semantics=semantics))
+    assert step.dialect_differences == text.dialect_differences
+    found = {d.key for d in step.dialect_differences if d.where == "the query"}
+    assert found == ({key} - {None} if (key, semantics) != ("corr_degenerate", "duckdb") else set())
+    # Ibis operations above the step, and below it.
+    above = report(sv.sql(sql, tables=TABLES, semantics=semantics).filter(ibis._.v.notnull()))
+    below = report(sv.sql(sql, tables={"t": TABLES["t"].filter(ibis._.n > 0)}, semantics=semantics))
+    for r in (above, below):
+        assert {d.key for d in r.dialect_differences if d.where == "the query"} == found
+        assert Report.from_json(r.to_json()).dialect_differences == r.dialect_differences
+
+
+def test_every_sql_step_and_ibis_own_sql_is_listed() -> None:
+    inner = sv.sql("SELECT l, m, l < m AS v FROM t", tables=TABLES)
+    outer = sv.sql("SELECT l >= m AS w, v FROM u", tables={"u": inner})
+    found = sv.verify(outer, counterexamples=0).dialect_differences
+    assert sorted(d.sql for d in found) == ["t.l < t.m", "u.l >= u.m"]
+    con = ibis.duckdb.connect()
+    t = con.create_table("t", schema=TABLES["t"].select("l", "m").schema())
+    view = t.alias("a").sql("SELECT l < m AS v FROM a")
+    assert [d.sql for d in sv.verify(view, counterexamples=0).dialect_differences] == ["a.l < a.m"]
+
+
+def test_a_sql_condition_on_an_ibis_transformation_is_listed() -> None:
+    t = TABLES["t"]
+    r = sv.verify(t.select("l", "m"), ensures=["l < m"], counterexamples=0)
+    assert [(d.key, d.where) for d in r.dialect_differences] == [
+        ("list_null_order", "the ensures condition l < m")
+    ]
+
+
+def test_a_sql_step_of_a_pipeline_lists_its_differences() -> None:
+    from sverify.io import StaticSource
+
+    rows = pa.table({"l": pa.array([[1]], pa.list_(pa.int64()))})
+
+    @sv.transform()
+    def first(t: ibis.Table) -> ibis.Table:
+        return t.select("l")
+
+    node = first(StaticSource(rows, name="t")).pipe(sv.sql("SELECT l < l AS v FROM t"))
+    assert [d.key for d in node.report.dialect_differences] == ["list_null_order"]
+
+
+def test_spark_sql_lists_no_difference_from_duckdb() -> None:
+    pytest.importorskip("sverify_spark")
+    sql = "SELECT array_contains(m, n) AS v FROM t"
+    step = sv.sql(sql, tables=TABLES, dialect="spark")
+    assert sv.verify(step, counterexamples=0).dialect_differences == ()
 
 
 @needs_repo
