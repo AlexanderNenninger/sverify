@@ -2,13 +2,14 @@
 another dialect would check a different condition, so it is refused there (#6983, ruling 686,
 amendment L)."""
 
+import pickle
 from typing import Any
 
 import ibis
 import pytest
 
 import sverify as sv
-from sverify.conditions import Inferred
+from sverify.conditions import InCalendar, Inferred
 from sverify.errors import PreconditionError, UnsupportedError
 from sverify.report import violating_rows, violations
 
@@ -87,3 +88,15 @@ def test_an_inferred_bound_has_its_ibis_form_there():
     assert violations(t, bound) == 1
     rows = violating_rows(t, bound)
     assert rows is not None and rows["n"].to_pylist() == [2]
+
+
+def test_the_calendars_range_keeps_its_text_and_has_an_ibis_form():
+    lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
+    cond = InCalendar('d"x', lo, hi)
+    assert cond == f'"d""x" IS NULL OR "d""x" BETWEEN {lo} AND {hi}'
+    again = pickle.loads(pickle.dumps(cond))
+    assert (again, again.column, again.ends) == (cond, cond.column, cond.ends)
+    for make in (ibis.sqlite.connect, ibis.duckdb.connect):
+        t = table(make(), (1, None), (2, "9999-12-31"), (3, "0001-01-01"))
+        assert violations(t, InCalendar("d", lo, hi)) == 0
+        assert violations(t, InCalendar("d", lo, "DATE '2000-01-01'")) == 1

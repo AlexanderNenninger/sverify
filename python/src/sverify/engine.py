@@ -1539,8 +1539,8 @@ def names_time(request: Any, tables: Collection[str]) -> bool:
         if isinstance(node, dict):
             if not _TIMES.isdisjoint(node):
                 return True
-            read = node.get("namedTable", {}).get("names", ())
-            todo += [v for k, v in node.items() if k != "baseSchema" or read[-1] not in tables]
+            own = any(n in tables for n in node.get("namedTable", {}).get("names", ())[-1:])
+            todo += [v for k, v in node.items() if not (own and k == "baseSchema")]
         elif isinstance(node, list):
             todo += node
     return False

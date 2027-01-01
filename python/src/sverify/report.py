@@ -86,6 +86,7 @@ from sverify.conditions import (
     ROWS_SHOWN,
     ArrivesWithin,
     Discharged,
+    InCalendar,
     Inferred,
     Key,
     MaxRows,
@@ -4312,7 +4313,7 @@ def _raw_source(table: ir.Table) -> tuple[Any, str]:
 def _readable_there(table: ir.Table, cond: Condition) -> Condition:
     """`cond` in a form that the Ibis backend of `table` reads as the proof does. A condition
     written as SQL is DuckDB's: SQLite reads `n/2` as integer division, and has no `DATE '…'`.
-    So another backend gets the Ibis form of a bound that sverify inferred (#6982, #6983).
+    So another backend gets the Ibis form of a bound that sverify states itself (#6982, #6983).
 
     Raises:
         UnsupportedError: The caller wrote the SQL, and the backend isn't DuckDB."""
@@ -4321,7 +4322,7 @@ def _readable_there(table: ir.Table, cond: Condition) -> Condition:
     backend: Any = ibis.get_backend(table)
     if getattr(backend.dialect, "__name__", None) == "DuckDB":  # SQLGlot's dialect
         return cond
-    if isinstance(cond, Inferred) and (bound := cond.over(table)) is not None:
+    if isinstance(cond, Inferred | InCalendar) and (bound := cond.over(table)) is not None:
         return bound
     raise UnsupportedError(
         f"the condition {label(cond)!r} is DuckDB's SQL, which {backend.name} can read "

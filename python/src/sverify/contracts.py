@@ -119,6 +119,7 @@ from sverify._user_text import did_you_mean
 from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
+    InCalendar,
     Inferred,
     TableCondition,
     condition_key,
@@ -3389,17 +3390,17 @@ def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
     operation is refused (#6925). Once one is supported (#2318), it needs the range."""
     out = {}
     for c, t in schema.items():
-        q = '"' + c.replace('"', '""') + '"'
         if not _calendar_typed(t):
             continue
         if isinstance(t, dt.Timestamp) and (t.scale or 0) > 6:
+            q = '"' + c.replace('"', '""') + '"'
             out[c] = f"{q} IS NULL OR {q} IS NOT NULL"
             continue
         if t.is_date():
             lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
         else:
             lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
-        out[c] = f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}"
+        out[c] = InCalendar(c, lo, hi)
     return out
 
 
@@ -4246,10 +4247,9 @@ class ContractedTransform:
         columns = (c for s in schemas.values() for c, t in s.items() if mentioned(c) and is_time(t))
         from sverify.ibis_substrait import SQLModel
 
-        computed = any(is_time(v.dtype) for v in body.op().find(ops.Value)) or any(  # type: ignore[attr-defined]
-            step_names_time(s.query, s.dialect)
-            for s in body.op().find(SQLModel)  # type: ignore[attr-defined]
-        )
+        op: Any = body.op()
+        computed = any(is_time(v.dtype) for v in op.find(ops.Value))
+        computed |= any(step_names_time(s.query, s.dialect) for s in op.find(SQLModel))
         # The plans say it of a SQL step and of the conditions.
         column = next(columns, None)
         if column is None and not computed and not names_time(report._checked_request(), schemas):

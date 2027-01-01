@@ -1719,6 +1719,29 @@ class Inferred(str):
         return col.isnull() | holds if " IS NULL OR " in self else holds
 
 
+class InCalendar(str):
+    """The SQL condition that `column` is NULL or lies between the constants `lo` and `hi`, the
+    ends of the portable calendar, which a link asks of a date or a timestamp."""
+
+    column: str
+    ends: tuple[str, str]
+
+    def __new__(cls, column: str, lo: str, hi: str) -> InCalendar:
+        q = '"' + column.replace('"', '""') + '"'
+        out = super().__new__(cls, f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}")
+        out.column, out.ends = column, (lo, hi)
+        return out
+
+    def __getnewargs__(self) -> tuple[str, str, str]:  # pyrefly: ignore[bad-override]
+        return self.column, *self.ends
+
+    def over(self, table: ir.Table) -> ir.BooleanValue:
+        """It on `table` in Ibis, as `Inferred.over`."""
+        col: Any = table[self.column]
+        lo, hi = (_constant(x, col.type()) for x in self.ends)
+        return col.isnull() | col.between(lo, hi)
+
+
 _COMPARE = {
     ">=": operator.ge,
     "<=": operator.le,
