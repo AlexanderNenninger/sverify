@@ -141,47 +141,39 @@ def test_a_backend_that_cannot_run_the_check_refuses_by_name(monkeypatch):
 
 
 SQLITE = [
-    ("'9999-12-31'", "'9999-12-31 23:59:59.999999'", None),
-    ("'0001-01-01'", "'0001-01-01T00:00:00'", None),
-    ("NULL", "NULL", None),
-    ("'10000-01-01'", "NULL", "x holds dates outside"),
-    ("'infinity'", "NULL", "x holds dates outside"),
-    ("'0000-12-31'", "NULL", "x holds dates outside"),
-    ("'-0044-03-15'", "NULL", "x holds dates outside"),
-    ("NULL", "'10000-01-01 00:00:00'", "y holds timestamps outside"),
-    ("NULL", "'0000-12-31 00:00:00'", "y holds timestamps outside"),
-    ("'2024-02-29'", "'2024-02-29 23:59'", None),
-    ("'2024-02-29'", "'2024-02-29'", None),
-    # SQLite's `month` of the first is NULL, and its `hour` of `24:00:00` is 24.
-    ("'2024-13-45'", "NULL", "x holds dates outside"),
-    ("'2023-02-30'", "NULL", "x holds dates outside"),
-    ("'2024-00-10'", "NULL", "x holds dates outside"),
-    ("'2024-01-01' || char(10)", "NULL", "x holds dates outside"),
-    ("NULL", "'2024-01-01 12:00:00' || char(10)", "y holds timestamps outside"),
-    ("NULL", "'2024-01-01 25:61:61'", "y holds timestamps outside"),
-    ("NULL", "'2024-01-01 24:00:00'", "y holds timestamps outside"),
-    ("NULL", "'2024-01-01 23:59:60'", "y holds timestamps outside"),
-    ("NULL", "'2023-02-30 10:00:00'", "y holds timestamps outside"),
-    ("NULL", "'2024-13-45'", "y holds timestamps outside"),
+    ("'9999-12-31'", True),
+    ("'0001-01-01'", True),
+    ("'2024-02-29'", True),
+    ("NULL", True),
+    ("'10000-01-01'", False),
+    ("'infinity'", False),
+    ("'0000-12-31'", False),
+    ("'-0044-03-15'", False),
+    # SQLite's `month` of it is NULL.
+    ("'2024-13-45'", False),
+    ("'2023-02-30'", False),
+    ("'2024-00-10'", False),
+    ("'2024-01-01 00:00:00'", False),
+    ("'2024-01-01' || char(10)", False),
 ]
 
 
 @pytest.mark.filterwarnings("ignore:The 'future.infer_string' option")
-@pytest.mark.parametrize(("x", "y", "refusal"), SQLITE)
-def test_sqlite_compares_dates_as_text(x, y, refusal):
+@pytest.mark.parametrize(("x", "day"), SQLITE)
+def test_sqlite_compares_dates_as_text(x, day):
     """There '10000-01-01' is below '9999-12-31', so the text's form decides."""
     con = ibis.sqlite.connect()
-    con.raw_sql("CREATE TABLE t (x DATE, y TIMESTAMP)")
-    con.raw_sql(f"INSERT INTO t VALUES ({x}, {y})")
+    con.raw_sql("CREATE TABLE t (x DATE)")
+    con.raw_sql(f"INSERT INTO t VALUES ({x})")
 
     @sv.transform()
     def keep(t):
-        return t.select("x", "y")
+        return t.select("x")
 
-    if refusal is None:
+    if day:
         keep(con.table("t"))
     else:
-        with pytest.raises(UnsupportedError, match=refusal):
+        with pytest.raises(UnsupportedError, match="x holds dates outside"):
             keep(con.table("t"))
 
 

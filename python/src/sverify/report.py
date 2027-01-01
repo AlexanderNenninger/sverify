@@ -4336,6 +4336,8 @@ def violations(
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)
+    if isinstance(cond, Inferred) and (bound := cond.over(table)) is not None:
+        cond = bound  # its SQL is DuckDB's: SQLite has no `DATE '…'` (#6982)
     if isinstance(cond, str):
         backend, sql = _raw_source(table)
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'

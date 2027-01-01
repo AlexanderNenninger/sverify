@@ -1513,6 +1513,53 @@ def _decimals_name(backend: Any) -> str | None:
         return None
 
 
+def is_time(t: dt.DataType) -> bool:
+    """Whether values of `t` hold a timestamp or a time of day."""
+    if t.is_array():
+        return is_time(t.value_type)  # type: ignore[attr-defined]
+    if t.is_map():
+        return is_time(t.key_type) or is_time(t.value_type)  # type: ignore[attr-defined]
+    if t.is_struct():
+        return any(map(is_time, t.types))  # type: ignore[attr-defined]
+    return t.is_timestamp() or t.is_time()
+
+
+_TIMES = {"timestamp", "timestampTz", "time"}
+_TIMES |= {"precisionTimestamp", "precisionTimestampTz", "precisionTime"}
+
+
+def names_time(request: Any, tables: Collection[str]) -> bool:
+    """Whether a plan in the checker's `request` has a literal, a cast or an output type of
+    `is_time`, or reads one from a table that isn't one of `tables`, such as the run's
+    `CURRENT_TIMESTAMP`. The schema of one of `tables` has its unused columns too, so it
+    doesn't count."""
+    todo: list[Any] = [o for o in objects(request) if "relations" in o]
+    while todo:
+        node = todo.pop()
+        if isinstance(node, dict):
+            if not _TIMES.isdisjoint(node):
+                return True
+            read = node.get("namedTable", {}).get("names", ())
+            todo += [v for k, v in node.items() if k != "baseSchema" or read[-1] not in tables]
+        elif isinstance(node, list):
+            todo += node
+    return False
+
+
+def keeps_times_as_text(backend: Any) -> bool:
+    """Whether `backend` has no type of its own for a timestamp or a time of day, and keeps
+    text, by what its `typeof` says of each. One that doesn't run `typeof` passes (#6905)."""
+    day = "2024-01-01 00:00:00"
+    for x in (ibis.timestamp(day), ibis.timestamp(f"{day}+00:00"), ibis.time("00:00:00")):
+        try:
+            kept = str(backend.execute(x.typeof()))
+        except Exception:  # noqa: BLE001, S112 - each backend raises its own driver's errors
+            continue
+        if re.search(_kinds(dt.string, False), kept, re.IGNORECASE):
+            return True
+    return False
+
+
 def _cast(t: dt.DataType, theirs: str) -> str:
     """How to get a value of the proof's type `t` where the engine computes `theirs`."""
     if t.is_date() and theirs.lower().startswith(("timestamp", "datetime")):
@@ -1543,11 +1590,9 @@ def _kinds(t: dt.DataType, text: bool) -> str:
     if t.is_date():
         return "^text$" if text else r"^(nullable\()?date(32)?\b"
     if isinstance(t, dt.Timestamp) and t.timezone is not None:
-        return "^text$" if text else r"^(nullable\()?timestamp.*(with time zone|tz|\(')"
+        return r"^(nullable\()?timestamp.*(with time zone|tz|\(')"
     if isinstance(t, dt.Timestamp):
-        return (
-            "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz|\(')"
-        )
+        return r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz|\(')"
     return ""
 
 
@@ -1588,10 +1633,8 @@ def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     # As text, since Arrow has none for an infinite date.
     shown = x.cast("string")
     if text:
-        # SQLite reads the hour 24 too, and `hour()` gives it.
-        clock = r"[ T]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?"
         # `\Z`, since `$` matches before a line break at the end too.
-        form = r"^\d{4}-\d\d-\d\d" + (rf"({clock})?\Z" if what == "timestamps" else r"\Z")
+        form = r"^\d{4}-\d\d-\d\d\Z"
         day = shown.substr(0, 10)
         is_day = (_sqlite_date(day) == day).fill_null(False)
         ok = shown.re_search(form) & is_day & (shown >= "0001")

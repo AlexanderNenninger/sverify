@@ -153,6 +153,9 @@ from sverify.engine import (
     checker_failed,
     connection_of,
     ibis_schema,
+    is_time,
+    keeps_times_as_text,
+    names_time,
     plan_and_differences,
     run_checker,
     tables_read_of,
@@ -4221,6 +4224,40 @@ class ContractedTransform:
         )
         return True
 
+    def _refuse_text_times(
+        self,
+        values: Sequence[ir.Table],
+        body: ir.Table,
+        report: Report,
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition],
+        unread: Mapping[str, ibis.Schema] | None = None,
+    ) -> None:
+        """Refuse a timestamp or a time of day anywhere in the proof of `body`, where `values`
+        read a table on a backend of the caller's that keeps those as text, as SQLite does
+        (#6982, ruling 686 K): it compares the texts, and one time has several. Not a check of
+        the data, so `check_requires=False` doesn't skip it."""
+        tables = [t for v in values for t in _callers_tables(v)]
+        if not tables:
+            return
+        mentioned = _mentioning(body, requires, ensures)
+        schemas = {**leaf_tables(body), **(unread or {})}
+        columns = (c for s in schemas.values() for c, t in s.items() if mentioned(c) and is_time(t))
+        computed = any(is_time(v.dtype) for v in body.op().find(ops.Value))  # type: ignore[attr-defined]
+        # The plans say it of a SQL step and of the conditions.
+        column = next(columns, None)
+        if column is None and not computed and not names_time(report._checked_request(), schemas):
+            return
+        for backend in {id(b): b for b in map(ibis.get_backend, tables)}.values():
+            if keeps_times_as_text(backend):
+                what = f"reads {column}" if column else "computes or names one"
+                raise _Unsupported(
+                    f"{self.name}: {backend.name} keeps a timestamp or a time of day as text and "
+                    "compares the text, where one time has several, so a proof doesn't hold "
+                    f"there. {self.name} {what}. Read the tables into sverify.connect() and run "
+                    "it on DuckDB, or keep the column as text or as a number"
+                )
+
     def _check_ranges(
         self,
         body: ir.Table,
@@ -4381,6 +4418,7 @@ class ContractedTransform:
             return out
         if prov is None:
             out.output = report.output
+            self._refuse_text_times([value], inner.body, report, inner.assumptions, needed)
             self._warn_assumed(value, report, stacklevel=4)
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
@@ -4689,6 +4727,10 @@ class ContractedTransform:
             self.on_inferred != "off",
             unread,
             counterexamples,
+        )
+        inputs_read = [value for _, value in bound_inputs.values()]
+        self._refuse_text_times(
+            [result, *inputs_read], abstraction.body, report, assumptions, ensures, unread
         )
         if self.check_requires:
             self._check_ranges(abstraction.body, assumptions, ensures)
