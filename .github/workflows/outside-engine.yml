@@ -8,9 +8,11 @@ name: Outside engine
 # copied in. Its lakefile requires substrait-lean by git, set here to the
 # commit under test, and builds `dummy-check`, `checkerMain` over
 # `builtinEntries ++ [dummy, toysql]`, which also prints each engine's manifest
-# (`lake run manifest ENGINE`, #5017); the toysql example's Python package
-# then runs its tests with its manifest and `substrait-check`, sverify's own
-# checker (#4928). Inside the root package every
+# (`lake run manifest ENGINE`, #5017). `substrait-check`, sverify's own
+# checker, reads both back, and derives toysql's as the Lean package states it
+# (#6885). The toysql example's Python package needs no Lean build:
+# `python/tests/test_engine_plugin_tutorial.py` runs it on every pull request
+# that can change it. Inside the root package every
 # module resolves; outside it only what substrait-lean's packages export
 # does, so this job is the guard that an outside engine still builds.
 #
@@ -108,15 +110,7 @@ jobs:
           for engine in dummy toysql; do
             "$own" --check-manifest "$RUNNER_TEMP/$engine.json" | jq -e --arg e "$engine" '.engine == $e'
           done
-          echo "SVERIFY_PREBUILT_CHECKER=$own" >> "$GITHUB_ENV"
-      # The toysql example's Python half (`docs/templates/engine/toysql/`):
-      # its package, with its manifest beside it, installed beside this commit's
-      # sverify, which links `substrait-check` instead of building one.
-      - uses: ./.github/actions/setup-uv
-      - name: Run the toysql example
-        run: |
-          cp "$RUNNER_TEMP/toysql.json" docs/templates/engine/toysql/src/sverify_toysql/
-          uv sync --locked --project python --extra duckdb
-          # Without its dependencies: they are this commit's, not PyPI's.
-          uv pip install --no-deps -e docs/templates/engine/toysql
-          .venv/bin/pytest docs/templates/engine/toysql/tests -p no:cacheprovider
+          # What an author gets without this build says the same of Toy SQL.
+          "$own" --derive-manifest duckdb toysql > "$RUNNER_TEMP/derived.json"
+          said='{functions, table, rows, profile, settings, lowering: (.lowering | del(.decisions))}'
+          diff <(jq -S "$said" "$RUNNER_TEMP/toysql.json") <(jq -S "$said" "$RUNNER_TEMP/derived.json")

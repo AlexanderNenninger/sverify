@@ -189,8 +189,8 @@ def Loaded.of (builtin : List String) (answers : List Answer) : List Answer × L
 
 /-- The manifest of the engine `name` that runs on `base`, printed by the build `b` whose manifests are
 `printed`: `base`'s entry under the new name, without the kind of exactness decision it selects, whose claim
-is about `base`. The theorems it names are among those of `base`'s, so it
-rests on the same axioms. `keys` are the tables' (`Loaded.taken?`). -/
+is about `base`. It names `Engine.renamed_sound` and theorems of `base`'s. The former rests on no other
+axiom than `base`'s soundness does, so the axioms are `base`'s. `keys` are the tables' (`Loaded.taken?`). -/
 def Manifest.derive (entries : List EngineEntry) (printed : List Manifest) (b : Manifest.Build)
     (keys : List String) (base name : String) : Except String Manifest := do
   let some e := entries.find? (·.name == base)

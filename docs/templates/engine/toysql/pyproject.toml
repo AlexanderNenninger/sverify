@@ -1,7 +1,6 @@
 # The package `docs/build-an-engine-plugin.md` builds: Toy SQL as an engine of
-# sverify, with a front-end, a runtime and a profile. Never published: CI
-# installs it and runs its tests (`python/tests/test_engine_plugin_tutorial.py`),
-# and the Outside engine workflow runs them with the manifest its Lean build prints.
+# sverify, with a front-end, a runner and a profile. Never published: CI
+# installs it and runs its tests (`python/tests/test_engine_plugin_tutorial.py`).
 [project]
 name = "sverify-toysql"
 version = "0.1.0"

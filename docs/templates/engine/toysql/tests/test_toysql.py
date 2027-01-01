@@ -1,8 +1,7 @@
 """Toy SQL from its text to a run on its engine.
 
 `python/tests/test_engine_plugin_tutorial.py` installs the package beside
-sverify and runs these tests with DuckDB's manifest under Toy SQL's name. The
-Outside engine workflow runs them with the manifest its Lean build prints.
+sverify and runs these tests.
 """
 
 import duckdb

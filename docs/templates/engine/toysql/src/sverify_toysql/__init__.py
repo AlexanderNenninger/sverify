@@ -3,14 +3,14 @@
 
 Toy SQL has DuckDB's syntax, and its `/` of two integers truncates. Its engine
 runs plans on DuckDB, so its profile is DuckDB's under another name
-(`ToyEngine.lean`, ruling 447). The package brings:
+(ruling 447). The package brings:
 
 - the front-end (`dialect`): Toy SQL read under `semantics="toysql"` or
   `"portable"`;
 - the runner (`runner`): DuckDB's, which also requires a token, and
   DuckDB's store for a pipeline's state;
-- the profile, which names the manifest that the Lean package prints
-  (`docs/templates/engine/outside/`) and sverify's own checker loads.
+- the profile, which names the manifest that `sverify manifest derive` writes
+  from DuckDB's.
 
 It brings no writer: DuckDB's SQL is not Toy SQL's where a plan divides, so a
 verified plan is written as another dialect's SQL.
@@ -28,8 +28,8 @@ from sverify_toysql.runner import RUNNER
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
 BUILT_FOR = 21
 
-#: Toy SQL's manifest, which `lake run manifest toysql` prints for one release of
-#: sverify. Without the file, sverify refuses the engine and names the path.
+#: Toy SQL's manifest, which `sverify manifest derive duckdb toysql` writes for one
+#: release of sverify. Without the file, sverify refuses the engine and names the path.
 MANIFEST = Path(__file__).with_name("toysql.json")
 
 PLUGIN = EnginePlugin(

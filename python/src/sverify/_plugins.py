@@ -233,13 +233,16 @@ class Profile:
     that name different checkers raise `PluginConflictError` until
     `$SVERIFY_CHECKER` names one built over both."""
     manifest: str | Path | None = None
-    """The engine's manifest, the file its Lean build prints
-    (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when
-    it starts, so the package needs no checker of its own. A manifest the
-    checker refuses raises `PluginConflictError` wherever the engine is used. A
-    profile names a `manifest` or a `checker`, not both. A manifest's proofs
-    count as tests where its build left generated proofs unchecked, or where
-    they rest on an axiom that sverify doesn't trust."""
+    """The path of the engine's manifest, a JSON file that says what the engine runs and
+    computes: sverify's own checker loads it when it starts, so the package needs no
+    checker of its own. `sverify manifest derive` writes one for an engine that runs on
+    DuckDB, Polars or Spark, `sverify manifest seal` seals one written by hand, and the
+    Lean package of an engine with proofs prints one. The engine profiles page
+    shows all three. A manifest the checker refuses raises `PluginConflictError`
+    wherever the engine is used. A profile names a `manifest` or a `checker`, not both.
+    A manifest's proofs count as tests where its build left generated proofs unchecked,
+    where its header lists no axioms, or where they rest on an axiom that sverify
+    doesn't trust."""
     versions: tuple[str, ...] = ()
     """The engine versions its facts were probed at. Empty for a profile the
     checker carries the versions of (sverify's own)."""
