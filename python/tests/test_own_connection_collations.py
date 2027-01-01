@@ -7,7 +7,7 @@ from ibis import _
 
 import sverify as sv
 from sverify.engine import check_collations
-from sverify.errors import UnsupportedError
+from sverify.errors import PreconditionError, UnsupportedError
 
 COLUMN = "in y. A proof compares text by its code points"
 SESSION = "in this session. A proof compares text by its code points"
@@ -183,13 +183,13 @@ def test_a_field_with_a_collation_is_refused():
 def test_a_reference_to_such_a_column_is_refused():
     """Its check is a join on the connection, where `A` has the row `a`."""
 
-    @sv.transform(requires={"a": [sv.references("y", "b", "y")]})
+    @sv.transform(requires={"a": [sv.references("y", to=("b", "y"))]})
     def numbers(a, b):
         return a.select("n")
 
     for collation, error, match in (
         ("COLLATE NOCASE", UnsupportedError, COLUMN),
-        ("", sv.PreconditionError, "references"),
+        ("", PreconditionError, "references"),
     ):
         con = duckdb()
         con.raw_sql(f"CREATE TABLE b (y TEXT {collation})")
@@ -200,7 +200,7 @@ def test_a_reference_to_such_a_column_is_refused():
 
 def test_a_precondition_that_computes_text_is_counted_by_code_points():
     keep = sv.transform(requires=[CASED])(lambda t: t.select("n"))
-    with pytest.raises(sv.PreconditionError):
+    with pytest.raises(PreconditionError):
         keep(duckdb().table("t"))
 
 
