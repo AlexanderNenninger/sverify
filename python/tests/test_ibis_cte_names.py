@@ -98,6 +98,12 @@ def test_sverifys_own_connection():
     out = pairs(con.table("u"), con.table("t3"))
     assert pairs.report and pairs.report.verdict == "proved"
     assert pairs.report.run(con)["k"].to_pylist() == [80]
-    for read in (out.to_pyarrow, out.execute, out.filter(_.k > 0).to_pyarrow):
+    for read in (
+        out.to_pyarrow,
+        out.execute,
+        out.filter(_.k > 0).to_pyarrow,
+        out.cache,
+        lambda: ibis.get_backend(out).create_table("made", out),
+    ):
         with pytest.raises(sv.errors.UnsupportedError, match="Report.run"):
             read()

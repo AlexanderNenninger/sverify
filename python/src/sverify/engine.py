@@ -277,6 +277,14 @@ class Connection:
                 return compile_(expr, *args, **kwargs)
 
             backend.compile = compile
+            # `create_table` and `cache` write their SQL without `compile`, after these hooks.
+            hooks = backend._run_pre_execute_hooks
+
+            def run_hooks(expr: Any) -> None:
+                refuse_hidden_tables(expr)
+                hooks(expr)
+
+            backend._run_pre_execute_hooks = run_hooks
         backend._sverify_connection = self
         return backend
 
