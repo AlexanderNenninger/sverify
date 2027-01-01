@@ -7,7 +7,7 @@ runs plans on DuckDB, so its profile is DuckDB's under another name
 
 - the front-end (`dialect`): Toy SQL read under `semantics="toysql"` or
   `"portable"`;
-- the runner (`runner`): DuckDB's, at Toy SQL's version, behind a token, and
+- the runner (`runner`): DuckDB's, which also requires a token, and
   DuckDB's store for a pipeline's state;
 - the profile, which names the manifest that the Lean package prints
   (`docs/templates/engine/outside/`) and sverify's own checker loads.
