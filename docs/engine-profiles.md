@@ -771,10 +771,9 @@ A package can add an engine without changing sverify. It registers an
 `EnginePlugin` under the entry-point group `sverify.engines`, and sverify
 finds engines in that group and nowhere else. Sverify's own engines
 register there too:
-Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
-DuckDB, Polars and Spark from their engine packages in `engines/duckdb/`,
-`engines/polars/` and `engines/spark/`, the distributions `sverify-duckdb`,
-`sverify-polars` and `sverify-spark`. Each is installed by its extra, such
+DuckDB, Polars, Spark and Snowflake from their engine packages in `engines/`,
+the distributions `sverify-duckdb`, `sverify-polars`, `sverify-spark` and
+`sverify-snowflake`, and Substrait's profile from `sverify._builtin`. Each package is installed by its extra, such
 as `sverify[duckdb]`.
 `tests/test_engines_table.py` checks that with the entry points gone,
 sverify names no engine.
