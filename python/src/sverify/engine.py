@@ -1461,6 +1461,58 @@ def check_values_there(
                 raise _calendar_error(name, what, count, example)
 
 
+#: Texts of which none meets a comparison of `_COLLATED` where texts are compared by their code
+#: points, as in the proof. Each meets one under a collation that ignores case, accents, spaces
+#: at the end or the form of Unicode, or that sorts as a language does.
+_WORDS = ("A", "ä", "a ", "e\u0301", "b")
+
+
+def _meets_a_collation(x: Any) -> Any:
+    return (x == "a") | (x == "\u00e9") | ((x > "a") & (x < "B"))
+
+
+def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
+    """Refuse a text column among `columns` that the Ibis backend of `table` compares by a
+    collation and not by its code points, as DuckDB does a `COLLATE NOCASE` one, or any text
+    after `SET default_collation` (#6984). No catalogue shows that of a view or a query, so the
+    backend compares `_WORDS`, each as a value of the column. It reads no row.
+
+    Raises:
+        UnsupportedError: A column has such a collation, or the backend can't run the query.
+    """
+    backend = ibis.get_backend(table)
+    texts = [c for c in columns if table[c].type().is_string()]
+    # A text of no column has the session's collation.
+    names = {"c": "", **{f"c{i}": c for i, c in enumerate(texts)}}
+    never: Any = ibis.literal(False)
+    rows = table.filter(never).select(
+        c=ibis.literal(""), **{n: table[c] for n, c in names.items() if c}
+    )
+    for word in _WORDS:
+        one = ibis.literal(word).name("c").as_table()
+        rows = rows.union(one.select(**{n: ibis.literal(word, rows[n].type()) for n in names}))
+    asked = rows.aggregate(**{n: _meets_a_collation(rows[n]).any() for n in names})
+    try:
+        found = asked.to_pyarrow()
+    except Exception as e:  # each backend raises its own driver's errors
+        raise UnsupportedError(
+            f"sverify could not check on {backend.name} how it compares "
+            f"{', '.join(texts) or 'text'} ({e}). {_ELSEWHERE}"
+        ) from e
+    if any(found["c"].to_pylist()):
+        raise UnsupportedError(
+            f"{backend.name} compares text by a collation on this connection, such as DuckDB's "
+            "`default_collation`, and a proof compares it by its code points. Reset the setting, "
+            "or read the tables into sverify.connect()"
+        )
+    if named := [c for n, c in names.items() if c and found[n][0].as_py()]:
+        raise UnsupportedError(
+            f"{backend.name} compares {', '.join(named)} by a collation, such as `NOCASE`, and a "
+            "proof compares text by its code points. Declare the column without the collation, "
+            "or read the table into sverify.connect()"
+        )
+
+
 _ELSEWHERE = "Leave the column out, or read the tables into sverify.connect()"
 
 

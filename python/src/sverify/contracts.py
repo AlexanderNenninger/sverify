@@ -149,6 +149,7 @@ from sverify.conditions import unique as _unique
 from sverify.engine import (
     Connection,
     Engine,
+    check_collations,
     check_values_there,
     checker_failed,
     connection_of,
@@ -4221,6 +4222,30 @@ class ContractedTransform:
         )
         return True
 
+    def _refuse_collations(
+        self,
+        body: ir.Table,
+        replaced: Mapping[str, Node],
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition],
+    ) -> None:
+        """Refuse text that `body` reads on a backend of the caller's that compares it by a
+        collation (`check_collations`), in a table or in a query that `replaced` has behind a
+        placeholder. Not a check of the data, so `check_requires=False` doesn't skip it."""
+        from sverify.ibis_substrait._base import leaves
+
+        held = {op.name: op for op in body.op().find(ops.InMemoryTable)}  # type: ignore[attr-defined]
+        read: dict[str, Any] = {**leaves(body.op()), **held, **replaced}
+        tables = {n: t for n, op in read.items() if (t := _callers(op.to_expr())) is not None}
+        if not tables:
+            return
+        mentioned = _mentioning(body, requires, ensures)
+        values = [v.dtype for v in body.op().find(ops.Value)]  # type: ignore[attr-defined]
+        for table in tables.values():
+            used = [c for c in table.columns if mentioned(c)]
+            if any("string" in str(t) for t in [*values, *(table[c].type() for c in used)]):
+                check_collations(table, used)
+
     def _check_ranges(
         self,
         body: ir.Table,
@@ -4318,6 +4343,7 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            self._refuse_collations(inner.body, {}, inner.assumptions, conds)
             if self.check_requires:
                 self._check_ranges(inner.body, inner.assumptions)
         have = {condition_key(k) for k in known}
@@ -4690,6 +4716,8 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        behind = {**abstraction.names, **{t: bound_inputs[t][1].op() for t in unread}}
+        self._refuse_collations(abstraction.body, behind, assumptions, ensures)
         if self.check_requires:
             self._check_ranges(abstraction.body, assumptions, ensures)
             self._check_computed(result, abstraction, assumptions, ensures)
@@ -4849,6 +4877,11 @@ def _mentioning(
 
     names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
     return lambda column: EVERYTHING in names or column.casefold() in names
+
+
+def _callers(table: ir.Table) -> ir.Table | None:
+    """`table` where it is on an Ibis backend of the caller's, not `sverify.connect()`'s."""
+    return table if is_bound(table) and connection_of(table) is None else None
 
 
 def _callers_tables(expr: ir.Table) -> list[ir.Table]:
