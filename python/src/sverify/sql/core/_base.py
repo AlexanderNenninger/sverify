@@ -6531,10 +6531,13 @@ class _Writer:
         # The measures whose `FILTER` skips their argument's NULLs.
         skipping: set[int] = set()
         # The picks of a list `[x]` written as `[first(x)]` (`_listed`), with their elements.
+        # An `x` without a kind is always NULL: it has no sign to lose, and keeps the list's form.
         listed = {
             k: x
             for k, ms in enumerate(measures)
-            if d.keeps_nulls(ms.fn) and (x := _listed(ms)) is not None
+            if d.keeps_nulls(ms.fn)
+            and (x := _listed(ms)) is not None
+            and expr_kind(x, ks) is not None
         }
         try:
             with self.layer(a) as binds:

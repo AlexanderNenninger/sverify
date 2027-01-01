@@ -33,6 +33,11 @@ QUERIES = {
     "whole table": "SELECT first(x ORDER BY i) AS f, last(s ORDER BY i) AS l, sum(i) AS n FROM t",
     "no row": "SELECT first(x ORDER BY i) AS f, last(x ORDER BY i) AS l FROM t WHERE i > 99",
     "strings": "SELECT k, first(s ORDER BY i) AS f, last(s ORDER BY i DESC) AS l FROM t GROUP BY k",
+    "a NULL": "SELECT k, first(NULL::DOUBLE ORDER BY i) AS f, last(NULL::VARCHAR ORDER BY i) AS l "
+    "FROM t GROUP BY k",
+    "a NULL of the whole table": "SELECT first(NULL::DOUBLE ORDER BY i) AS f FROM t",
+    "a CASE of NULLs": "SELECT k, first(CASE WHEN x > 0 THEN NULL::DOUBLE END ORDER BY i) AS f "
+    "FROM t GROUP BY k",
 }
 
 
