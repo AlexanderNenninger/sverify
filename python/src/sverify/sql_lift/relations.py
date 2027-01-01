@@ -705,12 +705,28 @@ def _is_output(col: sge.Column, out: sge.Expr) -> bool:
     )
 
 
+def _in_group_aggregate(col: sge.Column) -> bool:
+    """Whether `col` is inside an aggregate of its select's groups, such as the `sum` of
+    `rank() OVER (ORDER BY sum(x))`: one that isn't a window's own function."""
+    wrappers = (sge.Filter, sge.IgnoreNulls, sge.RespectNulls, sge.WithinGroup)
+    node: Any = col
+    while not isinstance(node, sge.Select | sge.Qualify):
+        up = node.parent
+        if isinstance(node, (sge.AggFunc, *wrappers)) and not (
+            isinstance(up, (sge.Window, *wrappers)) and up.this is node
+        ):
+            return True
+        node = up
+    return False
+
+
 def _own_input(col: sge.Column, sel: sge.Select) -> bool:
     """Whether `col`, in `sel`'s QUALIFY, can only be an input column of `sel`, which
-    `_name_inputs` can carry: it has its table, and `sel` no `*` and no second output of
-    its name."""
+    `_name_inputs` can carry: it has its table and is in no aggregate of `sel`'s groups, and
+    `sel` has no `*` and no second output of its name."""
     return (
         bool(col.table)
+        and not _in_group_aggregate(col)
         and col.find_ancestor(sge.Select) is sel
         and not any(e.is_star for e in sel.expressions)
         and sum(e.alias_or_name.lower() == col.name.lower() for e in sel.expressions) == 1

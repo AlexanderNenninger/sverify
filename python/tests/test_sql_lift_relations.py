@@ -55,6 +55,10 @@ QUERIES = [
     " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1",
     "SELECT nullif(o.id, 2) AS id, o.customer AS amount FROM orders o"
     " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id DESC) = 1 AND o.amount > 1",
+    "SELECT o.id, -o.amount AS amount FROM orders o"
+    " QUALIFY max(o.amount) OVER (PARTITION BY o.customer) > 2",
+    "SELECT coalesce(o.customer, 'z') AS customer, sum(o.amount) AS s FROM orders o"
+    " GROUP BY o.customer QUALIFY rank() OVER (ORDER BY o.customer) < 3",
     "SELECT DISTINCT coalesce(o.customer, 'z') AS customer FROM orders o"
     " QUALIFY rank() OVER (ORDER BY o.customer) < 4 ORDER BY customer LIMIT 2",
     # ORDER BY expressions over output columns.
@@ -529,6 +533,16 @@ def test_sorts_put_nulls_last_unless_told():
         (
             "SELECT *, -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
             "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT o.customer, sum(o.amount) AS amount FROM orders o GROUP BY o.customer"
+            " QUALIFY rank() OVER (ORDER BY sum(o.amount)) < 3",
+            "QUALIFY reads o.amount, .* give the output column another alias",
+        ),
+        (
+            "SELECT o.customer, count(*) AS amount FROM orders o GROUP BY o.customer"
+            " QUALIFY rank() OVER (ORDER BY count(*) FILTER (WHERE o.amount > 1)) < 3",
+            "QUALIFY reads o.amount, .* give the output column another alias",
         ),
         (
             "SELECT -o.id AS id, o.id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
