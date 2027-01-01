@@ -91,6 +91,19 @@ theorem AggFn.Picks.kindOut {env : List Kind} {m : Measure} {vs : List Value} {v
     rw [this]; exact hvs v hv
   · exact Value.hasKind_canonV ha
 
+/-- What a measure picks over its rows has its kind. -/
+theorem Measure.Picks.kindOut {env : List Kind} {m : Measure} {rows : Relation} {v : Value}
+    (hr : ∀ row ∈ rows, Row.HasKinds env row) (h : m.Picks rows v) :
+    v.hasKind (m.kindOut env) = true := by
+  have ha := Measure.eval_kindOut hr m
+  rcases h with rfl | ⟨hc, -, hv | rfl⟩
+  · exact ha
+  · have : m.kindOut env = m.arg.columnKind env := by
+      have hs := AggFn.selects_of_classPick hc
+      unfold Measure.kindOut; split <;> simp_all [AggFn.selects]
+    rw [this]; exact Measure.inputs_columnKind hr m v hv
+  · exact Value.hasKind_canonV ha
+
 /-- **Every value a measure allows has its kind.** -/
 theorem Measure.allowed_kindOut {env : List Kind} {m : Measure} {rows : Relation} {v : Value}
     (hr : ∀ row ∈ rows, Row.HasKinds env row) (h : m.Allowed rows v) :
@@ -109,10 +122,7 @@ theorem WinFn.allowed_kindOut {env : List Kind} {pb : List Row} {x : Row} {pa : 
     (h : f.Allowed pb x pa v) : v.hasKind (f.kindOut env) = true := by
   unfold WinFn.Allowed at h
   split at h
-  · split at h
-    · exact AggFn.Picks.kindOut
-        (Measure.inputs_columnKind (fun row h => hr row (Frame.mem_rows h)) _) h
-    · rw [h]; exact Measure.eval_kindOut (fun row h => hr row (Frame.mem_rows h)) _
+  · exact Measure.Picks.kindOut (fun row h => hr row (Frame.mem_rows h)) h
   · rw [h]; exact WinFn.valueIn_kindOut hr f
 
 /-! ## Plans -/

@@ -76,7 +76,7 @@ is applied. The error is a `VerificationError`, with the report as
 - Determinism. `report.deterministic` is false in two cases. Rows may tie
   in the order of a window, an ordered aggregate or a `LIMIT`. Or the
   portable semantics leaves a value open: the median of doubles, or which member of
-  a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX` or
+  a class of doubles a `DISTINCT`, a group key, `MIN`, `MAX`, `MODE` or
   `QUANTILE_DISC` keeps. The proof then holds for every choice.
   `report.notes` names where the choices stay open and the key that would
   close the ties.

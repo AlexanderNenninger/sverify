@@ -31,7 +31,7 @@
     "array_agg"
   ],
   "settings": {},
-  "description": "`first` and `last` return a NULL value where it is the first or last row, with and without `ORDER BY`, and `list` (`array_agg`) keeps each NULL in its place: over the values NULL, 5, NULL in that order, `first` and `last` are NULL and `list` is `[NULL, 5, NULL]`; grouped and ordered, `list(v ORDER BY o)` is `[NULL, 7]` and `first` NULL where the first value is NULL. Over NULLs only they are NULL and `[NULL, NULL]`, and over no rows all three are NULL. The behaviour of 2.0.0 that duckdb-list-functions-nulls records for these functions, whose `list_contains` part duckdb-list-contains-null supersedes.",
+  "description": "`first` and `last` return a NULL value where it is the first or last row, with and without `ORDER BY`, and `list` (`array_agg`) keeps each NULL in its place: over the values NULL, 5, NULL in that order, `first` and `last` are NULL and `list` is `[NULL, 5, NULL]`; grouped and ordered, `list(v ORDER BY o)` is `[NULL, 7]` and `first` NULL where the first value is NULL. Over NULLs only they are NULL and `[NULL, NULL]`, and over no rows all three are NULL. The behaviour of 2.0.0 that duckdb-list-functions-nulls records for these functions, whose `list_contains` part duckdb-list-contains-null supersedes. With `DISTINCT` the kept values hold NULL once: over NULL, 5, NULL, 5, 7, `list(DISTINCT v)` holds NULL, 5 and 7 (`Measure.keptInputs`).",
   "reference": "`agg_nulls` = `SKIP` (D78): `Measure.inputs` drops NULLs, so `first`, `last` and `array_agg` see only the non-NULL values. DuckDB's `KEEP` differs where a NULL is among the values: the writer's `agg_nulls` and `collect_nulls_empty` shims filter them out (`Rel.AllowedI.aggShims`).",
   "status": "shimmed",
   "evidence": "probe",
@@ -58,9 +58,24 @@
           "observed": "(1, [NULL, 7], NULL, 7), (2, [8, NULL], 8, NULL)"
         }
       ]
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583)",
+      "evidence": [
+        {
+          "sql": "SELECT list(DISTINCT v ORDER BY v NULLS FIRST), first(DISTINCT v ORDER BY v NULLS FIRST) FROM (VALUES (NULL::INT), (5), (NULL), (5), (7)) t(v)",
+          "observed": "[NULL, 5, 7], NULL"
+        }
+      ],
+      "notes": [
+        "DuckDB 2.0.1 (Python), macOS arm64."
+      ]
     }
   ],
   "issues": [
-    3601
+    3601,
+    6583
   ]
 }

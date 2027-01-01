@@ -178,7 +178,8 @@ def Rel.taintedMeasures (cat : Catalog) : Rel → List Measure
 `u.refAt X` puts the reference's choices at the options `X`, at every
 group (`ProfileTable.refAt`). Its sources are the sites where that moves a value: a call or
 measure that `u` gives an extra behaviour at an option of `X` (`ExtraAt`), whatever the scope
-(ruling 384 S4; ruling 517 I), or a measure whose function interprets one; a sort whose
+(ruling 384 S4; ruling 517 I), or a measure whose function interprets one,
+or whose result's member of a class `tie_pick` leaves open (`AggFn.TieOpen`); a sort whose
 `null_order` or `clustered` is one; a window's sliding sum. -/
 
 /-- The options `AggFn.AllowedChoice` interprets for `f` (`aggInterpreted`). -/
@@ -193,7 +194,8 @@ option gives it nothing extra there, so the call is no source: that the refusal 
 engine's to check (`EngineProfile.refusalsRaise`). -/
 def TaintSources.ofReset (u : ProfileTable) (X : List String) : TaintSources where
   call c := X.any (extraAtB u c)
-  measure m := X.any (extraAtB u (.agg m.fn)) || m.fn.interp.any X.contains
+  measure m := X.any (extraAtB u (.agg m.fn)) || m.fn.interp.any X.contains ||
+    (X.contains "tie_pick" && m.fn.tieOpenB u)
   sort keys := (!keys.isEmpty && X.contains "null_order") ||
     (keys.any (·.clustered) && X.contains "clustered")
   winSum := X.contains "window_sum_algo"

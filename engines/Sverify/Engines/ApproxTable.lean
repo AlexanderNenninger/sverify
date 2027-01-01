@@ -100,7 +100,8 @@ omit [Boxes.Ambient] in
 /-- `approx u` adds no function a behaviour. -/
 theorem ProfileTable.approx_extraFree (u : ProfileTable) : u.approx.ExtraFree := by
   intro c r gos hr hg o ho hi b hb
-  rwa [ProfileTable.approx_allows_of_not_mem (not_approxOption_of_rowOf hr hg ho hi)] at hb
+  rwa [ProfileTable.approx_allows_of_not_mem (not_approxOption_of_rowOf hr hg ho
+      (not_mem_aggInterpreted hi))] at hb
 
 omit [Boxes.Ambient] in
 /-- `approx u` is the reference's at every option an unreached basis may leave
@@ -126,7 +127,8 @@ theorem ProfileTable.approx_approx {u : ProfileTable}
     have ho : "null_order" ∉ approxOptions := by simp [approxOptions, aggInterpreted]
     simp only [NullOk, ProfileTable.approx_allows_of_not_mem ho]
   noAggExtra f _ vs := fun ⟨o, ⟨r, hr, gos, hg, ho, hi, ⟨b, hb, hnb⟩⟩, _⟩ => by
-    rw [ProfileTable.approx_allows_of_not_mem (not_approxOption_of_rowOf hr hg ho hi)] at hb
+    rw [ProfileTable.approx_allows_of_not_mem (not_approxOption_of_rowOf hr hg ho
+      (not_mem_aggInterpreted hi))] at hb
     exact hnb hb
   noMeasureExtra m rows I := fun ⟨_, _, _, _, _, ⟨b, hb, hnb⟩, _⟩ => by
     have ho : "agg_nulls" ∉ approxOptions := by simp [approxOptions, aggInterpreted]

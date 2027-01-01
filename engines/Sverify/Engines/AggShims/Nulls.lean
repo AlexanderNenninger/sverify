@@ -148,17 +148,19 @@ theorem AggExtra.refAt_aggNulls {t : ProfileTable} {f : AggFn} {q : Option Nat} 
 theorem Measure.nulls_sound {t : ProfileTable} {I : Impl} {m : Measure} {rows : Relation}
     {b : Value} (hI : I.Within t) (hb : m.skipNulls.AllowedP t I rows b) :
     m.AllowedP (t.refAt ["agg_nulls"]) I rows b := by
-  obtain ⟨s, hs, hsort, hf⟩ := hb
-  have hf := hf.resolve_right (MeasureExtra.false_skipNulls hI)
+  obtain ⟨w, ⟨s, hs, hsort, hf⟩, hw⟩ := hb
+  have hf := hf.resolve_right fun hk => MeasureExtra.false_skipNulls hI hk.1
   rw [Measure.inputs_skipNulls hI] at hf
-  refine ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => ProfileTable.leAt_self_refAt fun ho => ?_)
-    (hsort hso), .inl ?_⟩
+  refine ⟨w, ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => ProfileTable.leAt_self_refAt fun ho => ?_)
+    (hsort hso), .inl ?_⟩, hw.imp_right fun ⟨ht, hc, hv⟩ => ⟨⟨ht.1, ?_⟩, hc,
+      hv.imp_left fun h => (List.mem_filter.mp (Measure.keptVals_skipNulls hI m rows ▸ h)).1⟩⟩
   · rcases sortReads_opt hp with h | h <;> simp [h] at ho
   · refine hf.imp (AggFn.allowedChoice_refAt (fun o ho hi => ?_) _ _ _).mpr
       (AggExtra.refAt_aggNulls fun _ hv => mem_inputs_ne_null hv)
     simp only [List.mem_singleton] at ho
     subst ho
     simp [aggInterpreted] at hi
+  · rw [ProfileTable.refAt_allows_of_not_mem (by simp)]; exact ht.2
 
 theorem Measure.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {rows : Relation}
     {vs : List Value} {row : Row} {c : Nat} (hI : I.Within t) (_ : m.fn.nullsOpen t = true)
@@ -195,9 +197,12 @@ theorem WinFn.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {sort
       rwa [ProfileTable.refAt_allows_of_not_mem (by simp)]
     · rename_i hof
       simp only [hof, Bool.false_eq_true, ↓reduceIte]
-      replace hb := hb.resolve_right (MeasureExtra.false_skipNulls hl)
-      refine .inl ?_
-      simp only [WinFn.Allowed] at hb ⊢
+      obtain ⟨w, hw, hv⟩ := hb
+      replace hb := hw.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1
+      refine ⟨w, .inl ?_, hv.imp_right fun ⟨ht, hc, hv⟩ => ⟨⟨ht.1, by
+        rw [ProfileTable.refAt_allows_of_not_mem (by simp)]; exact ht.2⟩, hc,
+        hv.imp_left fun h => (List.mem_filter.mp (Measure.keptVals_skipNulls hl m _ ▸ h)).1⟩⟩
+      simp only [WinFn.Allowed, Measure.Picks] at hb ⊢
       have hi : ∀ rows, m.skipNulls.inputs rows = m.inputs rows := Measure.inputs_skipNulls hl m
       have he : ∀ rows, m.skipNulls.eval rows = m.eval rows := fun rows => by
         unfold Measure.eval; simp only [show m.skipNulls.fn = m.fn from rfl,

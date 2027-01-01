@@ -79,24 +79,28 @@ theorem sortLeWith_pairwise {N : List Nat} {cmp : Value → Value → Bool} {key
   exact (sortLeWith_congr (fun k hk => hx.2 _ (hN _ (List.of_mem_zip hk).1))
     fun k hk => hy.2 _ (hN _ (List.of_mem_zip hk).1)).symm
 
-/-- A measure allows the same values on rows that agree on the columns it reads
-(`Measure.cols`): its values come from its filter and argument, their order from its keys. -/
-theorem Measure.AllowedP.agreeOn {t : ProfileTable} {I : Impl} {m : Measure} {rows rows' : Relation}
-    {v : Value} (h : Forall2 (Row.AgreeOn m.cols) rows rows') (hv : m.AllowedP t I rows v) :
-    m.AllowedP t I rows' v := by
-  obtain ⟨s, hs, ho, hval⟩ := hv
-  obtain ⟨s', hs', hag⟩ := Forall2.ofPerm hs h
+/-- A measure keeps the same values of rows that agree on the columns it reads (`Measure.cols`). -/
+theorem Measure.keptVals_agreeOn {I : Impl} {m : Measure} {rows rows' : Relation}
+    (h : Forall2 (Row.AgreeOn m.cols) rows rows') : m.keptVals rows I = m.keptVals rows' I := by
   have he : ∀ e ∈ m.exprs, ∀ x y, Row.AgreeOn m.cols x y → e.eval x I = e.eval y I :=
     fun e he x y hxy => Expr.eval_congr_cols e fun i hi =>
       hxy.2 i (List.mem_flatMap.mpr ⟨e, he, hi⟩)
-  have hk : Forall2 (Row.AgreeOn m.cols) (m.kept s I) (m.kept s' I) := by
+  have hk : Forall2 (Row.AgreeOn m.cols) (m.kept rows I) (m.kept rows' I) := by
     unfold Measure.kept
     cases hf : m.filter with
-    | none => exact hag
+    | none => exact h
     | some c => exact Forall2.filter (fun x y hxy => congrArg Value.isTrue
-        (he c (by simp [Measure.exprs, hf]) x y hxy)) hag
-  have hvals : m.keptVals s I = m.keptVals s' I :=
-    Forall2.map_eq (he m.arg (by simp [Measure.exprs])) hk
+        (he c (by simp [Measure.exprs, hf]) x y hxy)) h
+  exact Forall2.map_eq (he m.arg (by simp [Measure.exprs])) hk
+
+/-- A measure picks the same values on rows that agree on the columns it reads: its values come
+from its filter and argument, their order from its keys. -/
+theorem Measure.PickP.agreeOn {t : ProfileTable} {I : Impl} {m : Measure} {rows rows' : Relation}
+    {v : Value} (h : Forall2 (Row.AgreeOn m.cols) rows rows') (hv : m.PickP t I rows v) :
+    m.PickP t I rows' v := by
+  obtain ⟨s, hs, ho, hval⟩ := hv
+  obtain ⟨s', hs', hag⟩ := Forall2.ofPerm hs h
+  have hvals : m.keptVals s I = m.keptVals s' I := Measure.keptVals_agreeOn hag
   refine ⟨s', hs', fun hsort => ?_, ?_⟩
   · obtain ⟨nfs, hn, hp⟩ := ho hsort
     refine ⟨nfs, hn, sortLeWith_pairwise (fun k hk => ?_) hag hp⟩
@@ -105,7 +109,15 @@ theorem Measure.AllowedP.agreeOn {t : ProfileTable} {I : Impl} {m : Measure} {ro
       exact .inr ⟨k, hk, rfl⟩, List.mem_singleton_self _⟩
   · have hin : m.inputs s I = m.inputs s' I := by
       unfold Measure.inputs; unfold Measure.keptVals at hvals; rw [hvals]
-    simpa only [MeasureExtra, hin, hvals] using hval
+    simpa only [Measure.KeptP, MeasureExtra, Measure.keptInputs, hin, hvals] using hval
+
+/-- A measure allows the same values on rows that agree on the columns it reads. -/
+theorem Measure.AllowedP.agreeOn {t : ProfileTable} {I : Impl} {m : Measure} {rows rows' : Relation}
+    {v : Value} (h : Forall2 (Row.AgreeOn m.cols) rows rows') (hv : m.AllowedP t I rows v) :
+    m.AllowedP t I rows' v := by
+  obtain ⟨w, hw, hc⟩ := hv
+  refine ⟨w, hw.agreeOn h, hc.imp_right fun ⟨ht, hc⟩ => ⟨ht, ?_⟩⟩
+  simpa only [Measure.SameClass, Measure.keptVals_agreeOn h] using hc
 
 /-- An aggregate allows the same rows on inputs that agree on its keys' and measures' columns. -/
 theorem aggAllowedP_agreeOn {t : ProfileTable} {I : Impl} {gs : List Expr} {ms : List Measure}
