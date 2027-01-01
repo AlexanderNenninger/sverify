@@ -36,7 +36,7 @@ MODULES = [(dist, m) for dist, _, modules, _ in _packages() for m in modules]
 
 
 def _commented(module, name: str) -> bool:
-    """Whether a `#:` comment sits above the module-level assignment of `name`."""
+    """Whether a `#:` comment is above the module-level assignment of `name`."""
     lines = Path(inspect.getsourcefile(module) or "").read_text(encoding="utf-8").splitlines()
     for i, line in enumerate(lines):
         if re.match(rf"{re.escape(name)}\b\s*[:=]", line):

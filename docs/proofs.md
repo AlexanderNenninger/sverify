@@ -155,6 +155,7 @@ For the reference table and `Impl.lean`, it coincides with `Allowed`
 | A comparison with an expression that passes a double sum's column (`Expr.sumCol`: the `CASE` that finishes DuckDB's sum, #341) is decided as the comparison with the sum, on two rows whose extremes are the same but for a zero's sign (#6684) | `eval` | `Expr.passes_eval`, `margin_finish` | `MarginSound.lean` |
 | A delta plan computes the change of the view | `zeval` | `Rel.delta_correct`, `Rel.incremental_sound` | `Incremental.lean` |
 | A view over a store whose table holds only the columns the view reads (`Rel.readsOnly`, decided), consolidated, gives every row its weight, and the delta rule holds over that store (#1329, ruling 116 A2) | `zeval` | `Rel.zeval_prune`, `Rel.incremental_sound_prune` | `Incremental.lean` |
+| Under every engine's table, a plan without a limit, window, left join or `UNNEST` (`Rel.prunable`) allows the same results where the columns it doesn't read (`Rel.readsOnly`, decided) are NULL, and over a store that holds only the others, in any row order. A batch masked like the store moves the masked input to the new masked input, so each maintenance theorem applies to the masked table (#6584, ruling 658) | `AllowedI` | `Rel.allowedI_mask`, `Rel.allowedI_prune`, `Rel.allowedP_prune`, `Rel.allowed_prune`, `Rel.masked_change` | `PruneAllowed.lean` |
 | `Rel.eval` is weighted evaluation over `Nat`: every unordered arm (filter, project, emit, cross, joins, union, sort, `DISTINCT`, semi and anti joins, unnest) at once, with the ordered and aggregate nodes read through the seam | `eval` | `Rel.eval_eq_evalK` | `WSet.lean` |
 | The delta plan computes the change of the view for any weights; over a semiring, weight-1 rows give `Rel.eval`; changing the weights by a map that keeps `*` and `1` commutes with evaluation | `zeval`, `eval` | `Rel.incrementalK_sound`, `Rel.delta_evalK_eq`, `Rel.evalK_lift`, `Rel.evalK_mapW` | `WSet.lean` |
 | The weight-column encoding runs Z-set plans on a bag engine | `zeval` | `Rel.weighted_eval` | `Weighted.lean` |
@@ -280,6 +281,7 @@ as the guard. Engines-common and the modules below import it as
 |---|---|
 | `WSet.lean` | Relations with weights in any `K`, `Rel.evalK`, delta rules and delta plans over `K` |
 | `Incremental.lean` | Z-sets: `Rel.zeval` as `Rel.evalK` over `Int`, `Rel.zdelta` as the delta plan's output; evaluation sees only weights (`Rel.zeval_weight_congr`); the columns a plan reads (`Rel.colsOf`) and the store pruned to them (`Rel.zeval_prune`) |
+| `PruneAllowed.lean` | The columns a plan doesn't read, set to NULL or left out of the store, change no result a profile allows (`Rel.allowedI_mask`, `Rel.allowedI_prune`), also for aggregates, `DISTINCT`, semi and anti joins; a batch over the masked store (`Rel.masked_change`) |
 | `Weighted.lean` | Z-set plans as bag plans with a weight column |
 | `Zone.lean` | Zones, difference-bound matrices (#959): closing keeps the valuations (`Zone.close_sat`), `Zone.add` adds one constraint (`Zone.add_sat`), and an empty zone admits none (`Zone.empty?_sound`) |
 | `Contracts.lean` | The abstract interpreter behind contracts; re-exports its parts below |
@@ -589,6 +591,7 @@ is proved ([trusted base](trusted-base.md#what-a-proved-engine-run-covers)).
 | `SubstraitModel.lean` | The hash of the model's sources (`modelAt`), a library of its own that is built again whenever a source changes |
 | `SubstraitCheck.lean` | `Checker.checkerMain`, the CLI over a list of engine profiles, which a package with a profile of its own builds on ([engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)) |
 | `docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean` | The template a package with an engine of its own copies, and its test: `Engine.dummy`, proved sound, its entry by `engine_entry%`, checked with `#check_engine_profiles` |
+| `docs/templates/engine/SubstraitCheckExamples/SecondCatalogue.lean` | A test: the checker over a second catalogue of black boxes refuses a call without an evaluator, and a row with the name of a function the parser knows (#6895) |
 | `python/scripts/lean/RegenLowering.lean`, `python/scripts/lean/RegenLift.lean` | The drivers of `poe regen-lowering` and `poe regen-lift` |
 
 ### `float-bounds/`

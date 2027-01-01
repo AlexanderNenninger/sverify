@@ -102,7 +102,7 @@ def test_the_core_writes_no_spelling_of_one_engine(fn):
 
 
 def _raise_arms(t, chain: bool) -> list[bool]:
-    """Whether each `raise` arm of a template sits on its outer `ELSE` chain."""
+    """Whether each `raise` arm of a template is on its outer `ELSE` chain."""
     if "if" in t:
         here = [chain] if t["then"].get("fn") == "raise" else []
         return (here + _raise_arms(t["if"], False) + _raise_arms(t["then"], False)
@@ -114,7 +114,7 @@ def test_every_guard_is_on_the_outer_else_chain():
     # `render(..., guards=False)` leaves out every `raise` arm; Lean's
     # `Expr.keepGuards` (none kept), which `Rel.duckdb_guardFree_sound`
     # proves sound, leaves out those of the outer `ELSE` chain. They are the
-    # same SQL while every guard sits there.
+    # same SQL while every guard is there.
     for fn, t in lowering.table("duckdb").items():
         assert all(_raise_arms(t, True)), fn
 

@@ -69,7 +69,7 @@ def test_a_missing_file_names_it(tmp_path: Path, args: tuple[str, ...]) -> None:
 
 def test_a_checker_without_may_raise_fails_loudly(monkeypatch: pytest.MonkeyPatch) -> None:
     """`--may-raise` is read only by `sverify_dev` (the replay's and the fuzz's
-    oracle), so it carries no protocol bump: a checker older than the mode
+    oracle), so it needs no protocol bump: a checker older than the mode
     answers with its usage error, and `lean_may_raise` raises it, naming the
     mode, rather than returning no issue."""
     from sverify import _lean_eval

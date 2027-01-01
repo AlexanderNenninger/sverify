@@ -79,7 +79,7 @@ def test_an_answer_that_does_not_say_fails_closed(monkeypatch: pytest.MonkeyPatc
 def test_a_report_read_back_keeps_why_a_measure_is_open(
     monkeypatch: pytest.MonkeyPatch, says: bool
 ) -> None:
-    """#4004: the report's JSON carries `allowed` and the open measure's
+    """#4004: the report's JSON contains `allowed` and the open measure's
     reason, and a report read back gives the same reason and why."""
     jsonschema = pytest.importorskip("jsonschema")
     if not says:

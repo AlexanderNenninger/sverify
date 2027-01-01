@@ -1730,10 +1730,10 @@ def test_temporal_constants_are_sparks(spark, query: str) -> None:
         ("SELECT TIMESTAMP '2024-02-29 10:30+02:00' AS r", "which Spark rejects"),
         ("SELECT z > '2024-02-29 10:30:00+19:00' AS r FROM t", "which Spark rejects"),
         ("SELECT CAST('2024-02-29 10:30:00-02:60' AS TIMESTAMP_LTZ) AS r", "which Spark rejects"),
-        ("SELECT CAST(id AS DATE) AS r FROM t", "is not read with yet"),
+        ("SELECT CAST(id AS DATE) AS r FROM t", "which is not read in Spark SQL yet"),
         # What waits for a fact, or for the model.
         ("SELECT CAST(b AS DATE) AS r FROM s", "parses a string column as Spark does"),
-        ("SELECT d + 1 AS r FROM t", "is not read with yet"),
+        ("SELECT d + 1 AS r FROM t", "which is not read in Spark SQL yet"),
         ("SELECT coalesce(d, '2024-02-29') AS r FROM t", "CASE of date, string"),
         ("SELECT d FROM t UNION ALL SELECT '2024-02-29'", "UNION of date, string"),
         ("SELECT t.id FROM t JOIN (SELECT '2024-02-29' AS d) u USING (d)", "date, string"),
@@ -1945,7 +1945,7 @@ def test_the_key_of_a_chain_of_joins_has_sparks_type() -> None:
             sides, want = chain.split(": ")
             query = template.format(*sides.split())
             if "FULL" in sides:
-                with pytest.raises(Unsupported, match="COALESCE.* is a decimal"):
+                with pytest.raises(Unsupported, match="COALESCE.* gives decimal"):
                     lift_spark(query, schemas)
                 continue
             got = lift_spark(query, schemas).schema["k"]
@@ -2247,5 +2247,7 @@ def test_a_full_join_reads_beside_an_unused_list_of_an_opaque_type() -> None:
     query = "SELECT {} FROM l FULL JOIN b ON l.id = b.id"
     report = sv.verify(query.format("l.id, b.w"), tables=tables, dialect="spark")
     assert report.verdict == sv.Verdict.PROVED
-    with pytest.raises(Unsupported, match="l.bs is a array<binary>, a type Spark SQL"):
+    with pytest.raises(
+        Unsupported, match="l.bs gives array<binary>, which is not read in Spark SQL"
+    ):
         sv.verify(query.format("l.bs, b.w"), tables=tables, dialect="spark")

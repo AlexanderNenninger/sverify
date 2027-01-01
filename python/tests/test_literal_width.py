@@ -155,7 +155,7 @@ LITERALS_AND_NULLS = [
     "CASE WHEN a < 0 THEN NULL ELSE (CASE WHEN a < 1 THEN NULL ELSE {m} END) END",
     "CASE WHEN a < 0 THEN {one} ELSE (CASE WHEN a < 1 THEN NULL ELSE {m} END) END",
     "CASE WHEN a > 0 THEN (CASE WHEN a < 1 THEN NULL ELSE {m} END) ELSE {one} END",
-    # A branch that is always NULL, whatever stands beside it.
+    # A branch that is always NULL, whatever is beside it.
     *(
         case.replace("nulls", nulls)
         for nulls in (

@@ -248,6 +248,40 @@ def test_a_sum_or_count_times_a_constant_needs_only_the_sums_check(dtype, fronte
         assert not report.issues
 
 
+@pytest.mark.parametrize("frontend", ["sql", "ibis"])
+@pytest.mark.parametrize("key", [True, False])
+def test_a_cast_to_the_sums_own_type_asks_for_no_precondition(frontend, key):
+    """#6964: the SUM's own check covers the overflow of the cast, so nothing is asked of `d`."""
+    t = ibis.table({"k": "int64", "d": "decimal(38, 0)"}, name="t")
+    if frontend == "sql":
+        ks, by = ("k, ", " GROUP BY k") if key else ("", "")
+        plan = sv.sql(
+            f"SELECT {ks}CAST(s AS DECIMAL(38, 0)) AS z FROM (SELECT {ks}sum(d) AS s FROM t{by})",
+            tables={"t": t},
+        )
+    else:
+        g = (t.group_by("k") if key else t).aggregate(s=t.d.sum())
+        plan = g.mutate(z=g.s.cast("decimal(38, 0)"))
+    report = sv.verify(plan, counterexamples=0)
+    assert report.verdict == sv.Verdict.PROVED_WITH_CHECKS
+    assert [i.kind for i in report.assumed] == [SUM_OVERFLOW]
+    assert not report.issues and not report.needs
+
+
+def test_a_precondition_beside_a_check_of_the_sum_is_still_asked():
+    """#6964: a cast that the SUM's check doesn't cover keeps its own."""
+    t = ibis.table({"k": "int64", "d": "decimal(38, 0)", "i": "int64"}, name="t")
+    g = t.group_by("k", "i").aggregate(s=t.d.sum())
+    report = sv.verify(
+        g.mutate(z=g.s.cast("decimal(38, 0)"), w=g.i.cast("int8")), counterexamples=0
+    )
+    assert report.verdict == sv.Verdict.UNPROVED
+    assert [(n.table, n.label) for n in report.needs] == [
+        ("t", "_.i.isnull() | (_.i >= -128)"),
+        ("t", "_.i.isnull() | (_.i < 128)"),
+    ]
+
+
 @pytest.mark.parametrize(
     "expr",
     # One more than the largest BIGINT is none, and no check of the SUM sees it.

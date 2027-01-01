@@ -68,7 +68,7 @@ def test_every_real_site_of_an_own_exit_class_carries_an_action():
 def test_each_refusal_class_keeps_its_hint_as_a_field() -> None:
     """#3891: `hint`, which ends the message, is also `UnsupportedError.hint`,
     for the writer's refusals as for the lift's and the producer's; a real
-    writer site (a date out of range) carries it too."""
+    writer site (a date out of range) has it too."""
     from sverify.errors import UnsupportedError
     from sverify.plan_json import ProducerUnsupported, SqlUnsupported
     from sverify.sql.core import _base
