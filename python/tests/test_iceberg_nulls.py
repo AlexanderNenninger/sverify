@@ -253,12 +253,13 @@ def _refreshed(catalog, tmp_path, kind: str, query: Any) -> list[dict]:
         ("SELECT sum(id) AS total FROM t", [{"total": 2}]),
         ("SELECT DISTINCT id FROM t", [{"id": 0}, {"id": 1}]),
         (_count, [{"id": 0, "n": 1}, {"id": 1, "n": 2}]),
+        (_distinct, [{"id": 0}, {"id": 1}]),
     ],
-    ids=["sum", "distinct", "ibis"],
+    ids=["sum", "distinct", "ibis", "ibis distinct"],
 )
 def test_an_aggregate_that_does_not_read_the_column_goes_on(catalog, tmp_path, kind, query, want):
-    """Its plan leaves the column out, and what it reads is the plan's to say (ruling 656). The
-    message names the last two instead of an Ibis `distinct()`."""
+    """The checker names what it reads (#6584), also where the plan names every column of the
+    table, as the Ibis `distinct()`'s does."""
     assert _refreshed(catalog, tmp_path, kind, query) == want
 
 
@@ -267,14 +268,11 @@ def test_an_aggregate_that_does_not_read_the_column_goes_on(catalog, tmp_path, k
     [
         "SELECT count(v) AS n FROM t",
         "SELECT DISTINCT * FROM t",
-        lambda t: t.select("id").distinct(),
     ],
-    ids=["count", "whole rows", "ibis distinct"],
+    ids=["count", "whole rows"],
 )
-def test_an_aggregate_whose_plan_names_the_column_is_refused(catalog, tmp_path, query):
-    """The plan of the Ibis `distinct()` names every column of the table, though it needs `id`
-    alone (#6584)."""
-    with pytest.raises(UnsupportedError, match="column 'v' may have one.*write it as SQL's"):
+def test_an_aggregate_that_reads_the_column_is_refused(catalog, tmp_path, query):
+    with pytest.raises(UnsupportedError, match="column 'v' may have one"):
         _refreshed(catalog, tmp_path, "list of structs", query)
 
 

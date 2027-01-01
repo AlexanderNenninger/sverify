@@ -149,18 +149,18 @@ def delta (plan : Plan) : IO UInt32 := do
   IO.println (Write.writeDeltaPlan plan d.writeSorts).compress
   return 0
 
-/-- `--reads`: the columns of each table the plan needs. `Rel.zeval_prune`
-proves a store keeping a superset of them, consolidated, gives the view: the
-set printed is `S` with `Rel.readsOnly` true, for a well-formed incremental
-plan. -/
+/-- `--reads`: the columns of each table the plan needs. `Rel.allowedI_prune`
+proves that a store keeping a superset of them allows the same results: the
+set printed is `S` with `Rel.readsOnly` true, for a well-formed plan of
+`Rel.prunable`, and `"all"` for any other. -/
 def reads (plan : Plan) : IO UInt32 := do
   if let some (code, msg) := checkPlan plan then
     IO.eprintln msg; return code
   let cat := plan.catalog
   let r := plan.root
   let cols (t : String) : Lean.Json :=
-    -- `isIncremental_iff`: this decides `Rel.Incremental`, which the theorem needs.
-    if r.isIncremental then
+    -- What `Rel.allowedI_prune` and `Rel.allowedI_mask` ask of the plan.
+    if r.prunable then
       .arr ((r.colsOf cat t (List.range (r.arity cat))).eraseDups.mergeSort.map
         (fun i => Lean.toJson i)).toArray
     else .str "all"

@@ -22,6 +22,7 @@ import Sverify.Core.EvalFast
 import Sverify.Core.Rewrites
 import Sverify.Analysis.WSet
 import Sverify.Analysis.Incremental
+import Sverify.Analysis.PruneAllowed
 import Sverify.Analysis.Weighted
 import Sverify.Analysis.Terms
 import Sverify.Frontend.Write
