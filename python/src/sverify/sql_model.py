@@ -322,6 +322,7 @@ def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semanti
     read the database's table of that name instead (#6987), and SQLite lets a CTE read the later
     ones too, so a name that a nested `WITH` used again was read there (#7006)."""
     from sverify.sql_lift.parse import names_read
+    from sverify.sql_lift.scopes import every_source, selects_around
     from sverify.sql_lift.surface import _normalized_in, keyed_table
 
     read = dialect or SQL_DIALECT
@@ -349,6 +350,13 @@ def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semanti
     def path(table: sg.exp.Table) -> tuple[str, ...]:
         return tuple(p and folded(p) for p in (table.catalog, table.db, table.name))
 
+    for col in [c for c in out.find_all(sg.exp.Column) if c.db]:
+        # `main.orders.k`, whose table is read by its name alone below. The lift has checked
+        # that the nearest `orders` is the one meant (`resolve_schema_names`).
+        names_here = {folded(n.alias_or_name) for s in selects_around(col) for n in every_source(s)}
+        if folded(col.table) in names_here:
+            col.set("db", None)
+            col.set("catalog", None)
     given = {path(keyed_table(name, read)): unique() for name in names}
     own = {id(cte): unique() for cte in out.find_all(sg.exp.CTE)}
     for table, cte in list(names_read(out, folded)):

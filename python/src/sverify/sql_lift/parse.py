@@ -31,6 +31,7 @@ from sverify.sql_lift.scopes import (
     check_hidden_tables,
     from_items,
     note_qualified,
+    resolve_schema_names,
     selects_around,
 )
 from sverify.sql_lift.surface import (
@@ -527,6 +528,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         raise unread
     if s.case_sensitive:
         _check_case(s, tree, schemas)
+    resolve_schema_names(tree, {id(t) for t in tables_read(tree)})
     _resolve_tables(tree, schemas)
     _check_aliases(s, tree, schemas)
     _check_using(s, tree, schemas)
