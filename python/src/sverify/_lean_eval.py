@@ -538,7 +538,7 @@ def parse_rows(output: str, doubles: bool = False) -> list[tuple]:
     """The rows section of `substrait-check` output (`renderCell` in `Main.lean`)."""
     # Lines end at `\n` only: a string may hold U+0085 or U+2028, which
     # `str.splitlines` also breaks at. The section is the last line `rows (N):`
-    # and the N lines after it: a cell holding `rows (` sits on a row's line,
+    # and the N lines after it: a cell holding `rows (` is on a row's line,
     # indented, and a plan's text before the section can hold it too (#4354, T30).
     lines = output.split("\n")
     heads = [i for i, line in enumerate(lines) if _ROWS_HEADER.fullmatch(line)]

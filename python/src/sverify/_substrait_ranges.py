@@ -144,7 +144,7 @@ def with_guards(plan: Json, inputs: Inputs) -> tuple[Json, list[Json]]:
         )
         if "common" in project:
             checked["filter"]["common"] = project["common"]
-        # In place, so that the guard of a window below, which comes later, lands in this one.
+        # In place, so that the guard of a window below, which comes later, goes into this one.
         rel.clear()
         rel.update(checked)
     return out, found

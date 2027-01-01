@@ -344,7 +344,7 @@ def source(draw: st.DrawFn) -> tuple[str, Scope]:
 
 
 #: The constants of a step's columns. A sum of these doubles is exact in any order, so the
-#: oracles need no slack for it (`sum_slack` knows the tables' doubles alone).
+#: oracles need no slack for it (`sum_slack` reads the tables' doubles alone).
 CONSTANTS = LITERALS | {
     DOUBLE: st.sampled_from([f"{x}::DOUBLE" for x in ("0.25", "1.5", "-2.0", "4.0", "NULL")])
 }

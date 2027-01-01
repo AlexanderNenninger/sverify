@@ -1,7 +1,7 @@
 """What a view needs of the rows that a source no longer has.
 
 A node that resumes from its sink goes on without rows that left a source since,
-as long as its stored rows carry what they held. Where they can't, `refused`
+as long as its stored rows contain what they held. Where they can't, `refused`
 says why: a source of files knows that a file it read is gone (ruling 548,
 amendment C). It reads the written plan, so a view in SQL is covered too."""
 
@@ -50,7 +50,7 @@ class _Rel:
 
 @dataclass
 class Needs:
-    """Where a view needs rows of its sources that its own rows don't carry."""
+    """Where a view needs rows of its sources that its own rows don't contain."""
 
     joins: list[tuple[Tables, Tables]] = field(default_factory=list)
     """The tables of the two inputs of each join."""

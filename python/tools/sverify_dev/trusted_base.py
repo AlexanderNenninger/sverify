@@ -31,7 +31,7 @@ from pathlib import Path
 from sverify_dev import generated
 
 ROOT = Path(__file__).resolve().parents[3]
-#: The pages whose theorem tables carry Lean's axioms.
+#: The pages whose theorem tables list Lean's axioms.
 PAGES = (ROOT / "docs" / "trusted-base.md", ROOT / "docs" / "review-guide.md")
 EXAMPLES = "SubstraitLean/Examples.lean"
 #: Lean's output for one theorem: its name and its axioms, over several lines.
