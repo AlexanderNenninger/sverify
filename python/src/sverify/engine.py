@@ -1461,14 +1461,18 @@ def check_values_there(
                 raise _calendar_error(name, what, count, example)
 
 
-#: Texts of which none meets a comparison of `_COLLATED` where texts are compared by their code
-#: points, as in the proof. Each meets one under a collation that ignores case, accents, spaces
-#: at the end or the form of Unicode, or that sorts as a language does.
+#: Texts of which none meets a comparison of `_same_text` or `_between` where texts are compared
+#: by their code points, as in the proof. Each meets one under a collation that ignores case,
+#: accents, spaces at the end or the form of Unicode, or that sorts as a language does.
 _WORDS = ("A", "ä", "a ", "e\u0301", "b")
 
 
-def _meets_a_collation(x: Any) -> Any:
-    return (x == "a") | (x == "\u00e9") | ((x > "a") & (x < "B"))
+def _same_text(x: Any) -> Any:
+    return (x == "a") | (x == "\u00e9")
+
+
+def _between(x: Any) -> Any:
+    return (x > "a") & (x < "B")
 
 
 def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
@@ -1492,25 +1496,32 @@ def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
     for word in _WORDS:
         one = ibis.literal(word).name("c").as_table()
         rows = rows.union(one.select(**{n: ibis.literal(word, rows[n].type()) for n in names}))
-    asked = rows.aggregate(**{n: _meets_a_collation(rows[n]).any() for n in names})
+    tests = {"same": _same_text, "between": _between}
+    asked = rows.aggregate(
+        **{f"{k}_{n}": f(rows[n]).any() for k, f in tests.items() for n in names}
+    )
     try:
-        found = asked.to_pyarrow()
+        [found] = asked.to_pyarrow().to_pylist()
     except Exception as e:  # each backend raises its own driver's errors
         raise UnsupportedError(
             f"sverify could not check on {backend.name} how it compares "
             f"{', '.join(texts) or 'text'} ({str(e).strip().partition(chr(10))[0]}). {_ELSEWHERE}"
         ) from e
-    if any(found["c"].to_pylist()):
+    for key, shown in (
+        ("same", "takes two different texts, such as 'a' and 'A' or 'a' and 'ä', as equal"),
+        ("between", "sorts texts in another order, such as 'b' before 'B'"),
+    ):
+        wrong = [c for n, c in names.items() if found[f"{key}_{n}"]]
+        if not wrong:
+            continue
+        # The first is no column's, and is of the session.
+        session = not wrong[0]
         raise UnsupportedError(
-            f"{backend.name} compares text by a collation on this connection, such as DuckDB's "
-            "`default_collation`, and a proof compares it by its code points. Reset the setting, "
-            "or read the tables into sverify.connect()"
-        )
-    if named := [c for n, c in names.items() if c and found[n][0].as_py()]:
-        raise UnsupportedError(
-            f"{backend.name} compares {', '.join(named)} by a collation, such as `NOCASE`, and a "
-            "proof compares text by its code points. Declare the column without the collation, "
-            "or read the table into sverify.connect()"
+            f"{backend.name} {shown}, "
+            + ("in this session" if session else f"in {', '.join(wrong)}")
+            + ". A proof compares text by its code points. Give the "
+            + ("session" if session else "column")
+            + " a collation that does so too, or read the table into sverify.connect()"
         )
 
 

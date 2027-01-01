@@ -9,8 +9,8 @@ import sverify as sv
 from sverify.engine import check_collations
 from sverify.errors import UnsupportedError
 
-COLUMN = "compares y by a collation"
-SESSION = "compares text by a collation on this connection"
+COLUMN = "in y. A proof compares text by its code points"
+SESSION = "in this session. A proof compares text by its code points"
 
 
 def duckdb(collation="", *setup):
@@ -58,7 +58,7 @@ def test_a_collated_column_is_refused(make, name):
     with pytest.raises(UnsupportedError, match=COLUMN):
         is_a(con.table(name))
     # Under a query too: DuckDB's has the column's collation.
-    with pytest.raises(UnsupportedError, match="by a collation"):
+    with pytest.raises(UnsupportedError, match="a collation that does so too"):
         is_a(con.table(name).filter(_.n > 0))
 
 
@@ -144,6 +144,83 @@ def test_an_unused_collated_column_is_no_reason():
         return t.filter(t.z == "a").select("z", "n")
 
     assert other(duckdb("COLLATE NOCASE").table("t")).execute()["n"].tolist() == [4]
+
+
+PASSED_ON = {
+    "selected": lambda t: t.select("y", "n"),
+    "renamed": lambda t: t.select(q=t.y),
+    "filtered by another": lambda t: t.filter(t.z == "a").select("y"),
+    "joined on another": lambda t: t.join(t.view().select("n", w="y"), "n").select("y", "w"),
+    "united": lambda t: t.select("y").union(t.select("y")),
+    "dropped": lambda t: t.drop("y"),
+}
+
+COMPARED = {
+    "filter": lambda t: t.filter(t.y == "a").select("n"),
+    "constant first": lambda t: t.filter(ibis.literal("a") == t.y).select("n"),
+    "with a column": lambda t: t.filter(t.z == t.y).select("n"),
+    "isin": lambda t: t.filter(t.y.isin(["a", "b"])).select("n"),
+    "renamed before": lambda t: t.select("n", q=t.y).filter(_.q < "b").select("n"),
+    "renamed twice": lambda t: t.select(q=t.y).select(r=_.q).select(s=_.r.upper()),
+    "group": lambda t: t.group_by("y").agg(m=_.n.sum()),
+    "distinct": lambda t: t.select("y").distinct(),
+    "union distinct": lambda t: t.select("y").union(t.select("y"), distinct=True),
+    "min": lambda t: t.agg(m=t.y.min()),
+    "nunique": lambda t: t.agg(m=t.y.nunique()),
+    "rows": lambda t: t.select("y").agg(m=_.nunique()),
+    "sort": lambda t: t.order_by("y").select("n").limit(1),
+    "partition": lambda t: t.select(m=t.n.sum().over(ibis.window(group_by=t.y))),
+    "join": lambda t: t.join(t.view().select("y", m="n"), "y").select("n", "m"),
+    "in a query": lambda t: t.filter(t.z.isin(t.view().y)).select("n"),
+}
+
+
+@pytest.mark.parametrize("name", PASSED_ON)
+def test_a_column_that_is_only_passed_on_is_no_reason(name):
+    """Nothing compares it (ruling 686 M3)."""
+    con = duckdb("COLLATE NOCASE")
+    go = sv.transform()(PASSED_ON[name])
+    assert go(con.table("t")).count().execute() > 0
+    assert go(con.table("t").filter(_.n > 0)).count().execute() > 0
+
+
+@pytest.mark.parametrize("name", COMPARED)
+def test_a_column_that_is_compared_is_refused(name):
+    con = duckdb("COLLATE NOCASE")
+    go = sv.transform(on_unproved="check")(COMPARED[name])
+    with pytest.raises(UnsupportedError, match=COLUMN):
+        go(con.table("t"))
+
+
+def test_a_condition_on_a_renamed_column_compares_it():
+    con = duckdb("COLLATE NOCASE")
+    go = sv.transform(ensures=[lambda t: t.q != "a"], on_unproved="check")(
+        lambda t: t.select(q=t.y)
+    )
+    with pytest.raises(UnsupportedError, match=COLUMN):
+        go(con.table("t"))
+
+
+def test_a_result_that_passes_a_column_on_is_refused_where_it_is_compared():
+    con = duckdb("COLLATE NOCASE")
+    kept = sv.transform()(lambda t: t.select(y=t.y))(con.table("t"))
+    with pytest.raises(UnsupportedError, match=COLUMN):
+        is_a(kept)
+
+
+def test_each_call_asks_for_the_sessions_default():
+    con = duckdb()
+    assert is_a(con.table("t")).execute()["y"].tolist() == ["a"]
+    con.raw_sql("SET default_collation = 'nocase'")
+    with pytest.raises(UnsupportedError, match=SESSION):
+        is_a(con.table("t"))
+    passed = sv.transform()(lambda t: t.select("y"))(con.table("t"))
+    assert passed.count().execute() == 4
+
+
+def test_the_message_says_what_the_comparison_showed():
+    with pytest.raises(UnsupportedError, match="duckdb takes two different texts"):
+        is_a(duckdb("COLLATE NOCASE").table("t"))
 
 
 def test_a_transform_without_text_asks_nothing(monkeypatch):

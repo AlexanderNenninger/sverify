@@ -1889,15 +1889,24 @@ def _mentioned_names(
 ) -> set[str]:
     """The column names the transformation and the conditions read (a column
     none reads is not written into any plan, `ibis_substrait.prune`), or
-    `EVERYTHING`. A condition reads the columns it reads bound over its
-    table's full declared schema (`_reads`), never the words of its label: a
-    column named `my s` is one column, and `_[2]` is the column at position 2
-    before any is left out (#4641, F1)."""
+    `EVERYTHING`."""
     from sverify.ibis_substrait.prune import EVERYTHING, mentions, sql_mentions
 
     own = sql_mentions(transform) if isinstance(transform, str) else mentions(transform)
-    if own is None:
-        return {EVERYTHING}
+    read = _condition_names(transform, requires, ensures, tables)
+    return {EVERYTHING} if own is None or read is None else {*own, *read}
+
+
+def _condition_names(
+    transform: Transform,
+    requires: Mapping[str, Sequence[Condition]],
+    ensures: Sequence[Condition],
+    tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
+) -> set[str] | None:
+    """The column names the conditions read, or None for every one. A condition reads the
+    columns it reads bound over its table's full declared schema (`_reads`), never the words
+    of its label: a column named `my s` is one column, and `_[2]` is the column at position 2
+    before any is left out (#4641, F1)."""
     if isinstance(transform, str):
         schemas = {t: input_schema(s) for t, s in (tables or {}).items()}
         output: dict[str, Any] = {}
@@ -1905,9 +1914,7 @@ def _mentioned_names(
         schemas, output = leaf_tables(transform), dict(transform.schema().items())
     read = [_reads(c, dict(schemas.get(t, {}).items())) for t, cs in requires.items() for c in cs]
     read += [_reads(c, output) for c in ensures]
-    if any(r is None for r in read):
-        return {EVERYTHING}
-    return {*own, *(w for r in read for w in r or ())}
+    return None if any(r is None for r in read) else {w for r in read for w in r or ()}
 
 
 def _verify_once(
@@ -4231,19 +4238,24 @@ class ContractedTransform:
     ) -> None:
         """Refuse text that `body` reads on a backend of the caller's that compares it by a
         collation (`check_collations`), in a table or in a query that `replaced` has behind a
-        placeholder. Not a check of the data, so `check_requires=False` doesn't skip it."""
+        placeholder. A column that is only handed on is compared by nothing, and passes (ruling
+        686 M3). Not a check of the data, so `check_requires=False` doesn't skip it."""
         from sverify.ibis_substrait._base import leaves
+        from sverify.ibis_substrait.prune import computes_with
 
         held = {op.name: op for op in body.op().find(ops.InMemoryTable)}  # type: ignore[attr-defined]
-        read: dict[str, Any] = {**leaves(body.op()), **held, **replaced}
-        tables = {n: t for n, op in read.items() if (t := _callers(op.to_expr())) is not None}
+        inputs: dict[str, Any] = {**leaves(body.op()), **held, **replaced}
+        tables = {n: t for n, op in inputs.items() if (t := _callers(op.to_expr())) is not None}
         if not tables:
             return
-        mentioned = _mentioning(body, requires, ensures)
-        values = [v.dtype for v in body.op().find(ops.Value)]  # type: ignore[attr-defined]
+        read = _condition_names(body, requires, ensures)
+        compared = None if read is None else computes_with(body, read)
+        # Any other text is the body's own, a constant say, and has the session's collation.
+        values: Any = body.op().find(ops.Value)
+        own = any("string" in str(v.dtype) for v in values if not isinstance(v, ops.Field))
         for table in tables.values():
-            used = [c for c in table.columns if mentioned(c)]
-            if any("string" in str(t) for t in [*values, *(table[c].type() for c in used)]):
+            used = [c for c in table.columns if compared is None or c in compared]
+            if own or any("string" in str(table[c].type()) for c in used):
                 check_collations(table, used)
 
     def _check_ranges(

@@ -94,6 +94,46 @@ def mentions(expr: ir.Table) -> frozenset[str] | None:
     ).union(*(s for s in steps if s))
 
 
+#: The relations that hand on a column by its name, or a renamed one as a `Field` of `values`.
+_HANDS_ON = (*_NAMED, SQLModel, ops.InMemoryTable, ops.DropColumns, ops.SelfReference)
+
+
+def computes_with(expr: ir.Table, outputs: Collection[str]) -> frozenset[str] | None:
+    """The column names that `expr` reads to compute, compare, group or sort, or to give one of
+    its `outputs`: `mentions` without the columns that are only selected or renamed. None
+    where a relation reads every column, as `distinct` does, or may. A step in SQL counts as
+    computing with every column it mentions."""
+    root: Any = expr.op()
+    for r in root.find(ops.Relation):
+        if not (isinstance(r, _HANDS_ON) or (isinstance(r, ops.Union) and not r.distinct)):
+            return None
+    nodes: Any = root.find(ops.Node)
+    names = set(outputs)
+    handed: set[tuple[str, str]] = set()
+    for node in nodes:
+        if isinstance(node, ops.Project | ops.JoinChain):
+            handed |= {(c, v.name) for c, v in node.values.items() if isinstance(v, ops.Field)}
+        elif isinstance(node, SQLModel):
+            step = sql_mentions(node.query, node.dialect or SQL_DIALECT)
+            if step is None:
+                return None
+            # SQL reads a name in any case.
+            folded = {n.casefold() for n in step}
+            inputs: Any = node.inputs
+            names |= {c for r in inputs for c in r.schema.names if c.casefold() in folded}
+        elif isinstance(node, ops.CountDistinctStar):
+            counted: Any = node.arg
+            names |= set(counted.schema.names)
+        elif not isinstance(node, ops.Field):
+            names |= {c.name for c in node.__children__ if isinstance(c, ops.Field)}
+            if isinstance(node, ops.Subquery):
+                inner: Any = node.rel
+                names |= set(inner.schema.names)
+    while more := {c for name, c in handed if name in names} - names:
+        names |= more
+    return frozenset(names)
+
+
 @functools.lru_cache(maxsize=256)
 def sql_mentions(sql: str, dialect: str = SQL_DIALECT) -> frozenset[str] | None:
     """The column names a query in `dialect` mentions, or None where it does not parse,
