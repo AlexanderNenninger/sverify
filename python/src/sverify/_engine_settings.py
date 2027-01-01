@@ -148,6 +148,6 @@ def describe(engine: str, setting: Setting, value: Any) -> str:
     )
     return (
         f"{found}, and the facts of "
-        f'semantics="{engine}" hold under {want} (the facts in '
-        f"engines/{engine}/facts that name {setting.name}): it changes {setting.affects}"
+        f'semantics="{engine}" hold under {want} ('
+        f"{_plugins.facts_of(engine)} that name {setting.name}): it changes {setting.affects}"
     )

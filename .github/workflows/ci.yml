@@ -378,6 +378,16 @@ jobs:
         uses: ./.github/actions/checker
       - if: matrix.backends == 'snowflake'
         uses: ./.github/actions/snowflake-checker
+      # sverify's own beside it: the two answer alike for other packages' engines (#6844).
+      - if: matrix.backends == 'snowflake'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: substrait-check
+          path: own-checker
+      - if: matrix.backends == 'snowflake'
+        run: |
+          chmod +x own-checker/substrait-check
+          echo "SVERIFY_OWN_CHECKER=$PWD/own-checker/substrait-check" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-uv
       # The Delta Acceptance Testing release (test_delta_dat.py): GitHub refused
       # its unauthenticated download with a 403 on 26 December (job 160450932559).

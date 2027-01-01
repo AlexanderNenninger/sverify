@@ -1,4 +1,4 @@
-"""A lifted integer mean carries D52's mark (#1608 12d-4, #1735).
+"""A lifted integer mean has D52's mark (#1608 12d-4, #1735).
 
 Under `semantics="duckdb"`, `AVG` of integers is written as the plan states it,
 and DuckDB's own `avg` of integers, which dbt and the SQL-file CLI run, returns a

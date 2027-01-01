@@ -354,8 +354,9 @@ def colsAt (N : List Nat) : Nat → List Expr → List Nat
   | k, e :: es => (if k ∈ N then e.cols else []) ++ colsAt N (k + 1) es
 
 /-- The columns of table `t` that `r` reads to give the columns `N` of its
-output, the schema taken from `sc`. A plan outside the incremental fragment
-reads all of them. -/
+output, the schema taken from `sc`. An aggregate reads its keys' and measures' columns, whichever
+of its own `N` holds: its keys decide the rows. A `DISTINCT` compares whole rows, so it reads every
+column of its input. A plan outside `Rel.prunable` reads all of them. -/
 def Rel.colsOf (sc : Catalog) (t : String) : Rel → List Nat → List Nat
   | .read u, N => if u = t then N.filter (· < (sc t).arity) else []
   | .values _ _, _ => []
@@ -369,8 +370,23 @@ def Rel.colsOf (sc : Catalog) (t : String) : Rel → List Nat → List Nat
       a.colsOf sc t ((N ++ on.cols).filter (· < a.arity sc)) ++
         b.colsOf sc t (shiftCols (a.arity sc) (N ++ on.cols))
   | .unionAll a b, N => a.colsOf sc t N ++ b.colsOf sc t N
-  | .join _ _ .left _, _ | .fetch _ _ _, _ | .window _ _ _ _, _ | .semi _ _ _ _, _
-  | .distinct _, _ | .aggregate _ _ _, _ | .unnest _ _, _ => List.range (sc t).arity
+  | .semi a b _ on, N =>
+      a.colsOf sc t ((N ++ on.cols).filter (· < a.arity sc)) ++
+        b.colsOf sc t (shiftCols (a.arity sc) on.cols)
+  | .distinct r, _ => r.colsOf sc t (List.range (r.arity sc))
+  | .aggregate r gs ms, _ =>
+      r.colsOf sc t (gs.flatMap Expr.cols ++ ms.flatMap Measure.cols)
+  | .join _ _ .left _, _ | .fetch _ _ _, _ | .window _ _ _ _, _ | .unnest _ _, _ =>
+      List.range (sc t).arity
+
+/-- The plans whose reads `Rel.colsOf` follows: the incremental fragment (`Rel.Incremental`), and
+aggregates, `DISTINCT`, semi and anti joins over such plans (#6584). -/
+def Rel.prunable : Rel → Bool
+  | .read _ | .values _ _ => true
+  | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r | .aggregate r _ _ =>
+      r.prunable
+  | .cross a b | .unionAll a b | .join a b .inner _ | .semi a b _ _ => a.prunable && b.prunable
+  | .join _ _ .left _ | .fetch _ _ _ | .window _ _ _ _ | .unnest _ _ => false
 
 /-- The checker's test: `r`'s output reads only the columns `S` of table `t`. -/
 def Rel.readsOnly (sc : Catalog) (t : String) (S : List Nat) (r : Rel) : Bool :=
@@ -525,9 +541,9 @@ theorem Row.AgreeOn.append {N : List Nat} {k : Nat} {x x' y y' : Row} (hk : x.le
   · exact hb.2 _ (mem_shiftCols.mpr (by rwa [Nat.add_sub_cancel' (by omega)]))
 
 /-- The expressions at positions `k + j ∈ N` read only `colsAt N k es`. -/
-theorem colsAt_eval {N : List Nat} {x y : Row} :
+theorem colsAt_eval {N : List Nat} {x y : Row} {I : Impl} :
     ∀ {es : List Expr} {k : Nat}, (∀ i ∈ colsAt N k es, x.getD i .null = y.getD i .null) →
-      ∀ j, k + j ∈ N → (es.map (·.eval x)).getD j .null = (es.map (·.eval y)).getD j .null
+      ∀ j, k + j ∈ N → (es.map (·.eval x I)).getD j .null = (es.map (·.eval y I)).getD j .null
   | [], _, _, _, _ => rfl
   | e :: es, k, h, j, hj => by
     simp only [colsAt, List.mem_append] at h
@@ -540,9 +556,9 @@ theorem colsAt_eval {N : List Nat} {x y : Row} :
       simp only [List.map_cons, List.getD_cons_succ]
       exact colsAt_eval (k := k + 1) (fun i hi => h i (.inr hi)) j (by rwa [Nat.add_right_comm])
 
-theorem Row.agreeOn_shift_eval {N : List Nat} {k : Nat} {es : List Expr} {x y : Row}
+theorem Row.agreeOn_shift_eval {N : List Nat} {k : Nat} {es : List Expr} {x y : Row} {I : Impl}
     (h : ∀ i ∈ colsAt N k es, x.getD i .null = y.getD i .null) :
-    Row.AgreeOn (shiftCols k N) (es.map (·.eval x)) (es.map (·.eval y)) :=
+    Row.AgreeOn (shiftCols k N) (es.map (·.eval x I)) (es.map (·.eval y I)) :=
   ⟨by simp, fun j hj => colsAt_eval h j (mem_shiftCols.mp hj)⟩
 
 /-- **Columns the plan does not read do not matter.** Two catalogs equal but
@@ -619,6 +635,16 @@ theorem Rel.zeval_agreeOn {sc : Catalog} {t : String} {S : List Nat} {C C' : ZCa
   | .unnest _ _, _, h, _, _ => h.elim
 
 omit [Boxes.Ambient] in
+/-- The sum of a row's entries is its weight. -/
+theorem ZSet.sum_filter (z : ZSet) (row : Row) :
+    (List.map (·.2) (List.filter (·.1 == row) z)).sum = z.weight row := by
+  induction z with
+  | nil => rfl
+  | cons x z ih =>
+    rw [List.filter_cons, WSet.weight_cons]
+    by_cases hx : x.1 = row <;> simp [hx, ih]
+
+omit [Boxes.Ambient] in
 /-- `consolidate` keeps every row's weight. -/
 theorem ZSet.weight_consolidate (z : ZSet) (row : Row) :
     (consolidate z).weight row = z.weight row := by
@@ -632,15 +658,6 @@ theorem ZSet.weight_consolidate (z : ZSet) (row : Row) :
       · rw [WSet.weight_cons, ih]
       · rename_i hx; simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hx
         rw [ih, hx]; split <;> simp
-  -- The sum of a row's entries is its weight.
-  have hsum : (List.map (·.2) (List.filter (·.1 == row) z)).sum = z.weight row := by
-    induction z with
-    | nil => rfl
-    | cons x z ih =>
-      rw [List.filter_cons, WSet.weight_cons]
-      by_cases hx : x.1 = row
-      · simp [hx, ih]
-      · simp [hx, ih]
   -- Over distinct rows, each row's entry appears once.
   have hone : ∀ L : List Row, L.Nodup → WSet.weight (L.map fun r =>
       (r, (List.map (·.2) (List.filter (·.1 == r) z)).sum)) row =
@@ -652,7 +669,7 @@ theorem ZSet.weight_consolidate (z : ZSet) (row : Row) :
       rw [List.nodup_cons] at hL
       rw [List.map_cons, WSet.weight_cons, ih hL.2]
       by_cases hr : r = row
-      · subst hr; simp [hL.1, ← hsum]
+      · subst hr; simp [hL.1, ← sum_filter z]
       · simp [hr, Ne.symm hr]
   unfold consolidate
   rw [hdrop, hone _ (nodup_eraseDups _)]
@@ -769,21 +786,25 @@ theorem Row.agreeOn_mask {S : List Nat} {n : Nat} {x : Row} (h : x.length = n) :
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]; rfl
 
 omit [Boxes.Ambient] in
-/-- Rows that agree on all `k` columns, the first of `k` columns, are equal. -/
+/-- Rows of `k` columns that agree on all of them are equal. -/
+theorem Row.AgreeOn.eq {k : Nat} {x y : Row} (h : Row.AgreeOn (List.range k) x y)
+    (hx : x.length = k) : x = y := by
+  have hy : y.length = k := h.1 ▸ hx
+  refine List.ext_getElem? fun i => ?_
+  by_cases hi : i < k
+  · have := h.2 i (List.mem_range.mpr hi)
+    simp only [List.getD_eq_getElem?_getD] at this
+    rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this ⊢
+    simpa using this
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+
+omit [Boxes.Ambient] in
+/-- Z-sets whose rows agree on all `k` columns, the first's rows of `k` columns, are equal. -/
 theorem ZSet.AgreeOn.eq {k : Nat} :
     ∀ {a b : ZSet}, ZSet.AgreeOn (List.range k) a b → (∀ x ∈ a, x.1.length = k) → a = b
   | _, _, .nil, _ => rfl
   | x :: _, y :: _, .cons hxy t, hl => by
-    have hx := hl x (List.mem_cons_self ..)
-    have hy : y.1.length = k := hxy.1.1 ▸ hx
-    have hrow : x.1 = y.1 := by
-      refine List.ext_getElem? fun i => ?_
-      by_cases hi : i < k
-      · have := hxy.1.2 i (List.mem_range.mpr hi)
-        simp only [List.getD_eq_getElem?_getD] at this
-        rw [List.getElem?_eq_getElem (by omega), List.getElem?_eq_getElem (by omega)] at this ⊢
-        simpa using this
-      · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+    have hrow : x.1 = y.1 := hxy.1.eq (hl x (List.mem_cons_self ..))
     rw [Prod.ext hrow hxy.2, ZSet.AgreeOn.eq t fun z hz => hl z (List.mem_cons_of_mem _ hz)]
 
 /-- **The pruned store gives the view** (ruling 116, A2). Where `r` reads only

@@ -563,7 +563,7 @@ def Profile.reference.table : ProfileTable := {
     (none, "overflow", .asked ["ERROR", "SILENT", "SATURATE"] ["ERROR"]),
     (some "int.abs", "overflow", .asked ["ERROR"] ["ERROR"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
-    (none, "sum_order", .oneOf ["ANY"]),
+    (none, "sum_order", .oneOf ["EXACT"]),
     … ] }
 ```
 

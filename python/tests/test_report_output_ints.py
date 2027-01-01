@@ -117,7 +117,7 @@ FORMS = [
 @pytest.mark.parametrize("t", TYPES)
 def test_only_a_cast_around_a_computed_integer_gives_a_narrow_type(t, engine):
     """Ruling 644 (#6447): `CASE`, `COALESCE`, `NULLIF`, `GREATEST` and `LEAST` give an int64,
-    also of casts, and a cast around them the type it names. Both stand in one plan."""
+    also of casts, and a cast around them the type it names. Both are in one plan."""
     if engine == "spark":
         from spark_session import session
 
