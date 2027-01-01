@@ -150,6 +150,17 @@ SQLITE = [
     ("'-0044-03-15'", "NULL", "x holds dates outside"),
     ("NULL", "'10000-01-01 00:00:00'", "y holds timestamps outside"),
     ("NULL", "'0000-12-31 00:00:00'", "y holds timestamps outside"),
+    ("'2024-02-29'", "'2024-02-29 23:59'", None),
+    ("'2024-02-29'", "'2024-02-29'", None),
+    # SQLite's `month` of the first is NULL, and its `hour` of `24:00:00` is 24.
+    ("'2024-13-45'", "NULL", "x holds dates outside"),
+    ("'2023-02-30'", "NULL", "x holds dates outside"),
+    ("'2024-00-10'", "NULL", "x holds dates outside"),
+    ("NULL", "'2024-01-01 25:61:61'", "y holds timestamps outside"),
+    ("NULL", "'2024-01-01 24:00:00'", "y holds timestamps outside"),
+    ("NULL", "'2024-01-01 23:59:60'", "y holds timestamps outside"),
+    ("NULL", "'2023-02-30 10:00:00'", "y holds timestamps outside"),
+    ("NULL", "'2024-13-45'", "y holds timestamps outside"),
 ]
 
 

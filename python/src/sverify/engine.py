@@ -1559,10 +1559,16 @@ def _ranged_type(t: dt.DataType, computed: bool = False) -> str | None:
     return "integers" if t.is_decimal() and (t.precision, t.scale) == (38, 0) else None  # type: ignore[attr-defined]
 
 
+@ibis.udf.scalar.builtin(name="date")
+def _sqlite_date(text: str) -> str:  # type: ignore[empty-body]
+    """SQLite's `date(text)`."""
+
+
 def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     """Whether the Ibis value `x` lies outside the range of `_ranged_type`'s `what`, and `x` as
     a value that Ibis can fetch. With `text`, the backend keeps dates as text and compares them
-    as text, where `10000-01-01` comes before `9999-12-31`: their form decides."""
+    as text, where `10000-01-01` comes before `9999-12-31`: their form decides, and whether
+    SQLite gives the day back, which is NULL of a 13th month and March 2 of February 30."""
     if what == "integers":
         # DuckDB casts a HUGEINT to compare it with a DECIMAL, which fails on just the values
         # looked for. So a double decides, and the digits do where 38 and 39 of them round to
@@ -1572,13 +1578,16 @@ def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
         return (size > most) | ibis.ifelse(size == most, digits > 38, False), x.cast("float64")
     # As text, since Arrow has none for an infinite date.
     shown = x.cast("string")
-    if text and what == "dates":
-        return ~shown.re_search(r"^\d{4}-\d\d-\d\d$") | (shown < "0001"), shown
+    if text:
+        # SQLite reads the hour 24 too, and `hour()` gives it.
+        clock = r"[ T]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?"
+        form = rf"^\d{{4}}-\d\d-\d\d({clock})?$" if what == "timestamps" else r"^\d{4}-\d\d-\d\d$"
+        day = shown.substr(0, 10)
+        is_day = (_sqlite_date(day) == day).fill_null(False)
+        ok = shown.re_search(form) & is_day & (shown >= "0001")
+        return shown.notnull() & ~ok, shown
     if what == "dates":
         return (x < ibis.date("0001-01-01")) | (x > ibis.date("9999-12-31")), shown
-    if text:
-        ok = shown.re_search(r"^\d{4}-\d\d-\d\d([ T]\d\d:\d\d(:\d\d(\.\d+)?)?)?$")
-        return ~ok | (shown < "0001"), shown
     if ibis.get_backend(x).name == "polars":
         # Ibis writes a timestamp in nanoseconds there, which don't reach the year 1.
         return (x.year() < 1) | (x.year() > 9999), shown
