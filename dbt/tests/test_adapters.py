@@ -172,6 +172,83 @@ def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     ]
 
 
+TABLES = [("raw", "orders"), ("analytics", "held"), ("analytics", "last")]
+CONSTRAINTS: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {
+    "column not_null": ({"constraints": [{"type": "not_null"}]}, []),
+    "column primary_key": ({"constraints": [{"type": "primary_key"}]}, []),
+    "model not_null": ({}, [{"type": "not_null", "columns": ["id"]}]),
+    "model primary_key": ({}, [{"type": "primary_key", "columns": ["id"]}]),
+}
+
+
+@pytest.mark.parametrize("adapter", ["spark", "duckdb"])
+@pytest.mark.parametrize("stated", CONSTRAINTS)
+@pytest.mark.parametrize("tested", [False, True], ids=["id may be NULL", "id is tested"])
+def test_a_contract_is_trusted_only_where_dbt_stops_on_a_null(
+    tmp_path: Path, adapter: str, stated: str, tested: bool
+) -> None:
+    """dbt builds the table with a NULL, or several, under each of these on Spark (dbt-spark
+    1.11.1, a Parquet table), and on DuckDB under the model's `not_null`. dbt's `unique` passes
+    them by. Two fail a reader's `unique_combination_of_columns`, which is proved there only
+    where the SELECT is proved to give no NULL (#6490)."""
+    if adapter == "duckdb":
+        pytest.importorskip("sverify_duckdb")
+    q = "`" if adapter == "spark" else '"'
+    orders, built, read = (f"{q}{s}{q}.{q}{t}{q}" for s, t in TABLES)
+    src, held, last = "source.shop.raw.orders", "model.shop.held", "model.shop.last"
+    column, constraints = CONSTRAINTS[stated]
+    nodes = {
+        held: _node(
+            "model",
+            "held",
+            relation_name=built,
+            compiled_code=f"select id from {orders}",
+            depends_on={"nodes": [src]},
+            config={"materialized": "table", "contract": {"enforced": True}},
+            columns={"id": {"data_type": "bigint", **column}},
+            constraints=constraints,
+        ),
+        last: _node(
+            "model",
+            "last",
+            relation_name=read,
+            compiled_code=f"select id from {built}",
+            depends_on={"nodes": [held]},
+            config={"materialized": "view"},
+        ),
+        "test.shop.held_id": _test("held_id", held, "unique", "id"),
+        "test.shop.last_key": _test(
+            "last_key",
+            last,
+            "dbt_utils.unique_combination_of_columns",
+            None,
+            combination_of_columns=["id"],
+        ),
+    }
+    if tested:
+        nodes["test.shop.src_id"] = _test("src_id", src, "not_null", "id")
+        nodes["test.shop.src_key"] = _test("src_key", src, "unique", "id")
+    source = _node(
+        "source",
+        "orders",
+        source_name="raw",
+        relation_name=orders,
+        columns={"id": {"data_type": "bigint"}},
+    )
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": adapter, "project_name": "shop"},
+        "nodes": nodes,
+        "sources": {src: source},
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    proved = tested or (adapter == "duckdb" and stated != "model not_null")
+    result = sverify_dbt.check(tmp_path, counterexamples=0)
+    [reader] = [m for m in result.models if m.name == "last"]
+    assert [t.status for t in reader.tests] == ["proved" if proved else "not_proved"]
+    assert [t.name for t in result.skippable if t.name == "last_key"] == ["last_key"] * proved
+
+
 def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     """A test is proved only from the verdict on its adapter's engine (F375).
     The portable route proves both tests of a sum over doubles in [0, 1];
@@ -552,3 +629,56 @@ def test_the_clocks_hint_names_forms_the_adapter_reads(adapter: str, time: str) 
     hint = adapters.engine(adapter).clock_hint
     assert time in hint
     assert "`'{{ run_started_at.date() }}'::date`" in hint and "`{{ var() }}`" in hint
+
+
+def _two_orders(root: Path, sql: str) -> sverify_dbt.ModelResult:
+    """A model over the tables `orders` of two schemas, of which only `old`'s has a test."""
+    model, old, cur = "model.shop.m", "source.shop.old.orders", "source.shop.cur.orders"
+    names = {"old": "db.old.orders", "cur": "db.cur.orders"}
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": {
+            model: _node(
+                "model",
+                "m",
+                relation_name="db.main.m",
+                compiled_code=sql.format(**names),
+                depends_on={"nodes": [old, cur]},
+                config={"materialized": "table"},
+            ),
+            "test.shop.src": _test(
+                "src", old, "dbt_utils.accepted_range", "k", min_value=0, max_value=1000
+            ),
+            "test.shop.v": _test("v", model, "dbt_utils.accepted_range", "v", min_value=0),
+        },
+        "sources": {
+            uid: _node(
+                "source",
+                "orders",
+                source_name=schema,
+                relation_name=names[schema],
+                columns={"k": {"data_type": "bigint"}},
+            )
+            for uid, schema in ((old, "old"), (cur, "cur"))
+        },
+    }
+    (root / "target").mkdir(parents=True)
+    (root / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return sverify_dbt.check(root, counterexamples=0)["m"]
+
+
+def test_a_column_written_through_source_is_not_read_from_another_schema(tmp_path: Path) -> None:
+    """`{{ source('cur', 'orders') }}.k` was read from `old.orders`, whose test proved the
+    model's, and `dbt build` left that out, though it fails at a negative `cur.orders.k`
+    (#7036). No engine plans a Spark project's SQL first, as DuckDB does."""
+    sql = "select (select max({cur}.k + {old}.k) from {old} where {old}.k > 0) as v from {cur}"
+    m = _two_orders(tmp_path, sql)
+    [t] = m.tests
+    assert (t.status, t.skippable) == ("not_checked", False)
+    assert "cannot tell which table" in (m.refused or "")
+
+
+def test_the_same_columns_with_aliases_are_read(tmp_path: Path) -> None:
+    sql = "select (select max(o.k) from {old} as o where o.k > 0) as v from {cur} as c"
+    [t] = _two_orders(tmp_path, sql).tests
+    assert (t.status, t.skippable) == ("proved", True)

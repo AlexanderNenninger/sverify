@@ -1,4 +1,4 @@
-"""The manifests of the installed engines from outside sverify, as Python hands
+"""The manifests of the installed engines from outside sverify, as Python passes
 them to the checker (#5012, docs/design/4928-manifest-schema.md).
 
 A package names its engine's manifest file (`Profile.manifest`). sverify reads

@@ -4,12 +4,12 @@
   "license": "MIT",
   "module": "operations__arithmetic__test_arithmetic",
   "summary": {
-    "agree": 45,
+    "agree": 49,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 83,
+    "refused": 84,
     "unproved": 5,
-    "skipped": 331
+    "skipped": 326
   },
   "results": {
     "test_add_large_dyn_int_to_typed_int_20829[-18446744073709551616-dtype0]": {
@@ -562,8 +562,9 @@
       "reason": "collects nothing"
     },
     "test_array_arithmetic_same_size[expected0-<lambda>-column_names0]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (a, nested): give the rows as mappings from column name to value"
+      "outcome": "refused",
+      "construct": "run: refused on polars: list_concat runs on duckdb only: run it with engine=… (polars does not run it yet; see the open coverage issues, ",
+      "collects": 1
     },
     "test_array_arithmetic_same_size[expected1-<lambda>-column_names1]": {
       "outcome": "skipped",
@@ -701,8 +702,8 @@
       "reason": "collects nothing"
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr0-Int64]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
+      "outcome": "agree",
+      "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr1-Int64]": {
       "outcome": "refused",
@@ -754,8 +755,8 @@
       "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr6-Int64]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
+      "outcome": "agree",
+      "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr7-Int16]": {
       "outcome": "refused",
@@ -772,8 +773,8 @@
       "reason": "translator: BinaryExpr Xor"
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr0-Int64]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
+      "outcome": "agree",
+      "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr1-Int64]": {
       "outcome": "refused",
@@ -825,8 +826,8 @@
       "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr6-Int64]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
+      "outcome": "agree",
+      "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr7-Int16]": {
       "outcome": "refused",

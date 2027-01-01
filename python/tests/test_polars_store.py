@@ -102,7 +102,7 @@ def test_the_store_caps_the_read_ahead_of_its_own_runs(monkeypatch, tmp_path):
     from sverify_polars import engine
 
     backend = polars_store.BACKEND
-    var, cap = polars_store.PREFETCH, str(polars_store.PREFETCH_ROW_GROUPS)
+    var, cap = polars_store.PREFETCH, polars_store.PREFETCH_ROW_GROUPS
     seen: list[str | None] = []
     collect, sink = engine.collect, engine.sink_parquet
 
@@ -131,6 +131,13 @@ def test_the_store_caps_the_read_ahead_of_its_own_runs(monkeypatch, tmp_path):
     assert var not in os.environ
     with backend.sized():
         os.environ[var] = "8"  # the user sets it while the store runs
+    assert os.environ[var] == "8"
+    del os.environ[var]
+    with backend.sized():
+        os.environ[var] = "8"
+        with backend.sized():  # the store's next run keeps the user's value too (#5833)
+            assert os.environ[var] == "8"
+        assert os.environ[var] == "8"
     assert os.environ[var] == "8"
     monkeypatch.setenv(var, "64")  # the user's own value
     seen.clear()

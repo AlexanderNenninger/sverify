@@ -63,7 +63,7 @@ from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_en
 from sverify._scan import Native, Scan
 from sverify._unsupported import SverifyError, UnsupportedError
 from sverify._weighted import instants_in_utc
-from sverify.ibis_substrait import to_substrait_json
+from sverify.ibis_substrait._base import plan_and_differences as ibis_plan
 from sverify.sql_lift.surface import CONTEXT, keyed_table
 
 Engine = str
@@ -503,8 +503,8 @@ def plan_json_over(
 def plan_and_differences(
     schemas: Mapping[str, ibis.Schema], query: ir.Table | str, semantics: str = "portable"
 ) -> tuple[str, tuple[DialectDifference, ...]]:
-    """`plan_json_over`, and for SQL where the portable semantics reads the text
-    differently from DuckDB (`Report.dialect_differences`)."""
+    """`plan_json_over`, and where the portable semantics reads DuckDB's SQL differently from
+    DuckDB (`Report.dialect_differences`): a query's, or the SQL inside an Ibis one."""
     with _stages.stage("lift"):
         if isinstance(query, str):
             lifted = lift_sql_plan(query, schemas, semantics)
@@ -512,7 +512,8 @@ def plan_and_differences(
         # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them
         # (D80); an `ibis.param` stays refused: no report binds it here.
         query, _, _ = _context.of_ibis(query, semantics, first=None)
-        return to_substrait_json(query, semantics), ()
+        plan, differences = ibis_plan(query, semantics)
+        return json.dumps(plan), differences
 
 
 def substrait_json(con: Connection, sql: str, semantics: str = "portable") -> str:

@@ -117,7 +117,7 @@ conditions cannot tell which one failed, or whether the query did.
 
 Sverify-dbt checks test columns against the result's columns first, then, on
 an error, verifies the query with no conditions, then each condition on its
-own, to find the culprits: up to one checker call per condition
+own, to find those that fail: up to one checker call per condition
 (`_verify`).
 
 Proposed: `verify` reads every condition before it proves anything, and
@@ -135,13 +135,13 @@ supported" has to parse the message.
 
 Sverify-dbt rephrases the message with a regex (`_refusal`).
 
-Proposed: `Unsupported` carries structured fields: `construct`
+Proposed: `Unsupported` has structured fields: `construct`
 (`"function md5"`, `"WITH RECURSIVE"`), `sql` (the fragment) and, where
 there is one, an issue link. `str(e)` stays as it is.
 
 ## Reports and their wording
 
-### 4. `CheckedCondition.why` speaks to a Python user
+### 4. `CheckedCondition.why` is worded for a Python user
 
 An unproved key says "the preconditions do not make it a key: add
 sv.unique('order_id') on the input it comes from to requires". A dbt user
@@ -192,7 +192,7 @@ Proposed: `CheckedCondition.needs`, the needed preconditions its proof used
 (empty when none), and `proved` False when it is not empty under
 `on_inferred="error"`.
 
-### 7. `Issue.shown` leaks the plan's internals
+### 7. `Issue.shown` shows the plan's internals
 
 A query `select o.customer_id, sum(i.qty * i.price) ...` reports
 
@@ -284,7 +284,7 @@ dbt builds and tests each model on its own, and an upstream test that
 `dbt build` runs (a precondition downstream) has no place in the middle of a
 fused pipeline.
 
-Sverify-dbt carries only tests: a key that sverify proves of a model but
+Sverify-dbt passes on only tests: a key that sverify proves of a model but
 that no test states is unknown downstream (see the README).
 
 Proposed: `Report.ensured`, the conditions the checker proves of the result
@@ -453,7 +453,7 @@ one.
 
 Proposed: `CheckedCondition.suggested` as `Needed` records, as
 [substrait-lean#688](https://github.com/AlexanderNenninger/sverify/issues/688)
-asks, and a `Needed` per column carrying both sides (`lower`, `upper`).
+asks, and a `Needed` per column with both sides (`lower`, `upper`).
 The weakest-precondition search of
 [substrait-lean#663](https://github.com/AlexanderNenninger/sverify/issues/663)
 would give suggestions for more kinds of postcondition.
@@ -464,17 +464,17 @@ would give suggestions for more kinds of postcondition.
 
 ### `Report.output` types a decimal as the reference does
 
-`Report.output` gives a decimal column the precision and scale the checker types it with (`SUM` is `DECIMAL(min(38, p + 10), s)`, `AVG` is `DECIMAL(min(38, p + 4), s + 4)`), where it gave Ibis's. The contract check compares `Report.output` with DuckDB's type for the compiled SQL, so a model that sums a decimal now carries the note "sverify's plan has type DECIMAL(20,2), and DuckDB's SQL gives DECIMAL(38,2)". The note is true: dbt's own SQL builds DuckDB's native type, and the contract check keeps using DuckDB's.
+`Report.output` gives a decimal column the precision and scale the checker types it with (`SUM` is `DECIMAL(min(38, p + 10), s)`, `AVG` is `DECIMAL(min(38, p + 4), s + 4)`), where it gave Ibis's. The contract check compares `Report.output` with DuckDB's type for the compiled SQL, so a model that sums a decimal now has the note "sverify's plan has type DECIMAL(20,2), and DuckDB's SQL gives DECIMAL(38,2)". The note is true: dbt's own SQL builds DuckDB's native type, and the contract check keeps using DuckDB's.
 
 ### sverify-dbt writes its formats and bounds its run with `sverify.cli` (#3387)
 
-`sverify-dbt check --format github|sarif|junit` hands its findings to `sverify.cli.github`, `sarif` and `junit`, the writers `sverify check` uses, and `--timeout` and `--memory-limit` run under `sverify.cli.budget`. Those four are the public names the change adds to `sverify.cli`, the smallest set that lets sverify-dbt import no underscore name:
+`sverify-dbt check --format github|sarif|junit` passes its findings to `sverify.cli.github`, `sarif` and `junit`, the writers `sverify check` uses, and `--timeout` and `--memory-limit` run under `sverify.cli.budget`. Those four are the public names the change adds to `sverify.cli`, the smallest set that lets sverify-dbt import no underscore name:
 
-- `github(findings)` and `sarif(findings, *, version, tool="sverify")` take findings that carry their `file` (and `line`); `sarif` names the tool, so the log says `sverify-dbt`.
+- `github(findings)` and `sarif(findings, *, version, tool="sverify")` take findings that have their `file` (and `line`); `sarif` names the tool, so the log says `sverify-dbt`.
 - `junit(suites)` takes the cases of each suite, with a `status` of `passed`, `failed` or `skipped`.
 - `budget(timeout, *, default_timeout, on_hard_stop)` is a context manager for the time budget: it reads `SVERIFY_TIMEOUT` as `sverify check` does, raises `ValueError` for a bad one, and ends the block with `TimeoutError` past it. The memory limit is `SVERIFY_MEMORY_LIMIT`, which sverify-dbt sets from `--memory-limit`. sverify-dbt passes `default_timeout=0.0`, because a project check has no time limit unless asked. `budget` is the watchdog of a command-line entry point: a finite budget off the main thread is a `RuntimeError`, not a block with no deadline (#4952).
 
-`sverify._duckdb.memory_limit_error` is gone: sverify-dbt reads DuckDB's `OutOfMemoryException` itself. The finding codes' text no longer needs `sverify.cli._explain`, since the writers use it. `Needed` carries the column, comparison and bound, so `mapping.needed_test` no longer parses the SQL, and `Postcondition.why` already says why a profile left a condition open, so the private `_profile_why` is not read. `tests/test_public_api.py` lists the names sverify-dbt takes from outside the public API, and it is empty.
+`sverify._duckdb.memory_limit_error` is gone: sverify-dbt reads DuckDB's `OutOfMemoryException` itself. The finding codes' text no longer needs `sverify.cli._explain`, since the writers use it. `Needed` has the column, comparison and bound, so `mapping.needed_test` no longer parses the SQL, and `Postcondition.why` already says why a profile left a condition open, so the private `_profile_why` is not read. `tests/test_public_api.py` lists the names sverify-dbt takes from outside the public API, which [Names taken from outside the public API](#names-taken-from-outside-the-public-api) explains.
 
 ### sverify's 1.0 names (#2345, ruling 263)
 
@@ -482,10 +482,10 @@ sverify-dbt reads one name the 1.0 naming sweep changed: `sverify.types.CheckedC
 
 ### sverify-dbt's own 1.0 names (#891 2.6)
 
-sverify-dbt's result types moved before 1.0 freezes them:
+sverify-dbt's result types changed before the 1.0 freeze:
 
 - A status is `sverify_dbt.result.Status`, snake_case: `"pending"`, `"proved"`, `"not_proved"` or `"not_checked"`.
-- `sverify_dbt.Needed` is `NeededTest`, with `why` where it said `because`. A `Needed` in the table above (rows 5 and 55) is sverify's, `sverify.types.Needed`. `Suggestion.because` is `Suggestion.why` too: `why` is words (ruling 264).
+- `sverify_dbt.Needed` is `NeededTest`, with `why` where it said `because`. A `Needed` in the tables above (note 5 and substrait-lean#688) is sverify's, `sverify.types.Needed`. `Suggestion.because` is `Suggestion.why` too: `why` is words (ruling 264).
 - `TestResult`, `NeededTest`, `ContractIssue`, `ModelResult`, `CheckResult` and `Suggestion` take keyword arguments only.
 - `CheckResult.tests` and `.relations`, the manifest's nodes, are internal: `_tests` and `_relations`.
 
@@ -497,7 +497,7 @@ sverify-dbt finds the engine behind a manifest's `adapter_type` among `sverify.e
 
 ### Type names are read by `sverify.engines.dialect_tables` (#4943)
 
-An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and hands `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again. A model's readers take the lift's own column types, not their names read back: Ibis writes `TIMESTAMP` for a Spark timestamp without a zone, which reads back as an instant.
+An adapter other than DuckDB reads the type names of the YAML and the catalog with `dialect_tables(dialect, {name: types})`, the reading `verify(sql, dialect=…, tables=…)`, `sverify check` and the OpenLineage reader use, and refuses a name the dialect lacks. It still lifts each model once with `sv.sql` and passes `verify` that expression: the check needs the model's column types before its contract, and each further `verify` of the model would lift it again. A model's readers take the lift's own column types, not their names read back: Ibis writes `TIMESTAMP` for a Spark timestamp without a zone, which reads back as an instant.
 
 ### A refusal's hint is a field (#3580)
 

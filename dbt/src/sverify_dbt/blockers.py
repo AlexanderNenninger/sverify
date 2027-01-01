@@ -1,5 +1,5 @@
-"""All that keeps sverify from reading a model, not only the first refusal: a user who
-fixes one then doesn't find the next one by another run."""
+"""All that keeps sverify from reading a model, not only the first refusal, so a user who
+fixes one doesn't need another run to find the next."""
 
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def _gone() -> sg.exp.Null:
 
 def _unknown(tree: sg.exp.Expr, columns: set[str]) -> Callable[[sg.exp.Expr], bool]:
     """Whether a node of `tree` reads a NULL that the search wrote, itself or through a
-    column of a CTE or subquery. A column is told by its name, so it may say yes for one of
+    column of a CTE or subquery. A column is identified by its name, so it may say yes for one of
     another relation; `columns` are those of the input tables."""
     ctes = {c.alias.lower() for c in tree.find_all(sg.exp.CTE)}
     names: set[str] = set()
@@ -181,7 +181,7 @@ def _widened(tree: sg.exp.Expr, columns: set[str]) -> bool:
 
 
 def _whole(n: sg.exp.Expr) -> sg.exp.Expr:
-    """`n`, or the window whose function it is: `NULL OVER (…)` is no SQL."""
+    """`n`, or the window whose function it is: `NULL OVER (…)` is not valid SQL."""
     up = n
     while isinstance(up.parent, _WRAPPERS) and up.arg_key == "this":
         up = up.parent

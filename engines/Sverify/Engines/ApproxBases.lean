@@ -79,10 +79,11 @@ theorem Rel.hasIssueAllI_of_hitsAllI {vt : ProfileTable} {cat : Catalog} {os : L
       exact ⟨p, .inr (.inr (.inl ⟨x', hx', y', hy', xr, hxs xr hxr, yr, hys yr hyr, hp⟩))⟩
   | u, .window r _ _ fns, hl, hab, h => by
     simp only [Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hab
-    rcases h with h | ⟨i, hi, m, hm, s, ⟨hs, hlen⟩, hh⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos u (r := r) hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
+    · obtain ⟨m, hm, s, ⟨hs, hlen⟩, hh⟩ := hw.rows
+      rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
       · exact ⟨_, .inr ⟨i, hi, .inl ⟨m, hm, hsum, rfl, s, hs, hlen, hok⟩⟩⟩
       · exact ⟨_, .inr ⟨i, hi, .inr (.inl ⟨m, hm, rfl, s, hs, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hl, hab, h => by
@@ -129,22 +130,19 @@ theorem Rel.not_hitsAllI_of_noDouble {vt : ProfileTable} (hap : vt.Approx) {cat 
 
 /-! ## The non-empty basis -/
 
-/-- Does (c) absorb `empty_group_aggregates` at `r`'s aggregates (ruling 309): each
-aggregate whose group has the option groups its rows, has no `FILTER`, and its
-argument is proved NOT NULL on its input; no window aggregate has the option. -/
+/-- `Rel.nonEmptyAbsorbs`, over the results an approximate table allows. -/
 def Rel.nonEmptyAbsorbsA (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) : Rel → Bool
   | .read _ | .values _ _ => true
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
   | .unnest r _ => r.nonEmptyAbsorbsA cat A F T
-  | .window r _ _ fns => r.nonEmptyAbsorbsA cat A F T &&
-      (WinFn.aggs fns).all fun m => !m.fn.groupOptions.contains "empty_group_aggregates"
+  | .window r _ _ fns => r.nonEmptyAbsorbsA cat A F T && fns.all fun
+      | .agg m _ fr => m.nonEmptyAbsorbs (r.aeval cat A F T false true) (r.facts cat F T) fr.holdsSelf
+      | _ => true
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
       a.nonEmptyAbsorbsA cat A F T && b.nonEmptyAbsorbsA cat A F T
-  | .aggregate r gs ms => r.nonEmptyAbsorbsA cat A F T && ms.all fun m =>
-      !m.fn.groupOptions.contains "empty_group_aggregates" ||
-        (!gs.isEmpty && m.filter.isNone &&
-          !(m.arg.absD (r.aeval cat A F T false true) (r.facts cat F T)).null)
+  | .aggregate r gs ms => r.nonEmptyAbsorbsA cat A F T &&
+      ms.all (Measure.nonEmptyAbsorbs (r.aeval cat A F T false true) (r.facts cat F T) !gs.isEmpty)
 
 /-- **No list, over an approximate table's results** (ruling 361): a plan without lists or
 structs, none of whose measures has an any-value choice under `vt`, calls nothing in a list
@@ -186,9 +184,10 @@ theorem Rel.not_hitsAllI_of_noList {vt : ProfileTable} (hap : vt.Approx) {cat : 
         hh
   | .window r _ _ fns, hd, hav, h => by
     simp only [Rel.mayList, Rel.anyValueIn, Bool.or_eq_false_iff, List.any_eq_false] at hd hav
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · exact not_hitsAllI_of_noList hap hcat hk hos hd.1 hav.1 h
-    · simp only [WinFn.aggs, List.mem_filterMap] at hm
+    · obtain ⟨m, hm, s, hs, hh⟩ := hw.rows
+      simp only [WinFn.aggs, List.mem_filterMap] at hm
       obtain ⟨f, hf, hfm⟩ := hm
       cases f <;> simp only [reduceCtorEq, Option.some.injEq] at hfm
       subst hfm
@@ -265,36 +264,22 @@ theorem Rel.not_hitsAllI_of_nonEmpty {vt : ProfileTable} (hap : vt.Approx) {cat 
     · exact Expr.not_hits_emptyGroup hos hh
   | .window r _ _ fns, hwf, hn, h => by
     simp only [Rel.nonEmptyAbsorbsA, Bool.and_eq_true, List.all_eq_true] at hn
-    rcases h with h | ⟨_, -, m, hm, _, -, ⟨rw, hr, gos, hg, o, ho, hoos, -⟩⟩
+    rcases h with h | ⟨i, hi, m, ms, fr, hm, f, hf, s, hp, hh⟩
     · exact not_hitsAllI_of_nonEmpty hap hcat hA hF hT hos hwf.1 hn.1 h
-    · have := hn.2 m hm
-      rw [AggFn.groupOptions_eq hr hg] at this
-      rw [hos o hoos] at ho
-      simp at this
-      exact this ho
+    · exact Measure.not_inScope_of_nonEmpty hos (hn.2 _ hm) (fun hs => hf.ne_nil hs)
+        (fun row hrow =>
+          ⟨Rel.aeval_sound_approx hap hcat hA hF hT (sz := false) hwf.1 (by simp) hi row (hf.sub.1 row hrow),
+            Rel.facts_sound_allI hap hcat hF hT hwf.1 hi row (hf.sub.1 row hrow)⟩) hp hh
   | .aggregate r gs ms, hwf, hn, h => by
     simp only [Rel.nonEmptyAbsorbsA, Bool.and_eq_true, List.all_eq_true] at hn
     rcases h with h | ⟨i, hi, ⟨_, -, _, -, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
     · exact not_hitsAllI_of_nonEmpty hap hcat hA hF hT hos hwf.1 hn.1 h
     · exact Expr.not_hits_emptyGroup hos hh
-    · obtain ⟨rw, hr, gos, hg, o, ho, hoos, hs⟩ := hh
-      rw [hos o hoos] at ho hs
-      have hab := hn.2 m hm
-      simp only [AggFn.groupOptions_eq hr hg, List.contains_iff_mem.mpr ho, Bool.not_true,
-        Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none,
-        List.isEmpty_eq_false_iff] at hab
-      obtain ⟨⟨hge, hf⟩, hnull⟩ := hab
-      have hnn : ∀ row ∈ grp, m.arg.eval row ≠ .null := fun row hrow he => by
-        have hy := mem_of_mem_aggGroups hgrp hrow
-        have hmem := Expr.absD_sound
-          (Rel.aeval_sound_approx hap hcat hA hF hT (sz := false) hwf.1 (by simp) hi row hy)
-          (Rel.facts_sound_allI hap hcat hF hT hwf.1 hi row hy) (KsHold.nil row) m.arg
-        rw [he] at hmem
-        simp [AVal.Mem, AVal.MemR, hnull] at hmem
-      have hne := Measure.inputs_ne_nil_of_notNull hf hnn (aggGroups_ne_nil (by simpa using hge) hgrp)
-      have hne' : m.inputs s ≠ [] := fun h0 =>
-        hne (List.Perm.eq_nil ((Measure.inputs_perm m hp).symm.trans (h0 ▸ .refl _)))
-      simp [optionScope, List.isEmpty_iff, hne'] at hs
+    · exact Measure.not_inScope_of_nonEmpty hos (hn.2 m hm)
+        (fun hg => aggGroups_ne_nil (by simpa using hg) hgrp)
+        (fun row hrow =>
+          ⟨Rel.aeval_sound_approx hap hcat hA hF hT (sz := false) hwf.1 (by simp) hi row (mem_of_mem_aggGroups hgrp hrow),
+            Rel.facts_sound_allI hap hcat hF hT hwf.1 hi row (mem_of_mem_aggGroups hgrp hrow)⟩) hp hh
 
 
 /-! ## The decision, toward the approximate table -/

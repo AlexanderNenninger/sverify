@@ -559,6 +559,57 @@ def test_rewrite_reads_inputs_by_name() -> None:
     )
 
 
+#: Relations as dbt writes them, and their input names.
+SCHEMAS = {
+    '"db"."cur"."orders"': "cur__orders",
+    '"db"."old"."orders"': "old__orders",
+    '"db"."main"."lone"': "lone",
+}
+CUR, OLD, LONE = SCHEMAS
+
+
+@pytest.mark.parametrize(
+    ("sql", "out"),
+    [
+        (f"select {LONE}.k from {LONE}", 'select "lone".k from "lone"'),
+        ("select main.lone.k from " + LONE, 'select lone.k from "lone"'),
+        (f"select {CUR}.k from {CUR}", 'select "orders".k from "cur__orders" AS orders'),
+        (
+            f"select {CUR}.k from {CUR} union all select {OLD}.k from {OLD}",
+            'select "orders".k from "cur__orders" AS orders union all '
+            'select "orders".k from "old__orders" AS orders',
+        ),
+        (
+            f"with lone as (select {LONE}.k from {LONE}) select lone.k from lone",
+            'with lone__cte as (select "lone".k from "lone") select lone.k from lone__cte AS lone',
+        ),
+        ("select x.a.k from " + LONE + " x", 'select x.a.k from "lone" x'),
+    ],
+)
+def test_rewrite_reads_a_column_written_with_its_schema(sql: str, out: str) -> None:
+    """`{{ ref('lone') }}.k` is the input's column."""
+    assert _rewrite(sql, SCHEMAS, dialect="duckdb").replace('"lone__cte"', "lone__cte") == out
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        f"select {CUR}.k from {CUR} where exists (select 1 from {OLD} where {OLD}.k = {CUR}.k)",
+        f"select {CUR}.k from {CUR} join {OLD} on {CUR}.k = {OLD}.k",
+        f"with lone as (select 1 as k) select {LONE}.k from lone",
+        f"select old.orders.k from {CUR}",
+        f"select {LONE}.k from {LONE} as lone",
+        # A field of `w`'s struct column `cur`, as dbt-spark's relations have no database.
+        "select w.cur.orders.k from cur.orders join main.w on true",
+    ],
+)
+def test_rewrite_refuses_a_schema_it_would_lose(sql: str) -> None:
+    """Both relations are `orders` in the rewritten query, so `old.orders.k = cur.orders.k`
+    compared a column with itself (#7036)."""
+    with pytest.raises(_Unreadable, match="cannot tell which table"):
+        _rewrite(sql, SCHEMAS | {"cur.orders": "orders", "main.w": "w"}, dialect="duckdb")
+
+
 def test_rewrite_refuses_sql_that_does_not_tokenize() -> None:
     """An unterminated string is a TokenError, not a ParseError: still a refusal."""
     with pytest.raises(_Unreadable, match="does not parse"):
@@ -1101,7 +1152,7 @@ def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
     assert _scalar("orders") == "orders"
 
 
-#: Texts that read one way in SQLGlot and, for all one knows, another in the engine.
+#: Texts that SQLGlot reads one way and the engine may read another.
 _UNCLEAR = [
     "a = b in (true)",
     "a = b not in (true, false)",

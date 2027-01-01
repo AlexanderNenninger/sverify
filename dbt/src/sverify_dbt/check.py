@@ -569,16 +569,16 @@ class _Checker:
         if self._contract_table(r):
             # The table's DDL enforces them (a view's DDL, an incremental
             # model's older table, and whatever an override builds, may not).
+            kinds = self.engine.contract_stops_null
             for c in r.columns.values():
-                for k in c.constraints:
-                    if k.get("type") in ("not_null", "primary_key"):
-                        out.add(c.name)
+                if any(k.get("type") in kinds for k in c.constraints):
+                    out.add(c.name)
+            # dbt leaves a `not_null` stated on the model out of the DDL, on every adapter.
             for k in r.constraints:
-                if k.get("type") in ("not_null", "primary_key"):
+                if k.get("type") in kinds - {"not_null"}:
                     out.update(k.get("columns") or [])
-        else:
-            kept = self._constraint_conditions(r)
-            out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
+        kept = self._constraint_conditions(r)
+        out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
         return out
 
     def _constraint_conditions(self, r: Relation) -> list:
@@ -1729,9 +1729,57 @@ def _rewrite(
             "{{ ref() }} or {{ source() }}"
         )
     edits += _renamed_ctes(tree, ctes, {n.lower() for n in inputs.values()}, dialect, fold)
+    edits += _without_schema(tree, ctes, dialect, fold)
     for start, end, new in sorted(edits, reverse=True):
         sql = sql[:start] + new + sql[end:]
     return sql
+
+
+def _without_schema(
+    tree: sg.exp.Expr, ctes: dict, dialect: str, fold: Callable[..., str]
+) -> list[tuple[int, int, str]]:
+    """The edits that take the schema off each column written as `{{ ref('orders') }}.id`, as the
+    rewritten query reads the relation under its table name alone. `_Unreadable` where another
+    source in scope has that name, such as the `orders` of a second schema: it would be read
+    instead (#7036)."""
+    edits = []
+    for c in tree.find_all(sg.exp.Column):
+        if not c.db:
+            continue
+        path = _parts(
+            sg.exp.Table(
+                **{"this": c.args["table"], "db": c.args["db"], "catalog": c.args.get("catalog")}
+            ),
+            fold,
+        )
+        around, below = set(), c
+        while (above := below.parent) is not None:
+            # A CTE's body doesn't see the tables of the query that defines it.
+            if not isinstance(below, sg.exp.With):
+                around.add(id(above))
+            below = above
+        named = [
+            t
+            for t in tree.find_all(sg.exp.Table, sg.exp.DerivedTable)
+            if t.alias_or_name.lower() == c.table.lower() and id(t.parent_select) in around
+        ]
+        if not named:
+            continue  # a struct's field
+        if not all(
+            isinstance(t, sg.exp.Table)
+            and not t.args.get("alias")
+            and id(t) not in ctes
+            and _parts(t, fold)[-len(path) :] == path
+            for t in named
+        ):
+            raise _Unreadable(
+                f"sverify-dbt cannot tell which table {c.sql(dialect)} names; give each "
+                "relation in FROM an alias and write the column with it, as in "
+                f"from {{{{ ref('orders') }}}} as o and o.{c.name}"
+            )
+        start, _ = _span([c.args.get("catalog") or c.args["db"]])
+        edits.append((start, _span([c.args["table"]])[0], ""))
+    return edits
 
 
 def _contract_order(types: dict[str, str], m: Relation) -> dict[str, str]:

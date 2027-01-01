@@ -193,7 +193,7 @@ class SparkBackend(Backend):
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
         # task per 10,000 rows, and a file each costs more than the rows do.
         # The plan's own guard raises a weight sum that leaves 64 bits.
-        # A frame of an Iceberg scan carries the table's field ids, which Spark
+        # A frame of an Iceberg scan has the table's field ids, which Spark
         # writes with its schema: a part without them can't be read beside it.
         names = (col(n).alias(n, metadata={}) for n in schema.names)
         out = frame.toDF(*schema.names).select(*names).coalesce(self.parallelism())
@@ -211,7 +211,7 @@ class SparkBackend(Backend):
         from sverify_spark.scan import shares_filesystem
 
         if not shares_filesystem(self.spark):
-            # The files would land on the cluster's filesystem, not the sink's.
+            # The files would be written to the cluster's filesystem, not the sink's.
             raise ValueError(
                 "a Spark cluster or Spark Connect session cannot write a sink's files where "
                 "the driver commits them: run on a local session"

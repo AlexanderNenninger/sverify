@@ -673,6 +673,34 @@ def test_a_contract_with_the_models_types_is_met(tmp_path: Path) -> None:
     assert [t.skippable for t in stg.tests] == [True]
 
 
+@pytest.mark.parametrize("on_model", [False, True], ids=["column", "model"])
+@pytest.mark.parametrize("kind", ["not_null", "primary_key"])
+def test_only_a_columns_not_null_is_trusted_to_stop_a_null(
+    tmp_path: Path, kind: str, on_model: bool
+) -> None:
+    """dbt's `unique` passes NULLs by, so a reader has the key only where `id` can't be one
+    (#6490)."""
+    column: dict[str, Any] = {"data_type": "number(38,0)"}
+    more: dict[str, Any] = {}
+    if on_model:
+        more["constraints"] = [{"type": kind, "columns": ["id"]}]
+    else:
+        column["constraints"] = [{"type": kind}]
+    models = [
+        _model("stg_orders", "select id from RAW.PUBLIC.orders", SRC, contract={"id": column})
+        | more,
+        _model("last", "select id from ANALYTICS.PUBLIC.stg_orders", STG),
+    ]
+    key = "dbt_utils.unique_combination_of_columns"
+    tests = [
+        _test(STG, "unique", "id"),
+        _test("model.shop.last", key, None, combination_of_columns=["id"]),
+    ]
+    [status] = _statuses(_check(tmp_path, models, tests)["last"]).values()
+    trusted = kind == "not_null" and not on_model
+    assert status == ("proved" if trusted else "not_proved")
+
+
 @pytest.mark.parametrize("declared", ["number", "number(38,2)", "number(10,2)", "variant"])
 def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
     tmp_path: Path, declared: str
@@ -1144,7 +1172,12 @@ FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
     [
         (RUNNING, "number(18,0)", "range", {"unique", "not_null(id)"}),
         (RUNNING, "number(18,0)", "rows", {"unique", "not_null(id)"}),
-        (RUNNING, "number(18,0)", "range rows", {"unique", "not_null(id)", "range"}),
+        (
+            RUNNING,
+            "number(18,0)",
+            "range rows",
+            {"unique", "not_null(id)", "range", "not_null(total)"},
+        ),
         (FILTERED, "number(18,0)", "range", set()),
         (FILTERED, "number(18,0)", "rows", set()),
         (
@@ -1160,7 +1193,7 @@ FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
 def test_a_range_and_a_row_count_bound_a_sum_over_a_window(
     tmp_path: Path, sql: str, digits: str, given: str, proved: set[str]
 ) -> None:
-    """#6826. That the running sum itself is not NULL isn't proved yet."""
+    """#6826, and #7002: the running sum itself is not NULL, as each row is in its own frame."""
     ranged, counted = (
         "dbt_utils.accepted_range",
         "dbt_expectations.expect_table_row_count_to_be_between",
@@ -1461,3 +1494,42 @@ def test_a_refused_models_timestamp_has_the_yamls_precision(tmp_path: Path) -> N
     )
     assert _skips(labels) == [("proved", False)]
     assert any("placed_at of ref('packed') has no digits finer" in n for n in labels.notes)
+
+
+# -- a column written with its schema ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("select", "status"),
+    [
+        (
+            "select (select max(RAW.PUBLIC.orders.id + RAW.OLD.orders.id) from RAW.OLD.orders) as v"
+            " from RAW.PUBLIC.orders",
+            ("not_checked", False),
+        ),
+        (
+            "select (select max(o.id) from RAW.OLD.orders as o) as v from RAW.PUBLIC.orders as c",
+            ("proved", True),
+        ),
+    ],
+    ids=["full names", "aliases"],
+)
+def test_a_column_written_through_ref_is_not_read_from_another_schema(
+    tmp_path: Path, select: str, status: tuple[str, bool]
+) -> None:
+    """`{{ source('raw', 'orders') }}.id` was read from the `orders` of the other schema, whose
+    test proved the model's, and `dbt build` left that out, though it fails at a negative id
+    (#7036)."""
+    old = _model("old_orders", SELECT, SRC, relation_name="RAW.OLD.orders")
+    m = _check(
+        tmp_path,
+        [old, _model("m", select, SRC, "model.shop.old_orders")],
+        [
+            _test("model.shop.old_orders", "dbt_utils.accepted_range", "id", min_value=0),
+            _test("model.shop.m", "dbt_utils.accepted_range", "v", min_value=0),
+        ],
+        yaml=YAML | {"id": "number(9,0)"},
+    )["m"]
+    [t] = m.tests
+    assert (t.status, t.skippable) == status, m.refused
+    assert ("cannot tell which table" in (m.refused or "")) == (status[0] == "not_checked")
