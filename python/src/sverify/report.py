@@ -91,6 +91,7 @@ from sverify.conditions import (
     Key,
     MaxRows,
     NonOverlapping,
+    NotNull,
     PlannedCondition,
     Postcondition,
     PreconditionError,
@@ -4392,7 +4393,8 @@ def _readable_there(table: ir.Table, cond: Condition) -> Condition:
     backend: Any = ibis.get_backend(table)
     if getattr(backend.dialect, "__name__", None) == "DuckDB":  # SQLGlot's dialect
         return cond
-    if isinstance(cond, Inferred | InCalendar) and (bound := cond.over(table)) is not None:
+    ours = isinstance(cond, Inferred | InCalendar | NotNull)
+    if ours and (bound := cond.over(table)) is not None:
         return bound
     raise UnsupportedError(
         f"the condition {label(cond)!r} is DuckDB's SQL, which {backend.name} can read "

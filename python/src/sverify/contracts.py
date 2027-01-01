@@ -4249,7 +4249,7 @@ class ContractedTransform:
         self,
         values: Sequence[ir.Table],
         body: ir.Table,
-        report: Report,
+        report: Report | None,
         requires: Mapping[str, Sequence[Condition]],
         ensures: Sequence[Condition],
         unread: Mapping[str, ibis.Schema] | None = None,
@@ -4257,11 +4257,14 @@ class ContractedTransform:
         """Refuse a timestamp or a time of day anywhere in the proof of `body`, where `values`
         read a table on a backend of the caller's that keeps those as text, as SQLite does
         (#6982, ruling 686 K): it compares the texts, and one time has several. Not a check of
-        the data, so `check_requires=False` doesn't skip it."""
+        the data, so `check_requires=False` doesn't skip it. Without a `report`, before the
+        proof, only what `body` and the conditions read and compute is known."""
         tables = [t for v in values for t in _callers_tables(v)]
         if not tables:
             return
-        mentioned = _mentioning(body, requires, ensures)
+        # As the columns that it keeps: a relation without names reads every one.
+        named: Any = body.op().replace(_drop_as_select)
+        mentioned = _mentioning(named.to_expr(), requires, ensures)
         schemas = {**leaf_tables(body), **(unread or {})}
         columns = (c for s in schemas.values() for c, t in s.items() if mentioned(c) and is_time(t))
         from sverify.ibis_substrait import SQLModel
@@ -4271,7 +4274,8 @@ class ContractedTransform:
         computed |= any(step_names_time(s.query, s.dialect) for s in op.find(SQLModel))
         # The plans say it of a SQL step and of the conditions.
         column = next(columns, None)
-        if column is None and not computed and not names_time(report._checked_request(), schemas):
+        planned = report is not None and names_time(report._checked_request(), schemas)
+        if column is None and not computed and not planned:
             return
         for backend in {id(b): b for b in map(ibis.get_backend, tables)}.values():
             if keeps_times_as_text(backend):
@@ -4380,6 +4384,8 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            # Before the check of the rows, which finds the text and asks to filter it out.
+            self._refuse_text_times([value], inner.body, None, inner.assumptions, conds)
             if self.check_requires:
                 self._check_ranges(inner.body, inner.assumptions)
         have = {condition_key(k) for k in known}
@@ -4906,6 +4912,15 @@ def _marked_checked(report: Report) -> Report:
     marked as checked on data."""
     ensures = [c if report._holds(c) else replace(c, checked=True) for c in report.ensures]
     return replace(report, ensures=ensures)
+
+
+def _drop_as_select(node: Any, changed: Mapping[str, Any] | None) -> Any:
+    """For `Node.replace`: a `drop` as the select of the columns that it keeps, which are then
+    the ones it names."""
+    node = node.__recreate__(changed) if changed else node
+    if not isinstance(node, ops.DropColumns):
+        return node
+    return ops.Project(node.parent, {c: ops.Field(node.parent, c) for c in node.schema.names})
 
 
 def _mentioning(
