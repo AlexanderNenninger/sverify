@@ -43,7 +43,6 @@ import warnings
 import weakref
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import ibis
@@ -351,7 +350,9 @@ class Node:
             name = p.inputs.get(t, t)
             return name if name in tables else f"{name}, which this query computes"
 
-        assumed = [a for p in _chain(self) for a in p.report._assumptions(partial(called, p=p))]
+        assumed = [
+            a for p in _chain(self) for a in p.report._assumptions(functools.partial(called, p=p))
+        ]
         expr = self._query()._expr
         if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
             checks = joined_report(expr, prov.external, report.semantics)._margin_checks
