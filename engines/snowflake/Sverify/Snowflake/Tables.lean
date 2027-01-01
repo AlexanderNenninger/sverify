@@ -270,11 +270,20 @@ def snowflakeSettings : List EngineSetting := [
   { name := "BEHAVIOR_CHANGE_BUNDLES", expected := [.text "none", .text "2026_07"], action := .warn
     affects := "what Snowflake computes, without a new version" }]
 
-/-- The functions Snowflake runs that not every engine runs: none. -/
+/-- The functions Snowflake runs that not every engine runs (none), and those it refuses. Its
+elementary functions of doubles are not documented to be C's libm, which the model uses, and its bit
+shifts are not 64-bit. -/
 def snowflakeFunctions : EngineFunctions :=
   { guards := ["Overflow in a RANGE frame bound"]
-    refused := [("sverify_raise", "Snowflake's SQL of the date guards grows past what it runs: a date \
-      from columns writes 208 MB of nested CASEs")] }
+    refused := { name := "sverify_raise", issue := some 2849
+                 reason := "Snowflake's SQL of the date guards grows past what it runs: a date from \
+                  columns writes 208 MB of nested CASEs" } ::
+      ["sqrt", "exp", "ln", "log10", "log2", "sin", "cos", "tan", "asin", "acos", "atan"].map (fun fn =>
+        { name := fn, reason := s!"Snowflake's {fn.toUpper} is not documented to be C's libm, which the \
+          Lean model uses" }) ++
+      { name := "atan2", reason := "Snowflake's ATAN2 is not documented to be C's libm" } ::
+      ["bitwise_shift_left", "bitwise_shift_right"].map fun fn =>
+        { name := fn, reason := s!"Snowflake's bit shifts are not 64-bit ({fn})" } }
 
 /-- The rows as the checker would report them, before the entry: their
 well-formedness, consistency with the table, and `evidenced`. Snowflake's doubles

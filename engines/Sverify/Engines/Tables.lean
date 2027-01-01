@@ -253,8 +253,22 @@ structure EngineSetting where
   options : List String := []
   deriving Repr, DecidableEq
 
-/-- Which functions the engine runs that not every engine runs, and which it refuses beside those its
-lowering refuses. Python checks the names against sverify's functions. -/
+/-- A function that the engine refuses. With neither facts nor an issue it is refused for good. -/
+structure RefusedFunction where
+  /-- The function, by its name in a plan. -/
+  name : String
+  /-- Why, as a user reads it. -/
+  reason : String
+  /-- The facts that show it. -/
+  ids : Option (List String) := none
+  /-- The issue of sverify's that tracks it. -/
+  issue : Option Nat := none
+  deriving Repr, DecidableEq
+
+/-- Which functions the engine runs that not every engine runs, and which it refuses. A plan with a
+function it refuses is refused on the engine. What the lowering refuses is another matter: there it has
+no entry that sverify proved, and the engine may still run the function. Python checks the names against
+sverify's functions. -/
 structure EngineFunctions where
   /-- Scalar functions and aggregates, by their name in a plan. -/
   extra : List String := []
@@ -262,8 +276,8 @@ structure EngineFunctions where
   window : List String := []
   /-- The raising checks it runs, by the start of their message. -/
   guards : List String := []
-  /-- Functions it refuses, each with the reason. -/
-  refused : List (String × String) := []
+  /-- Functions it refuses. -/
+  refused : List RefusedFunction := []
   deriving Repr, DecidableEq
 
 /-- A setting's value is a Boolean or a text of JSON. -/
@@ -275,7 +289,8 @@ instance : Lean.FromJson SettingValue where
     | .str s => .ok (.text s)
     | j => .error s!"{j.compress} is no Boolean and no text"
 
-deriving instance Lean.ToJson, Lean.FromJson for ContextFact, SettingAction, EngineSetting, EngineFunctions
+deriving instance Lean.ToJson, Lean.FromJson for ContextFact, SettingAction, EngineSetting,
+  RefusedFunction, EngineFunctions
 
 /-- The first element of the list that comes again later. -/
 private def twice? [BEq α] : List α → Option α
@@ -287,11 +302,13 @@ def EngineFunctions.problem? (f : EngineFunctions) : Option String :=
   let dup (key : String) (xs : List String) : Option String :=
     (twice? xs).map fun x => s!"functions.{key}: {x}: stated twice"
   dup "extra" f.extra <|> dup "window" f.window <|> dup "guards" f.guards <|>
-    dup "refused" (f.refused.map (·.1)) <|>
-    f.refused.findSome? fun (n, why) =>
-      if f.extra.contains n || f.window.contains n then
-        some s!"functions.refused: {n}: a function the engine runs"
-      else if why.isEmpty then some s!"functions.refused: {n}: no reason" else none
+    dup "refused" (f.refused.map (·.name)) <|>
+    f.refused.findSome? fun r =>
+      let why : Option String :=
+        if f.extra.contains r.name || f.window.contains r.name then some "a function the engine runs"
+        else if r.reason.isEmpty then some "no reason"
+        else if r.ids == some [] then some "ids names no fact; write null" else none
+      why.map (s!"functions.refused: {r.name}: " ++ ·)
 
 /-- Why the settings are wrong, by their key in a manifest, or none. -/
 def settingsProblem? (ss : List EngineSetting) : Option String :=

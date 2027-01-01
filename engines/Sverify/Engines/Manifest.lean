@@ -191,6 +191,46 @@ structure Manifest.Lift where
   ownVerdict : Bool
   deriving ToJson, FromJson, BEq
 
+/-- A scalar function of the engine's own whose value sverify doesn't model (`BlackBox.Scalar`), as the
+engine's package states it. Its types, laws and sample are written as `--black-boxes` and `--rows`
+print them. -/
+structure Manifest.BlackBoxScalar where
+  /-- The function's name in a plan: the engine's, an underscore, and the function. -/
+  name : String
+  /-- The engine's SQL for it, with `{0}`, `{1}`, … for the arguments. -/
+  sql : String
+  args : List String
+  result : String
+  strict : Bool
+  /-- `never` or `sometimes`. -/
+  raises : String
+  laws : List Json
+  sample : Json
+  /-- What shows that it is a function of its arguments. -/
+  evidence : Evidence
+  deriving ToJson, FromJson, BEq
+
+/-- An aggregate of the engine's own whose value sverify doesn't model (`BlackBox.Aggregate`). -/
+structure Manifest.BlackBoxAggregate where
+  name : String
+  sql : String
+  arg : String
+  result : String
+  raises : String
+  /-- The result without values. -/
+  empty : Json
+  laws : List Json
+  sample : Json
+  evidence : Evidence
+  deriving ToJson, FromJson, BEq
+
+/-- The engine's own functions that a plan may call as black boxes (ruling 682). No checker reads a row
+yet, so a manifest that states one is refused (`Manifest.sections`). -/
+structure Manifest.BlackBoxes where
+  scalars : List Manifest.BlackBoxScalar
+  aggregates : List Manifest.BlackBoxAggregate
+  deriving ToJson, FromJson, BEq
+
 /-- The theorems the engine's soundness rests on, by name. -/
 structure Manifest.Theorems where
   /-- `EngineEntry.soundName`. -/
@@ -213,6 +253,7 @@ structure Manifest where
   header : Manifest.Header
   lowering : Option Manifest.LoweringTable := none
   functions : EngineFunctions := {}
+  black_boxes : Option Manifest.BlackBoxes := none
   table : Option Manifest.Table := none
   /-- The engine's observation rows as its entry states them. What reruns give is added where
   they are read (`withReruns`, `Manifest.toRows`). -/
@@ -228,7 +269,7 @@ structure Manifest where
 namespace Manifest
 
 /-- The schema this checker prints and reads. A change of the format gets the next number. -/
-def schema : Nat := 1
+def schema : Nat := 2
 
 /-- The reason a function in `missing` is refused with. -/
 def missingReason (missing : List (String × List String)) (c : Functions.Ctor) : Option String := do
@@ -340,6 +381,21 @@ def LoweringTable.missing? (l : LoweringTable) (missing : List (String × List S
   let cs : List Functions.Ctor := l.un.map (fun (f, _) => .un f) ++ l.bin.map (fun (f, _) => .bin f) ++
     Family.unCalls.map Functions.Ctor.un ++ Family.binCalls.map Functions.Ctor.bin
   cs.findSome? fun c => (named c).filter fun _ => l.runs c
+
+/-- The functions that the lowering refuses and never runs, by their names in a plan. -/
+def LoweringTable.refused (l : LoweringTable) : List String :=
+  let stated : List (Functions.Ctor × Bool) :=
+    l.un.map (fun (f, x) => (.un f, x.runs)) ++ l.bin.map fun (f, x) => (.bin f, x.runs)
+  let named := stated.filterMap fun (c, runs) => (Functions.rowOf c).map fun r => (r.name, runs)
+  ((named.filter (!·.2)).map (·.1)).eraseDups.filter fun n => !named.contains (n, true)
+
+/-- The functions that the lowering refuses and `functions.refused` and `profile.missing` don't name. A
+plan that calls one isn't refused for it: the engine may run it all the same, as Polars runs `%` of
+doubles. -/
+def unrefused (m : Manifest) : List String :=
+  let missing := (m.profile.map (·.missing.map (·.1))).getD []
+  ((m.lowering.map (·.refused)).getD []).filter fun n =>
+    !(m.functions.refused.any (·.name == n) || missing.contains n)
 
 /-- The kinds of exactness decision the lowering selects. -/
 def decisions (m : Manifest) : List Decision := (m.lowering.map (·.decisions)).getD []
@@ -680,7 +736,7 @@ def decode (text : String) : Except String Manifest := do
   let version ← (h.getObjVal? "schema").mapError fun _ => "header.schema: missing"
   unless version == toJson schema do
     throw s!"header.schema: {version.compress}, and this sverify reads schema {schema}: print the manifest \
-      with a build of the sverify that loads it"
+      again with this sverify, or seal one written by hand again with `sverify manifest seal`"
   let some stated := (h.getObjValAs? String "seal").toOption
     | throw "header.seal: missing: a manifest is sealed by the build that prints it"
   let .obj hs := h | throw "header: not an object"
@@ -709,6 +765,9 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
     if let some fn := m.profile.bind fun p => l.missing? p.missing then
       throw s!"profile.missing: {fn}, which the lowering runs"
   if let some why := m.functions.problem? then throw why
+  if let some name := m.black_boxes.bind fun b => (b.scalars.map (·.name) ++ b.aggregates.map (·.name)).head? then
+    throw s!"black_boxes: {name}: this sverify reads no function of an engine's own from a manifest yet; \
+      leave the section out"
   if let some l := m.lift then
     if m.table.isNone then throw "table: missing: a manifest with lift has it too"
     if let some c := l.own.unproved.head? then

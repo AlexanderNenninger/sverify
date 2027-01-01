@@ -9034,10 +9034,36 @@
     "integer overflow: MIN % -1"
    ],
    "refused": [
-    [
-     "sverify_raise",
-     "Polars's evaluation of the date guards outgrows memory (the guard is 30 KB of nested CASEs, every copy computed: #2210)"
-    ]
+    {
+     "name": "md5",
+     "reason": "Polars has no md5 (polars-string-functions-missing)",
+     "ids": [
+      "polars-string-functions-missing"
+     ],
+     "issue": null
+    },
+    {
+     "name": "sha256",
+     "reason": "Polars has no sha256 (polars-string-functions-missing)",
+     "ids": [
+      "polars-string-functions-missing"
+     ],
+     "issue": null
+    },
+    {
+     "name": "levenshtein",
+     "reason": "Polars has no levenshtein (polars-string-functions-missing)",
+     "ids": [
+      "polars-string-functions-missing"
+     ],
+     "issue": null
+    },
+    {
+     "name": "sverify_raise",
+     "reason": "Polars's evaluation of the date guards outgrows memory (the guard is 30 KB of nested CASEs, every copy computed: #2210)",
+     "ids": null,
+     "issue": 2849
+    }
    ],
    "window": [
     "variance",
@@ -9074,10 +9100,18 @@
     "integer overflow: MIN % -1"
    ],
    "refused": [
-    [
-     "sverify_raise",
-     "Spark's SQL of the date guards exhausts its JVM's heap (a date from columns is 38 KB of nested CASEs)"
-    ]
+    {
+     "name": "sverify_raise",
+     "reason": "Spark's SQL of the date guards exhausts its JVM's heap (a date from columns is 38 KB of nested CASEs)",
+     "ids": null,
+     "issue": 2849
+    },
+    {
+     "name": "atan2",
+     "reason": "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)",
+     "ids": null,
+     "issue": null
+    }
    ],
    "window": [
     "variance",

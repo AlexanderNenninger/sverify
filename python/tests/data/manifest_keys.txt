@@ -2,6 +2,10 @@ functions
 functions.extra
 functions.guards
 functions.refused
+functions.refused.ids
+functions.refused.issue
+functions.refused.name
+functions.refused.reason
 functions.window
 header
 header.axioms
