@@ -247,7 +247,7 @@
           "file": "engines/spark/probes/skipped_operands.py"
         }
       ],
-      "notes": "45 queries as sverify writes them, each with a cast that raises beside an operand that decides the result. Polars evaluates the cast in every one, also in a later `coalesce` argument, in a column that nothing reads below a filter that drops the row, and beside a constant that decides. The exceptions are those the plan makes lazy: the operand of an `AND` or `OR` after the one that decides, and the arm of a `CASE` that no row takes."
+      "notes": "45 queries as sverify writes them, each with a cast that raises beside an operand that decides the result. Polars evaluates the cast in every one, also in a later `coalesce` argument, in a column that nothing reads, below a filter that drops the row, and beside a constant that decides. The exceptions are those the plan makes lazy: the operand of an `AND` or `OR` after the one that decides, and the arm of a `CASE` that no row takes."
     }
   ],
   "issues": [
