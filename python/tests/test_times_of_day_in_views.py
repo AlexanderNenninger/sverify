@@ -150,6 +150,7 @@ def test_a_sharded_run_gives_microseconds():
 
     shards = [_rows(TIME, ONE), _rows(TIME, LAST, None, start=2)]
     plan = sv.verify("SELECT a, s FROM t", tables={"t": {"a": "int64", "s": "time"}}).internal_plan
+    assert plan is not None
     got = run_sharded(plan, [{"t": rows} for rows in shards])
     assert got.schema.field("s").type == TIME
     assert _same(got, pa.concat_tables(shards))
