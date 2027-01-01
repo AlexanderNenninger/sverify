@@ -53,10 +53,11 @@ def test_semantics_are_the_checker_s_profiles() -> None:
     """A plan is verified under any profile of the checker but the core: the
     reference (`"portable"` to the user), DuckDB's through its lift, and each
     plugin's that has one (`EnginePlugin.profile`, #1189)."""
-    named = {"portable" if p == "reference" else p for p in _checker_profiles()}
+    of_checker = set(_checker_profiles()) - OWN_MANIFEST
+    named = {"portable" if p == "reference" else p for p in of_checker}
     assert set(semantics_names()) - OWN_MANIFEST == named - {"core"}
     with_profile = {e for e, p in _plugins.plugins().items() if p.profile is not None}
-    assert with_profile - OWN_MANIFEST == set(_checker_profiles()) - {"core", "reference"}
+    assert with_profile - OWN_MANIFEST == of_checker - {"core", "reference"}
 
 
 def test_an_engines_semantics_need_its_package(monkeypatch: pytest.MonkeyPatch) -> None:
