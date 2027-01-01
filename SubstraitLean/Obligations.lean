@@ -111,7 +111,7 @@ sum order allows every order of the additions, a sequential one among them;
 Chan's merge. -/
 def behaviourRefines : List (String × Behaviour × Behaviour × String) := [
   ("sum_order", "SEQUENTIAL", "ANY", "FloatSums: a sequential sum is one order of the additions"),
-  ("tie_pick", "FIRST_READ", "ANY_ROW", "the first row read is a row of the tie"),
+  ("tie_pick", "FIRST_READ", "ANY_ROW", "the first row read is a row of the tie; DuckDB gives its value up to the class inside a list or a struct (`agg.first` `zero_sign`, duckdb-first-last-ties)"),
   ("round_zero_sign", "IEEE", "ANY", "-0.0 is one of the zeros the portable semantics leaves open (duckdb-R15-round, polars-round)"),
   ("round_zero_sign", "POSITIVE", "ANY", "+0.0 is one of the zeros the portable semantics leaves open (spark-round)"),
   ("stat_algo", "WELFORD_CHAN", "GENERIC", "Welford with Chan's merge meets the generic properties (duckdb-var-stddev, polars-var-std-streaming)")]
@@ -220,7 +220,7 @@ option without a row would refuse every plan that reads it (`ProfileTable.within
 def EngineProfile.answersAll (e : EngineProfile) : Bool :=
   (Functions.groups.flatMap fun (g, os) => os.map fun o => (g, o, ([] : List Behaviour))).all
       (!e.table.refuses ·) &&
-    (keyReads ++ sortKeyOptions ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
+    (keyReads ++ sortKeyOptions ++ pickMemberOptions ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
       ("win.agg", "window_sum_algo", [])]).all (!e.table.refuses ·)
 
 /-- Both checks of this repository's engines, decided by the kernel at once:

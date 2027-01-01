@@ -352,6 +352,28 @@ def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
     assert all(n.startswith("note: profile.reruns: ") and "refused on mydb" in n for n in notes)
 
 
+def test_a_pick_reads_the_engines_own_statement(tmp_path: Path) -> None:
+    """A manifest from before picks read `zero_sign` states it for all groups and not for
+    `agg.first`: a pick of a list is open there, and the author is told (#6996)."""
+    stated = from_outside("duckdb", "mydb")
+    manifest = json.loads(stated)
+    reruns = manifest["profile"]["reruns"]
+    [pick] = [r for r in reruns if r[0] == "agg.first" and r[1][0] == "zero_sign"]
+    reruns.remove(pick)
+    silent = sealed(manifest)
+    done = checked(tmp_path, silent)
+    assert done.returncode == 0 and "zero_sign (agg.first)" in done.stderr
+    asked = request(
+        "SELECT g, first([x, x] ORDER BY n) AS f FROM t GROUP BY g", ensures=[sv.equivalent()]
+    )
+    codes = []
+    for text in (stated, silent):
+        [(_, report)] = under([text], asked)
+        found = report["engines"]["mydb"]["open_members"]
+        codes.append([p["code"] for p in found if p["group"] == "agg.first"])
+    assert codes[1] == ["rerun_unknown"] and codes[0] != codes[1]
+
+
 def from_outside(engine: str, name: str, **choices: str) -> str:
     """The built-in `engine`'s manifest as one for `name`, sealed again, with `choices` in its
     table. It claims no verdict for its own run."""

@@ -263,10 +263,10 @@ def choosesMember (o : String) : Bool :=
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
 /-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
-those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). `listOrderOptions`
-are in a function's group. -/
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`) and of its picks
+(`pickMemberOptions`). `listOrderOptions` are in a function's group. -/
 def planOptions : List (String × String) :=
-  relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
+  relationalReads ++ (sortKeyOptions ++ pickMemberOptions).map fun (g, o, _) => (g, o)
 
 /-- The options that choose a member of a class at which the engine states no rerun, or that it is
 open, each with the groups of functions it says so of. A route to the engine is refused there where the

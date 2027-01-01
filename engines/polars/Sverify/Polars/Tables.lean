@@ -403,6 +403,7 @@ def Profile.polars.reruns : RerunTable := [
   rerunExactOn (some "cmp") "zero_sign" ["polars-zero-order"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["polars-zero-order"],
   rerunExactOn (some "rel.sort") "zero_sign" ["polars-zero-order"],
+  rerunExactOn (some "agg.first") "zero_sign" ["polars-first-last"],
   -- Polars's own value there varies (polars-corr-2, polars-corr-degenerate-ungrouped); the
   -- run's is exact because the guard decides the case (`Polars.corr_degenerate_null`).
   (some "agg.stat", "stat_degenerate", .upTo Obs.exact,
