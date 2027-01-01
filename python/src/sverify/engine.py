@@ -1348,6 +1348,9 @@ def check_values_there(
     the `SUM` of a `BIGINT` as a `HUGEINT`, an average of decimals as a double, and a date plus
     an interval as a timestamp.
 
+    SQLite takes any value into a column of any type, so there a table's own columns are held
+    to their types too. It has no decimals: a stored one is a double with the type's digits.
+
     Raises:
         UnsupportedError: A value lies outside, or the backend has no form
             for the check.
@@ -1355,7 +1358,12 @@ def check_values_there(
     backend = ibis.get_backend(table)
     text = backend.name == "sqlite"
     schema = None if computed is None else _own_schema(backend, table)
-    typed = computed is not None and schema is None and _tells_types(backend)
+    stored = text and computed is None
+    typed = stored or (computed is not None and schema is None and _tells_types(backend))
+
+    def kinds(t: dt.DataType) -> str:
+        return "^(integer|real)$" if stored and t.is_decimal() else _kinds(t, text)
+
     own = {} if schema is None else dict(schema.items())
     # Each value with its type in the proof, and the engine's own where its schema tells that.
     todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType, dt.DataType | None]]]] = [
@@ -1385,21 +1393,23 @@ def check_values_there(
                     theirs = theirs and theirs.value_type  # type: ignore[attr-defined]
                     todo.append((items, [(f"{name}[]", items.x, of, theirs)]))
                 continue
-            what = _ranged_type(t, computed is not None)
+            what = _ranged_type(t, computed is not None or stored)
             if computed is not None and not typed and theirs is None:
                 raise UnsupportedError(
                     f"{name} is computed and has the type {t} in the proof, and {backend.name} "
                     f"can't state which type it computes. {_ELSEWHERE}"
                 )
-            if what is None and not (typed and _kinds(t, text)):
+            if what is None and not (typed and kinds(t)):
                 continue
             i = len(asked)
-            if typed and _kinds(t, text):
+            if typed and kinds(t):
                 kind = x.typeof()
                 measures[f"k{i}"] = kind.min(where=x.notnull())
                 measures[f"l{i}"] = kind.max(where=x.notnull())
             if what is not None:
-                if what == "numbers":
+                if what == "numbers" and stored and t.is_decimal():
+                    bad, shown = _outside_digits(x, t)
+                elif what == "numbers":
                     # DuckDB's names give the scale, and SQLite has no decimals.
                     bad, shown = _outside_type(x, t, named=backend.name in ("duckdb", "sqlite"))
                 else:
@@ -1423,10 +1433,14 @@ def check_values_there(
         for i, (name, what, kind) in enumerate(asked):
             for k in (f"k{i}", f"l{i}"):
                 called = found[k][0].as_py() if k in measures else None
-                if called and not re.search(_kinds(kind, text), called, re.IGNORECASE):
+                if called and not re.search(kinds(kind), called, re.IGNORECASE):
+                    if stored:
+                        raise _stored_error(name, kind, f"values that SQLite keeps as {called}")
                     raise _kind_error(name, kind, called, backend.name)
             if what is not None and (count := found[f"n{i}"][0].as_py()):
                 example = found[f"x{i}"][0].as_py()
+                if what == "numbers" and stored:
+                    raise _stored_error(name, kind, f"{count} values outside it, e.g. {example}")
                 if what == "numbers":
                     raise UnsupportedError(
                         f"{name} is computed and has the type {kind} in the proof, and "
@@ -1465,6 +1479,14 @@ def _kind_error(name: str, t: dt.DataType, theirs: str, engine: str) -> Unsuppor
     return UnsupportedError(
         f"{name} is computed and has the type {t} in the proof, and {engine} computes it as "
         f"{theirs}. {_cast(t, theirs)}{_ELSEWHERE}"
+    )
+
+
+def _stored_error(name: str, t: dt.DataType, held: str) -> UnsupportedError:
+    """A column of a SQLite table that holds something else than its type `t`."""
+    return UnsupportedError(
+        f"{name} has the type {t} and holds {held}: SQLite doesn't hold a column to its type. "
+        "Filter these rows out, or declare the column with a type that has them"
     )
 
 
@@ -1576,6 +1598,16 @@ def _outside_type(x: Any, t: dt.DataType, *, named: bool) -> tuple[Any, Any]:
     digits = shown.replace("-", "").re_replace(r"\..*$", "").length()
     outside = (size > limit) | ibis.ifelse(size == limit, digits > whole, False)
     return outside | finer, x.cast("float64").cast("string")
+
+
+def _outside_digits(x: Any, t: dt.DataType) -> tuple[Any, Any]:
+    """Whether the number `x` that SQLite keeps, an integer or a double, has more digits than
+    the decimal type `t`, before the point or after it, and `x` as text."""
+    d = x.cast("float64")
+    limit = float(10 ** (t.precision - t.scale))  # type: ignore[attr-defined]
+    # A double from 2^53 on is whole, and Ibis rounds through an INTEGER of 64 bits.
+    finer = ibis.ifelse(d.abs() < 2.0**53, d.round(t.scale) != d, False)  # type: ignore[attr-defined]
+    return (d.abs() >= limit) | finer, x.cast("string")
 
 
 def _field(i: int) -> Any:

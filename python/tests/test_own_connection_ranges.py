@@ -172,6 +172,58 @@ def test_sqlite_compares_dates_as_text(x, y, refusal):
             keep(con.table("t"))
 
 
+STORED = [
+    ("SMALLINT", "32767", None),
+    ("SMALLINT", "99999", "s has the type int16 and holds 1 values outside it, e.g. 99999"),
+    ("SMALLINT", "-32769", "holds 1 values outside"),
+    ("SMALLINT", "1.5", "holds values that SQLite keeps as real"),
+    ("SMALLINT", "'abc'", "holds values that SQLite keeps as text"),
+    ("BIGINT", "9223372036854775807", None),
+    ("BIGINT", "9223372036854775808", "keeps as real"),
+    ("DECIMAL(4, 2)", "99.99", None),
+    ("DECIMAL(4, 2)", "-0.07", None),
+    ("DECIMAL(4, 2)", "5", None),
+    ("DECIMAL(4, 2)", "100", "outside it, e.g. 100"),
+    ("DECIMAL(4, 2)", "123456.789", "outside it, e.g. 123456.789"),
+    ("DECIMAL(4, 2)", "0.001", "outside it, e.g. 0.001"),
+    ("DECIMAL(4, 2)", "0.00001", "outside"),
+    ("DECIMAL(4, 2)", "9e999", "outside"),
+    ("DECIMAL(4, 2)", "'abc'", "keeps as text"),
+    ("DECIMAL(38, 0)", "99999999999999999999999999999999999", None),
+    ("DECIMAL(38, 0)", "1e38", "outside"),
+    ("DECIMAL(38, 0)", "1.5", "outside"),
+    ("DOUBLE", "1e300", None),
+    ("DOUBLE", "'abc'", "keeps as text"),
+    ("VARCHAR", "'abc'", None),
+    ("VARCHAR", "x'00ff'", "keeps as blob"),
+    ("BOOLEAN", "1", None),
+    ("BOOLEAN", "'yes'", "keeps as text"),
+    ("DATE", "'2024-01-01'", None),
+    ("DATE", "19723", "keeps as integer"),
+]
+
+
+@pytest.mark.parametrize(("type_", "value", "refusal"), STORED)
+def test_sqlite_holds_no_column_to_its_type(type_, value, refusal):
+    """`s <= 32767` was proved of a SMALLINT, and the result held 99999."""
+    con = ibis.sqlite.connect()
+    con.raw_sql(f"CREATE TABLE t (id INTEGER, s {type_}, unused SMALLINT)")
+    con.raw_sql(f"INSERT INTO t VALUES (1, {value}, 99999), (2, NULL, NULL)")
+
+    @sv.transform()
+    def keep(t):
+        return t.select("id", "s")
+
+    if refusal is None:
+        keep(con.table("t"))
+        return
+    with pytest.raises(UnsupportedError, match=refusal):
+        keep(con.table("t"))
+    # The table under a query is held to its types too.
+    with pytest.raises(UnsupportedError, match=refusal):
+        keep(con.table("t").filter(ibis._.id > 0))
+
+
 def numbers():
     con = ibis.duckdb.connect()
     con.raw_sql("CREATE TABLE n AS SELECT 1::BIGINT AS id, 9223372036854775807::BIGINT AS x")
