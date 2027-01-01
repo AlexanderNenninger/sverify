@@ -358,7 +358,7 @@ def paddedValues (n : Nat) (rows : Relation) (k : Nat) : Rel :=
   .emit (.values (n + k) (rows.map (· ++ List.replicate k .null))) (List.range n)
 
 /-- The padded table is the table. -/
-theorem eval_paddedValues [Boxes] (cat : Catalog) (I : Impl) (n k : Nat) (rows : Relation)
+theorem eval_paddedValues [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (rows : Relation)
     (h : ∀ row ∈ rows, row.length = n) :
     (paddedValues n rows k).eval cat I = (Rel.values n rows).eval cat I := by
   simp only [paddedValues, Rel.eval, List.map_map]
@@ -378,11 +378,11 @@ def valuesApart (tables : Tables) (n : Nat) (rows : Relation) (schema : Json) :
   let padded (k : Nat) : Rel × String × Nat × Json :=
     if k == 0 then (.values n rows, valuesKey n rows, n, schema) else
     let rows' := rows.map (· ++ List.replicate k .null)
-    let null := Json.mkObj [("i64", Json.mkObj [("nullability", "NULLABILITY_NULLABLE")])]
+    let pad := Json.mkObj [("i64", Json.mkObj [("nullability", "NULLABILITY_NULLABLE")])]
     (paddedValues n rows k, valuesKey (n + k) rows', n + k, Json.mkObj [
       ("names", Json.arr (names schema ++ (List.range k).toArray.map fun i => Json.str s!"$null{i}")),
       ("struct", Json.mkObj [("nullability", "NULLABILITY_REQUIRED"),
-        ("types", Json.arr (columnTypes schema ++ List.replicate k null).toArray)])])
+        ("types", Json.arr (columnTypes schema ++ List.replicate k pad).toArray)])])
   let free (k : Nat) : Bool :=
     let (_, key, _, schema) := padded k
     (tables.lookup key).all fun (_, was) => typesOf was == typesOf schema
