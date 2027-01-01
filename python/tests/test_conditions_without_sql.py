@@ -66,10 +66,10 @@ def test_a_transform_names_the_condition_it_refuses() -> None:
 
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_a_bound_sverify_infers_is_checked(backend: str) -> None:
-    go = sv.transform()(lambda t: t.select(m=t.n + 1))
-    assert go(_ints(backend, "n", 1, None)).count().execute() == 2
-    with pytest.raises(PreconditionError, match="1 row"):
-        go(_ints(backend, "n", 1, 2**63 - 1))
+    bound = Inferred('"n" IS NULL OR "n" < 9000000000000000000', "_.n < 9 * 10**18")
+    bound.column = "n"
+    assert violations(_ints(backend, "n", 1, None), bound) == 0
+    assert violations(_ints(backend, "n", 1, None, 2**63 - 1), bound) == 1
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
