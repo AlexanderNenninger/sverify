@@ -4276,7 +4276,7 @@ class ContractedTransform:
         planned = report is not None and names_time(report._checked_request(), schemas)
         if column is None and not computed and not planned:
             return
-        for backend in {id(b): b for b in map(ibis.get_backend, tables)}.values():
+        for backend in _backends(tables):
             if keeps_times_as_text(backend):
                 what = f"reads {column}" if column else "computes or names one"
                 raise _Unsupported(
@@ -4290,8 +4290,7 @@ class ContractedTransform:
         """Refuse a count of days in `body` that a backend of the caller's, whose tables `values`
         read, computes differently (`refuse_day_counts`)."""
         if ways := _counts_days(body):
-            backends = {id(b): b for v in values for b in map(ibis.get_backend, _callers_tables(v))}
-            for backend in backends.values():
+            for backend in _backends([t for v in values for t in _callers_tables(v)]):
                 refuse_day_counts(self.name, backend, ways)
 
     def _check_ranges(
@@ -4960,6 +4959,11 @@ def _mentioning(
     kept = op.replace(_drop_as_select).to_expr()
     names = {n.casefold() for n in _mentioned_names(kept, requires, ensures)}
     return lambda column: EVERYTHING in names or column.casefold() in names
+
+
+def _backends(tables: Iterable[ir.Table]) -> list[Any]:
+    """The Ibis backends that hold `tables`, each once."""
+    return list({id(b): b for b in map(ibis.get_backend, tables)}.values())
 
 
 def _callers_tables(expr: ir.Table) -> list[ir.Table]:
