@@ -400,7 +400,7 @@ def test_a_memtables_struct_in_a_table_of_an_older_sverify(
     deltalake = pytest.importorskip("deltalake")
     import polars as pl
 
-    from sverify.errors import ResumeRefused
+    from sverify.incremental import ResumeRefused
     from sverify_polars import engine, expr
 
     write, read = stored
