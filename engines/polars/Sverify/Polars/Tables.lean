@@ -128,6 +128,7 @@ def Profile.polars.table : ProfileTable where
     -- A list aggregate keeps a NULL too (polars-collect-empty, ruling 330).
     (some "agg.list", "agg_nulls", .oneOf ["KEEP"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
+    (none, "zero_start", .oneOf ["LEFT_OF_BEGINNING"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (some "str.sub", "string_positions", .oneOf ["ZERO_BASED_CHARS"]),
     -- `str.find` counts characters from 0 (polars-strpos-2), which the lowering never calls.
@@ -353,6 +354,10 @@ def Profile.polars.obs : ObsTable := [
   (some "agg.stat", "float_overflow", (ObsRow.native ["polars-nonfinite-aggregates"]).proved
     "Polars.agg_makes_infinite"),
   (none, "negative_start", (ObsRow.native ["polars-substring"]).proved "Lowering.polars_exact"),
+  -- The slice has no position left of its first: the lowering cuts the length instead.
+  (none, "zero_start", (ObsRow.shimmed "substring from the slice"
+      "substring positions rewritten as the portable semantics reads them"
+    ["polars-substring"]).proved "Polars.substrWrap_agree"),
   -- The written slice raises for an offset outside the range before it reads one.
   (none, "substring_range", (ObsRow.shimmed "substring from the slice"
       "substring positions rewritten as the portable semantics reads them"
