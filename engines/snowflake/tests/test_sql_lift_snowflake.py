@@ -1157,20 +1157,16 @@ def test_a_quotient_is_null_only_where_an_operand_is(divisor: str) -> None:
     assert not proved("k is not null", "k >= 1")
 
     plan = json.dumps(lift_snowflake(query, tables, "portable").plan)
-    schema = ibis.schema(types).to_pyarrow()
     for ks, want in {
         (2, 4): [D(3), D("1.5")], (2, None): [D(3), None], (): [], (2, 0): None, (None, 0): None,
     }.items():  # fmt: skip
-        rows = [(D(6), None if k is None else D(k)) for k in ks]
-        columns = (
-            [pa.array(c, f.type) for c, f in zip(zip(*rows, strict=True), schema, strict=True)]
-            if rows
-            else None
-        )
-        table = pa.table(columns, schema=schema) if columns else schema.empty_table()
+        rows = [{"a": D(6), "k": None if k is None else D(k)} for k in ks]
+        table = pa.Table.from_pylist(rows, ibis.schema(types).to_pyarrow())
         con = sv.connect(engine="duckdb")
         con.put("t", table)
-        given_rows = json.dumps(with_tables(json.loads(plan), {"t": rows}))
+        given_rows = json.dumps(
+            with_tables(json.loads(plan), {"t": [(r["a"], r["k"]) for r in rows]})
+        )
         if want is None:
             with pytest.raises(LeanRaised, match="ivi"):
                 lean_values(given_rows)
