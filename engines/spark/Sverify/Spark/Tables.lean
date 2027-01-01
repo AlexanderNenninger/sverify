@@ -356,6 +356,7 @@ def Profile.spark.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["spark-zero-order"],
   rerunExactOn (some "rel.keys") "zero_sign" ["spark-float-keys", "spark-zero-order"],
   rerunExactOn (some "rel.sort") "zero_sign" ["spark-zero-order"],
+  rerunExactOn (some "agg.first") "zero_sign" ["spark-first-last"],
   rerunExactOn (some "time.arith") "date_range" ["spark-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["spark-time-type"],
   rerunExactOn (some "agg.var") "distribution" ["spark-var-stddev"],

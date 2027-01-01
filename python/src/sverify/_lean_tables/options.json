@@ -16699,6 +16699,9 @@
   }
  },
  "relations": {
+  "agg.first": [
+   "zero_sign"
+  ],
   "rel.keys": [
    "nan_equality",
    "zero_sign"

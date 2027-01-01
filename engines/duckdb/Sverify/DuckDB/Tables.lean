@@ -368,6 +368,8 @@ def Profile.duckdb.obs : ObsTable := [
 (ruling 291): each a function of each row's values, or a fixed choice, as its fact pins. -/
 def Profile.duckdb.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["duckdb-minmax-zero-sign"],
+  -- `first` and `last` of a list or a struct give the canonical value (`Epsilon.pickReads`).
+  rerunOneZeroOn (some "agg.first") "zero_sign" ["duckdb-first-last-ties"],
   rerunOneZeroOn (some "rel.keys") "zero_sign" ["duckdb-minmax-zero-sign"],
   rerunExactOn (some "rel.sort") "zero_sign" ["duckdb-R14"],
   rerunExactOn (some "time.arith") "date_range" ["duckdb-date-range"],
