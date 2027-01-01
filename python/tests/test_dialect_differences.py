@@ -82,7 +82,7 @@ def test_the_where_of_each_plan_is_named(monkeypatch: pytest.MonkeyPatch) -> Non
 
     def stub(schemas, query, semantics):
         text, _ = real(schemas, query, semantics)
-        return text, (difference("corr_degenerate", "function corr", "corr(x, y)"),)
+        return text, (difference("corr_degenerate", "function corr", str(query)),)
 
     monkeypatch.setattr(contracts, "plan_and_differences", stub)
     r = sv.verify(
@@ -321,6 +321,26 @@ def test_a_sql_condition_on_an_ibis_transformation_is_listed() -> None:
     r = sv.verify(t.select("l", "m"), ensures=["l < m"], counterexamples=0)
     assert [(d.key, d.where) for d in r.dialect_differences] == [
         ("list_null_order", "the ensures condition l < m")
+    ]
+
+
+@pytest.mark.parametrize("as_step", [False, True], ids=["text", "step"])
+def test_a_querys_difference_is_listed_once_beside_its_conditions(as_step: bool) -> None:
+    """The plan of an `ensures` condition holds the whole query."""
+    sql = "SELECT l, m, l < m AS v FROM t"
+    query = sv.sql(sql, tables=TABLES) if as_step else sql
+    own = "l > m"
+    report = sv.verify(
+        query,
+        tables=TABLES,
+        requires={"t": ["l < m"]},
+        ensures=["v IS NULL OR v", lambda t: t.v.notnull() | t.v.isnull(), own],
+        counterexamples=0,
+    )
+    assert [(d.sql, d.where) for d in report.dialect_differences] == [
+        ("t.l < t.m", "the query"),
+        ("t.l < t.m", "the requires condition l < m"),
+        ("t.l > t.m", f"the ensures condition {own}"),
     ]
 
 
