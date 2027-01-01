@@ -174,7 +174,7 @@ def ordering(b: Builder, name: str, x: Json, y: Json) -> Json:
     and NULL when either side is NULL: `(t AND NOT n) OR (n AND NULL)`, with
     `t` the two-valued comparison and `n` the test `x IS NULL OR y IS NULL`.
     The NULL is a literal, so it does not depend on the consumer's own `lt`,
-    and no negation sits outside `t`. (`CASE WHEN n THEN NULL ELSE t END` is
+    and no negation is outside `t`. (`CASE WHEN n THEN NULL ELSE t END` is
     the same but makes Polars' optimiser use gigabytes on 64 rows.)"""
     if name == "lt":
         t = _less(b, x, y)

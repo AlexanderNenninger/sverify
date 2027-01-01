@@ -680,7 +680,7 @@ def _has_type(op: Any) -> bool:
 def untyped(op: Any) -> Any:
     """The decimal that `exact` doesn't know the type of, among those that decide the type of
     `op`, followed as `exact` follows them; None without one. A condition decides none, and a
-    cast states its type, whatever it stands on."""
+    cast states its type, whatever its operand is."""
     todo, seen = [op], set()
     while todo:
         op = todo.pop()
