@@ -112,7 +112,12 @@ def test_a_key_is_checked_on_every_backend(backend, name):
     def made(*values):
         con = getattr(ibis, backend).connect()
         rows = pa.table({name: pa.array(values, pa.int64())})
-        return con.create_table("t", rows)
+        if backend == "polars":
+            return con.create_table("t", rows)
+        # Given the rows, Ibis drops a view without a name there, which fails.
+        con.create_table("t", schema=ibis.schema({name: "int64"}))
+        con.insert("t", rows)
+        return con.table("t")
 
     takes = sv.transform(requires=[sv.key(name)])(lambda t: t.select(name))
     assert takes(made(1, 2)).count().execute() == 2
