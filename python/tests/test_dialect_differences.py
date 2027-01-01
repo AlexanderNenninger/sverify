@@ -338,9 +338,9 @@ def test_a_querys_difference_is_listed_once_beside_its_conditions(as_step: bool)
         counterexamples=0,
     )
     assert [(d.sql, d.where) for d in report.dialect_differences] == [
-        ("t.l < t.m", "the query"),
         ("t.l < t.m", "the requires condition l < m"),
         ("t.l > t.m", f"the ensures condition {own}"),
+        ("t.l < t.m", "the query"),
     ]
 
 
