@@ -143,3 +143,13 @@ def test_a_nested_type_keeps_all_but_the_unit(of):
     assert times_in_micros(of(pa.time64("ns"))) == of(TIME)
     for t in (TIME, pa.int64(), pa.time32("ms"), pa.timestamp("ns")):
         assert times_in_micros(of(t)) == of(t)
+
+
+def test_a_sharded_run_gives_microseconds():
+    from sverify.engines import run_sharded
+
+    shards = [_rows(TIME, ONE), _rows(TIME, LAST, None, start=2)]
+    plan = sv.verify("SELECT a, s FROM t", tables={"t": {"a": "int64", "s": "time"}}).internal_plan
+    got = run_sharded(plan, [{"t": rows} for rows in shards])
+    assert got.schema.field("s").type == TIME
+    assert _same(got, pa.concat_tables(shards))

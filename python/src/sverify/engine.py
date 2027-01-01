@@ -1245,7 +1245,7 @@ def run_guard_free(
     plan_json = writer_plan(plan_json, plugin)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
-    return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+    return modelled(run(plan_json, tables, guard_free=True, finite=finite, **extra))
 
 
 def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
