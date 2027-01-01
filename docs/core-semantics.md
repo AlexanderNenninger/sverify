@@ -150,6 +150,10 @@ reference, a black box's value is any value that keeps its row's laws. The
 catalogue's evaluator is one such value. That an engine's function keeps the
 laws is a fact of that engine, with evidence in its package.
 
+The checker gives no value for a call that Lean can't evaluate: it refuses to
+print rows, and a row without an evaluator is always refused so. A row can't
+have the name of a function that sverify knows (`Parse.knowsName`).
+
 A report and its routes use these terms:
 
 - A profile's raise set is where the profile may raise. The reference's
