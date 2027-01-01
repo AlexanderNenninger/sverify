@@ -357,15 +357,34 @@ def schemaKinds (schema : Json) : List Kind := (columnTypes schema).map typeKind
 def paddedValues (n : Nat) (rows : Relation) (k : Nat) : Rel :=
   .emit (.values (n + k) (rows.map (· ++ List.replicate k .null))) (List.range n)
 
-/-- The padded table is the table. -/
-theorem eval_paddedValues [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (rows : Relation)
-    (h : ∀ row ∈ rows, row.length = n) :
-    (paddedValues n rows k).eval cat I = (Rel.values n rows).eval cat I := by
-  simp only [paddedValues, Rel.eval, List.map_map]
+/-- Padding is undone by projecting it away. -/
+theorem map_padded {n k : Nat} {rows : Relation} (h : ∀ row ∈ rows, row.length = n) :
+    (rows.map (· ++ List.replicate k .null)).map (fun row => (List.range n).map (row.getD · .null)) =
+      rows := by
+  rw [List.map_map]
   refine (List.map_congr_left fun row hr => ?_).trans (List.map_id rows)
   refine List.ext_getElem (by simp [h row hr]) fun i hi _ => ?_
   have hi : i < row.length := by simpa [h row hr] using hi
   simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi, List.getElem?_eq_getElem hi]
+
+/-- The padded table is the table. -/
+theorem eval_paddedValues [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (rows : Relation)
+    (h : ∀ row ∈ rows, row.length = n) :
+    (paddedValues n rows k).eval cat I = (Rel.values n rows).eval cat I := by
+  simp only [paddedValues, Rel.eval]
+  exact map_padded h
+
+/-- The padded table has the results that the table has, under every profile. -/
+theorem allowedP_paddedValues [Boxes.Ambient] (t : ProfileTable) (cat : Catalog) (n k : Nat)
+    (rows out : Relation) (h : ∀ row ∈ rows, row.length = n) :
+    (paddedValues n rows k).AllowedP t cat out ↔ (Rel.values n rows).AllowedP t cat out := by
+  refine exists_congr fun I => and_congr_right fun _ => ?_
+  simp only [paddedValues, Rel.AllowedI]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    exact (hi.map _).trans (.of_eq (map_padded h))
+  · intro ho
+    exact ⟨_, ho.map _, (map_padded fun row hr => h row (ho.mem_iff.mp hr)).symm⟩
 
 /-- A virtual table as the plan holds it, with its entry in `Tables`: key, column count and
 schema. `Rel.values` has no types, and its entry is found by its rows, so a second table with the
