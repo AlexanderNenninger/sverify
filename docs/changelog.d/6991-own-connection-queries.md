@@ -1,0 +1,3 @@
+### Off DuckDB, a query that you pass to a transform is checked on the data
+
+On your own Ibis connection to another database than DuckDB, a transform's `requires` was proved from the query that you passed to it. SQLite gives `NULL` for `4 / n` with `n = 0`, for the day after 9999-12-31 and for some other operations, where the proof has an error, infinity or NaN. So `~t.g` was `proved` of `g=(4 / t.n).isnull()`, and the transform returned a row with a true `g` ([#6991](https://github.com/AlexanderNenninger/sverify/issues/6991)). Now nothing is proved from such a query, or from another transform's result on that connection. Each condition in `requires` is checked on the rows that the database computes, as it is for a table. On DuckDB nothing changes.

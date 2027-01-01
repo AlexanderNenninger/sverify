@@ -1,0 +1,3 @@
+### Off DuckDB, state in `requires` what a query guarantees
+
+On your own Ibis connection to another database than DuckDB, sverify no longer proves anything from a query, or another transform's result, that you pass to a transform ([#6991](https://github.com/AlexanderNenninger/sverify/issues/6991)). Its columns may hold `NULL`, and the transform checks `requires` on its rows. A postcondition that relied on the query, such as `t.z.notnull()` after a filter on `z`, is `unproved` until you add it to `requires`. A condition there that the data breaks raises `PreconditionError`, and no longer a `CompositionError`. With `check_requires=False` the conditions are assumed.
