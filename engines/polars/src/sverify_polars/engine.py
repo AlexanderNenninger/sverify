@@ -298,7 +298,9 @@ def cell(lit: dict, t: Any, where: str) -> Any:
     if kind in ("list", "emptyList") and isinstance(t, pl.List):
         return [cell(e, t.inner, where) for e in v] if kind == "list" else []
     value, have = literal(lit)
-    if unify(t, have, where) != t:
+    # The producer writes a decimal with 38 digits; Polars raises on one too long for `t`.
+    wide = is_decimal(t) and is_decimal(have) and t.scale == have.scale
+    if have != t and not wide:
         raise Unsupported(f"{where} of {t} and {have}")
     return value
 
