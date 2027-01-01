@@ -1,0 +1,13 @@
+{
+  "id": "F681",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6724: the SQL writer may compute an operand of an arm of a `CASE` or a `COALESCE` once, in a column of the layer below that is the same `CASE` cut down to the arm, on a dialect whose engine passes the tests. A filter's later conditions and a join's condition stay as they are.",
+  "issues": [
+    6724
+  ],
+  "source": "fable-ruling-681-6724-the-sql-writer-may-bind-an-operand-of-a-case-arm-under-the-arms-own-case-and-conjuncts-and-joins-stay.md",
+  "note": "Applies F519, F537 and F573; amends none. The column's path is never written with AND, OR or NOT over the conditions, since DuckDB evaluates AND as a value on every row. The reference has no left-to-right AND, and the engines differ on a NULL left side. Amendment B: the written SQL may raise where main's gave NULL if the reference raises on that row, as in Spark's `k + abs(CAST(x + 1.0 AS BIGINT))` for a NULL `k`; another value, or a raise where the reference has none, goes back to the architect."
+}

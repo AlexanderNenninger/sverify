@@ -1,8 +1,10 @@
 """The written SQL of nested functions grows by a constant for each level (#6723)."""
 
+import dataclasses
 import itertools
 import json
 import math
+from typing import Any
 
 import duckdb
 import ibis
@@ -27,15 +29,31 @@ FUNCTIONS = {
     "greatest": lambda e: ibis.greatest(e, T.x),
     "integer and back": lambda e: e.cast("int64").cast("float64"),
 }
+
+
+def case(*arms: Any, else_: Any) -> Any:
+    return ibis.cases(*arms, else_=else_)
+
+
 PLACES = {
     "projection": lambda e: T.select(q=e),
     "filter": lambda e: T.filter(e > 0.5),
     "aggregate": lambda e: T.group_by("k").agg(q=e.max()),
+    # In an arm, the operand is computed below under the arm's conditions (#6724, F681).
+    "then": lambda e: T.select(q=case((T.k > 0, e), else_=0.0)),
+    "else": lambda e: T.select(q=case((T.k > 0, 0.0), else_=e)),
+    "case in case": lambda e: T.select(
+        q=case((T.k > 0, case((T.x > 1.0, e), else_=1.0)), else_=0.0)
+    ),
+    "coalesce": lambda e: T.select(q=ibis.coalesce(T.k.cast("float64"), T.x, e)),
+    "filter on a case": lambda e: T.filter(case((T.k > 0, e), else_=0.0) > 0.5),
 }
 
 
 def sql_of(t: ibis.Table, dialect=DUCKDB) -> str:
-    return to_sql(json.loads(to_substrait_json(t)), dialect)
+    # The checker's plan for an engine names the logical functions Substrait's way.
+    plan = to_substrait_json(t).replace("sverify_and", "and")
+    return to_sql(json.loads(plan), dialect)
 
 
 def nested(f, depth: int):
@@ -62,10 +80,13 @@ def test_one_function_of_a_column_needs_no_layer(dialect):
         assert sql_of(T.select(q=f(T.x)), dialect).count("SELECT") == plain
 
 
-def run(t: ibis.Table, rows: list[tuple]) -> list[tuple]:
+def run(t: ibis.Table, rows: list[tuple], *settings: str) -> list[tuple]:
     con = duckdb.connect()
+    for setting in settings:
+        con.execute(setting)
     con.execute("CREATE TABLE t (x DOUBLE, k BIGINT)")
-    con.executemany("INSERT INTO t VALUES (?, ?)", rows)
+    for row in rows:
+        con.execute("INSERT INTO t VALUES (?, ?)", row)
     return con.execute(sql_of(t)).fetchall()
 
 
@@ -105,7 +126,7 @@ DEEP = (T.x.log10() + 1.0).log10()
 @pytest.mark.parametrize(
     "t",
     [
-        T.select(q=ibis.cases((T.k > 0, (DEEP + 1.0).log10()), else_=0.0)),
+        T.select(q=case((T.k > 0, (DEEP + 1.0).log10()), else_=0.0)),
         T.select(q=ibis.coalesce(T.k.cast("float64"), (DEEP + 1.0).log10())),
         T.group_by("k").agg(q=(DEEP + 1.0).log10().max(where=T.k > 0)),
     ],
@@ -219,3 +240,61 @@ def test_chains_give_the_same_rows_as_their_steps():
         (2, "0BC", "aBcdef", "2024-03-01 00:00:00"),
         (2, "000", "none", "1970-01-01 00:00:01"),
     ]
+
+
+HIGH = (DEEP + 1.0).log10()
+"""Two levels over `x`, of which the writer binds both."""
+K = T.k.cast("float64")
+IN_ARMS = {
+    "then": (T.select(q=case((T.k > 0, HIGH), else_=0.0)), 1),
+    "else": (T.select(q=case((T.k <= 0, 0.0), else_=HIGH)), 1),
+    "case in case": (
+        T.select(q=case((T.k > 0, case((T.k > 1, HIGH), else_=1.0)), else_=0.0)),
+        2,
+    ),
+    "coalesce of three": (T.select(q=ibis.coalesce(K, K + 1.0, HIGH)), None),
+    "two arms": (T.select(q=case((T.k == 1, HIGH), (T.k == 2, HIGH - 1.0), else_=0.0)), 1),
+    "condition with AND": (
+        T.select(q=case(((T.k > 0) & (T.x.log10() > 0), HIGH), else_=0.0)),
+        1,
+    ),
+    "aggregate": (T.agg(q=case((T.k > 0, HIGH), else_=0.0).sum()), 1),
+    "filter": (T.filter(case((T.k > 0, HIGH), else_=9.0) > -9.0).select("k"), 1),
+}
+
+
+@pytest.mark.parametrize("settings", [(), ("PRAGMA disable_optimizer",)], ids=["", "plain"])
+@pytest.mark.parametrize("name", IN_ARMS)
+def test_an_operand_of_an_arm_is_computed_only_on_its_rows(name, settings):
+    t, k = IN_ARMS[name]
+    assert ' AS "b0"' in sql_of(t)
+    # `x` raises on the rows that don't take the arm.
+    others: list[tuple[float, int | None]] = [(-1.0, 0), (0.0, -1)]
+    if k is not None and name != "else":
+        others.append((-1.0, None))
+    assert len(run(t, [*others, (1e10, k)], *settings)) in (1, len(others) + 1)
+    run(t, others, *settings)
+    run(t, [], *settings)
+    # The arm's own rows still raise.
+    with pytest.raises(duckdb.Error, match="domain"):
+        run(t, [(-1.0, k)], *settings)
+
+
+class NoArms(type(DUCKDB)):
+    binds_in_arms = False
+
+
+NO_ARMS = NoArms(**{f.name: getattr(DUCKDB, f.name) for f in dataclasses.fields(DUCKDB)})
+
+
+def test_a_dialect_that_does_not_say_so_binds_nothing_in_an_arm():
+    t, _ = IN_ARMS["then"]
+    assert ' AS "b' in sql_of(t)
+    assert ' AS "b' not in sql_of(t, NO_ARMS)
+
+
+@pytest.mark.parametrize("n", [1, 10, 80])
+def test_a_case_of_many_arms_is_never_longer_for_its_columns(n):
+    # A column repeats the conditions before its arm, so only operands longer than those get one.
+    t = T.select(q=case(*[(T.k == i, T.x * i + 1.0) for i in range(n)], else_=0.0))
+    assert len(sql_of(t)) < len(sql_of(t, NO_ARMS))

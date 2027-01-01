@@ -31,7 +31,7 @@ def dialect_of(dialect: Any) -> Dialect:
     if isinstance(dialect, Dialect):
         return dialect
     if dialect is None:
-        return _engines.sql_dialect()()
+        return _engines.sql_dialect()
     from sverify import _plugins
 
     p = _plugins.find(dialect) if isinstance(dialect, str) else None

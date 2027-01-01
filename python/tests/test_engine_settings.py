@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import replace
 
 import pyarrow as pa
 import pytest
@@ -15,7 +16,7 @@ from ibis import _
 import sverify as sv
 from _repo import ROOT, needs_repo
 from sverify import _engine_settings, _plugins, routes
-from sverify.errors import EngineSettingsError, EngineSettingsWarning
+from sverify.errors import EngineSettingsError, EngineSettingsWarning, PluginConflictError
 from sverify_duckdb import database
 
 
@@ -231,6 +232,69 @@ def test_polars_engine_affinity(con, affinity) -> None:
         report.run(con, "polars", route="auto")
     # DuckDB does not read Polars's settings.
     report.run(con, "duckdb", route="auto")
+
+
+@pytest.fixture
+def reads(monkeypatch) -> Callable[..., None]:
+    """DuckDB with another reader of its settings, as an engine from outside may bring. The
+    registry is read-only, and a second installed record of the engine a conflict."""
+
+    def install(read_settings) -> None:
+        duckdb = _plugins.plugins()["duckdb"]
+        assert duckdb.runner is not None
+        runner = replace(duckdb.runner, read_settings=read_settings)
+        changed = replace(duckdb, runner=runner)
+        looked_up = _plugins.plugins
+        found = {**looked_up(), "duckdb": changed}
+        monkeypatch.setattr(_plugins, "plugins", lambda: found)
+
+    return install
+
+
+def test_a_setting_nobody_read_refuses(reads, duckdb_global) -> None:
+    """Ruling 687, the review's case: the reader answers nothing, and under `nocase` both
+    rows came back for a proved plan that keeps one."""
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"s": ["a", "A"]}))
+    t = con.table("t")
+    report = sv.verify(t.filter(t.s == "a"))
+    duckdb_global("default_collation", "'nocase'")
+    reads(lambda names, session: {})
+    with pytest.raises(
+        EngineSettingsError,
+        match="reported no value for the setting default_collation.*install a release of",
+    ):
+        report.run(con, "duckdb")
+
+
+@pytest.mark.parametrize(
+    ("name", "refuses"),
+    [
+        ("default_collation", True),
+        ("preserve_insertion_order", False),  # a setting that only warns
+        ("default_null_order", False),  # the plan states its NULLS LAST
+    ],
+)
+def test_one_setting_left_out(con, reads, name: str, refuses: bool) -> None:
+    runner = _plugins.plugins()["duckdb"].runner
+    assert runner is not None and (read := runner.read_settings) is not None
+    reads(lambda names, session: read([n for n in names if n != name], session))
+    t = con.table("t")
+    report = sv.verify(t.order_by(t.i).select("k"))
+    said = f"reported no value for the setting {name}"
+    if refuses:
+        with pytest.raises(EngineSettingsError, match=said):
+            report.run(con, "duckdb")
+    else:
+        with pytest.warns(EngineSettingsWarning, match=said):
+            assert report.run(con, "duckdb").num_rows == 3
+
+
+def test_a_runner_that_reads_no_settings_is_refused(con, reads) -> None:
+    reads(None)
+    t = con.table("t")
+    with pytest.raises(PluginConflictError, match="'duckdb'.*has no `Runner.read_settings`"):
+        sv.verify(t.select("k")).run(con, "duckdb")
 
 
 def test_values_are_compared_normalised() -> None:
