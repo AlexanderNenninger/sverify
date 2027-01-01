@@ -573,7 +573,7 @@ class _Stops:
 def test_an_interrupted_query_leaves_the_connection_free(tmp_path):
     """Its open result made DuckDB refuse every later `register` (#6151)."""
     duckdb = pytest.importorskip("duckdb")
-    from sverify_duckdb.engine import _check_calendar
+    from sverify_duckdb.engine import _check_values
     from sverify_duckdb.scan import scan_sql
 
     path = tmp_path / "t.parquet"
@@ -583,7 +583,7 @@ def test_an_interrupted_query_leaves_the_connection_free(tmp_path):
     scan = Scan(files=(str(path),), schema=kv([]).schema)
     for query in (
         lambda c: scan_sql(scan, c, "", ""),
-        lambda c: _check_calendar(c, "days", [("d", "dates")]),
+        lambda c: _check_values(c, "days", [("d", "dates")]),
     ):
         with pytest.raises(KeyboardInterrupt):
             query(_Stops(db))
