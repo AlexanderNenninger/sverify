@@ -127,7 +127,7 @@ def _userinfo(uri: str) -> tuple[str, str | None, str]:
 
 
 def has_userinfo(uri: str) -> bool:
-    """Whether `uri` carries credentials in its userinfo: `user:password@`,
+    """Whether `uri` has credentials in its userinfo: `user:password@`,
     or a bare `user@` outside the container schemes `public_uri` keeps."""
     if "://" not in uri:
         return False
@@ -149,7 +149,7 @@ def _literal(t: pa.DataType, v: Any) -> str | None:
     if pa.types.is_date32(t):
         return f"DATE '{v.isoformat()}'"
     if getattr(v, "tzinfo", None) is not None:
-        # An instant: its literal carries the offset, so no session zone is read.
+        # An instant: its literal has the offset, so no session zone is read.
         text = v.astimezone(UTC).isoformat(sep=" ", timespec="microseconds")
         return f"TIMESTAMPTZ '{text}'"
     return f"TIMESTAMP '{v.isoformat(sep=' ', timespec='microseconds')}'"
@@ -452,7 +452,7 @@ def refuse_row_dependent(where: str, source: str) -> None:
 
 def refuse_a_table_name(where: str, schema: pa.Schema, source: str) -> None:
     """Raise `ValueError` if a qualified name in `where` begins with no struct or map of
-    `schema`: a `where` speaks of one row, so `t.id` is a field of the column `t` and never a
+    `schema`: a `where` is about one row, so `t.id` is a field of the column `t` and never a
     column of a table `t` (#6612, ruling 663)."""
     nested = {
         f.name.lower() for f in schema if pa.types.is_struct(f.type) or pa.types.is_map(f.type)
@@ -965,7 +965,7 @@ def _fingerprints(view: IncrementalView, versions: Mapping[str, int]) -> dict[st
 
 @dataclass(frozen=True)
 class LastRecord[C, R]:
-    """The newest commit of a table that carries a sverify record, as
+    """The newest commit of a table that has a sverify record, as
     `last_record` finds it walking back from the latest."""
 
     record: R | None
@@ -1019,7 +1019,7 @@ def other_tables(
     the same table: this refresh is behind the record, and the sink holds a
     later state, which is not written over; unless `gone(t, recorded)` says
     the table no longer holds the recorded version (rolled back, ruling
-    515): then the sink holds a state the source gave up. A source in `local` cannot
+    515): then the sink holds a state that the source no longer has. A source in `local` cannot
     restore and numbers its reads per process, so a lower version says
     nothing there: the writer numbers it above the record instead
     (`Sink._commit`), and never writes an epoch below it (#4322)."""

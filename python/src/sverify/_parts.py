@@ -34,7 +34,7 @@ An engine supplies a `Backend`: the frames it computes lazily, writing one as
 a part, reading parts as they lie, and running the merge plan over two
 frames, with a few small frame operations. `PartsStore` is the rest.
 
-The state location is where the parts live: a temporary directory for a local
+The state location is where the parts are: a temporary directory for a local
 session, else `SVERIFY_STATE_LOCATION`, a directory or a URI (`s3://bucket/state`,
 `hdfs://...`) that every executor and the driver read and write. A part's
 row count and weight range come from its Parquet footers, which the driver
@@ -532,7 +532,7 @@ class Expanded(Native):
     is linear, so the two are the sum's copies. A weight that adds up
     negative raises when the rows are read."""
 
-    #: Its rows carry no weight: nothing is left to add up.
+    #: Its rows have no weight: nothing is left to add up.
     consolidated = True
 
     def __init__(self, state: PartsState, schema: pa.Schema):

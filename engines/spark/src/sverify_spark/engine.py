@@ -100,7 +100,7 @@ def session() -> SparkSession:
 
 def check_pinned(spark: Any) -> None:
     """Read `sverify_spark._pinned` back from `spark`, the session sverify started, and
-    refuse it where a setting did not take (#1130): `getOrCreate` hands back
+    refuse it where a setting did not take (#1130): `getOrCreate` returns
     a session this process already had, whose settings may differ. A caller's
     session is checked when its run chooses a route (`routes.check_settings`).
 

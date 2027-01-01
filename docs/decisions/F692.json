@@ -1,0 +1,15 @@
+{
+  "id": "F692",
+  "date": "2027-01-01",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "The theorems on a window's aggregates speak of the frames of real rows under an order the reference or the engine's table allows (`FrameOf`), not of any list of the input's rows. A frame that holds its own row is not empty, so an aggregate over it of an argument that is never NULL, without a filter, has a value: under every profile it is not NULL, and `empty_group_aggregates` is unreached.",
+  "issues": [
+    6941,
+    7002,
+    6960
+  ],
+  "source": "fable-ruling-692-6960-6941-6943-a-windows-issue-is-over-its-real-frames-a-frame-with-its-own-row-is-not-empty-and-a-substr-start-of-zero-is-an-option.md",
+  "note": "Parts R9 to R12 and amendment A. The same ruling answers #6960, an assumed check's `SUM` over a window, and #6943, a start of 0 in `substring` (D83)."
+}

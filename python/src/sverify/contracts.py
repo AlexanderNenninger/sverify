@@ -2498,7 +2498,13 @@ def _prove_once(
             # An engine whose `//` and `%` floor computes them as the plan states.
             report._hints += division_hints(transform)
     report._hints += contradictions(requires, schemas)
-    report.dialect_differences = tuple(differences)
+    # The plan of an `ensures` condition holds the whole query, whose differences are listed once.
+    query_has = {replace(d, where="") for d in differences if d.where == "the query"}
+    report.dialect_differences = tuple(
+        d
+        for d in differences
+        if not d.where.startswith("the ensures condition") or replace(d, where="") not in query_has
+    )
     report.sql_front_ends = _sql_front_ends(transform)
     if later is not None and missed:
         kept = mentioned()

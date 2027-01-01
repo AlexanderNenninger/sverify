@@ -384,7 +384,7 @@ class Sink:
     """Where `node.write(sink)` stores a node: subclass it and implement
     `write`.
 
-    Every refresh hands `write` the node's new state as a `SinkChange`: the
+    Every refresh passes `write` the node's new state as a `SinkChange`: the
     rows added and removed since the last write, or the whole table, with
     the contract to record. sverify writes each state exactly once: it skips
     a state whose `contract.epoch` the sink has already committed
@@ -396,8 +396,8 @@ class Sink:
     a restarted job does not write a state again. The nodes reading the stored node read what this
     process wrote, with its exact changes, unless `source` returns a source
     that reads the sink. A restarted job writes its first state in full, from
-    what its sources return then: rows that a source has purged since go from
-    the sink with it, and a warning says so.
+    what its sources return then: rows that a source has purged since are
+    then removed from the sink, and a warning says so.
 
     When two processes refresh the same sink, `write` must fail for the one
     that commits second: raise `sverify.errors.ConcurrentWriteError` if the
@@ -776,7 +776,7 @@ class Sink:
         return None
 
     def _landed(self, view: IncrementalView, done: Contract | None) -> None:
-        """Write on from the last write if it raised after its commit landed: the sink's
+        """Continue from the last write if it raised after its commit landed: the sink's
         record, `done`, names that state, as a restarted job finds it."""
         pending = self._pending
         if (
@@ -873,7 +873,8 @@ class Sink:
                 contract = _align(view, done, contract, kept=not foreign)
             behind = _behind(done, contract, local | set(other))
             if behind and (apart or other or not _at_or_after(done, contract, at_cursor)):
-                # No skip, and a commit would take these sources back (ruling 567).
+                # No skip, and a commit would return these sources to an earlier version
+                # (ruling 567).
                 # Of `other`, another table under the name, no version is later.
                 self._written = None
                 raise ConcurrentWriteError(
@@ -1277,7 +1278,7 @@ class Sink:
         )
 
     def _keep(self, view: IncrementalView, *, replaced: bool = False) -> None:
-        """Hand the written state to the nodes reading the stored node, when
+        """Pass the written state to the nodes reading the stored node, when
         they read it from this process: the change since the state they have,
         whichever refresh wrote it. `replaced`: a write just replaced all rows
         of the sink."""
@@ -1687,8 +1688,8 @@ def sink_types(
 
 def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:
     """Refuse to change a table that holds a column as another kind of value than the node
-    gives now, such as a text in a table of integers: the write would cast the rows without a
-    word (#5575, ruling 654). Another width, unit or encoding is no other kind, and a column
+    gives now, such as a text in a table of integers: the write would cast the rows without an
+    error (#5575, ruling 654). Another width, unit or encoding is no other kind, and a column
     of NULLs alone takes the table's type."""
     have = {f.name: f.type for f in stored}
     nulls = {}
@@ -2162,7 +2163,7 @@ def sink_from(
     name: str,
     credentials: Credentials = None,
 ) -> Sink:
-    """A sink that hands the node's whole table to `fn` whenever it
+    """A sink that passes the node's whole table to `fn` whenever it
     changes: `node.write(sink_from(save, name="paid"))`.
 
     Each state is written once per process: a refresh that changes nothing

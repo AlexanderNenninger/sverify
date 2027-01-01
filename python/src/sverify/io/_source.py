@@ -8,7 +8,7 @@ are re-exported by `sverify.io`.
 
 A `Source` turns its batches into the versioned model the pipeline runs on
 (`VersionedSource`): each batch that changes something is a new version, the
-source keeps the table as of its latest version in memory, and it hands out
+source keeps the table as of its latest version in memory, and it gives
 the change between two versions as an append (trusted), a change (trusted)
 or the diff of two full reads (exact). It has no metadata, so preconditions
 on it are checked on the rows.
@@ -173,7 +173,7 @@ class Source(Pipeable, ABC):
     `read(since)` returns what is new since the cursor of the last read (a
     `Batch`), or None if nothing is. The first read gets `since=None` and
     returns the whole table. Each batch that changes something is a new
-    version of the source (1, 2, ...), and a refresh hands the nodes reading
+    version of the source (1, 2, ...), and a refresh gives the nodes reading
     it exactly the change between their version and the latest:
 
     - `kind="append"` batches are the rows added. That rests on an
@@ -1417,7 +1417,7 @@ def from_files(
     A file may be deleted, or archived outside the directory, once every node
     that reads the source has stored it.
     One that is renamed, merged or moved inside it counts as new, and its rows
-    are stored a second time. A read raises `SinkKept` where a file went to a
+    are stored a second time. A read raises `SinkKept` where a file was moved to a
     subfolder of its folder, as subfolders are read too. After a file is gone, the nodes keep what
     was computed from it, also after a restart, whose report counts such files.
     Without them a node can go on, but it can't be built again, so these raise
