@@ -7,7 +7,7 @@ from ibis import _
 
 import sverify as sv
 from sverify.engine import check_collations
-from sverify.errors import PreconditionError, UnsupportedError
+from sverify.errors import PostconditionError, PreconditionError, UnsupportedError
 
 COLUMN = "in y. A proof compares text by its code points"
 SESSION = "in this session. A proof compares text by its code points"
@@ -180,16 +180,25 @@ def test_a_field_with_a_collation_is_refused():
     assert keep(plain).execute()["z"].tolist() == ["a"]
 
 
-def test_a_reference_to_such_a_column_is_refused():
-    """Its check is a join on the connection, where `A` has the row `a`."""
+@pytest.mark.parametrize("side", ["requires", "ensures"])
+def test_a_reference_to_such_a_column_is_refused(side):
+    """Its check is a join on the connection, where `A` has the row `a`. That of a postcondition
+    that isn't proved is too, and the body doesn't read `b`."""
+    reference = sv.references("y", to=("b", "k"))
+    conditions = {"a": [reference]} if side == "requires" else {}
 
-    @sv.transform(requires={"a": [sv.references("y", to=("b", "k"))]})
+    @sv.transform(
+        requires=conditions,
+        ensures=[reference] if side == "ensures" else [],
+        on_unproved="check",
+    )
     def numbers(a, b):
-        return a.select("n")
+        return a.select("y", "n")
 
+    broken = PreconditionError if side == "requires" else PostconditionError
     for collation, error, match in (
         ("COLLATE NOCASE", UnsupportedError, "in k. A proof"),
-        ("", PreconditionError, "references"),
+        ("", broken, "references"),
     ):
         con = duckdb()
         con.raw_sql(f"CREATE TABLE b (k TEXT {collation})")

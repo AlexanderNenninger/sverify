@@ -4302,7 +4302,7 @@ class ContractedTransform:
         read = _condition_names(body, requires, ensures)
         if read is not None:
             # A `references` compares with the columns of the other table too.
-            every = [c for cs in requires.values() for c in cs]
+            every = [*ensures, *(c for cs in requires.values() for c in cs)]
             read.update(o for c in every if isinstance(c, _References) for o in c.others)
         compared = None if read is None else computes_with(body, read)
         # Any other text has the session's collation: one that the body computes, where a step in
@@ -4793,7 +4793,12 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
-        behind = {**abstraction.names, **{t: bound_inputs[t][1].op() for t in unread}}
+        # Also one that only a postcondition's `references()` names: its check joins it.
+        beside = {*unread, *(c.table for c in ensures if isinstance(c, _References))}
+        behind = {
+            **abstraction.names,
+            **{t: bound_inputs[t][1].op() for t in beside if t in bound_inputs},
+        }
         self._refuse_collations(abstraction.body, behind, assumptions, ensures)
         if self.check_requires:
             self._check_ranges(abstraction.body, assumptions, ensures)
