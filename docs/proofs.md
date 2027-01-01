@@ -589,6 +589,7 @@ is proved ([trusted base](trusted-base.md#what-a-proved-engine-run-covers)).
 | `SubstraitModel.lean` | The hash of the model's sources (`modelAt`), a library of its own that is built again whenever a source changes |
 | `SubstraitCheck.lean` | `Checker.checkerMain`, the CLI over a list of engine profiles, which a package with a profile of its own builds on ([engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)) |
 | `docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean` | The template a package with an engine of its own copies, and its test: `Engine.dummy`, proved sound, its entry by `engine_entry%`, checked with `#check_engine_profiles` |
+| `docs/templates/engine/SubstraitCheckExamples/SecondCatalogue.lean` | A test: the checker over a second catalogue of black boxes refuses a call without an evaluator, and a row with the name of a function the parser knows (#6895) |
 | `python/scripts/lean/RegenLowering.lean`, `python/scripts/lean/RegenLift.lean` | The drivers of `poe regen-lowering` and `poe regen-lift` |
 
 ### `float-bounds/`

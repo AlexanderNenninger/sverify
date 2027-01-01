@@ -157,8 +157,16 @@ inductive Raises where
 def ok (result : Ty) (laws : List Law) (set : Bool) (v : Value) : Bool :=
   result.has v && laws.all fun l => l.holds set v
 
+/-- A refusal: a call of the black box `name` that Lean does not evaluate. The compiled checker
+panics, so it refuses the answer (`runOn`, #70); the kernel sees only some value of the type.
+`@[never_extract]`, as Lean's own `panicCore`: the compiler must not hoist a call with a constant
+name into a value computed once per process, which panics once and is `default` after (#2154). -/
+@[never_extract]
+def unevaluated {α : Type} [Inhabited α] (name : String) : α :=
+  panic! s!"{name} is a black box Lean does not evaluate"
+
 /-- A scalar black box: its row, and its function, which the engine package
-supplies. -/
+supplies. A row without one is refused where its value is asked for (#6895). -/
 structure Scalar where
   /-- The engine's name, and the extension function's. -/
   name : String
@@ -175,10 +183,10 @@ structure Scalar where
   they are consistent (`Boxes.WF`). -/
   sample : Value
   /-- The function, of the arguments. -/
-  eval : List Value → Value := fun _ => .null
+  eval : List Value → Value := fun _ => unevaluated name
   /-- Does it raise on these (non-NULL) arguments? Read only where `raises`
   is `sometimes`. -/
-  raises? : List Value → Bool := fun _ => false
+  raises? : List Value → Bool := fun _ => unevaluated name
   /-- Does the checker compute `eval` and `raises?` on these arguments? A constant call it doesn't
   compute may raise, as one over a column (`Expr.evaluable`). -/
   evaluates : List Value → Bool := fun _ => false
@@ -201,10 +209,10 @@ structure Aggregate where
   sample : Value
   /-- The function, of the values (non-NULL, at least one, in the order the
   engine takes them). -/
-  eval : List Value → Value := fun _ => .null
+  eval : List Value → Value := fun _ => unevaluated name
   /-- Does it raise on these values (non-NULL, at least one)? No field says where the checker computes
   `eval` and `raises?`, as `Scalar.evaluates` does: an aggregate is no part of a constant expression. -/
-  raises? : List Value → Bool := fun _ => false
+  raises? : List Value → Bool := fun _ => unevaluated name
 
 end BlackBox
 
@@ -242,14 +250,20 @@ theorem wf_of_check {B : Boxes} (h : B.check = true) : B.WF := by
 def names (B : Boxes) : List String :=
   B.scalars.map (·.name) ++ B.aggregates.map (·.name)
 
-/-- The catalogue of several packages' rows, refused where a name appears
+/-- Why a row may not have the name `n`, one that a plan's reader knows. -/
+def nameTaken (n : String) : String :=
+  s!"the black box '{n}' has the name of a function that sverify knows; give the row another name"
+
+/-- The catalogue of several packages' rows. It is refused where a name appears
 twice: a row's function cannot be compared, so two packages may not both
-state one function. -/
-def combine (bs : List Boxes) : Except String Boxes :=
+state one function. It is refused too where a plan's reader `knows` a row's name
+as a function of its own (`Parse.knowsName`), which it would take a call for (#6895). -/
+def combine (knows : String → Bool) (bs : List Boxes) : Except String Boxes :=
   let B : Boxes := ⟨bs.flatMap (·.scalars), bs.flatMap (·.aggregates)⟩
-  match B.names.filter (fun n => B.names.count n > 1) with
-  | [] => .ok B
-  | n :: _ => .error s!"the black box {n} has rows in more than one catalogue"
+  match B.names.find? knows, B.names.find? (fun n => B.names.count n > 1) with
+  | some n, _ => .error (nameTaken n)
+  | none, some n => .error s!"the black box {n} has rows in more than one catalogue"
+  | none, none => .ok B
 
 def scalar? (B : Boxes) (name : String) : Option Scalar :=
   B.scalars.find? (·.name == name)
