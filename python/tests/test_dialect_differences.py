@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import ibis
+import ibis.expr.operations as ops
 import pyarrow as pa
 import pytest
 
@@ -17,6 +18,7 @@ import sverify as sv
 from _repo import needs_repo
 from sverify import _dialect
 from sverify._unsupported import UnsupportedError
+from sverify.ibis_substrait import relations
 from sverify.report import Report
 from sverify.sql_lift.surface import DUCKDB, PORTABLE
 from sverify_duckdb.sql import lift_duckdb as lift
@@ -303,10 +305,14 @@ def test_every_sql_step_and_ibis_own_sql_is_listed() -> None:
     outer = sv.sql("SELECT l >= m AS w, v FROM u", tables={"u": inner})
     found = sv.verify(outer, counterexamples=0).dialect_differences
     assert sorted(d.sql for d in found) == ["t.l < t.m", "u.l >= u.m"]
-    con = ibis.duckdb.connect()
-    t = con.create_table("t", schema=TABLES["t"].select("l", "m").schema())
-    view = t.alias("a").sql("SELECT l < m AS v FROM a")
-    assert [d.sql for d in sv.verify(view, counterexamples=0).dialect_differences] == ["a.l < a.m"]
+    # `t.alias("a").sql(...)` as Ibis builds it: Ibis 12 asks DuckDB 2 for its schema, and fails.
+    parent = ops.AliasedRelation(parent=TABLES["t"].op(), name="a")
+    query = "SELECT l < m AS v FROM a"
+    view = ops.SQLStringView(
+        parent=parent, query=query, schema=relations.sql_view_schema(parent, query)
+    )
+    found = sv.verify(view.to_expr(), counterexamples=0).dialect_differences
+    assert [d.sql for d in found] == ["a.l < a.m"]
 
 
 def test_a_sql_condition_on_an_ibis_transformation_is_listed() -> None:
@@ -330,11 +336,20 @@ def test_a_sql_step_of_a_pipeline_lists_its_differences() -> None:
     assert [d.key for d in node.report.dialect_differences] == ["list_null_order"]
 
 
-def test_spark_sql_lists_no_difference_from_duckdb() -> None:
+def test_sql_of_another_dialect_lists_no_difference_from_duckdb(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spark's lift reads none of these constructs yet, so here it claims one."""
     pytest.importorskip("sverify_spark")
-    sql = "SELECT array_contains(m, n) AS v FROM t"
-    step = sv.sql(sql, tables=TABLES, dialect="spark")
-    assert sv.verify(step, counterexamples=0).dialect_differences == ()
+    from sverify.engine import plan_and_differences
+
+    step = sv.sql("SELECT x < y AS v FROM t", tables=TABLES, dialect="spark")
+    claim = (_dialect.difference("corr_degenerate", "function corr", "corr(x, y)"),)
+    real = relations._lift
+    monkeypatch.setattr(
+        relations, "_lift", lambda *a: dataclasses.replace(real(*a), differences=claim)
+    )
+    assert plan_and_differences({}, step)[1] == ()
 
 
 @needs_repo
