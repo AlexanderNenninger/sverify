@@ -187,9 +187,11 @@ def _arith(lf: _Lift, node: sge.Expression, sub: Sub, scope: list[Column]) -> E:
             construct="SUBTRACT",
         )
     if name in ("add", "subtract") and a.type.is_date() != b.type.is_date():
+        lf.counts_days.add("plus")
         return _date_plus_days(name, a, b)
     if name == "subtract" and a.type.is_date() and b.type.is_date():
         # DuckDB's DATE - DATE is a BIGINT of days.
+        lf.counts_days.add("minus")
         return E(fn("date_diff", [a.json, b.json], dt.int64), dt.int64)
     if not (_numeric(a.type) or a.type.is_null()) or not (_numeric(b.type) or b.type.is_null()):
         # Arithmetic of a FLOAT rounds to 32 bits, which the model lacks (#417).

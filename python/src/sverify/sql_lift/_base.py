@@ -158,6 +158,8 @@ class _Lift:
         self.outer: list[list[Column]] = []
         # The partial sums the plan states, by width (`Lifted.partial_sums`).
         self.partial_sums: dict[str, dict[tuple[str, str, str], None]] = {}
+        # How the query counts the days of a date (`Lifted.counts_days`).
+        self.counts_days: set[str] = set()
         # The overflow guard of each window whose RANGE frame bounds DuckDB
         # computes in its integer key's type (`_bound_guard`).
         self.guards: dict[int, Json] = {}
@@ -2119,4 +2121,5 @@ def _lift(query: str, schemas: Mapping[str, Any], profile: Profile) -> Lifted:
         context=s.context if reads else None,
         partial_sums={w: tuple(found) for w, found in lifter.partial_sums.items()},
         typed_lists=frozenset(c.shown or c.name for c in cols if c.type.is_array() and c.declared),
+        counts_days=frozenset(lifter.counts_days),
     )

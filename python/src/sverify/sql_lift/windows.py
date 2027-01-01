@@ -231,6 +231,8 @@ def _frame(w: sge.Window, ordered: bool, lf: _Lift | None = None, key: Any = Non
         else:
             n = int(value.this)
             _check_integer_offset(value, kind, key)
+            if lf is not None and kind == "RANGE" and key is not None and key.is_date():
+                lf.counts_days.add("range")
         if n == 0:
             return {"currentRow": {}}
         return {(side or "preceding").lower(): {"offset": str(n)}}

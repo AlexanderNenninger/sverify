@@ -166,6 +166,7 @@ from sverify.engine import (
     keeps_times_as_text,
     names_time,
     plan_and_differences,
+    refuse_day_counts,
     run_checker,
     step_names_time,
     tables_read_of,
@@ -4285,6 +4286,14 @@ class ContractedTransform:
                     "it on DuckDB, or keep the column as text or as a number"
                 )
 
+    def _refuse_day_counts(self, values: Sequence[ir.Table], body: ir.Table) -> None:
+        """Refuse a count of days in `body` that a backend of the caller's, whose tables `values`
+        read, computes differently (`refuse_day_counts`)."""
+        if ways := _counts_days(body):
+            backends = {id(b): b for v in values for b in map(ibis.get_backend, _callers_tables(v))}
+            for backend in backends.values():
+                refuse_day_counts(self.name, backend, ways)
+
     def _check_ranges(
         self,
         body: ir.Table,
@@ -4382,6 +4391,7 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            self._refuse_day_counts([value], inner.body)
             # Before the check of the rows, which finds the text and asks to filter it out.
             self._refuse_text_times([value], inner.body, None, inner.assumptions, conds)
             if self.check_requires:
@@ -4758,6 +4768,7 @@ class ContractedTransform:
             counterexamples,
         )
         inputs_read = [value for _, value in bound_inputs.values()]
+        self._refuse_day_counts([result, *inputs_read], abstraction.body)
         self._refuse_text_times(
             [result, *inputs_read], abstraction.body, report, assumptions, ensures, unread
         )
@@ -4910,6 +4921,21 @@ def _marked_checked(report: Report) -> Report:
     marked as checked on data."""
     ensures = [c if report._holds(c) else replace(c, checked=True) for c in report.ensures]
     return replace(report, ensures=ensures)
+
+
+def _counts_days(body: ir.Table) -> set[str]:
+    """How `body` counts the days of a date (`Lifted.counts_days`), in its SQL steps and in Ibis,
+    which has the frame only."""
+    from sverify.ibis_substrait.relations import SQLModel, lifted
+
+    op: Any = body.op()
+    ways = {way for step in op.find(SQLModel) for way in lifted(step).counts_days}
+    for w in op.find(ops.WindowFunction):
+        bounds = [b for b in (w.start, w.end) if b is not None]
+        numbers = any(not b.value.dtype.is_interval() for b in bounds)
+        if w.how == "range" and numbers and any(o.arg.dtype.is_date() for o in w.order_by):
+            ways.add("range")
+    return ways
 
 
 def _drop_as_select(node: Any, changed: Mapping[str, Any] | None) -> Any:

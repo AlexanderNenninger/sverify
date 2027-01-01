@@ -174,8 +174,8 @@ class SQLFrontEnd:
     """`lift(query, schemas, semantics)`: the `Lifted` query, its plan over
     the Ibis schemas `schemas` (by table name) under the profile `semantics`
     names, with its `plan`, `schema`, `differences`, `context`,
-    `partial_sums` and `typed_lists`. Sverify calls it with `semantics` the plugin's engine or
-    `"portable"` and refuses any other before the lift; the lift may refuse
+    `partial_sums`, `typed_lists` and `counts_days`. Sverify calls it with `semantics` the
+    plugin's engine or `"portable"` and refuses any other before the lift; the lift may refuse
     `"portable"` (`Unsupported`), never by reading the query as another
     dialect."""
     assumes: str = ""
@@ -215,6 +215,11 @@ class Lifted:
     """The list columns whose type the query gives, as `CAST([n] AS INTEGER[])` does, though the
     plan may not show it. The report gives any other computed list as a list of BIGINTs, and
     so for every column of a lift that leaves this out (ruling 675)."""
+    counts_days: frozenset[str] = frozenset()
+    """How the query counts the days of a date without an interval or a function: `plus` for
+    `d + 1` and `d - 1`, `minus` for a date minus a date, `range` for `RANGE 1 PRECEDING` over
+    a date. Another database can read each differently, so a transform on the caller's own
+    connection asks it first (#7025)."""
 
 
 @dataclass(frozen=True)

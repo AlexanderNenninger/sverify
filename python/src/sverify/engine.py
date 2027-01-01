@@ -1585,6 +1585,53 @@ def keeps_times_as_text(backend: Any) -> bool:
     return False
 
 
+#: For each way to count days that `Lifted.counts_days` names: an example in DuckDB's SQL with its
+#: value there, what it is, and what to write in its place.
+_DAY_COUNTS: dict[str, tuple[str, int, str, str]] = {
+    "plus": (
+        "SELECT CASE WHEN DATE '2024-01-31' + 1 = DATE '2024-02-01' THEN 1 ELSE 0 END AS n",
+        1,
+        "adds a number to a date, or subtracts one, as `d + 1` does",
+        "write the step in Ibis, as `t.d + ibis.interval(days=1)`",
+    ),
+    "minus": (
+        "SELECT DATE '2024-02-01' - DATE '2024-01-01' AS n",
+        31,
+        "subtracts a date from a date",
+        "write `date_diff('day', start, stop)`",
+    ),
+    "range": (
+        "SELECT max(c) AS n FROM (SELECT count(*) OVER (ORDER BY d RANGE BETWEEN 1 PRECEDING "
+        "AND CURRENT ROW) AS c FROM (SELECT DATE '2024-01-31' AS d UNION ALL "
+        "SELECT DATE '2024-02-01' AS d UNION ALL SELECT DATE '2024-06-01' AS d) AS days) AS counts",
+        2,
+        "has a RANGE frame that counts the days of a date with a number",
+        "",
+    ),
+}
+
+
+def refuse_day_counts(name: str, backend: Any, ways: Collection[str]) -> None:
+    """Refuse the transform `name` on `backend`, the caller's, where that gives another value, or
+    none, for an example of one of `ways` to count days. SQLite reads the year of `d` in `d + 1`:
+    Ibis and SQLGlot leave the text as it is (#7025)."""
+    from sverify.ibis_substrait import SQLModel
+
+    for way in sorted(ways):
+        query, expected, what, instead = _DAY_COUNTS[way]
+        example = SQLModel(query, (), (), ibis.schema({"n": "int64"}), None, None).to_expr()
+        try:
+            if int(backend.execute(example)["n"][0]) == expected:
+                continue
+        except Exception:  # noqa: BLE001, S110 - each backend raises its own driver's errors
+            pass
+        raise UnsupportedError(
+            f"{name}: it {what}, and {backend.name} doesn't count days there as the proof does. "
+            f"Read the tables into sverify.connect() and run it on DuckDB"
+            f"{', or ' + instead if instead else ''}"
+        )
+
+
 def _cast(t: dt.DataType, theirs: str) -> str:
     """How to get a value of the proof's type `t` where the engine computes `theirs`."""
     if t.is_date() and theirs.lower().startswith(("timestamp", "datetime")):

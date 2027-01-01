@@ -1,0 +1,3 @@
+### `d + 1` and `d - e` on dates are refused on your own connection where it doesn't count days
+
+In a SQL step, DuckDB's `d + 1` is the next day and `d - e` is a number of days. SQLite computes with the year instead, so `d >= DATE '2023-12-31' + 1` was proved and returned a row of June 2023. A window frame such as `RANGE BETWEEN 1 PRECEDING AND CURRENT ROW` over a date counted the wrong rows there too, also one written in Ibis. A transform called on a table of your own connection now asks the database for an example, and raises `UnsupportedError` where the value isn't DuckDB's ([#7025](https://github.com/AlexanderNenninger/sverify/issues/7025)).

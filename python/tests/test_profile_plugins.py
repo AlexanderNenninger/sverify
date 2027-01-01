@@ -487,7 +487,15 @@ PINNED = (
 PINNED_PARTS = {
     "Setting": ("name", "expected", "action", "affects", "options"),
     "SQLFrontEnd": ("read", "lift", "assumes", "types"),
-    "Lifted": ("plan", "schema", "differences", "context", "partial_sums", "typed_lists"),
+    "Lifted": (
+        "plan",
+        "schema",
+        "differences",
+        "context",
+        "partial_sums",
+        "typed_lists",
+        "counts_days",
+    ),
     "Profile": (
         "checker",
         "manifest",
