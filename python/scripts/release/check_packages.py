@@ -156,7 +156,7 @@ def spark_light() -> None:
 
 
 def snowflake() -> None:
-    """sverify[snowflake]: the wheel carries its checker, the profile is
+    """sverify[snowflake]: the wheel contains its checker, the profile is
     found, and a verified plan is written as Snowflake SQL (#4256)."""
     import ibis
 

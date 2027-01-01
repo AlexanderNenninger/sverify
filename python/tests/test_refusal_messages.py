@@ -1,4 +1,4 @@
-"""Refusal messages speak of the reference semantics and the engine the user
+"""Refusal messages name the reference semantics and the engine the user
 runs (#410): none of the frontends' or the shared writers' refusals, nor the
 Lean parser's, gives DataFusion's behaviour as the reason. DataFusion is no
 longer a frontend, and a DuckDB user can't act on it."""

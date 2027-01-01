@@ -1,5 +1,5 @@
 """The package ships a copy of the repository's LICENSE (license files must
-sit under `python/`); the two stay equal."""
+be under `python/`); the two stay equal."""
 
 from pathlib import Path
 

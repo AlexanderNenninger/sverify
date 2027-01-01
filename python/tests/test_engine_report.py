@@ -8,12 +8,15 @@ import json
 import subprocess
 
 import ibis
+import pyarrow as pa
 import pytest
 from ibis import _
 
 import sverify as sv
+from _engines import PROFILED
 from sverify import report_json, routes
 from sverify.engine import checker_path
+from sverify.errors import PreconditionError
 from sverify.report import OWN_RAISE
 
 SCHEMA = ibis.schema({"k": "int64", "i": "int64", "x": "float64"})
@@ -211,6 +214,89 @@ def test_an_assumed_sum_over_an_as_of_join_rests_on_the_right_key(
     else:
         assert m.verdict == sv.Verdict.UNPROVED, m
         assert m.open == ("overflow",), m
+
+
+SUMS = {
+    "partition": lambda t: t.select("k", s=t.i.sum().over(ibis.window(group_by="k"))),
+    "running": lambda t: t.select(
+        "k", s=t.i.sum().over(ibis.window(group_by="k", order_by="i", rows=(None, 0)))
+    ),
+    "last three": lambda t: t.select(
+        "k", s=t.i.sum().over(ibis.window(group_by="k", order_by="i", rows=(-2, 0)))
+    ),
+    "grouped": lambda t: t.group_by("k").aggregate(s=t.i.sum()),
+}
+
+
+@pytest.mark.parametrize("sums", SUMS)
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_capped_sum_within_its_type_leaves_overflow_unreached(engine: str, sums: str) -> None:
+    """The issue analysis answers for every frame of the input's rows, so a window's `SUM` counts
+    as an aggregate's, and it reads the row caps, as the portable verdict does (#6826, ruling 684
+    and its amendment C)."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    expr = SUMS[sums](ibis.table(SCHEMA, name="t"))
+    bounded = [_.i.between(-100, 100)]
+    capped = sv.verify(expr, requires={"t": [*bounded, sv.max_rows(1000)]}, semantics=engine)
+    assert not capped.assumed, capped.assumed
+    assert capped.meaning is not None and "overflow" not in capped.meaning.open, capped.meaning
+    # Without the cap the sum may leave 64 bits.
+    loose = sv.verify(expr, requires={"t": bounded}, semantics=engine)
+    assert [i.kind for i in loose.assumed] == ["SUM overflow"], loose.assumed
+    assert loose.meaning is not None, str(loose)
+    # Polars wraps where DuckDB and Spark raise, so only its table opens `overflow`; and its sum of
+    # no values is 0, which a window's frame counts as able to hold (`empty_group_aggregates`).
+    if engine == "polars":
+        assert capped.meaning.bases.get("overflow") == "unreached: issue", capped.meaning
+        assert loose.meaning.bases.get("overflow") != "unreached: issue", loose.meaning
+        assert set(capped.meaning.open) == (
+            set() if sums == "grouped" else {"empty_group_aggregates"}
+        ), capped.meaning
+    else:
+        assert capped.meaning.verdict == sv.Verdict.PROVED, capped.meaning
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_run_refuses_a_table_past_the_cap_its_verdict_rests_on(engine: str) -> None:
+    """The verdict under the engine's own profile rests on the cap, so the run counts the rows."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    expr = SUMS["grouped"](ibis.table(SCHEMA, name="t"))
+    caps = {"t": [_.i.between(0, 2**61), sv.max_rows(3)]}
+    report = sv.verify(expr, requires=caps, semantics=engine)
+    row = {"k": 1, "i": 2**61, "x": 0.0}
+    con = sv.connect()
+    con.put("t", pa.Table.from_pylist([row] * 3))
+    assert report.run(con, engine=engine).to_pylist() == [{"k": 1, "s": 3 * 2**61}]
+    con.put("t", pa.Table.from_pylist([row] * 4))
+    with pytest.raises(PreconditionError, match="max_rows"):
+        report.run(con, engine=engine)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "window",
+    [{"group_by": "k"}, {}, {"order_by": "i", "range": (None, 0)}],
+    ids=["partition", "whole", "running range"],
+)
+def test_a_run_checks_an_assumed_window_sum_on_the_data(window: dict, engine: str) -> None:
+    """The run checks each real frame's sum, and stops where one doesn't fit. The theorem on assumed
+    checks asks more, that no list of the input's rows overflows, repeats included, which the first
+    table below doesn't meet. So `overflow` stays open on Polars, which wraps there (#6826)."""
+    if engine != "duckdb":
+        pytest.importorskip(f"sverify_{engine}")
+    t = ibis.table(SCHEMA, name="t")
+    report = sv.verify(t.select("k", s=t.i.sum().over(ibis.window(**window))), semantics=engine)
+    assert [i.kind for i in report.assumed] == ["SUM overflow"]
+    assert report.meaning is not None, str(report)
+    assert ("overflow" in report.meaning.open) == (engine == "polars"), report.meaning
+    con = sv.connect()
+    con.put("t", pa.Table.from_pylist([{"k": 1, "i": 2**62 - n, "x": 0.0} for n in (0, 1)]))
+    assert 2**63 - 1 in report.run(con, engine=engine)["s"].to_pylist()
+    con.put("t", pa.Table.from_pylist([{"k": 1, "i": 2**62, "x": 0.0}] * 2))
+    with pytest.raises(PreconditionError, match="assumed precondition"):
+        report.run(con, engine=engine)
 
 
 def test_an_assumed_sum_with_a_choice_is_not_proved_under_polars() -> None:

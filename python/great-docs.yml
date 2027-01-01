@@ -121,6 +121,7 @@ reference:
       - types.Discharged
       - types.Counterexample
       - types.ColumnFacts
+      - types.ConditionMeaning
       - types.Lenses
       - types.Within
       - types.Route
@@ -355,6 +356,7 @@ reference:
       - engines.plan.RANGE_GUARD
       - engines.plan.DECIMAL_MOD_38
       - engines.plan.stop_message
+      - engines.plan.per_install
 
   - title: Errors
     desc: >

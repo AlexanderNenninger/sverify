@@ -108,7 +108,7 @@ def query_itself(engine: str, query: str, tables: dict[str, pa.Table]) -> list[t
 @pytest.mark.parametrize("anti", [False, True], ids=["exists", "not exists"])
 @pytest.mark.parametrize("condition", CONDITIONS)
 def test_null_keys_give_the_rows_of_the_query_itself(engine, anti, condition):
-    """The written condition stands in the `EXISTS`'s `WHERE` without `IS TRUE` (#5244): the row
+    """The written condition is in the `EXISTS`'s `WHERE` without `IS TRUE` (#5244): the row
     stays or goes for NULL as for FALSE, with NULLs on either side, on both, and beside no row."""
     query = exists(CONDITIONS[condition][0], anti)
     report = sv.verify(query, tables={"t": PAIRS, "u": PAIRS}, on_inferred="off")

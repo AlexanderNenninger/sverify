@@ -237,6 +237,17 @@
         }
       ],
       "notes": "Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (`engines/polars/probes/py-2.2.0/`, against Lean's outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions."
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "session for #6944, polars 2.2.0, on a GitHub runner",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/skipped_operands.py"
+        }
+      ],
+      "notes": "45 queries as sverify writes them, each with a cast that raises beside an operand that decides the result. Polars evaluates the cast in every one, also in a later `coalesce` argument, in a column that nothing reads, below a filter that drops the row, and beside a constant that decides. The exceptions are those the plan makes lazy: the operand of an `AND` or `OR` after the one that decides, and the arm of a `CASE` that no row takes."
     }
   ],
   "issues": [

@@ -288,6 +288,7 @@ place, and what retires it.
 |---|---|---|---|---|
 | axiom | `FloatCode.exp_fin` | `analysis/Sverify/Analysis/Safety.lean` | `exp` of a double whose canonical code is finite and at most 709 is finite (`-0.0` included: `exp(-0.0) = 1`): the platform's `libm`, within one ulp | Proved for native doubles as `NativeLink.core_exp` in `float-bounds/`, once the core links it |
 | opaque, `implemented_by` | `ilike`, `regexMatch`, `regexExtract`, `regexReplace`, `md5`, `sha256` | `core/Sverify/Core/Text.lean` | The string functions the checker evaluates by compiled code (`ilikeAscii`, `Digest.md5`, …); no proof looks inside them | A model of each in Lean, or a row of the black-box table |
+| opaque, `implemented_by` | `unevaluated` | `core/Sverify/Core/BlackBox.lean` | The value of a black box without an evaluator: the compiled checker panics and refuses the answer (`refuseUnevaluated`), and no proof knows the value | |
 | opaque, `implemented_by` | `rawScalar`, `rawAgg`, `rawAggRaises`, `rawRaises`, `rawEvaluates` | `engines/duckdb/Sverify/DuckDB/Boxes.lean` | The functions of DuckDB's black-box catalogue (`evalScalar`, …), outside the model; the core holds none (#1189). A proof uses only a row's laws, which hold by the clamp and `Boxes.duckdb_wf`; where the clamp applies the compiled checker panics and refuses the rows | A model of a row in Lean, where one exists |
 | structure | `DoubleStats.Correct` | `analysis/Sverify/Analysis/Pruning.lean` | What a file's double statistics mean: the minimum and maximum bound the canonical codes, as writers compare IEEE numbers: `-0.0` counts as `0.0` | |
 | opaque | `intToDouble` | `core/Sverify/Core/Float.lean` | A conversion given with the property the proofs use; the proofs see only the property | |
@@ -418,6 +419,25 @@ Sverify's words claim no more than these theorems give
     no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
     happens (`check_unmarked_issues_sound`), so nothing more is trusted than
     for the `SUM` itself.
+  - For a window's `SUM`, the run checks the sum of each real frame, which
+    tests cover. The theorem's premise doesn't follow from that check:
+    `Rel.AssumedHold` speaks of every list of the input's rows, repeats
+    included. The sums of `2^62` and `2^62 - 1` pass the check, and `2^62`
+    twice breaks the premise. Two theorems take it:
+    - `contract_sound_profile_assumed`, for a verdict under an engine's own
+      semantics that rests on assumed issues. Beside a window aggregate's
+      assumed sum, such a verdict stands on the run's check and on tests. On
+      Spark, `t.i.sum().over(...)` beside `t.x * 10.0` is an example: the
+      verdict rests on the product's check, and the premise speaks of the
+      window's sum too. Where the engine's profile leaves the window's own
+      option open, as Polars does `overflow`, the assumed `SUM` doesn't close
+      it (`Rel.windowsApart`).
+    - `check_unmarked_issues_sound`, for `rests_on`, which marks an overflow of
+      arithmetic on such a sum. That overflow happens only where a frame's sum
+      didn't fit, which the run checks.
+
+    No theorem covers either from the real frames' sums yet
+    ([#6960](https://github.com/AlexanderNenninger/sverify/issues/6960)).
   - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
     a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
