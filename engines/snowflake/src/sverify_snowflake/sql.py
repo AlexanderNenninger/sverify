@@ -1070,8 +1070,8 @@ def _check_is(query: str, tokens: Sequence[Any]) -> None:
     parentheses. SQLGlot reads Snowflake's as `a = (b IS NULL)`, and writes the parentheses
     into its tree, so the lift's own check (`Surface.loose`) finds them there. Snowflake's
     documentation gives no precedence: a text is refused where the two readings differ in
-    more than their parentheses, and where a `BETWEEN` or `LIKE` without parentheses is left
-    of the `IS`, which may take the bound or the pattern alone."""
+    more than their parentheses, and where a `BETWEEN`, a `LIKE` or an `IS DISTINCT FROM`
+    without parentheses is left of the `IS`, which may take the right side alone."""
     if not any(t.text.upper() in ("IS", "ISNULL", "NOTNULL", "NULL") for t in tokens):
         return
     try:
@@ -1082,7 +1082,7 @@ def _check_is(query: str, tokens: Sequence[Any]) -> None:
     except SqlglotError:  # the lift's own parse says what is wrong
         return
     for tree in loose:
-        for node in tree.find_all(sge.Is) if tree is not None else ():
+        for node in tree.find_all(sge.Is, *_NULL_SAFE) if tree is not None else ():
             if (word := _open_predicate(node.this)) is not None:
                 raise _refuse(
                     f"IS after {word} without parentheses is not read in Snowflake SQL yet",
@@ -1099,14 +1099,12 @@ def _check_is(query: str, tokens: Sequence[Any]) -> None:
 
 
 def _open_predicate(node: Any) -> str | None:
-    """The keyword of `node`, left of an `IS`, if it is a `BETWEEN` or `LIKE` without
-    parentheses of the text's. An `IN (…)` is closed on its right."""
+    """The keyword of `node`, left of an `IS`, if it is a `BETWEEN`, a `LIKE` or an
+    `IS DISTINCT FROM` without parentheses of the text's. An `IN (…)` is closed on its right."""
     while isinstance(node, sge.Not) or (isinstance(node, sge.Paren) and "written" not in node.meta):
         node = node.this
-    return next(
-        (w for kind, w in ((sge.Between, "BETWEEN"), (sge.Like, "LIKE")) if isinstance(node, kind)),
-        None,
-    )
+    kinds = ((sge.Between, "BETWEEN"), (sge.Like, "LIKE"), (_NULL_SAFE, "IS DISTINCT FROM"))
+    return next((w for kind, w in kinds if isinstance(node, kind)), None)
 
 
 def _unparenthesized(tree: Any) -> Any:

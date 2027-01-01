@@ -1062,6 +1062,10 @@ def test_is_reads_where_its_operand_is_plain(text: str, want: list[int]) -> None
         ("id = 1 OR NOT id BETWEEN 1 AND cust ISNULL", "BETWEEN"),
         ("status LIKE 'x%' IS NULL", "LIKE"),
         ("status NOT LIKE 'x%' IS NULL", "LIKE"),
+        ("id NOT BETWEEN 1 AND cust IS DISTINCT FROM flag", "BETWEEN"),
+        ("status NOT LIKE 'x' IS DISTINCT FROM flag", "LIKE"),
+        ("flag IS DISTINCT FROM flag IS NULL", "IS DISTINCT FROM"),
+        ("flag IS DISTINCT FROM flag IS DISTINCT FROM flag", "IS DISTINCT FROM"),
     ],
 )
 def test_is_after_between_or_like_needs_parentheses(text: str, word: str) -> None:
