@@ -306,7 +306,8 @@ def test_every_sql_step_and_ibis_own_sql_is_listed() -> None:
     found = sv.verify(outer, counterexamples=0).dialect_differences
     assert sorted(d.sql for d in found) == ["t.l < t.m", "u.l >= u.m"]
     # `t.alias("a").sql(...)` as Ibis builds it: Ibis 12 asks DuckDB 2 for its schema, and fails.
-    parent = ops.AliasedRelation(parent=TABLES["t"].op(), name="a")
+    table: Any = TABLES["t"].op()
+    parent = ops.AliasedRelation(parent=table, name="a")
     query = "SELECT l < m AS v FROM a"
     view = ops.SQLStringView(
         parent=parent, query=query, schema=relations.sql_view_schema(parent, query)
