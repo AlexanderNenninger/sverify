@@ -423,7 +423,9 @@ def test_a_memtables_struct_in_a_table_of_an_older_sverify(
     def unnamed(self: Any, v: dict, declared: list) -> Any:
         lf, types = named(self, v, declared)
         was = [expr.positional_type(t) for t in types]
-        cols = [expr.relabel(pl.col(f"c{i}"), *ts) for i, ts in enumerate(zip(types, was))]
+        cols = [
+            expr.relabel(pl.col(f"c{i}"), *ts) for i, ts in enumerate(zip(types, was, strict=True))
+        ]
         return lf.select(cols), was
 
     named = engine.Translator.values
