@@ -330,7 +330,7 @@ def _(history_t, orders_t, sv):
 def _(mo):
     mo.md(r"""
     The SQL can be a transform too. `sv.sql` makes the query the body of a
-    transform, over its inputs by name. The transform carries the same
+    transform, over its inputs by name. The transform has the same
     contract as the Ibis version. Check it against the same schemas:
     """)
     return
@@ -351,8 +351,8 @@ def _(ENSURES, MODEL_SQL, REQUIRES, history_t, orders_t, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Either transform builds the node below. This one uses the Ibis version,
-    and contracts travel from one step to the next through the node.
+    Either transform builds the node below. This one uses the Ibis version.
+    The node passes the contract from one step to the next.
 
     ## 3. Build it from the Delta tables
 

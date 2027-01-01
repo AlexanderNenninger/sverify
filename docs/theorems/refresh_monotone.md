@@ -40,7 +40,7 @@ theorem Refresh.monotone {s : World} (h : Reachable s) : AdjOK s.log
 
 ## Several sources
 
-The theorem's version is one number, so it speaks of one source. For a node over
+The theorem's version is one number, so it is about one source. For a node over
 several, states are ordered source by source. `Refresh.Sources.forward` says that
 under one plan, with no other plan's commit in between, no commit takes any of
 the sources back. It assumes that each commit was decided against the record it
@@ -64,7 +64,7 @@ source and behind in another writes nothing and reads again
   these are theorems of their own.
 - A node that reads the clock. Each refresh computes it again and replaces its
   table, also at a source version that is already stored.
-- Two plans alive at once (a rolling deploy) replace each other's state on
+- Two plans running at once (a rolling deploy) replace each other's state on
   every refresh until the old one stops; the states are right and the log grows
   by one full copy per refresh meanwhile.
 

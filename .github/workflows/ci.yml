@@ -364,11 +364,12 @@ jobs:
       # `SVERIFY_SHARD`) so that no job runs much longer than the others.
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ubuntu-latest
-    # A slow runner takes about a third longer than the usual one. On 2026-12-31
-    # it cancelled a Spark shard with every test green (18 and 21 minutes on
-    # earlier runs), as a limit of 15 had cancelled merge batches on 2026-12-26:
-    # rebalance the shards, or split further, once one usually takes over 18.
-    timeout-minutes: 25
+    # A slow runner takes up to 1.75 times a fast one's time on the same tests, and
+    # main adds the coverage's. A limit of 25 stopped `duckdb` and `polars` on main
+    # on 2026-12-31 with every test green, as 15 had stopped merge batches on
+    # 2026-12-26: rebalance the shards, or split further, once one usually takes
+    # over 18.
+    timeout-minutes: 40
     steps:
       - *checkout
       - *merge

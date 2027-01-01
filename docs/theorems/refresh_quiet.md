@@ -37,9 +37,9 @@ theorem Refresh.quiet {s : World} (h : Reachable s) (hz : s.zombies = []) :
 
 ## What it rules out
 
-- A protocol that can stall in a wrong state with nobody to move it: old-plan
-  processes finish and stop, one fresh process commits the right state, and
-  the others skip.
+- A protocol that can stall in a wrong state that no process step leaves. In
+  the proof, old-plan processes finish and stop, one fresh process commits the
+  right state, and the others skip.
 
 ## What it does not cover
 

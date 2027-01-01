@@ -2,8 +2,8 @@
 
 A contributor with a clone sets it up, edits Lean or Python, checks the
 change where it is cheap and opens a pull request that CI tests in full.
-The [README's Development section](../README.md#development) installs the
-tools; this guide picks up from there.
+Install the tools first, as the
+[README's Development section](../README.md#development) describes.
 
 ## Tasks
 
@@ -92,7 +92,7 @@ branches run everything, so the batch is where the slower jobs gate.
 `outside-repo` runs the first case of each fast test, and every case of the
 tests that `EVERY_CASE` in
 [_suite.py](../python/tests/_suite.py) lists; the nightly Wheels run tests
-every case outside the repository. A pull request that changes only
+every case outside the repository, on one wheel. A pull request that changes only
 docs runs `static`, unless a page's examples run in `tests/test_readme.py`;
 one that changes only the ledgers (facts, probes,
 `docs/upstream/`) runs `static` and `ledger`, and one into a branch other
@@ -250,7 +250,7 @@ reads contents only and saves no cache; the script reaches the shell through a
 file, never through `${{ }}` in a command. Only someone with write access can
 start it.
 
-To leave CI its jobs, the plan job refuses a run while two others are active,
+To leave job slots for CI, the plan job refuses a run while two others are active,
 or when the active runs' shards together would pass 12. Start the next run when
 one ends.
 
@@ -325,14 +325,17 @@ a test with a new entry.
 `uv build python --wheel` builds a wheel for the current platform. It bundles a
 stripped `substrait-check`, so installing it needs neither Lean nor elan. The
 [Wheels workflow](../.github/workflows/wheels.yml) builds and tests wheels for Linux
-(x86_64, aarch64) and macOS (arm64). A `v*` tag that matches the
+(x86_64, aarch64) and macOS (arm64). The whole suite runs on the x86 Linux wheel. The
+others run the tests marked `platform`, whose result can differ by operating system or
+processor: `PLATFORM` in [_suite.py](../python/tests/_suite.py) lists their modules, and a
+single test elsewhere carries `@pytest.mark.platform`. A `v*` tag that matches the
 version in `python/pyproject.toml` also publishes them to PyPI. Each night,
 when `main` has changed, it publishes them as the
 [`nightly` pre-release](https://github.com/AlexanderNenninger/sverify/releases/tag/nightly)
 ([python/README.md](../python/README.md) shows how to install them). Start one by
 hand on `main` with `gh workflow run wheels.yml -f nightly=nightly`.
 
-`uv build python` also builds the sdist. It carries the Lean project under
+`uv build python` also builds the sdist. It contains the Lean project under
 `lean/`, and `uv build` makes the wheel from it, so the sdist is checked on
 every build. Installing from the sdist (on a platform without a wheel) needs
 elan; the build hook runs `lake build` there.

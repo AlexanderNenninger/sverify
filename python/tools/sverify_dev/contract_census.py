@@ -80,6 +80,15 @@ def report_of(c: Case, schemas: dict[str, Any]) -> Any:
 FACTS = re.compile(rf" \((?:(?:{'|'.join(sorted(_engines.NAMED))})-[\w-]+(?:, )?)+\)")
 
 
+def version_of(engine: str) -> str | None:
+    """The version the census asks `engine`'s route for: the one its facts were probed at. None
+    where the engine isn't installed: a version stands for a connection to a warehouse, whose
+    settings the route then reads (#6847), and there is none here."""
+    from sverify import routes
+
+    return routes.probed_version(engine) if routes.installed_version(engine) else None
+
+
 def census_case(c: Case, schemas: dict[str, Any]) -> dict[str, Any]:
     from sverify import routes
 
@@ -91,10 +100,8 @@ def census_case(c: Case, schemas: dict[str, Any]) -> dict[str, Any]:
         out["may_fail"] = errors
     engines: dict[str, Any] = {}
     for e in ENGINES:
-        prof = routes.profiles().get(e)
-        version = prof.versions[0] if prof is not None and prof.versions else None
         try:
-            r = routes.choose(report, e, version=version)
+            r = routes.choose(report, e, version=version_of(e))
         except Exception as err:  # noqa: BLE001 - recorded as the outcome
             engines[e] = {"outcome": "error", "reason": f"{type(err).__name__}: {err}"}
             continue
