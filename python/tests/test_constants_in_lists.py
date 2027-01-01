@@ -51,12 +51,13 @@ def test_a_time_in_an_ibis_constant_is_its_time(engine: str) -> None:
 def test_a_time_in_a_struct_is_its_time() -> None:
     """On Polars, since DuckDB's writer has no struct constant."""
     con = sv.connect(engine="polars")
-    con.put("t", ROWS)
-    t = ibis.table({"id": "int64"}, name="t")
-    struct = ibis.literal({"a": None, "b": TIME}, type="struct<a: time, b: time>")
-    got = sv.verify(t.select(s=struct)).run(con, "polars")
-    # By position: Polars names the fields f0 and f1 (#6896).
-    assert [list(s.values()) for s in got["s"].to_pylist()] == [[None, TIME]] * 2
+    fields = pa.struct([("a", pa.time64("us")), ("b", pa.time64("us"))])
+    con.put("t", ROWS.append_column("s", pa.nulls(2, fields)))
+    t = con.table("t")
+    struct = ibis.literal({"a": TIME, "b": TIME}, type="struct<a: time, b: time>")
+    # The table's struct gives the names: one without them is refused (#6896).
+    got = sv.verify(t.select(s=t.s.fill_null(struct))).run(con, "polars")
+    assert got["s"].to_pylist() == [{"a": TIME, "b": TIME}] * 2
 
 
 def test_a_time_zone_in_a_constant_list_is_refused() -> None:

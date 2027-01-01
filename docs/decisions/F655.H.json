@@ -1,0 +1,14 @@
+{
+  "id": "F655.H",
+  "date": "2027-01-01",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "DuckDB SQL's `first(x)` and `last(x)` mean DuckDB's own value (D54). Where a plan picks from the one-element list `[x]`, the writer runs the engine's own call on `x` and builds the list around its result, on an engine whose own call keeps NULLs. sverify casts no `FLOAT` to change what DuckDB's own ordered `first` gives (D54, D74).",
+  "issues": [
+    6996,
+    7007
+  ],
+  "source": "fable-ruling-655-6545-agg-nulls-may-be-described-for-the-own-verdict-as-tested-and-the-core-should-say-what-keep-computes.md",
+  "note": "Amendments G and H of ruling 655. Still to come for #6996: a list, a struct or a `FLOAT` in the data, over which DuckDB gives the canonical value. Its route is refused where the lens or the plan reads the member."
+}
