@@ -191,7 +191,7 @@
    "line": 335,
    "query": "9d1f9e8d52f6c0a2",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
@@ -368,42 +368,42 @@
    "line": 790,
    "query": "1e216a0d0f233575",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
    "line": 798,
    "query": "6b882a351cd78ccf",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
    "line": 806,
    "query": "e52d7cfeeb17b486",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
    "line": 822,
    "query": "1e216a0d0f233575",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
    "line": 830,
    "query": "6b882a351cd78ccf",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
    "line": 838,
    "query": "e52d7cfeeb17b486",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   }
  ]

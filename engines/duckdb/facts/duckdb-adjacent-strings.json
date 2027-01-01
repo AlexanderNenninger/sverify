@@ -1,0 +1,41 @@
+{
+  "id": "duckdb-adjacent-strings",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "Two strings side by side are one string only across a line break",
+  "verdict": "Joined if only blanks and `--` comments stand between them, with a line break among these; else a parser error",
+  "area": "strings",
+  "layer": "frontend",
+  "constructs": [
+    "||"
+  ],
+  "settings": {},
+  "description": [
+    "`'a'` and `'b'` with a line break between them (LF or CR) are the string `ab`, as in PostgreSQL. Spaces, tabs, form feeds, vertical tabs and `--` comments may stand around the line break. A third string joins the same way.",
+    "On one line, `'a' 'b'` is a parser error. So is a block comment between them, with or without a line break.",
+    "`'a''b'` is the string `a'b`."
+  ],
+  "reference": "The SQL lift joins two strings where DuckDB does and refuses them elsewhere (`Surface.joins_strings`, `parse._check_strings`). SQLGlot joins them everywhere (SG-22).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "issues": [
+    6937
+  ],
+  "provenance": [
+    {
+      "checked_at": "2026-12-31",
+      "method": "probe",
+      "checked_by": "session for #6937, duckdb 2.0.1, Python, macOS arm64",
+      "evidence": [
+        {
+          "sql": "SELECT 'a'<between>'b'",
+          "observed": "'ab' for LF, CR, two LF, ` -- c` and LF, FF or VT beside LF; Parser Error for a space, FF, U+0085, U+2028, `/* c */`, `/* c */` and LF, LF and `/* c */`"
+        },
+        {
+          "test": "python/tests/test_sql_lift_relations.py::test_strings_join_across_a_line_break"
+        }
+      ],
+      "notes": "16,488 texts of up to five pieces between the strings (blanks, line breaks, both kinds of comments, other characters): the lift joins none that DuckDB rejects. It refuses some that DuckDB joins, all with a Unicode blank such as U+2003, which DuckDB reads as a space."
+    }
+  ]
+}
