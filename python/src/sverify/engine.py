@@ -934,9 +934,7 @@ def _ask_runner(
     return _ask((refuse, types), engine, plan_json, lambda plan: refuse(plan, tables))
 
 
-def _refused_at_run(
-    con: Connection, runner: _plugins.Runner, engine: str, plan_json: str
-) -> None:
+def _refused_at_run(con: Connection, runner: _plugins.Runner, engine: str, plan_json: str) -> None:
     """Ask `Runner.refuse_plan` with the types of the run's own tables, before the engine
     runs anything, where the plan doesn't give them all: its route knew only the schema
     the plan was verified for (ruling 688, D-3)."""
