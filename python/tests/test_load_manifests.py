@@ -258,6 +258,24 @@ def test_a_bound_is_proved_only_from_what_the_manifest_states(engines) -> None:
             assert proved == (engine != option), (option, engine, bounds)
 
 
+def test_what_a_table_leaves_out_is_not_exact(engines) -> None:
+    """Ruling 456, A4: a table that doesn't say how the engine divides, or in what order it adds
+    up doubles, refuses the plan whose rows depend on it. The whole table runs the plan."""
+    m = ibis.table({"g": "int64", "v": "float64"}, name="m")
+    queries = {
+        "rounding": m.filter(m.v / 49 >= 1),
+        "sum_order": m.group_by("g").agg(s=m.v.sum()).filter(ibis._.s < 1e9),
+    }
+    engines(whole=_copy("spark", "whole"), **{o: _without(o, o) for o in queries})
+    for option, query in queries.items():
+        report = sv.verify(query, requires=[ibis._.v.between(1, 100), sv.max_rows(1000)])
+        refused = {
+            e: (routes.verdict(report, e) or {})["class"] == "refused"
+            for e in ("spark", "whole", option)
+        }
+        assert refused == {"spark": False, "whole": False, option: True}
+
+
 def test_a_manifest_states_how_close_its_exp_is(engines) -> None:
     """#6327: without the portable `libm`, `exp`'s bound rests on what the engine states."""
     m = ibis.table({"v": "float64"}, name="m")

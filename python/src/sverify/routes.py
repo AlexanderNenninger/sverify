@@ -1081,6 +1081,13 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
                 f"{lead}: the postcondition {label} reads {p['column']}, which the plan "
                 f"computes; write it as sv.approx({label}), or run on an engine with a profile"
             )
+        if p.get("reason") == "stated":
+            stated = seen_by(report)
+            asks = stated.floats if isinstance(stated.floats, Within) else "exact doubles"
+            return (
+                f"{lead}: the postcondition asks {asks} of {p['column']}, which the plan "
+                'computes; state sv.equivalent(floats="plan"), or run on an engine with a profile'
+            )
         return (
             f"{lead}: the plan's rows depend on a double it computes (a filter, grouping key "
             "or sort on it, or a projection that rounds, casts or compares it); run it on an "

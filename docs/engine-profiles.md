@@ -797,7 +797,13 @@ An installed plugin works as sverify's own engines do
   a store gives it incremental refreshes.
 
 A plugin without a profile claims nothing about its engine's values, so
-its plans are verified under the portable semantics. The
+its plans are verified under the portable semantics. Nothing says how the
+engine rounds, so sverify refuses to run a plan there whose rows depend on a
+double that the plan computes, such as `WHERE x * 0.1 > 1`, or whose
+postcondition reads one
+([F456](ledger.md#f456)). Stored doubles may decide rows: `WHERE x > 3` runs.
+To run such plans, give the package a manifest with a table of the engine's
+choices. The
 [API reference](https://alexandernenninger.github.io/sverify/reference/)'s
 Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md)
 builds a plugin with a front-end, a runner and a profile.
