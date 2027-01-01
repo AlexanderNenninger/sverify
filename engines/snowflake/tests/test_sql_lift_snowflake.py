@@ -90,6 +90,11 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id FROM orders QUALIFY ROW_NUMBER() OVER (PARTITION BY cust ORDER BY id DESC) = 1",
         [(2,), (3,), (4,)],
     ),
+    "qualify by a column named with its table": (
+        "SELECT o.id FROM orders o"
+        " QUALIFY ROW_NUMBER() OVER (PARTITION BY o.cust ORDER BY o.id DESC) = 1 AND o.id > 2",
+        [(3,), (4,)],
+    ),
     "qualify by an alias": (
         "SELECT id, ROW_NUMBER() OVER (ORDER BY id DESC) AS rn FROM orders QUALIFY rn <= 2",
         [(3, 2), (4, 1)],
