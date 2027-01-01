@@ -5144,6 +5144,27 @@ def _without_null_skip(m: Measure) -> tuple[Expr | None, bool]:
             return f, False
 
 
+def constructor(e: Expr) -> list[Expr] | None:
+    """The elements of `list_prepend(a, list_prepend(b, … []))`: a chain ending
+    in an empty list literal, whose lists are never NULL; None for any other
+    `list_prepend` (ruling 372)."""
+    items: list[Expr] = []
+    while isinstance(e, Bin) and e.op == "list_prepend":
+        items.append(e.left)
+        e = e.right
+    return items if isinstance(e, Lit) and e.value == () else None
+
+
+def _listed(m: Measure) -> Expr | None:
+    """`x` of a `first` or `last` over the list `[x]`, which the SQL lift writes for a function
+    that keeps NULLs. The writer runs the engine's own call on `x` and builds the list around its
+    result, on an engine whose own call keeps a NULL (`Dialect.keeps_nulls`;
+    duckdb-agg-keeps-nulls). DuckDB's `first` of a list gives its canonical value, so `[-0.0]`
+    came back as `[0.0]` (duckdb-first-last-ties; ruling 655, amendment H, #7007)."""
+    items = constructor(m.arg) if m.fn in ("first", "last") else None
+    return items[0] if items is not None and len(items) == 1 else None
+
+
 def _option(f: dict, name: str, default: str) -> str:
     """`Parse.optionPref`: the first preference of option `name`, or `default`
     when the plan omits it."""
@@ -6498,6 +6519,12 @@ class _Writer:
         f_cols: dict[int, str] = {}
         # The measures whose `FILTER` skips their argument's NULLs.
         skipping: set[int] = set()
+        # The picks of a list `[x]` written as `[first(x)]` (`_listed`), with their elements.
+        listed = {
+            k: x
+            for k, ms in enumerate(measures)
+            if d.keeps_nulls(ms.fn) and (x := _listed(ms)) is not None
+        }
         try:
             with self.layer(a) as binds:
                 g_sql = [self.expr(g, ref, ks, k) for g, k in zip(groups, g_kinds, strict=True)]
@@ -6506,12 +6533,15 @@ class _Writer:
                 # the engine then shares their aggregation.
                 column_of: dict[str, str] = {}
                 for j, (ms, c) in enumerate(zip(measures, m_cols, strict=True)):
-                    k = expr_kind(ms.arg, ks)
+                    arg = listed.get(j, ms.arg)
+                    k = expr_kind(arg, ks)
                     kept, skips = ms.filter, False
                     if d.keeps_nulls(ms.fn):
                         kept, skips = _without_null_skip(ms)
+                    # `[x]` is never NULL: a pick of `x` itself has no NULL to skip.
+                    skips = skips and j not in listed
                     with self.binding(kept is None):
-                        x = self.expr(ms.arg, ref, ks, k)
+                        x = self.expr(arg, ref, ks, k)
                     if kept is not None:
                         # The argument and its checks only on the rows the filter keeps:
                         # an engine evaluates a bare column on every row
@@ -6632,6 +6662,14 @@ class _Writer:
                     sql = d.mode(v, order)
                 else:
                     sql = d.pick(ms.fn, v, order, **keep)
+                if k in listed:
+                    of = expr_kind(ms.arg, ks)
+                    assert isinstance(of, Lst)
+                    sql = d.list_lit([sql], of)
+                    if keep or not groups:
+                        # No row kept: NULL, and not the list of a NULL.
+                        rows = f"COUNT(*){d.agg_filter(keep.get('keep'))}"
+                        sql = d.case_when(f"{rows} > 0", sql, d.null(of))
             else:
                 shifted = col(t_cols[k]) if k in t_cols else None
                 with self.without_checks(k in marked):
