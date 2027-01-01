@@ -23,6 +23,7 @@ import ibis.expr.rules as rlz
 import ibis.expr.types as ir
 
 from sverify import _decimals, _enums, _functions
+from sverify._dialect import DialectDifference
 from sverify._unsupported import DECIMAL_MOD_38
 from sverify.ibis_substrait._constructs import class_construct, op_construct, op_label
 from sverify.plan_json import (
@@ -1015,6 +1016,14 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
     """The Substrait plan of an Ibis table expression, as protobuf JSON. Under
     `semantics="polars"`, integer `//` and `%` are Polars's: they state
     `division_type` = `FLOOR` (`Profile.polars`)."""
+    return plan_and_differences(expr, semantics)[0]
+
+
+def plan_and_differences(
+    expr: ir.Table, semantics: str = "portable"
+) -> tuple[Json, tuple[DialectDifference, ...]]:
+    """`to_substrait`, and where the portable semantics reads the DuckDB SQL inside `expr`
+    differently from DuckDB (`Report.dialect_differences`)."""
     from sverify._plugins import check_declared_types
 
     check_declared_types(expr)
@@ -1027,7 +1036,8 @@ def to_substrait(expr: ir.Table, semantics: str = "portable") -> Json:
         with compiling(semantics) as compiler:
             op: Any = expr.op()
             _refuse_integer_intervals(op)
-            return plan(compiler, _at_schema(op), list(op.schema.names))
+            out = plan(compiler, _at_schema(op), list(op.schema.names))
+            return out, tuple(dict.fromkeys(compiler.differences))
     except RecursionError:
         raise Unsupported(
             "the pipeline has more steps than fit in one plan; store a step in the middle "
