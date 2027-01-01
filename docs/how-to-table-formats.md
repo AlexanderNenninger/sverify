@@ -103,9 +103,9 @@ for engine in ENGINES:  # the same rows on DuckDB and Polars
 ## Using Delta Lake and Iceberg tables
 
 `sverify.io` reads and writes Delta Lake (delta-rs) and Iceberg (pyiceberg)
-tables. A table format plays four roles: a change source, a source of
-preconditions, proved file pruning, and a sink that carries
-the contract.
+tables. It uses a table format in four ways: as a change source, as a source of
+preconditions, to skip files with a proof, and as a sink that stores the
+contract.
 
 ### Reading a table as a change source
 
@@ -118,17 +118,17 @@ refresh brings each node up to date upstream first, and each stored node
 commits its sink before the next node runs. A refresh
 that fails before its write commits nothing. One that fails after the sink
 committed (a version read that raised) leaves the commit in place, and the
-next refresh finds it and writes on from there, so a retry never applies a
+next refresh finds it and continues from it, so a retry never applies a
 batch twice; the error is not proof that the sink is unchanged. A failure in a
 later node leaves the earlier nodes' commits in place
 ([`Node.refresh`](../python/src/sverify/nodes.py)).
 
 Where the history is gone, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta
-(CDF off, files vacuumed) it reads the whole snapshot at the new version,
-diffs it against the stored state, and recomputes the nodes that read the
-table, so that refresh costs a full read. It recomputes the nodes that read
-the table when the difference is not empty. Where the old files are vacuumed
+(CDF off, files vacuumed) it reads the whole snapshot at the new version, so
+that refresh costs a full read. It diffs the snapshot against the stored state,
+and recomputes the nodes that read the table when the difference is not empty.
+Where the old files are vacuumed
 and the pipeline held the table as files, there is nothing to compare with,
 and the nodes are always recomputed (#4294). A node that also reads a source
 whose old rows can go, such as `from_query`, then stops if a stored row isn't in
@@ -158,8 +158,8 @@ setting the read needs
 ([incremental.py, `_native`](../python/src/sverify/incremental.py)). A Spark
 Connect or cluster session that doesn't share the driver's filesystem has no
 such fallback: it reads a table without a `where` itself, and refuses a
-table with a `where`, or with many deleted positions, since the driver's
-files are out of its reach.
+table with a `where`, or with many deleted positions, since it can't read the
+driver's files.
 
 A Delta table's partition values come from its log. Its column mapping by
 name or by id is followed, so a renamed column is found. A `DeltaSink` goes on with
@@ -210,7 +210,7 @@ read with the S3 options of the table's FileIO, as the catalog configures
 them, credentials a REST catalog vends included. sverify reads them each
 time it reads the table and writes them nowhere. A FileIO that signs each
 request through the catalog (`s3.signer`), or sets a role, a profile,
-anonymous access or virtual-host addressing, keeps the table on the route
+anonymous access or virtual-host addressing, makes sverify read the table
 through Arrow
 ([#3760](https://github.com/AlexanderNenninger/sverify/issues/3760)).
 
@@ -310,7 +310,8 @@ refresh, the nodes that read it still read the version that the refresh wrote or
 found (#6272). The next refresh handles the change. A sink that keeps no
 versions, as a [custom sink](how-to-custom-io.md) may, is read as it is.
 
-Among processes that run one plan, none takes a Delta or Iceberg source back.
+Among processes that run one plan, none returns a Delta or Iceberg source to an
+earlier version.
 If the sink's rows are from a later version of one than the process has read,
 it writes nothing and reads again. A `StaticSource` has no table id: a job that
 gives it other rows under a lower version replaces the sink's rows.
@@ -418,11 +419,14 @@ which readers replay and open. Its options keep the table small:
 - `compact_every=n` compacts the table after every `n` writes;
 - `vacuum_retention` then removes the files older versions needed.
 
-`sink.maintain(vacuum_retention=...)` does the same by hand. These commits
-carry the contract. A restarted job resumes past them, as it does past
+`sink.maintain(vacuum_retention=...)` does the same by hand. It first records
+the contract of the sink's last commit again, if no other writer changed rows
+since. The commits of a compaction or a vacuum record no contract
+([#5766](https://github.com/AlexanderNenninger/sverify/issues/5766)). A
+restarted job resumes past them, as it does past
 another writer's commit that changes no rows: an `OPTIMIZE`, a `VACUUM`, a
 property, a constraint, a table feature, a description or a comment. Sverify
-reads that from what the commit did, not from its name, and takes the word of a
+reads that from what the commit did, not from its name, and trusts a
 writer that marks its commit as no change of data (`dataChange = false`). A
 commit that changes rows or columns, by anyone else, makes the job compute the
 node again.
