@@ -51,6 +51,11 @@ CASES = {
         {"orders": lambda con: con.table("s")},
         [1, 10, None],
     ),
+    "a CTE over it, and no table of its name": (
+        "WITH x AS (SELECT k FROM src) SELECT k FROM x",
+        {"src": lambda con: con.table("orders")},
+        [3, 30, None],
+    ),
     "a CTE of its name": (
         "WITH orders AS (SELECT k FROM orders WHERE k < 5) SELECT k FROM orders",
         {"orders": lambda con: con.table("orders")},
