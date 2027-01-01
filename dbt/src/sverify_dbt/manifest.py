@@ -607,7 +607,7 @@ def _tested(
 
 def _file(n: dict[str, Any], install: str, project: str | None) -> str | None:
     """A node's file, relative to the project root. dbt gives the path
-    relative to the node's package, which lives in `<install>/<package>/`
+    relative to the node's package, which is in `<install>/<package>/`
     unless it is the project's own (#4528)."""
     path = n.get("original_file_path")
     package = n.get("package_name")

@@ -229,7 +229,7 @@ _JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.S)
 
 def rewrite_sql(text: str, dialect: str) -> str | None:
     """A model file's SQL in DuckDB's dialect, or None where SQLGlot cannot
-    rewrite it. Each Jinja expression stands in for an identifier while
+    rewrite it. An identifier stands in for each Jinja expression while
     SQLGlot reads the SQL; a file with Jinja statements in its body (`if`,
     `for`) is left as it is."""
     import sqlglot
@@ -483,7 +483,7 @@ def tpch(project: Path, database: str = "snowflake_sample_data", schema: str = "
 
 
 def _database(project: Path, name: str | None) -> Path:
-    """The DuckDB file that plays database `name`: the profile's own for the
+    """The DuckDB file used as database `name`: the profile's own for the
     target's, else one attached under that name."""
     main = project / "replay.duckdb"
     if not name or name.lower() in ("replay", "main"):
@@ -793,7 +793,7 @@ def build(
 
 
 #: Models per `sverify-dbt check` call, and each call's bounds: its process
-#: tree's memory (where /proc tells) and its time. A call over them is killed
+#: tree's memory (where /proc gives it) and its time. A call over them is killed
 #: and its models are recorded as such, so one heavy part of a large project
 #: costs that part only.
 CHUNK = 150
