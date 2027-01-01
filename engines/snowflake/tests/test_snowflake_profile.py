@@ -458,7 +458,7 @@ def test_sverifys_checker_loads_the_manifest_with_its_proofs() -> None:
     assert header["generated_proofs"] is True
     lean = {"propext", "Classical.choice", "Quot.sound"}
     assert set(header["axioms"]) == lean | {"Substrait.FloatCode.exp_fin"}
-    assert "snowflake" in _checker.lean_table("options")["loaded"]
+    assert "snowflake" in _checker._loaded_manifests()
 
 
 def test_the_reference_sql_is_written_for_snowflake() -> None:
