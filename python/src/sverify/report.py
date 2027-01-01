@@ -67,6 +67,7 @@ from sverify.engine import (
     raw_rows,
     read_raw,
     read_tables,
+    refuse_hidden_tables,
     run_guard_free,
     run_plan,
     runs_guard_free,
@@ -4375,6 +4376,7 @@ def _raw_source(table: ir.Table) -> tuple[Any, str]:
     The hook is Ibis's own, which every run of its goes through. If a later Ibis drops it,
     `table.limit(0).to_pyarrow()` registers the same, at the cost of planning the query."""
     backend: Any = ibis.get_backend(table)
+    refuse_hidden_tables(table)
     backend._run_pre_execute_hooks(table)
     return backend, str(ibis.to_sql(table, dialect=backend.name))
 
@@ -4414,7 +4416,9 @@ def violations(
         # `raw_sql` returns the connection itself, which stays open.
         return read_raw(backend, query, lambda cur: int(cur.fetchall()[0][0]))
     holds = exact_decimals(resolve(cond, table))
-    count: Any = table.filter(~holds.fill_null(ibis.literal(False))).count()
+    broken = table.filter(~holds.fill_null(ibis.literal(False)))
+    refuse_hidden_tables(broken)
+    count: Any = broken.count()
     return _count(count)
 
 
@@ -4450,9 +4454,12 @@ def _table_counts(
         if engine is not None:
             raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
         backend = ibis.get_backend(table)
+        counts = [c._count_query(table, backend.table) for c in conds]
+        for count in counts:
+            refuse_hidden_tables(count)
         return [
-            c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
-            for c in conds
+            c._settle(q.to_pyarrow().column(0)[0].as_py())
+            for c, q in zip(conds, counts, strict=True)
         ]
     on = con.engine if engine is None else engine
     queries = [c._count_query(table, con.table) for c in conds]
@@ -4876,7 +4883,9 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             dup = keys.filter(keys[n] > 1).select(cols)
             # NULLs are one key, so the rows match their keys NULL-safely (#4475).
             same = [table[c].identical_to(dup[c]) for c in cols]
-            return table.semi_join(dup, same).limit(limit).to_pyarrow()
+            rows = table.semi_join(dup, same).limit(limit)
+            refuse_hidden_tables(rows)
+            return rows.to_pyarrow()
         if isinstance(cond, TableCondition):
             return None
         if isinstance(cond, str):
