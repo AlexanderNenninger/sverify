@@ -4,7 +4,7 @@ sources, and `bind`, how a step takes its inputs (#730).
 Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
-It sits below the sources (`sverify.incremental`, `sverify.io`), which
+It is below the sources (`sverify.incremental`, `sverify.io`), which
 inherit `Pipeable`; `pipe` builds its node through `sverify._hooks.nodes`.
 """
 

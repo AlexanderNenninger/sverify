@@ -274,7 +274,7 @@ def validate_dbt_ledgers(folder: Path = DBT_REPLAY) -> list[str]:
     """Each refusal in the dbt replay's ledgers names what it waits on: an
     issue (`issue`, a number) or a design reason (`design`), as
     `constructs.json` maps them. Whether the issue is still open needs `gh`,
-    which `python -m sverify_dbt.replay --check` asks (#859)."""
+    which `python -m sverify_dbt.replay --check` runs (#859)."""
     problems = []
     for path in sorted(folder.glob("*.json")):
         if path.name == "constructs.json":

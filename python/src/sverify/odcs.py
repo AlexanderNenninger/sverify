@@ -17,7 +17,7 @@ each node's contract as ODCS and reads ODCS contracts back as conditions.
   `required`, keys to `primaryKey` and `unique` (or a `duplicateValues`
   rule over several columns), value sets to `invalidValues` rules, row caps
   to `rowCount`, and every other row condition to a `sql` rule. Each rule
-  and flag carries a custom property `sverify` (vendor `sverify`) whose
+  and flag has a custom property `sverify` (vendor `sverify`) whose
   `status` says how sverify knows it: `proved` by Lean, `checked` on the
   data at every refresh (`on_unproved="check"`), or `declared` and neither.
   Descriptions stay text.
@@ -192,7 +192,7 @@ def export(
     sets become `invalidValues` rules, row caps `rowCount` rules, keys over
     several columns `duplicateValues` rules, and other row conditions `sql`
     rules (`SELECT COUNT(*) FROM {object} WHERE NOT COALESCE(<condition>,
-    FALSE)`, which must be 0). Every flag and rule carries the custom
+    FALSE)`, which must be 0). Every flag and rule has the custom
     property `sverify` with its `status`: `proved`, `checked` (on the data,
     `on_unproved="check"`) or `declared`. The document's own `sverify`
     property names the node, the plan's sha256 (as the sink's contract

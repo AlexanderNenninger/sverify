@@ -819,7 +819,7 @@ def project_rel(input: Json, width: int, exprs: list[Json]) -> Json:
 
 
 def emit_rel(input: Json, mapping: list[int]) -> Json:
-    """Keep the columns `mapping` (an empty project carries the emit)."""
+    """Keep the columns `mapping` (an empty project holds the emit)."""
     return {"project": {"common": common_emit(mapping), "input": input, "expressions": []}}
 
 
@@ -857,7 +857,7 @@ def is_plain(e: Json, key: bool = False) -> bool:
     and `OR` (and their spellings), a literal's cast or `IN` over such? Such an
     expression raises on no row, apart from a constant's cast, which D21 gives to
     the whole plan in the eager and in the lifted reading alike. A chain called plain
-    is written eager (D19); this table decides only which chains pay for the lift
+    is written eager (D19); this table decides only which chains are written with the lift
     (`Expr.plain` in `Guard.lean` is the narrower, proved one). With `key`, also by
     `_KEY_FUNCTIONS` and a cast to one of `_KEY_CASTS`."""
     if "literal" in e or "selection" in e:

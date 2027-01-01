@@ -28,7 +28,7 @@ from sverify.incremental import arrow_rows
 NAN = float("nan")
 
 #: Rows whose equal members differ in their bits or their nesting: each case
-#: is a table, whose columns are the keys, and the weight each row carries.
+#: is a table, whose columns are the keys, and the weight of each row.
 CASES: dict[str, tuple[pa.Table, list[int]]] = {
     "doubles": (
         pa.table({"k": [0.0, -0.0, NAN, -NAN, None, None, 1.5, 2.5]}),

@@ -9,7 +9,7 @@ six derive from `SverifyError` alone, since none is a bad argument:
 `RouteError`, and so a `ValueError`. The bases are fixed for 1.x. Each
 exception has a `code`, a snake_case string that names what failed and stays
 the same across 1.x. Every warning derives from `SverifyWarning`, also the
-two that live beside what gives them, `sverify.odcs.UnreadRuleWarning` and
+two that are defined beside what gives them, `sverify.odcs.UnreadRuleWarning` and
 `sverify.openlineage.LineageWarning`. The same classes are importable where
 they are defined (`sverify.routes.RouteError`,
 `sverify.engines.UnsupportedError`); import them from here.
