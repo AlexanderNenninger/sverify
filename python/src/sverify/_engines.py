@@ -17,7 +17,7 @@ from typing import Any
 
 from sverify._plugins import _ON_CHANGE, SQL_DIALECT, plugins
 
-# Re-exported: the errors for an engine that is not installed live beside the registry.
+# Re-exported: the errors for an engine that is not installed are defined beside the registry.
 from sverify._plugins import _engine_extras as _engine_extras
 from sverify._plugins import not_installed as not_installed
 from sverify._unsupported import EngineMissingError, PluginConflictError

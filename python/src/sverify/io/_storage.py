@@ -18,7 +18,7 @@ Options = Union[Mapping[str, Any], Callable[[], Mapping[str, str]], "Storage", N
 
 
 class Storage:
-    """Options for the object store tables live in (credentials, region,
+    """Options for the object store that holds the tables (credentials, region,
     endpoint), given once and passed to every source and sink that needs
     them: `DeltaSource(uri, storage_options=s3)`.
 

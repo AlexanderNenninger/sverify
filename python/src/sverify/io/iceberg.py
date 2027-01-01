@@ -20,7 +20,7 @@ table was written under it (no other writer appended in between). The sink
 writes a change as position delete files and data files of the new rows,
 one commit the size of the change. In a partitioned table, it reads only
 the data files of the partitions the deleted rows fall in, each delete file
-carries the partition of the data file it applies to, and the new rows go to
+has the partition of the data file it applies to, and the new rows go to
 one data file per partition.
 """
 
@@ -517,7 +517,7 @@ _S3_OPTIONS = {
 
 
 #: FileIO properties that choose how to reach S3 in ways the options above
-#: don't carry: a catalog that signs each request (`s3.signer`), a role, a
+#: don't cover: a catalog that signs each request (`s3.signer`), a role, a
 #: named profile, unsigned requests, virtual-host addressing. A table whose
 #: FileIO sets one is read through its FileIO, in the driver, which honours it.
 _S3_UNMAPPED = (
@@ -719,7 +719,7 @@ class IcebergSource(_TableSource):
     never had partition fields, whose nested fields keep their names, and whose
     deletes that still apply to a file are on top-level columns it has; otherwise
     the read raises and says which. A table
-    of format version 1 is refused: its snapshots carry no sequence numbers.
+    of format version 1 is refused: its snapshots have no sequence numbers.
 
     With `where` (a SQL condition on the columns), the source is the rows on
     which it is TRUE: snapshots read only the data files whose statistics do
@@ -788,7 +788,7 @@ class IcebergSource(_TableSource):
         """The table as the catalog loads it now (a `pyiceberg.table.Table`).
 
         Raises:
-            ValueError: The table has format version 1. Its snapshots carry
+            ValueError: The table has format version 1. Its snapshots have
                 no sequence numbers, so a refresh couldn't tell them apart.
         """
         t = self.catalog.load_table(self.identifier)
@@ -945,7 +945,7 @@ class IcebergSource(_TableSource):
         deletes, and the same facts as `snapshot`. The files are local, or in
         S3 with the options of the table's FileIO (#3760). None where a file
         is not Parquet or in another store, the FileIO reaches S3 in a way
-        those options don't carry (`_S3_UNMAPPED`), or `_by_id` is False."""
+        those options don't cover (`_S3_UNMAPPED`), or `_by_id` is False."""
         t = self.table()
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
@@ -1062,7 +1062,7 @@ class IcebergSource(_TableSource):
     def _gone(self, version: int) -> bool:
         # Sequence numbers grow along the current snapshot's ancestry, newest
         # first. Where it reaches back past `version` without it, a rollback
-        # gave it up (ruling 515); where expiry cut it above `version`,
+        # removed it (ruling 515); where expiry cut it above `version`,
         # nothing says so.
         history = [_version(s) for s in _ancestry(self.table())]
         return version not in history and (not history or history[-1] < version)
@@ -1753,12 +1753,12 @@ class IcebergSink(_TableSink[Table]):
     `refresh`.
 
     After the first write, each state is one snapshot the size of the change:
-    position delete files for the rows that went (one copy each, so
-    duplicates are exact) and a data file of the rows that came. In a
+    position delete files for the removed rows (one copy each, so
+    duplicates are exact) and a data file of the added rows. In a
     partitioned table, the deletes and the new rows go to the partitions
     the change touches, and the other partitions keep their files. A new sink
     on an existing table, or a table that does not hold the rows the sink
-    wrote, is overwritten. Every snapshot carries the contract's plan hash,
+    wrote, is overwritten. Every snapshot records the contract's plan hash,
     the epoch (sum of source versions) and the app id; a state whose epoch
     the last snapshot of this app already has is skipped, unless another
     plan wrote it: then the table is overwritten, schema included. The
@@ -1793,7 +1793,7 @@ class IcebergSink(_TableSink[Table]):
     `snapshot_retention`, it then expires the snapshots older than that
     (keeping the `min_snapshots` newest and the sink's own last snapshot)
     and deletes the files only they referenced. A compaction snapshot
-    carries the contract, and a restarted job resumes past it, as it does
+    records the contract, and a restarted job resumes past it, as it does
     past another writer's compaction. pyiceberg rewrites the table's
     metadata file on every commit; the table properties
     `write.metadata.delete-after-commit.enabled` and
@@ -1816,8 +1816,8 @@ class IcebergSink(_TableSink[Table]):
         properties: Table properties of the table the first write creates,
             such as `"write.target-file-size-bytes"`, besides the sink's own
             (`sverify.*`). Default: None.
-        compact_every: Compact the table after every this many writes of
-            this process (`maintain`). Default: None, never.
+        compact_every: Compact the table after every this many writes
+            (`maintain`), also counted across restarts. Default: None, never.
         snapshot_retention: With `compact_every`, then expire the snapshots
             older than this and delete the files only they referenced
             (`maintain(snapshot_retention=...)`). Nodes reading the stored node from an

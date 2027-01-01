@@ -5,7 +5,7 @@ are structs, and a map whose values are, without its NULLs: a NULL becomes an em
 Fixed upstream for lists (apache/iceberg-python#4065) and maps (#4118), in no release yet.
 Until then sverify refuses what would lose one (ruling 653). It asks the installed pyiceberg,
 not its version (`loses`), so a release with both fixes ends the refusal;
-`test_the_pinned_pyiceberg_loses_nulls` then fails, and this module goes, with its uses."""
+`test_the_pinned_pyiceberg_loses_nulls` then fails, and this module is removed, with its uses."""
 
 import functools
 from typing import Any

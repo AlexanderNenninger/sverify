@@ -3,7 +3,7 @@
 Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
-A `DeltaSource` hands the nodes reading it Arrow tables: the snapshot at a version,
+A `DeltaSource` gives the nodes reading it Arrow tables: the snapshot at a version,
 and the change between two versions from the Change Data Feed, where
 `insert` and `update_postimage` rows have weight +1 and `delete` and
 `update_preimage` rows weight -1. Its metadata gives facts about every row:
@@ -487,7 +487,7 @@ def _in_micros(t: pa.DataType) -> pa.DataType:
 def _micros(change: SinkChange, location: str) -> pa.Schema:
     """The change's schema with microseconds for nanoseconds: readers of Delta,
     sverify's own included, don't read those. Raises `ValueError` where a row to
-    write has finer digits, which the writers would cut in silence (#5512)."""
+    write has finer digits, which the writers would cut without an error (#5512)."""
     schema = pa.schema([f.with_type(_in_micros(f.type)) for f in change.schema])
     fine = [n for n in schema.names if schema.field(n).type != change.schema.field(n).type]
     if fine:
@@ -635,7 +635,7 @@ class DeltaSource(_TableSource):
     (`unity_workspace_url`, `unity_access_token`, `unity_allow_http_url`):
     delta-rs refuses the uppercase spellings with "Failed to get a
     credential from UnityCatalog client configuration". The keys the
-    catalog vends carry no endpoint, so a MinIO or other S3-compatible
+    catalog vends have no endpoint, so a MinIO or other S3-compatible
     endpoint goes in the same options (`aws_endpoint_url`, `aws_region`,
     `aws_allow_http`).
 
@@ -1042,7 +1042,7 @@ class DeltaSource(_TableSource):
         rows = to_schema(cdf.select(schema.names), schema)
         # The net inserts are rows at `end` written after `since`, so they
         # lie in the files `end` has and `since` had not; or in one whose deletion
-        # vector went, as a `RESTORE` does, and then any file may be it.
+        # vector was removed, as a `RESTORE` does, and then any file may be it.
         if old is not None:
             before = {} if _has_deleted(old) else file_stats(old)
             new_files = {p: s for p, s in files.items() if p not in before}
@@ -1256,7 +1256,7 @@ class DeltaSink(_TableSink[DeltaTable]):
     """Stores a node in a Delta table, exactly once per state:
     `node.write(DeltaSink(uri))`, written by every `refresh`.
 
-    Each commit carries the transaction `(app_id, epoch)`, where the epoch is
+    Each commit records the transaction `(app_id, epoch)`, where the epoch is
     the sum of the node's source versions; a state whose epoch the table has
     already committed is skipped, unless another plan committed it, or it
     was computed from a source table that has since been dropped and created
@@ -1306,12 +1306,12 @@ class DeltaSink(_TableSink[DeltaTable]):
             (`delta.checkpointInterval`). Default: None, the table's
             setting (delta-rs: 100).
         log_retention: How long the log keeps a commit
-            (`delta.logRetentionDuration`); older commits go when a
+            (`delta.logRetentionDuration`); older commits are deleted when a
             checkpoint is written. Keep it longer than the gap between two
             writes of the sink, since the contract is read from the log.
             Default: None, the table's setting (30 days).
-        compact_every: Compact the table after every this many writes of
-            this process (`maintain`). Default: None, never.
+        compact_every: Compact the table after every this many writes
+            (`maintain`), also counted across restarts. Default: None, never.
         vacuum_retention: With `compact_every`, then remove the files that
             no version newer than this needs (`maintain(vacuum_retention=...)`).
             Nodes reading the stored node that fell further behind read the
@@ -1577,7 +1577,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         return self._compacted(vacuum_retention)
 
     def _compacted(self, vacuum_retention: Duration | None) -> dict[str, object]:
-        """`maintain` without the record. Its commits carry none: delta-rs puts a
+        """`maintain` without the record. Its commits record none: delta-rs puts a
         compaction on top of what another job committed meanwhile, whatever its
         `max_commit_retries`, and the older record would then name the newer rows
         (#5766)."""
@@ -1695,7 +1695,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         lacks CHECKs, they hold only once the rows are in, so that commit
         records no contract and `_add_missing` commits it after them: a job
         that stops in between writes the state again. The transaction
-        carries the version read (-1 for none), for delta-rs's conflict
+        has the version read (-1 for none), for delta-rs's conflict
         check (#517)."""
         if not self._missing:
             return self._commit_properties(contract)
