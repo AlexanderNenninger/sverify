@@ -107,6 +107,65 @@ def test_text_that_the_body_computes_has_the_default_collation():
         texts(duckdb("", "SET default_collation = 'nocase'").table("t"))
 
 
+CASED = "case when n > 3 then 'A' else 'a' end = 'a'"
+
+
+def test_text_that_a_step_in_sql_computes_has_the_default_collation():
+    """It was proved, and returned all rows."""
+
+    @sv.transform()
+    def step(t):
+        return sv.sql(f"select n from t where {CASED}", tables={"t": t})
+
+    with pytest.raises(UnsupportedError, match=SESSION):
+        step(duckdb("", "SET default_collation = 'nocase'").table("t"))
+    assert step(duckdb().table("t")).count().execute() == 3
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        CASED,
+        "cast(n as varchar) < 'a'",
+        "n || '' <> 'A'",
+        lambda t: ibis.ifelse(t.n > 3, "A", "a") == "a",
+    ],
+)
+@pytest.mark.parametrize("side", ["requires", "ensures"])
+def test_text_that_a_condition_computes_has_the_default_collation(condition, side):
+    """A precondition is counted on the connection, and a postcondition that isn't proved too."""
+    requires, ensures = ([condition], []) if side == "requires" else ([], [condition])
+    keep = sv.transform(requires=requires, ensures=ensures, on_unproved="check")(
+        lambda t: t.select("n")
+    )
+    with pytest.raises(UnsupportedError, match=SESSION):
+        keep(duckdb("", "SET default_collation = 'nocase'").table("t"))
+
+
+def test_a_reference_to_such_a_column_is_refused():
+    """Its check is a join on the connection, where `A` has the row `a`."""
+
+    @sv.transform(requires={"a": [sv.references("y", "b", "y")]})
+    def numbers(a, b):
+        return a.select("n")
+
+    for collation, error, match in (
+        ("COLLATE NOCASE", UnsupportedError, COLUMN),
+        ("", sv.PreconditionError, "references"),
+    ):
+        con = duckdb()
+        con.raw_sql(f"CREATE TABLE b (y TEXT {collation})")
+        con.raw_sql("INSERT INTO b VALUES ('ä'), ('a  '), ('a')")
+        with pytest.raises(error, match=match):
+            numbers(con.table("t"), con.table("b"))
+
+
+def test_a_precondition_that_computes_text_is_counted_by_code_points():
+    keep = sv.transform(requires=[CASED])(lambda t: t.select("n"))
+    with pytest.raises(sv.PreconditionError):
+        keep(duckdb().table("t"))
+
+
 def test_check_requires_false_does_not_skip_it():
     """It is about how the engine compares, and not about the data."""
     unchecked = sv.transform(ensures=[lambda t: t.y == "a"], check_requires=False)(
@@ -228,11 +287,13 @@ def test_a_transform_without_text_asks_nothing(monkeypatch):
 
     monkeypatch.setattr(contracts, "check_collations", lambda *_: pytest.fail("asked"))
 
-    @sv.transform()
+    @sv.transform(
+        requires=["n > 0 and not (n is null)", lambda t: t.n < 9], ensures=["m between 1 and 9"]
+    )
     def numbers(t):
         return t.select(m=t.n + 1)
 
-    numbers(duckdb("COLLATE NOCASE").table("t"))
+    numbers(duckdb("COLLATE NOCASE", "SET default_collation = 'nocase'").table("t"))
 
 
 def test_polars_has_no_collation():

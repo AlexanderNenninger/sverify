@@ -1491,7 +1491,8 @@ def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
     """Refuse a text column among `columns` that the Ibis backend of `table` compares by a
     collation and not by its code points, as DuckDB does a `COLLATE NOCASE` one, or any text
     after `SET default_collation` (#6984). No catalogue shows that of a view or a query, so the
-    backend compares `_WORDS`, each as a value of the column. It reads no row
+    backend compares `_WORDS`, each as a value of the column. One that a program registers on
+    SQLite can pass, if it treats those as their code points do. It reads no row
     (duckdb-column-collation, spark-column-collation).
 
     Raises:

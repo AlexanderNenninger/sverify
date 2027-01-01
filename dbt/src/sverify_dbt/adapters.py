@@ -23,6 +23,7 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import duckdb
@@ -84,7 +85,7 @@ _TIME_ZONE = re.compile(r"\bSET\s+TIME\s+ZONE\b(?:\s+['\"]([^'\"]*)['\"])?", re.
 
 
 #: The collation in a column's type, `VARCHAR COLLATE NOCASE`.
-_COLLATE = re.compile(r"\bCOLLATE\s+\"?([\w.]+)", re.IGNORECASE)
+_COLLATE = re.compile(r"\bCOLLATE\s+['\"]?([\w.-]+)", re.IGNORECASE)
 #: Those that compare text by its code points, as a proof does.
 _BINARY = {"binary", "c", "posix", "utf8_binary"}
 
@@ -139,6 +140,9 @@ class Engine:
         """Whether the seed, model or snapshot `r` writes, or may write, files that a source
         can read: any whose rows dbt stores, where the adapter can't say more."""
         return (r.materialized or "view") not in ("view", "ephemeral")
+
+    OTHER_NAMES: Mapping[str, str] = MappingProxyType({})
+    """The other names of the settings in `assumes`, with the one it has."""
 
     def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
@@ -232,6 +236,8 @@ class Engine:
         the session's time zone, and `RESET` alone every setting."""
         text = _COMMENT.sub(" ", sql)
         everything = _RESET.search(text) is not None
+        for other, name in self.OTHER_NAMES.items():
+            sql = re.sub(rf"(?<![\w.]){other}(?![\w.])", name, sql, flags=re.IGNORECASE)
         zones = [m[1] for m in _TIME_ZONE.finditer(text)]
         out = []
         for name, value in _SETTING.findall(self.assumes):
@@ -334,6 +340,8 @@ class DuckDBEngine(Engine):
     )
     """The settings of the profile that change what a query gives, at their defaults. The
     binary collation is the default one by name."""
+
+    OTHER_NAMES = MappingProxyType({"null_order": "default_null_order"})
 
     def reads_files(self, r: Relation) -> bool:
         return r.external or r.plugin

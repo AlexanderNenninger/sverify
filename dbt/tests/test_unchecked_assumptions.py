@@ -276,6 +276,7 @@ def _text(root: Path, columns: dict[str, str] = TEXT, adapter: str = "duckdb") -
     ("adapter", "declared"),
     [
         ("duckdb", "varchar collate nocase"),
+        ("duckdb", "varchar collate 'nocase'"),
         ("duckdb", "VARCHAR COLLATE NOCASE.NOACCENT"),
         ("spark", "string collate UTF8_LCASE"),
     ],
@@ -304,6 +305,7 @@ def test_a_binary_collation_is_read(tmp_path: Path) -> None:
         ("PRAGMA default_collation=NOACCENT", True),
         ("SET integer_division = true", True),
         ("SET default_null_order = 'nulls_first'", True),
+        ("SET null_order = 'nulls_first'", True),
         ("SET default_order = 'DESC'", True),
         ("SET default_collation = 'binary'", False),
         ("SET threads = 2", False),
@@ -321,6 +323,17 @@ def test_a_hook_that_changes_duckdbs_reading_refuses_the_models(
     assert bool(got["m"].refused) is refused
     if refused:
         assert "sverify reads the project's SQL as default_null_order=nulls_last" in str(got)
+
+
+def test_no_setting_that_a_hook_may_not_change_has_another_name_unread() -> None:
+    """DuckDB lists `null_order` beside `default_null_order`, with one description."""
+    import duckdb
+
+    rows = duckdb.connect().execute("SELECT name, description FROM duckdb_settings()").fetchall()
+    about = dict(rows)
+    read = {s.split("=")[0] for s in DuckDBEngine.ASSUMES.split(", ")}
+    others = {n for n, d in rows if n not in read and d in {about.get(r) for r in read}}
+    assert others == set(DuckDBEngine.OTHER_NAMES)
 
 
 def test_the_settings_a_hook_may_not_change_are_the_profiles() -> None:

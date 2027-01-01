@@ -1464,6 +1464,46 @@ def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
         return None
 
 
+def _makes_text(cond: Condition, columns: Mapping[str, Any]) -> bool:
+    """Whether `cond`, on a table with `columns`, may compute a text beside those of the columns,
+    such as a constant; True where that is not known."""
+    if isinstance(cond, _Approx):
+        return _makes_text(cond.cond, columns)
+    if isinstance(cond, _Unique | _RowsPer | _NonOverlapping | _References | _ArrivesWithin):
+        return False
+    if isinstance(cond, _MaxRows):
+        return False
+    if isinstance(cond, str):
+        import sqlglot
+        from sqlglot import exp
+
+        # None of these computes a text from numbers, as a cast, a function or `||` may.
+        textless = (
+            *(exp.Column, exp.Identifier, exp.Null, exp.Boolean, exp.Paren, exp.Not, exp.Neg),
+            *(exp.And, exp.Or, exp.Is, exp.Between, exp.Add, exp.Sub, exp.Mul),
+            *(exp.EQ, exp.NEQ, exp.LT, exp.LTE, exp.GT, exp.GTE),
+        )
+        try:
+            nodes = sqlglot.parse_one(cond, read=SQL_DIALECT).walk()
+        except sqlglot.errors.ParseError:
+            return True
+        return any(
+            n.is_string if isinstance(n, exp.Literal) else not isinstance(n, textless)
+            for n in nodes
+        )
+    try:
+        expr = resolve(cond, ibis.table(ibis.schema(dict(columns)), name="t"))
+        return _computes_text(expr.op())
+    except Exception:  # noqa: BLE001 - an unreadable condition may compute any text
+        return True
+
+
+def _computes_text(op: Node) -> bool:
+    """Whether `op` has a text that isn't a column's: one it computes, or a constant."""
+    values: Any = op.find(ops.Value)
+    return any("string" in str(v.dtype) for v in values if not isinstance(v, ops.Field))
+
+
 def _infer_bounds(
     transform: Transform,
     requires: Mapping[str, Sequence[Condition]],
@@ -4252,6 +4292,7 @@ class ContractedTransform:
         686 M3). Not a check of the data, so `check_requires=False` doesn't skip it."""
         from sverify.ibis_substrait._base import leaves
         from sverify.ibis_substrait.prune import computes_with
+        from sverify.ibis_substrait.relations import SQLModel
 
         held = {op.name: op for op in body.op().find(ops.InMemoryTable)}  # type: ignore[attr-defined]
         inputs: dict[str, Any] = {**leaves(body.op()), **held, **replaced}
@@ -4259,10 +4300,24 @@ class ContractedTransform:
         if not tables:
             return
         read = _condition_names(body, requires, ensures)
+        if read is not None:
+            # A `references` compares with the columns of the other table too.
+            every = [c for cs in requires.values() for c in cs]
+            read.update(o for c in every if isinstance(c, _References) for o in c.others)
         compared = None if read is None else computes_with(body, read)
-        # Any other text is the body's own, a constant say, and has the session's collation.
-        values: Any = body.op().find(ops.Value)
-        own = any("string" in str(v.dtype) for v in values if not isinstance(v, ops.Field))
+        # Any other text has the session's collation: one that the body computes, where a step in
+        # SQL holds its texts unseen, or one of a condition, which is counted there too.
+        schemas, output = leaf_tables(body), dict(body.schema().items())
+        own = (
+            bool(body.op().find(SQLModel))
+            or _computes_text(body.op())
+            or any(
+                _makes_text(c, dict(schemas.get(t, {}).items()))
+                for t, cs in requires.items()
+                for c in cs
+            )
+            or any(_makes_text(c, output) for c in ensures)
+        )
         for table in tables.values():
             used = [c for c in table.columns if compared is None or c in compared]
             if own or any("string" in str(table[c].type()) for c in used):
