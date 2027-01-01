@@ -24,7 +24,7 @@ def test_spark_returns_the_row_that_a_run_refuses(spark, tmp_path) -> None:
     )
     assert report.assumed
     con = sv.connect("duckdb")
-    con.create("t", TABLE)
+    con.create("t", T.schema(), [tuple(r.values()) for r in TABLE.to_pylist()])
     with pytest.raises(PreconditionError, match="assumed"):
         report.run(con, "spark")
     sql = report.to_sql("spark")
