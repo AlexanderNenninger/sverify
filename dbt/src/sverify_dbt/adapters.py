@@ -457,6 +457,7 @@ class LiftedEngine(Engine):
         and the engine converts the values to the declared type, as the engine's package
         states of its column types (`_casts_contract`)."""
         self.creates_contract = self.casts_contract
+        self.contract_stops_null = getattr(self.types, "_contract_stops_null", frozenset())
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         if name in self.tables:  # as DuckDB refuses a second CREATE TABLE

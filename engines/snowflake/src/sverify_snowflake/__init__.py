@@ -303,6 +303,8 @@ class SnowflakeColumn(SnowflakeType):
     #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
     #: kind of each type only, and Snowflake converts the values to the declared types.
     _casts_contract = True
+    #: The constraints of a contract that sverify-dbt trusts to stop the build on a NULL.
+    _contract_stops_null = frozenset({"not_null"})
     #: A catalog lists a timestamp without its precision, for sverify-dbt: `TIMESTAMP_NTZ` is
     #: read at nine digits, the default, though the column may have fewer (F577, C4).
     _omits_precision = True
