@@ -396,7 +396,7 @@ _NUMBERED = re.compile(r"t\d+", re.IGNORECASE)
 
 
 def refuse_hidden_tables(expr: Any, later: bool = False) -> None:
-    """Refuse `expr` where Ibis's SQL for it reads a CTE in place of a table (IB-33, #7005).
+    """Refuse `expr` where Ibis's SQL for it reads a CTE in place of a table (IB-35, #7005).
 
     Ibis names the CTE of a relation that is read twice `t0`, `t1` and so on, and that of
     `alias(name)` as the user does, and doesn't look whether the query reads a table of that

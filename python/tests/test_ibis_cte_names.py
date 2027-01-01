@@ -1,4 +1,4 @@
-"""A table with the name of a CTE that Ibis writes (IB-33, #7005). Ibis reads the CTE in its
+"""A table with the name of a CTE that Ibis writes (IB-35, #7005). Ibis reads the CTE in its
 place, so sverify refuses to give such a result out, or to read it on its own connection."""
 
 import ibis
