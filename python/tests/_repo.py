@@ -2,7 +2,7 @@
 
 The Wheels workflow runs a copy of `python/tests` against the installed
 wheel, without the Lean sources, the characterization facts or the docs.
-Tests that read those files carry `needs_repo` and skip there.
+Tests that read those files are marked `needs_repo` and skip there.
 """
 
 from pathlib import Path

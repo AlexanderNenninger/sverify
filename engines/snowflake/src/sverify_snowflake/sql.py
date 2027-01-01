@@ -1096,8 +1096,8 @@ def values(construct: str, operands: Sequence[Any], result: Any) -> bool:
     """The signatures the lift reads Snowflake's SQL at. `CAST` has its own
     (`_cast_reads`), `SUM` and arithmetic are read of numbers, and numbers are compared
     where their common type holds both (`_compares`)."""
-    if construct == "Column":  # `_column` says where one of another type may stand
-        return True
+    if construct in ("Column", "Is", "Not", "Paren"):
+        return True  # `_column` says where a column of another type may stand
     if not all(map(reads, [*operands, result])):
         return False
     construct = construct.removesuffix(OVER)
@@ -1703,15 +1703,39 @@ def _passes(node: Any, t: Any) -> bool:
     return t.carried if around is None else isinstance(around, sge.CTE | sge.Exists)
 
 
+def _in_parentheses(node: Any) -> Any:
+    """`node` with the parentheses around it."""
+    while isinstance(node.parent, sge.Paren):
+        node = node.parent
+    return node
+
+
+def _null_test(node: Any, e: E, t: Any, sub: Any) -> E | None:
+    """The column `node`, of the `carried` type `t`, where only whether it is NULL is read:
+    itself in `IS [NOT] NULL`, and in a `COUNT` 1 where it is not NULL; None elsewhere."""
+    at = _in_parentheses(node)
+    if not t.carried or node.table == CLOCK_TABLE:
+        return None
+    if isinstance(at.parent, sge.Is) and at.arg_key == "this":
+        return e
+    if isinstance(at.parent, sge.Count) and t.counted:
+        present = sge.Not(this=sge.Is(this=node.copy(), expression=sge.Null()))
+        return sub(sge.Case(ifs=[sge.If(this=present, true=sge.Literal.number(1))]))
+    return None
+
+
 def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     """A column. One of a type the front-end doesn't read keeps its place, and any use of
-    its value is refused. So is the query's own output, but for a type of `CARRIED`."""
+    its value is refused, but whether a `carried` one is NULL. So is the query's own output,
+    but for a type of `CARRIED`."""
     e = SHARED[sge.Column](lf, node, sub, scope)
     if reads(e.type):
         return e
     t: Any = opaque(e.type)
     if _passes(node, t):
         return e
+    if (test := _null_test(node, e, t, sub)) is not None:
+        return test
     if node.table == CLOCK_TABLE:
         raise SqlUnsupported(
             "CURRENT_TIMESTAMP is not read here: its value is not read in Snowflake SQL yet, so "
@@ -1735,9 +1759,18 @@ def _column(lf: Any, node: Any, sub: Any, scope: Any) -> E:
             "`data_type: number(12,2)`",
             "COLUMN",
         )
+    if t.carried and isinstance(_in_parentheses(node).parent, sge.Count):  # a VARIANT
+        raise _refuse(
+            f"COUNT of {what}, a {t.listed}, is not read in Snowflake SQL yet: it leaves out a "
+            "JSON null as well as a NULL",
+            f"write COUNT(CASE WHEN {_sql(node)} IS NOT NULL THEN 1 END) to count a JSON null",
+            "COLUMN",
+        )
     raise _refuse(
         f"{what} is of type {t.listed}, which is not read in Snowflake SQL yet",
-        "only give it as an output" if t.carried else "leave the column out",
+        "only give it as an output, or test it with IS NULL"
+        if t.carried
+        else "leave the column out",
         "COLUMN",
     )
 

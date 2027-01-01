@@ -2626,7 +2626,7 @@ def marginChecksJson (es : List EngineProfile) (P : Parsed) : Except String Json
     let t := site.thr
     -- The threshold, and the columns' names where the filter is the plan's output.
     let root := node == plan.root
-    let tf : Option Float := match t.eval [] with
+    let tf : Option Float := if !t.evaluable then none else match t.eval [] with
       | .float code => some (FloatCode.toFloat code)
       | _ => none
     let col := if root then plan.names.getD j "the SUM" else "the SUM"

@@ -428,8 +428,8 @@ structure Report where
   `SUM` that its type's every value fits. The check of the `SUM` covers them
   (`check_unmarked_issues_sound`). -/
   restsOnSums : List (Issue × Expr) := []
-  /-- The plan's constant errors (`Rel.constIssues`, #609, D21), also in
-  `issues`: they raise on any data, so no precondition rules them out. -/
+  /-- The plan's constant errors (`Rel.constIssues`, #609, D21) of expressions the checker
+  computes, also in `issues`: they raise on any data, so no precondition rules them out. -/
   constant : List (Issue × Expr) := []
   /-- The issues' expressions that sit inside an operand of an `AND` or `OR`
   (`Expr.underAndOr`): untrusted, for the report's suggestion (#604). -/
@@ -2179,7 +2179,7 @@ def Request.analyses (R : Request) (envs : List (List AVal))
   -- other rows (D10).
   let windowsDet := transform.all (·.root.windowsTotal cat A F inputKeys)
   let constant := match transform with
-    | some p => if p.root.checkWF cat then p.root.constIssues else []
+    | some p => if p.root.checkWF cat then p.root.constIssues.filter (·.2.evaluable) else []
     | none => []
   let relations := match transform with
     | some p =>

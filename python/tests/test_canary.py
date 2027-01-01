@@ -121,7 +121,7 @@ def test_a_spark_row_is_compared_per_setting() -> None:
 
 
 def test_the_streaming_rows_are_compared() -> None:
-    """`probes-streaming.json` rows carry `differ`, `in-memory` and `streaming`."""
+    """`probes-streaming.json` rows have `differ`, `in-memory` and `streaming`."""
     row = {"construct": "Int8 + Int8", "function": "add", "rows": 121}
     old = {"probes": [{**row, "differ": 0, "examples": []}]}
     new = {

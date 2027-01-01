@@ -301,7 +301,7 @@ def test_a_source_that_forgot_rows_stops_the_node(tmp_path, rounded):
 
 
 def test_rows_that_a_rerun_may_change_are_never_stored(tmp_path):
-    """`ViewContract.deterministic` speaks for the portable semantics; under an engine's own,
+    """`ViewContract.deterministic` is about the portable semantics; under an engine's own,
     where a double sum's order decides a row, the rerun check stops the node (ruling 654, E6)."""
     _measured(str(tmp_path / "s"))
 

@@ -2049,6 +2049,21 @@ def Rel.loose (cat : Catalog) : Rel → Rel
   | .unnest r c => .unionAll (.unnest (r.loose cat) c) (r.loose cat)
 
 omit [Boxes.Ambient] in
+/-- Capping reads commutes with loosening: `FETCH` stops `Rel.loose`. -/
+theorem Rel.capReads_loose {cat : Catalog} (caps : String → Option Nat) :
+    ∀ r : Rel, (r.capReads caps).loose cat = (r.loose cat).capReads caps
+  | .read t => by simp only [capReads, loose]; split <;> rfl
+  | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
+  | .filter r _ | .semi r _ _ _ | .orderBy r _ | .distinct r => by
+    simp only [capReads, loose]; exact capReads_loose caps r
+  | .project r _ | .emit r _ => by simp only [capReads, loose, capReads_loose caps r]
+  | .cross a b | .unionAll a b | .join a b .inner _ => by
+    simp only [capReads, loose, capReads_loose caps a, capReads_loose caps b]
+  | .join a b .left _ => by
+    simp only [capReads, loose, padRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
+  | .unnest r _ => by simp only [capReads, loose, capReads_loose caps r]
+
+omit [Boxes.Ambient] in
 theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, (r.loose cat).arity cat = r.arity cat
   | .read _ | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
   | .filter r _ => by simp [loose, arity, loose_arity cat r]
@@ -3317,9 +3332,43 @@ def Expr.isConst : Expr → Bool
   | .ifThen c t e => c.isConst && t.isConst && e.isConst
   | .hof _ _ _ => false
 
+/-- Does the checker compute the constant `e`: each black box in it on its arguments
+(`BlackBox.evaluatesOn`)? -/
+def Expr.evaluable : Expr → Bool
+  | .lit _ => true
+  | .field _ | .hof _ _ _ => false
+  | .un f a => a.evaluable && match f with
+    | .bbox n => BlackBox.evaluatesOn Boxes.Ambient.boxes n [a.eval []]
+    | _ => true
+  | .bin f a b => a.evaluable && b.evaluable && match f with
+    | .bbox2 n => BlackBox.evaluatesOn Boxes.Ambient.boxes n [a.eval [], b.eval []]
+    | _ => true
+  | .ifThen c t e => c.evaluable && t.evaluable && e.evaluable
+
+/-- The errors of the constant `e`, on no row. Where the checker can't compute it, those the
+analysis can't rule out, of the subexpressions it can't compute: `Expr.constIssues` has the
+others' own (#6852). -/
+def Expr.rowlessIssues (e : Expr) : List (Issue × Expr) :=
+  if e.evaluable then (e.issues []).filter (·.1.isError)
+  else (e.mayIssues [] []).filter fun (i, x) => i.isError && !x.evaluable
+
+/-- An error of a constant is one of its rowless issues, or of a subexpression the checker
+computes. -/
+theorem Expr.mem_rowlessIssues {e : Expr} {p : Issue × Expr} (hp : p ∈ e.issues [])
+    (hi : p.1.isError = true) : p ∈ e.rowlessIssues ∨ p.2.evaluable = true := by
+  unfold rowlessIssues
+  split
+  · exact .inl (List.mem_filter.mpr ⟨hp, hi⟩)
+  · cases hx : p.2.evaluable with
+    | true => exact .inr rfl
+    | false =>
+      refine .inl (List.mem_filter.mpr ⟨mayIssues_sound (ks := []) (fun i => ?_)
+        (fun _ hf => by simp at hf) (fun _ hk => by simp at hk) e p hp, by simp [hi, hx]⟩)
+      simp [AVal.mem_top]
+
 /-- The errors of `e` itself if it is constant, on no row. -/
 def Expr.selfConstIssues (e : Expr) : List (Issue × Expr) :=
-  if e.isConst then (e.issues []).filter (·.1.isError) else []
+  if e.isConst then e.rowlessIssues else []
 
 /-- The errors of every constant subexpression of `e`, every branch of a
 constant `CASE` included. -/
@@ -3339,18 +3388,18 @@ def Expr.constIssuesA : Expr → List (Issue × Expr) × Bool
   | .field _ => ([], false)
   | e@(.un _ a) =>
     let ra := a.constIssuesA
-    ((if ra.2 then (e.issues []).filter (·.1.isError) else []) ++ ra.1, ra.2)
+    ((if ra.2 then e.rowlessIssues else []) ++ ra.1, ra.2)
   | e@(.bin _ a b) =>
     let ra := a.constIssuesA
     let rb := b.constIssuesA
     let k := ra.2 && rb.2
-    ((if k then (e.issues []).filter (·.1.isError) else []) ++ ra.1 ++ rb.1, k)
+    ((if k then e.rowlessIssues else []) ++ ra.1 ++ rb.1, k)
   | e@(.ifThen c t x) =>
     let rc := c.constIssuesA
     let rt := t.constIssuesA
     let rx := x.constIssuesA
     let k := rc.2 && rt.2 && rx.2
-    ((if k then (e.issues []).filter (·.1.isError) else []) ++ rc.1 ++ rt.1 ++ rx.1, k)
+    ((if k then e.rowlessIssues else []) ++ rc.1 ++ rt.1 ++ rx.1, k)
   | .hof _ l b => (l.constIssuesA.1 ++ b.constIssuesA.1, false)
 
 theorem Expr.constIssuesA_eq : ∀ e : Expr, e.constIssuesA = (e.constIssues, e.isConst)
@@ -3385,8 +3434,8 @@ def Rel.planExprs : Rel → List Expr
   | .join a b _ on | .semi a b _ on => on :: a.planExprs ++ b.planExprs
   | .aggregate r gs ms => gs ++ ms.flatMap Measure.exprs ++ r.planExprs
 
-/-- **The plan's constant errors** (#609, D21): each raises when the plan
-runs, on any data. -/
+/-- **The plan's constant errors** (#609, D21): each raises when the plan runs, on any data, but
+one of an expression the checker can't compute (`Expr.evaluable`), which may raise. -/
 def Rel.constIssues (r : Rel) : List (Issue × Expr) :=
   (r.planExprs.flatMap Expr.constIssues).eraseDups
 

@@ -15,7 +15,6 @@ time of the run, a parameter's from the caller (`Report.run(params=...)`).
 from __future__ import annotations
 
 import datetime as dt
-import functools
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -384,7 +383,7 @@ def of_sql(
 _READS_BOTH = "SELECT CURRENT_TIMESTAMP AS now, CURRENT_DATE AS today"
 
 
-@functools.cache
+@_checker.per_install(maxsize=64)
 def _types(dialect: str, semantics: str) -> Mapping[str, Any] | None:
     """The types of the context's columns in `dialect`'s SQL: a fact of the
     front-end, which its lift carries (`Lifted.context`, D80)."""

@@ -478,7 +478,7 @@ def test_run_checks_a_native_table_in_one_plan(monkeypatch) -> None:
 
 def test_sql_is_refused_where_a_postcondition_is_only_checked_on_the_data() -> None:
     """#4500: `run` withholds rows that fail a checked postcondition; SQL
-    carries no such check, so neither the node nor its report writes it."""
+    has no such check, so neither the node nor its report writes it."""
 
     @sv.transform(ensures=["x > 0"], on_unproved="check", on_inferred="off")
     def ident(t):

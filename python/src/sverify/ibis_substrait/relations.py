@@ -20,6 +20,7 @@ import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import DuckDBType
 
 from sverify import _decimals, _decorrelation
+from sverify._checker import per_install
 from sverify._plan_read import function_names
 from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import (
@@ -886,23 +887,20 @@ def _lift(
     query, inputs and semantics: a `sverify.sql` step is read for its schema,
     its plan and its context (`sverify._context`), each from one lift. The
     plan is shared, and its readers (`_splice`) copy what they change."""
-    from sverify._plugins import lift_sql, sql_front_end
+    from sverify._plugins import lift_sql
 
-    lift = sql_front_end(dialect)[1].lift
     key = tuple(tables.items())
     try:
         hash(key)
     except TypeError:  # an input given as something other than a schema
         return lift_sql(dialect, query, tables, semantics)
-    return _lifted(lift, dialect, query, key, semantics)
+    return _lifted(dialect, query, key, semantics)
 
 
-@functools.lru_cache(maxsize=256)
-def _lifted(
-    lift: Callable[..., Any], dialect: str, query: str, tables: tuple, semantics: str
-) -> Any:
-    """`lift_sql`, cached by the front-end's lift itself, so that another
-    installed front-end of the dialect is not served this one's plan."""
+@per_install(maxsize=256)
+def _lifted(dialect: str, query: str, tables: tuple, semantics: str) -> Any:
+    """`lift_sql`, once per query and installed front-end, whose plan depends on its
+    engine's record and manifest as well as on its lift."""
     from sverify._plugins import lift_sql
 
     return lift_sql(dialect, query, dict(tables), semantics)

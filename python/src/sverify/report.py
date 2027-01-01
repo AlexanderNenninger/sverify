@@ -183,6 +183,40 @@ UnprovedReason = Literal[
 
 
 @dataclass(frozen=True)
+class ConditionMeaning:
+    """The verdict on one postcondition under an engine's own profile
+    (`Postcondition.meaning`)."""
+
+    proved: bool
+    """It holds in every result the engine's profile allows: no option that the profile
+    leaves open can move a column it reads, or the rows. Never true where the
+    postcondition isn't `proved`. It counts on the report's assumed checks (`Report.assumed`)
+    unless `without_assumed`, and says nothing where the engine raises, since there is no
+    result."""
+    tainted_by: tuple[str, ...] = ()
+    """Where the portable semantics proves it and the profile does not: the open options
+    that reach it. Empty where the checker names none, such as for an open sort order,
+    which reaches the whole plan (`Meaning.open`)."""
+    without_assumed: bool = False
+    """It holds whatever happens at the report's assumed issues
+    (`Postcondition.without_assumed`)."""
+
+    @classmethod
+    def _rows(cls, meaning: Mapping[str, Any] | None, key: str) -> tuple[ConditionMeaning, ...]:
+        """The rows of `key` (`"ensures"` or `"keys"`) in the checker's `meaning`."""
+        from sverify._reply import is_yes
+
+        return tuple(
+            cls(
+                proved=is_yes(r, "proved"),
+                tainted_by=tuple(r.get("tainted_by") or ()),
+                without_assumed=is_yes(r, "without_assumed"),
+            )
+            for r in (meaning or {}).get(key) or ()
+        )
+
+
+@dataclass(frozen=True)
 class Meaning:
     """The verdict on the plan's meaning under an engine's own profile
     (`verify(semantics="polars")`). The proof under the portable semantics
@@ -1219,7 +1253,7 @@ class Report:
     black_boxes: Mapping[str, tuple[Law, ...]] = field(
         default_factory=dict, repr=False, compare=False
     )
-    """The black boxes the transformation calls, in the order of first call,
+    """The black boxes the transformation and its conditions call, in the order of first call,
     each with the laws its row declares, as `sverify.black_box.Law` tuples
     (`("non_null",)`, `("at_least", 0)`), from the checker (#1484). The proofs
     trust a black box for these laws, its signature and its strictness, and
@@ -3139,9 +3173,16 @@ class Report:
         portable verdict beside an engine's own still counts as proved a
         postcondition that only the engine's options leave open, and passes over
         a runtime error of the engine alone. An error only the portable profile
-        has is not listed (ruling 451)."""
+        has is not listed (ruling 451). A postcondition the report takes back, as where its
+        proof needs a precondition nobody stated, is taken back under the profile too."""
         if (m := self.meaning) is None:
             return
+        self.ensures = [
+            replace(c, meaning=replace(c.meaning, proved=False, without_assumed=False))
+            if c.meaning is not None and not c.proved
+            else c
+            for c in self.ensures
+        ]
         own = m.verdict if self._proved else Verdict.UNPROVED
         portable = m._portable and (
             not self.needs

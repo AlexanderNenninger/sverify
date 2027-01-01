@@ -37,8 +37,8 @@ def _recorded(engine: str) -> dict:
 @needs_repo
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])
 def test_the_tables_are_current_at_the_installed_version(engine):
-    """D51 (C3): the table holds for the probed versions, and CI's versions keep
-    it honest. A new version that maps an agreed scalar differently moves that
+    """D51 (C3): the table holds for the probed versions, and CI's versions are
+    checked against it. A new version that maps an agreed scalar differently moves that
     scalar into a raise set: regenerate with `python -m sverify_dev.case_tables
     --write`."""
     now = getattr(case_tables, f"{engine}_tables")()
