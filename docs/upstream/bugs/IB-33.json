@@ -1,0 +1,34 @@
+{
+  "id": "IB-33",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "fixed upstream",
+  "status_note": "Fixed on Ibis's main by [#12001](https://github.com/ibis-project/ibis/pull/12001), merged 2026-05-12, which reads the schema with `to_arrow_table`. 12.0.0, the latest release, still fails with DuckDB 2.0.1.",
+  "title": "con.sql() fails with DuckDB 2: it calls the removed fetch_arrow_table",
+  "fixed_in": "13.0.0 (unreleased)",
+  "upstream": [
+    "https://github.com/ibis-project/ibis/pull/12001"
+  ],
+  "summary": "`con.sql(query)` on DuckDB reads the query's schema with `fetch_arrow_table()`, which DuckDB 2.0 removed from its connection, and raises `AttributeError`.",
+  "repro": "```python\nimport ibis\nibis.duckdb.connect().sql('SELECT 1 AS x')\n# AttributeError: '_duckdb.DuckDBPyConnection' object has no attribute 'fetch_arrow_table'\n```",
+  "handling": "The check of a computed column's type on the caller's own connection (`check_values_there`) asks DuckDB's `typeof` for each value, and doesn't read the query's schema ([#6905](https://github.com/AlexanderNenninger/sverify/issues/6905)).",
+  "found_by": "#6898",
+  "issues": [
+    6898,
+    6905
+  ],
+  "files": [
+    "python/src/sverify/engine.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-31",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro above; Ibis's main read, not run"
+    }
+  ]
+}

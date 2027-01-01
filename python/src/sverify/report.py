@@ -2093,6 +2093,8 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif (changed := routes.outdated(self, d.name)) is not None:
+                reason = changed
             elif self.internal_plan:
                 # The writer's own refusals, which a route checks where there is
                 # one (`routes.choose`, #4277).
