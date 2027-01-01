@@ -1394,6 +1394,8 @@ def check_values_there(
                     todo.append((items, [(f"{name}[]", items.x, of, theirs)]))
                 continue
             what = _ranged_type(t, computed is not None or stored)
+            if stored and t.is_boolean():
+                what = "numbers"  # SQLite's are integers, and it keeps a 7 too
             if computed is not None and not typed and theirs is None:
                 raise UnsupportedError(
                     f"{name} is computed and has the type {t} in the proof, and {backend.name} "
@@ -1407,7 +1409,10 @@ def check_values_there(
                 measures[f"k{i}"] = kind.min(where=x.notnull())
                 measures[f"l{i}"] = kind.max(where=x.notnull())
             if what is not None:
-                if what == "numbers" and stored and t.is_decimal():
+                if stored and t.is_boolean():
+                    shown = x.cast("int64")
+                    bad = (shown != 0) & (shown != 1)
+                elif what == "numbers" and stored and t.is_decimal():
                     bad, shown = _outside_digits(x, t)
                 elif what == "numbers":
                     # DuckDB's names give the scale, and SQLite has no decimals.
