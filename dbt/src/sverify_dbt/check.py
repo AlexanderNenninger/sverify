@@ -566,7 +566,7 @@ class _Checker:
         for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if self._contract_table(r):
+        if self._contract_table(r) and self.engine.creates_contract:
             # The table's DDL enforces them (a view's DDL, an incremental
             # model's older table, and whatever an override builds, may not).
             for c in r.columns.values():
