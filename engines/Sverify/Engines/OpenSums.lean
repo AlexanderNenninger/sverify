@@ -203,11 +203,12 @@ section Twin
 variable {q : Obs} {ctx : ObsCtx} {t : ProfileTable} {cat : Catalog} {r : Rel} {gs : List Expr}
   {I : Impl} {i : Relation}
 
-/-- A measure's value under `t` has a twin under `refSums`, near it. -/
-theorem Measure.AllowedP.refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.AllowedI t I cat i)
+/-- The value a measure picks under `t` has a twin under `refSums`, near it. -/
+theorem Measure.PickP.refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.AllowedI t I cat i)
     {grp : Relation} (hg : (gs = [] ∧ grp = i) ∨ ∃ x ∈ i, grp = groupRows gs i (groupKey gs x I) I) {col : Nat} {m : Measure}
-    (hn : m.SumNear q ctx t cat r gs col) {v : Value} (h : m.AllowedP t I grp v) :
-    ∃ v₀, m.AllowedP t.refSums I grp v₀ ∧ Value.Equiv q ctx col v₀ v := by
+    (hn : m.SumNear q ctx t cat r gs col) {v : Value} (h : m.PickP t I grp v) :
+    ∃ v₀, m.PickP t.refSums I grp v₀ ∧ Value.Equiv q ctx col v₀ v ∧
+      (m.fn ≠ .fsum ∧ m.fn ≠ .avg → v₀ = v) := by
   obtain ⟨s, hs, hsort₀, hv⟩ := h
   have hsort : m.fn.sorts = true → NullsSortedP t.refSums m.sort s := fun hm =>
     NullsSortedP.refSums (hsort₀ hm)
@@ -220,12 +221,12 @@ theorem Measure.AllowedP.refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.A
       simp only [AggFn.AllowedChoice] at hv
       split at hv
       · rename_i he
-        refine ⟨v, ⟨s, hs, hsort, .inl (.inl ?_)⟩, .refl hc v⟩
+        refine ⟨v, ⟨s, hs, hsort, .inl (.inl ?_)⟩, .refl hc v, fun _ => rfl⟩
         rw [hs1]; simp only [AggFn.AllowedChoice, he, ↓reduceIte]; exact hv
       · rename_i hne
         obtain ⟨b, hb, c, hso, rfl⟩ := hv
         refine ⟨.float (floatSumCR (m.inputs s I)), ⟨s, hs, hsort, .inl (.inl ?_)⟩,
-          (((hn _ hgi (.inl hs1)).2 hne b hb c).1 hs1 hso)⟩
+          (((hn _ hgi (.inl hs1)).2 hne b hb c).1 hs1 hso), fun h => absurd hs1 h.1⟩
         rw [hs1]; simp only [AggFn.AllowedChoice, hne, ↓reduceIte]
         exact ⟨"EXACT", hexact, _, by simp [SumOrder], rfl⟩
     · by_cases hs2 : m.fn = .avg
@@ -233,21 +234,39 @@ theorem Measure.AllowedP.refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.A
         simp only [AggFn.AllowedChoice] at hv
         split at hv
         · rename_i he
-          refine ⟨v, ⟨s, hs, hsort, .inl (.inl ?_)⟩, .refl hc v⟩
+          refine ⟨v, ⟨s, hs, hsort, .inl (.inl ?_)⟩, .refl hc v, fun _ => rfl⟩
           rw [hs2]; simp only [AggFn.AllowedChoice, he, ↓reduceIte]; exact hv
         · rename_i hne
           obtain ⟨b, hb, c, hso, rfl⟩ := hv
           refine ⟨.float (floatAvgCR (m.inputs s I)), ⟨s, hs, hsort, .inl (.inl ?_)⟩,
-            (((hn _ hgi (.inr hs2)).2 hne b hb c).2 hs2 hso)⟩
+            (((hn _ hgi (.inr hs2)).2 hne b hb c).2 hs2 hso), fun h => absurd hs2 h.2⟩
           rw [hs2]; simp only [AggFn.AllowedChoice, hne, ↓reduceIte]
           exact ⟨"EXACT", hexact, _, by simp [AvgOrder], rfl⟩
-      · exact ⟨v, ⟨s, hs, hsort, .inl (.inl (AggFn.AllowedChoice.refSums ⟨hs1, hs2⟩ hv))⟩, .refl hc v⟩
+      · exact ⟨v, ⟨s, hs, hsort, .inl (.inl (AggFn.AllowedChoice.refSums ⟨hs1, hs2⟩ hv))⟩, .refl hc v, fun _ => rfl⟩
   · by_cases hfa : m.fn = .fsum ∨ m.fn = .avg
     · exact ((hn _ hgi hfa).1 hx).elim
     · exact ⟨v, ⟨s, hs, hsort, .inl (.inr (CallExtra.refSums ⟨fun e => hfa (.inl (Functions.Ctor.agg.inj e)),
         fun e => hfa (.inr (Functions.Ctor.agg.inj e))⟩ hx))⟩,
-        .refl hc v⟩
-  · exact ⟨v, ⟨s, hs, hsort, .inr ⟨hx.1.refSums, hx.2⟩⟩, .refl hc v⟩
+        .refl hc v, fun _ => rfl⟩
+  · exact ⟨v, ⟨s, hs, hsort, .inr ⟨hx.1.refSums, hx.2⟩⟩, .refl hc v, fun _ => rfl⟩
+
+omit [Boxes.Ambient] in
+/-- `refSums` keeps what `FIRST` and `LAST` read at `tie_pick`. -/
+theorem AggFn.TieOpen.refSums {t : ProfileTable} {f : AggFn} (h : f.TieOpen t) :
+    f.TieOpen t.refSums :=
+  ⟨h.1, by rw [ProfileTable.refSums_allows_of_ne (by decide)]; exact h.2⟩
+
+/-- A measure's value under `t` has a twin under `refSums`, near it. -/
+theorem Measure.AllowedP.refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.AllowedI t I cat i)
+    {grp : Relation} (hg : (gs = [] ∧ grp = i) ∨ ∃ x ∈ i, grp = groupRows gs i (groupKey gs x I) I) {col : Nat} {m : Measure}
+    (hn : m.SumNear q ctx t cat r gs col) {v : Value} (h : m.AllowedP t I grp v) :
+    ∃ v₀, m.AllowedP t.refSums I grp v₀ ∧ Value.Equiv q ctx col v₀ v := by
+  obtain ⟨w, hw, hv⟩ := h
+  obtain ⟨w₀, hw₀, he, heq⟩ := Measure.PickP.refSums hc hI hi hg hn hw
+  rcases hv with rfl | ⟨ht, hcl⟩
+  · exact ⟨w₀, hw₀.allowed, he⟩
+  · obtain rfl := heq (by obtain ⟨⟨_, h⟩, -⟩ := ht; simp [h])
+    exact ⟨v, ⟨w₀, hw₀, .inr ⟨ht.refSums, hcl⟩⟩, .refl hc v⟩
 
 /-- The measures of a group, each with its twin. -/
 theorem measures_refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.AllowedI t I cat i)

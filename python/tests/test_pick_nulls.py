@@ -82,3 +82,26 @@ def test_a_mode_without_an_order_is_one_of_the_groups_values():
         counterexamples=0,
     )
     assert report.verdict == sv.Verdict.PROVED, report
+
+
+def test_a_mode_over_doubles_picks_a_member_of_a_class():
+    """The portable semantics leaves open which zero or NaN a `mode` gives, as it does for `max`,
+    and the report names the pick (D45, F655.D). An integer is alone in its class."""
+    t = ibis.table({"k": "int64", "x": "float64", "i": "int64"}, name="t")
+    modes = {c: sv.verify(t.group_by("k").aggregate(v=t[c].mode())) for c in ("x", "i")}
+    assert [p.kind for p in modes["x"]._tie_places] == ["class"]
+    assert modes["i"]._tie_places == [] and modes["i"].deterministic
+
+
+@pytest.mark.parametrize("name", ["first", "last", "arbitrary"])
+def test_duckdbs_pick_over_a_list_is_in_the_class_of_the_references(name):
+    """DuckDB gives a list's canonical value, `[0.0]` for `[-0.0]`, which no row holds: equal to
+    the reference's up to the class (`duckdb-first-last-ties`)."""
+    t = ibis.table({"k": "int64", "a": "array<float64>"}, name="t")
+    plan = to_substrait_json(t.group_by("k").aggregate(v=getattr(t.a, name)()))
+    rows = [(1, [-0.0])]
+    lean = lean_values(json.dumps(inline_tables(json.loads(plan), {"t": rows})))
+    con = connect()
+    con.create("t", t.schema(), rows)
+    got = run_plan(con, written_plan(plan), "duckdb").to_pylist()
+    assert [tuple(r.values()) for r in got] == lean == [(1, [0.0])]

@@ -230,6 +230,7 @@ structure TaintSources.Sim (S : TaintSources) (P : Measure → Prop) (u u' : Pro
   agg : ∀ m, S.measure m = false → ∀ vs v, m.fn.AllowedP u m.sumDigits vs v →
     m.fn.AllowedP u' m.sumDigits vs v
   extra : ∀ m, S.measure m = false → ∀ rows J, MeasureExtra u m rows J → MeasureExtra u' m rows J
+  tie : ∀ m, S.measure m = false → m.fn.TieOpen u → m.fn.TieOpen u'
   winSum : S.winSum = false → ∀ m, SlidingSum u m → SlidingSum u' m
   sorted : ∀ keys (rows out : Relation), SortedP u keys out → ∃ s, s.Perm rows ∧ SortedP u' keys s
   nullsSorted : ∀ keys (rows : Relation), ∃ s, s.Perm rows ∧ NullsSortedP u' keys s
@@ -307,8 +308,9 @@ allows under `u`. -/
 theorem Measure.AllowedP.sim_same (H : S.Sim P u u' I I') {m : Measure} (hm : S.measure m = false)
     (hs : m.fn.sorts = true → S.sort m.sort = false) {J : Impl} {rows : Relation} {v : Value}
     (h : m.AllowedP u J rows v) : m.AllowedP u' J rows v := by
-  obtain ⟨s, hp, hsort, hv⟩ := h
-  refine ⟨s, hp, fun hf => ?_, hv.imp (H.agg m hm _ _) (And.imp_left (H.extra m hm _ _))⟩
+  obtain ⟨w, ⟨s, hp, hsort, hv⟩, hw⟩ := h
+  refine ⟨w, ⟨s, hp, fun hf => ?_, hv.imp (H.agg m hm _ _) (And.imp_left (H.extra m hm _ _))⟩,
+    hw.imp_right (And.imp_left (H.tie m hm))⟩
   obtain ⟨nfs, hn, hpw⟩ := hsort hf
   exact ⟨nfs, Forall2.imp_mem (fun k hk nf h => H.nullOk _ (hs hf) k hk nf h) hn, hpw⟩
 
@@ -323,6 +325,20 @@ theorem Measure.tainted_false {t : Taint} {m : Measure} (h : m.tainted S t = fal
   simp only [Option.mem_def] at hc
   simpa [hc] using h3
 
+/-- The values a clean measure keeps are the same over rows that agree on the clean columns. -/
+theorem Measure.keptVals_sim (H : S.Sim P u u' I I') {t : Taint} {m : Measure}
+    (harg : m.arg.tainted S t = false) (hfil : ∀ c ∈ m.filter, c.tainted S t = false)
+    {s s' : Relation} (hfs : Forall2 (ColsAgree t.cols) s s') : m.keptVals s I = m.keptVals s' I' := by
+  have hkept : Forall2 (ColsAgree t.cols) (m.kept s I) (m.kept s' I') := by
+    unfold Measure.kept
+    cases hc : m.filter with
+    | none => exact hfs
+    | some c =>
+      exact Forall2.filter (fun a b hab => by
+        rw [Expr.eval_taint H (hfil c (by simp [hc])) hab]) hfs
+  exact Forall2.eq (Forall2.map_mem (f := fun row => m.arg.eval row I) (g := fun row => m.arg.eval row I')
+    hkept fun _ _ _ hab => Expr.eval_taint H harg hab)
+
 /-- A clean measure allows over rows that agree on the clean columns, up to
 order, what it allows under `u`. -/
 theorem Measure.AllowedP.sim (H : S.Sim P u u' I I') {t : Taint} {m : Measure}
@@ -331,24 +347,15 @@ theorem Measure.AllowedP.sim (H : S.Sim P u u' I I') {t : Taint} {m : Measure}
     (h : m.AllowedP u I rows v) : m.AllowedP u' I' rows' v := by
   obtain ⟨hsrc, harg, hfil, hsrt⟩ := Measure.tainted_false hm
   obtain ⟨o, ho, hf⟩ := hr
-  obtain ⟨s, hp, hsort, hv⟩ := h
+  obtain ⟨w, ⟨s, hp, hsort, hv⟩, hw⟩ := h
   obtain ⟨s', hs', hfs⟩ := Forall2.perm (hp.trans ho.symm).symm hf
-  have hkept : Forall2 (ColsAgree t.cols) (m.kept s I) (m.kept s' I') := by
-    unfold Measure.kept
-    cases hc : m.filter with
-    | none => exact hfs
-    | some c =>
-      exact Forall2.filter (fun a b hab => by
-        rw [Expr.eval_taint H (hfil c (by simp [hc])) hab]) hfs
+  have hkv : m.keptVals s I = m.keptVals s' I' := Measure.keptVals_sim H harg hfil hfs
   have hvals : (m.kept s I).map (fun row => m.arg.eval row I) =
-      (m.kept s' I').map (fun row => m.arg.eval row I') :=
-    Forall2.eq (Forall2.map_mem (f := fun row => m.arg.eval row I) (g := fun row => m.arg.eval row I')
-      hkept fun _ _ _ hab => Expr.eval_taint H harg hab)
-  refine ⟨s', hs'.symm, fun hfn => ?_, ?_⟩
+      (m.kept s' I').map (fun row => m.arg.eval row I') := hkv
+  refine ⟨w, ⟨s', hs'.symm, fun hfn => ?_, ?_⟩, hw.imp_right fun ⟨ht, hc⟩ => ⟨H.tie m hsrc ht, ?_⟩⟩
   · obtain ⟨hss, hsk⟩ := sortTainted_false (hsrt hfn)
     exact NullsSortedP.sim H hss hsk hfs (hsort hfn)
   · have hin : m.inputs s I = m.inputs s' I' := by simp only [Measure.inputs, hvals]
-    have hkv : m.keptVals s I = m.keptVals s' I' := hvals
     rw [← hin]
     refine hv.imp (H.agg m hsrc _ _) fun ⟨he, hk⟩ => ⟨?_, ?_⟩
     · have := H.extra m hsrc s I he
@@ -356,6 +363,9 @@ theorem Measure.AllowedP.sim (H : S.Sim P u u' I I') {t : Taint} {m : Measure}
       rwa [← hkv]
     · unfold Measure.keptInputs at hk ⊢
       rwa [← hkv]
+  · have hc := hc.perm ho.symm
+    unfold Measure.SameClass at hc ⊢
+    rwa [← Measure.keptVals_sim H harg hfil hf]
 
 /-- Measures over related rows: the clean ones keep their values, the others
 take one `u'` allows. -/
@@ -398,7 +408,9 @@ theorem WinFn.AllowedP.sim_same (H : S.Sim P u u' I I') {f : WinFn} (hf : f.tain
         rcases hsl.1 with he | he <;> simp [he] at hw
     · next ho =>
       simp only [ho, Bool.false_eq_true, ↓reduceIte] at h
-      exact h.imp id (And.imp_left (H.extra m hm _ _))
+      obtain ⟨w, hw, hv⟩ := h
+      exact ⟨w, hw.imp id (And.imp_left (H.extra m hm _ _)),
+        hv.imp_right (And.imp_left (H.tie m hm))⟩
   | _ => exact h
 
 theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) (pa : List Row)
@@ -409,7 +421,7 @@ theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) 
     split
     · obtain ⟨v, hv⟩ := H.measure m (hP m sort fr rfl) Impl.lean (fr.rows sort pb x pa)
       exact ⟨v, .inl hv⟩
-    · exact ⟨_, .inl (WinFn.allowed_valueIn pb x pa _)⟩
+    · exact ⟨_, _, .inl (WinFn.allowed_valueIn pb x pa _), .inl rfl⟩
   | _ => exact ⟨_, rfl⟩
 
 omit [Boxes.Ambient] in
@@ -984,6 +996,7 @@ theorem TaintSources.Sim.mono {S' : TaintSources} (H : S.Sim P u u' I I') (h : S
   clustered keys hs := H.clustered keys (h.sort keys hs)
   agg m hm := H.agg m (h.measure m hm)
   extra m hm := H.extra m (h.measure m hm)
+  tie m hm := H.tie m (h.measure m hm)
   winSum hw := H.winSum (h.winSum hw)
   sorted := H.sorted
   nullsSorted := H.nullsSorted

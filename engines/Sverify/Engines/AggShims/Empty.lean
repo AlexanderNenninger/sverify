@@ -307,7 +307,8 @@ theorem Measure.inputs_perm' (m : Measure) {xs ys : Relation} (I : Impl) (h : xs
 theorem Measure.counted_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {rows : Relation}
     {v : Value} (h : m.counted.AllowedP t I rows v) :
     ∃ s, s.Perm rows ∧ v = .int (m.inputs s I).length := by
-  obtain ⟨s, hs, -, (hf | ⟨o, ⟨r, hr, os, hos, ho, -⟩, -⟩) | hx⟩ := h
+  obtain ⟨s, hs, -, (hf | ⟨o, ⟨r, hr, os, hos, ho, -⟩, -⟩) | hx⟩ :=
+    h.pick fun ⟨⟨_, h⟩, _⟩ => by simp [Measure.counted] at h
   · refine ⟨s, hs, ?_⟩
     rcases hf with hf | ⟨hc, -⟩
     · exact hf
@@ -345,9 +346,10 @@ theorem Measure.shim_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {rows 
     (hb : m.counted.AllowedP t I rows b) :
     ∃ k : Int, b = .int k ∧ m.AllowedP (t.refAt emptyOptions) I rows (if k = 0 then .null else a) := by
   obtain ⟨s', hs', rfl⟩ := Measure.counted_allowedP hb
-  obtain ⟨s, hs, hsort, hf⟩ := ha
+  obtain ⟨s, hs, hsort, hf⟩ := ha.pick fun ⟨⟨_, h⟩, _⟩ => by
+    rcases AggFn.sums_of_emptyOpen hm with he | he | he | he <;> simp [he] at h
   have hf := hf.resolve_right fun hk => AggFn.noMeasureExtra_of_emptyOpen hm hk.1
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, rfl, Measure.PickP.allowed ?_⟩
   have hp := m.inputs_perm' I (hs.trans hs'.symm)
   by_cases hv : m.inputs s I = []
   · have hn : (m.inputs s' I).length = 0 := by rw [← hp.length_eq, hv]; rfl
@@ -380,7 +382,8 @@ theorem AggFn.sorts_of_emptyOpen {t : ProfileTable} {f : AggFn} (h : f.emptyOpen
 theorem Measure.allowedP_null {t : ProfileTable} {I : Impl} {m : Measure} {rows s : Relation}
     (hm : m.fn.emptyOpen t = true) (hs : s.Perm rows) (hv : m.inputs s I = []) :
     m.AllowedP (t.refAt emptyOptions) I rows .null := by
-  refine ⟨s, hs, fun hso => absurd hso (by simp [(AggFn.sorts_of_emptyOpen hm).1]), .inl (.inl ?_)⟩
+  refine Measure.PickP.allowed
+    ⟨s, hs, fun hso => absurd hso (by simp [(AggFn.sorts_of_emptyOpen hm).1]), .inl (.inl ?_)⟩
   rw [hv]
   rcases AggFn.sums_of_emptyOpen hm with he | he | he | he <;> rw [he] <;>
     simp [AggFn.AllowedChoice, AggFn.Picks, AggFn.apply]

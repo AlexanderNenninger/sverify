@@ -64,7 +64,8 @@ theorem Measure.collect_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {ro
   obtain ⟨s', hs', hk⟩ := Measure.counted_allowedP hc
   simp only [Value.int.injEq] at hk
   subst hk
-  obtain ⟨s, hs, hsort, hf⟩ := hb
+  obtain ⟨s, hs, hsort, hf⟩ := hb.pick fun ⟨⟨_, h⟩, _⟩ => by simp [Measure.skipNulls, hm] at h
+  refine Measure.PickP.allowed ?_
   have hf := hf.resolve_right fun hk => MeasureExtra.false_skipNulls hI hk.1
   rw [Measure.inputs_skipNulls hI] at hf
   have hp := m.inputs_perm' I (hs.trans hs'.symm)
@@ -130,10 +131,16 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
     rw [emptyGuard_eval hI hn, hr]
     have hl := Impl.lean_within t
     have hof' : m.skipNulls.orderFree = false := hof
-    simp only [WinFn.AllowedP, hof, hof', Bool.false_eq_true, ↓reduceIte, WinFn.Allowed,
-      show m.skipNulls.fn = m.fn from rfl, hc, AggFn.classPick] at hb ⊢
-    replace hb := hb.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1
-    refine .inl ?_
+    simp only [WinFn.AllowedP, hof, hof', Bool.false_eq_true, ↓reduceIte, WinFn.Allowed] at hb ⊢
+    have hcp : m.fn.classPick = false := by rw [hc]; rfl
+    replace hb : b = m.skipNulls.eval (fr.rows sort pb x pa) := by
+      obtain ⟨w, hw, hv⟩ := hb
+      obtain rfl := hv.resolve_right fun h => by
+        obtain ⟨⟨⟨_, h⟩, _⟩, _⟩ := h
+        simp [Measure.skipNulls, hc] at h
+      exact (Measure.picks_of_not_classPick (m := m.skipNulls) hcp).mp
+        (hw.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1)
+    refine ⟨_, .inl ((Measure.picks_of_not_classPick hcp).mpr ?_), .inl rfl⟩
     have he : m.skipNulls.eval (fr.rows sort pb x pa) = m.eval (fr.rows sort pb x pa) := by
       unfold Measure.eval
       simp only [show m.skipNulls.fn = m.fn from rfl, show m.skipNulls.sort = m.sort from rfl,

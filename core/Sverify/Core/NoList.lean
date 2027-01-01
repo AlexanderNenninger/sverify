@@ -51,6 +51,9 @@ theorem mayList_getD {row : Row} (hr : ∀ v ∈ row, v.mayList = false) (i : Na
   | none => rfl
   | some v => exact hr v (List.mem_of_getElem? h)
 
+theorem Value.mayList_canonV_eq (v : Value) : v.canonV.mayList = v.mayList := by
+  cases v <;> simp [Value.canonV, Value.mayList]
+
 theorem Value.mayList_canonV {v : Value} (h : v.mayList = false) : v.canonV.mayList = false := by
   cases v <;> simp_all [Value.canonV, Value.mayList]
 
@@ -259,10 +262,8 @@ theorem WinFn.Allowed.mayList {f : WinFn} (hf : f.mayList = false) {pb pa : List
     simp only [WinFn.Allowed] at h
     have hm := hf
     simp only [Measure.mayList, Bool.or_eq_false_iff] at hm
-    split at h
-    · exact h.mayList hm.1.1 (Measure.inputs_mayList hm.1.2 (hfr fr sort))
-    · rw [h]
-      exact Measure.Allowed.mayList hf (hfr fr sort) (Measure.eval_allowed m _)
+    rw [← Value.mayList_canonV_eq, Measure.Picks.canon h, Value.mayList_canonV_eq]
+    exact Measure.Allowed.mayList hf (hfr fr sort) (Measure.eval_allowed m _)
   | lag c k d | lead c k d =>
     simp only [WinFn.mayList] at hf
     simp only [WinFn.Allowed] at h; rw [h]
@@ -484,7 +485,8 @@ theorem Measure.AllowedP.mayList {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra
     (ha : m.fn.anyValueIn t = false) {rows : Relation} (hr : NoLists rows) {v : Value}
     (h : m.AllowedP t Impl.lean rows v) : v.mayList = false := by
   simp only [Measure.mayList, Bool.or_eq_false_iff] at hm
-  obtain ⟨s, hs, -, ha'⟩ := h
+  obtain ⟨w, ⟨s, hs, -, ha'⟩, hw⟩ := h.canon
+  rw [← Value.mayList_canonV_eq, hw, Value.mayList_canonV_eq]
   have hc := (ha'.resolve_right fun hk => h2 _ _ _ hk.1).resolve_right (h1 _ _ _)
   exact hc.mayList hm.1.1 ha (Measure.inputs_mayList hm.1.2 (hr.perm hs))
 
@@ -535,7 +537,10 @@ theorem WinFn.AllowedP.mayList {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra t
         have h2' := ha.2
         rw [hb, hc] at h2'
         exact absurd h2' (by decide)
-    · exact WinFn.Allowed.mayList hf hr (h.resolve_right fun hk => h2 _ _ _ hk.1)
+    · obtain ⟨w, hw, hv⟩ := h
+      rw [← Value.mayList_canonV_eq, show v.canonV = w.canonV from hv.elim (· ▸ rfl) (·.2.1),
+        Value.mayList_canonV_eq]
+      exact WinFn.Allowed.mayList hf hr (hw.resolve_right fun hk => h2 _ _ _ hk.1)
   | _ => exact WinFn.Allowed.mayList hf hr h
 
 omit [Boxes.Ambient] in

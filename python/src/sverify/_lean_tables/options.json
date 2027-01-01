@@ -1691,13 +1691,6 @@
     ],
     "group": null,
     "issue": 1985,
-    "open_scope": {
-     "groups": [
-      "agg.pick",
-      "agg.first"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
     "option": "tie_pick",
     "q": {},
     "rerun": {
@@ -4003,13 +3996,6 @@
     ],
     "group": null,
     "issue": 2544,
-    "open_scope": {
-     "groups": [
-      "agg.pick",
-      "agg.first"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
     "option": "tie_pick",
     "q": {},
     "rerun": {},
@@ -8807,13 +8793,6 @@
      "kind": "loose"
     },
     "group": null,
-    "open_scope": {
-     "groups": [
-      "agg.pick",
-      "agg.first"
-     ],
-     "label": "proved for the lowered run (the portable profile's translation); under the engine's own profile this call is any value (ruling 295 W)"
-    },
     "option": "tie_pick"
    },
    {

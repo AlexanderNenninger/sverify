@@ -32,7 +32,7 @@
   },
   "description": [
     "`first` and `last` take the first and last row of the group in input order, also when it is NULL; `ignore_nulls=True` skips NULLs. Over 200 000 rows in 10 groups, in memory and streaming, `first` was the least row index, `last` the greatest, and the list a group collects (`pl.col(x)` in `agg`, `implode`) kept input order.",
-    "The result is the value of one row of the group, a NULL included, also over `filter`, where it is a row the filter keeps. The profile rests on this: `tie_pick` opens no value beside the rows' (D78, `callInterpreted`).",
+    "The result is the value of one row of the group, a NULL included, also over `filter`, where it is a row the filter keeps, and with the sign of a zero or NaN that row has, inside a list or a struct too. The profile allows more: where `tie_pick` is open, another member of the value's class as well (`AggFn.TieOpen`; D78, ruling 655).",
     "`str.join` concatenates in that order and skips NULLs.",
     "Streaming, `first` and `last` are reductions keyed by the morsel's sequence number: `first` keeps the value of the lowest sequence number (the first row of a morsel, or the earliest row of a group in it), `last` the highest (a later row of the same morsel replaces it), and pipelines merge by the same rule. So they follow input order as far as morsel numbers do. `implode` with `maintain_order` (the list `agg(pl.col(x))` builds) has no streaming lowering: a group_by with it falls back to the in-memory engine, and ungrouped it runs in the in-memory fallback. `implode(maintain_order=False)` streams and keeps no order."
   ],
@@ -185,6 +185,18 @@
         }
       ],
       "notes": "Polars 2.2.0 (Python), macOS arm64."
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583)",
+      "evidence": [
+        {
+          "sql": "df = pl.DataFrame({'x': [-0.0] * 200_000, 'a': [[-0.0]] * 200_000, 's': [{'d': -0.0}] * 200_000}).with_row_index('i').with_columns(g=pl.col('i') % 3); f = [pl.col(c).first() for c in 'xas'] + [pl.col(c).sort_by('i').last().name.suffix('l') for c in 'xas']; df.lazy().select(f).collect(engine=e); df.lazy().group_by('g').agg(f).collect(engine=e)",
+          "observed": "(-0.0, [-0.0], {'d': -0.0}, -0.0, [-0.0], {'d': -0.0}) for the whole frame and for each group, in memory and streaming"
+        }
+      ],
+      "notes": "Polars 2.2.0 (Python), macOS arm64. The same held for Float32, for a negative NaN and for both zeros in one column, and for `first().over('g')`."
     }
   ]
 }

@@ -856,7 +856,7 @@ raises or leaves the result open where engines disagree."
 - Where a class has several members, a `DISTINCT` row, a `GROUP BY` key and
   a `MIN` or `MAX` in a group or a window frame may be any member of the
   class present in the input, or the class's canonical value (`IsReps`,
-  `AggFn.Picks`, `WinFn.Allowed`; `QUANTILE_DISC` too since D45). Spark and DuckDB
+  `AggFn.Picks`, `WinFn.Allowed`; `QUANTILE_DISC` and `MODE` too since D45). Spark and DuckDB
   emit the canonical value, so a group of `-0.0`s comes out as `+0.0`;
   Polars emits a present member. `Rel.eval` keeps one admitted value, the
   raw-least member. Where the keys and arguments hold no doubles, each class
@@ -1495,6 +1495,26 @@ gives `windowRows` alone (`windowRowsA_eq`), and every admitted result is
 certified deterministic at the exact level; it keeps the certificate at the
 class level
 ([D48](#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)).
+
+Amended 2027-01-01 by the theory advisor (ruling 655, amendments D and E;
+[#6583](https://github.com/AlexanderNenninger/sverify/issues/6583); the
+maintainer may reverse it): `MODE` joins. It counts equal values as one, so its
+result is a class, and the reference allows the value it picks, any other of the
+measure's values in that class, or the class's canonical value (`Measure.Picks`),
+in a group and over a window's frame. Why: the reference gave the picked row's
+own value, which no engine keeps in every case. Spark always gives the
+canonical value ([spark-mode](../engines/spark/facts/spark-mode.json)), DuckDB
+over a `FLOAT`, a list or a struct
+([duckdb-mode-ties](../engines/duckdb/facts/duckdb-mode-ties.json)), and Polars's
+streaming engine over lists and structs
+([polars-mode](../engines/polars/facts/polars-mode.json)). `Rel.eval` keeps its
+value. A `MODE` whose argument may hold a double loses its certificate at the
+exact level and keeps it at the class level. `FIRST` and `LAST` stay out: the
+reference gives the row's value, and a profile that opens `tie_pick` allows
+another member of its class
+([D78](#d78-a-null-among-an-aggregates-values-agg_nulls)).
+
+Recomputes sinks: no. `Rel.eval`'s values do not change.
 
 ### D46. An integer column's values lie in its declared width
 
@@ -2584,10 +2604,16 @@ Amended 2027-01-01 by the theory advisor (ruling 655, amendment B;
 [#6583](https://github.com/AlexanderNenninger/sverify/issues/6583)). Until then the measure could
 give any value. `DISTINCT` applies to the kept values too, as DuckDB's `list(DISTINCT v)` keeps one
 NULL ([duckdb-agg-keeps-nulls](../engines/duckdb/facts/duckdb-agg-keeps-nulls.json)). The same
-amendment gives `tie_pick` no value of its own: a measure takes its rows in any order that keeps its
-sort, so the row an engine reads first is one the core allows already
-([duckdb-first-last-ties](../engines/duckdb/facts/duckdb-first-last-ties.json),
-[polars-first-last](../engines/polars/facts/polars-first-last.json)). Polars's `array_agg` over a
+ruling narrows `tie_pick` (amendments B and C): a measure takes its rows in any order that keeps its
+sort, so the row an engine reads first is one the core allows already. Where a table allows `first`
+or `last` a behaviour the reference doesn't at `tie_pick` (`AggFn.TieOpen`), the result may also be
+another member of that value's class: one of the values the measure keeps, or the class's canonical
+value (`Measure.SameClass`), in a group and over a window's frame (amendment E). DuckDB gives the
+canonical value of a list or a struct, its `any_value` over a window too
+([duckdb-first-last-ties](../engines/duckdb/facts/duckdb-first-last-ties.json)); Polars and Spark
+give a row's value ([polars-first-last](../engines/polars/facts/polars-first-last.json),
+[spark-first-last](../engines/spark/facts/spark-first-last.json)). The reference keeps the row's
+value. Polars's `array_agg` over a
 group of only NULLs still may give any value, through `empty_group_aggregates`.
 
 Where an engine keeps the NULL, the checker writes the measure with `AND NOT v IS NULL` added to

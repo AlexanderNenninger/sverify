@@ -108,11 +108,16 @@ theorem aggAllowedP_mapExprs {t : ProfileTable} {J : Impl} {f : Expr → Expr}
     exact List.map_congr_left fun g hg => h row hr g (List.mem_append_left _ hg)
   have hm : ∀ m ∈ ms, ∀ sub : Relation, (∀ row ∈ sub, row ∈ rows) → ∀ v,
       (m.mapExpr f).AllowedP t J sub v → m.AllowedP t Impl.lean sub v := by
-    intro m hm sub hsub v ⟨s, hp, hs, hf⟩
+    intro m hm sub hsub v ⟨w, ⟨s, hp, hs, hf⟩, hv⟩
     have hs' : ∀ row ∈ s, row ∈ rows := fun row hr => hsub row (hp.mem_iff.mp hr)
     have he : ∀ row ∈ s, ∀ e ∈ m.exprs, (f e).eval row J = e.eval row := fun row hr e he =>
       h row (hs' row hr) e (List.mem_append_right _ (List.mem_flatMap.mpr ⟨m, hm, he⟩))
-    refine ⟨s, hp, hs, ?_⟩
+    have he' : ∀ row ∈ sub, ∀ e ∈ m.exprs, (f e).eval row J = e.eval row := fun row hr =>
+      he row (hp.mem_iff.mpr hr)
+    refine ⟨w, ⟨s, hp, hs, ?_⟩, hv.imp_right (And.imp_right fun hc => ?_)⟩
+    rotate_left
+    · unfold Measure.SameClass at hc ⊢
+      rwa [← Measure.keptVals_mapExpr he']
     rcases hf with hf | hf
     · refine .inl (AggFn.allowedP_digitsKept hq ?_)
       rw [← Measure.inputs_mapExpr fun row hr e h => he row hr e h.mem]

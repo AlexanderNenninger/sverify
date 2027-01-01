@@ -80,6 +80,11 @@ theorem AggFn.allowed_iff {f : AggFn} (hf : f.orderFree = true) (vs : List Value
     f.Allowed vs v ↔ f.Picks vs v := by
   cases f <;> simp_all [orderFree, decomposable, Allowed]
 
+/-- An aggregate that sorts its rows allows what it picks. -/
+theorem AggFn.picks_of_sorts {f : AggFn} (hf : f.sorts = true) {vs : List Value}
+    {v : Value} (h : f.Allowed vs v) : f.Picks vs v := by
+  cases f <;> simp_all [AggFn.sorts, AggFn.Allowed]
+
 /-- What a measure over a group's `rows` may give: its aggregate of the rows
 in some order, sorted by the measure's own order where it takes one. -/
 def Measure.Allowed (m : Measure) (rows : Relation) (v : Value) : Prop :=
@@ -123,18 +128,27 @@ theorem Measure.allowed_eq {m : Measure} (hm : m.orderFree = true) (hmin : m.fn 
   · rw [hv, Measure.eval_eq (AggFn.ne_collect_of_orderFree hm)]
   · rcases AggFn.minmax_of_classPick hm hf with hf | hf <;> contradiction
 
-/-- **A measure whose ties agree on its argument allows only its value**: the
-reference fixes its order up to the ties (`sortLe`, no open comparison), and
-the ties change none of its inputs. -/
-theorem Measure.allowed_eq_of_ties {m : Measure} (hs : m.fn.sorts = true) {rows : Relation}
-    (ht : m.TiesAgree rows) {v : Value} (h : m.Allowed rows v) : v = m.eval rows := by
+/-- **A measure whose ties agree on its argument allows only what it picks over
+its rows**: the reference fixes its order up to the ties (`sortLe`, no open
+comparison), and the ties change none of its inputs. So it has one value, or for
+`MODE` one class (`Measure.Picks`). -/
+theorem Measure.allowed_picks_of_ties {m : Measure} (hs : m.fn.sorts = true) {rows : Relation}
+    (ht : m.TiesAgree rows) {v : Value} (h : m.Allowed rows v) : m.Picks rows v := by
   obtain ⟨s, hp, hsort, hv⟩ := h
-  have hv' : v = m.fn.apply (m.inputs s) := by
-    cases hf : m.fn <;> simp only [hf, AggFn.sorts, Bool.false_eq_true] at hs <;>
-      simpa [hf, AggFn.Allowed, AggFn.Picks, AggFn.classPick] using hv
+  have hv := AggFn.picks_of_sorts hs hv
   have hm := List.mergeSort_perm rows (sortLe m.sort)
-  rw [hv', Measure.eval_sorts hs, Measure.inputs_eq_of_sorted (hp.trans hm.symm) (hsort hs)
-    (mergeSort_sorted _ _) (ht.perm hm)]
+  rw [Measure.inputs_eq_of_sorted (hp.trans hm.symm) (hsort hs) (mergeSort_sorted _ _)
+    (ht.perm hm)] at hv
+  unfold Measure.Picks
+  rw [Measure.eval_sorts hs]
+  exact hv.imp_right (And.imp_right (And.imp_right (Or.imp_left (m.inputs_perm hm).mem_iff.mp)))
+
+/-- A measure that selects no class and whose ties agree on its argument allows
+only its value. -/
+theorem Measure.allowed_eq_of_ties {m : Measure} (hs : m.fn.sorts = true)
+    (hc : m.fn.classPick = false) {rows : Relation} (ht : m.TiesAgree rows) {v : Value}
+    (h : m.Allowed rows v) : v = m.eval rows :=
+  (Measure.picks_of_not_classPick hc).mp (Measure.allowed_picks_of_ties hs ht h)
 
 /-- What an aggregate's output may be, for the input rows `rows` in this
 order: a row per group (in their order of first appearance), each measure
@@ -154,13 +168,13 @@ theorem aggregateEval_allowed (gs : List Expr) (ms : List Measure) (rows : Relat
       ⟨_, rfl, forall₂_map_self ms fun m _ => Measure.eval_allowed m _⟩⟩
 
 /-- **An aggregate allows only its rows**, in some order, when each measure
-is order-free or its ties agree on its argument, and its keys and its `MIN`s'
-and `MAX`s' arguments are alone in their classes (no doubles): then there is
-no value to choose (D31). -/
+is order-free or its ties agree on its argument, and its keys and the arguments
+of the measures that select a class are alone in their classes (no doubles):
+then there is no value to choose (D31). -/
 theorem aggAllowed_eq {gs : List Expr} {ms : List Measure} {rows out : Relation}
     (hms : ∀ m ∈ ms, m.orderFree = true ∨ (m.fn.sorts = true ∧ m.TiesAgreeIn gs rows))
     (hk : ∀ r ∈ rows, (groupKey gs r).Lone)
-    (ha : ∀ m ∈ ms, (m.fn = .min ∨ m.fn = .max) → ∀ r ∈ rows, (m.arg.eval r).Lone)
+    (ha : ∀ m ∈ ms, m.fn.classPick = true → ∀ r ∈ rows, (m.arg.eval r).Lone)
     (h : aggAllowed gs ms rows out) : out.Perm (aggregateEval gs ms rows) := by
   have hvals : ∀ {grp : Relation}, (∀ r ∈ grp, r ∈ rows) →
       (∀ m : Measure, m.TiesAgreeIn gs rows → m.TiesAgree grp) → ∀ {vs : List Value},
@@ -183,8 +197,9 @@ theorem aggAllowed_eq {gs : List Expr} {ms : List Measure} {rows out : Relation}
           · exact h
           refine AggFn.Picks.eq hp fun w hw => ?_
           obtain ⟨-, y, hy, rfl⟩ := Measure.mem_inputs hw
-          exact ha _ hmem (AggFn.minmax_of_classPick hof hf) y (hg y hy)
-        · exact Measure.allowed_eq_of_ties hs (hgt _ ht) hmv
+          exact ha _ hmem hf y (hg y hy)
+        · exact (Measure.allowed_picks_of_ties hs (hgt _ ht) hmv).eq fun hc r hr =>
+            ha _ hmem hc r (hg r hr)
     exact this (fun m hm => hm) hv
   unfold aggAllowed at h; unfold aggregateEval
   split at h

@@ -130,7 +130,7 @@ order the model holds them, and the rows of a `fetch` in list order.
 `Report.deterministic` is true when every result the portable semantics allows is
 `Rel.eval`'s, up to row order and up to the member of each class of doubles
 (`Rel.detClass`, `check_class_determined_sound`, [D48](decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)).
-Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX` or
+Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX`, `MODE` or
 `QUANTILE_DISC` keeps ([D31](decisions.md#d31-double-arithmetic-is-exact-rounded-once), [D45](decisions.md#d45-quantile_disc-picks-a-member-of-a-class-as-min-and-max-do)) leaves it true. `Report.deterministic` is
 false where:
 

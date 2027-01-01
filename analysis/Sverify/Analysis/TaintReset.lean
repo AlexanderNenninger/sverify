@@ -167,7 +167,7 @@ theorem Measure.allowedP_refAt_exists {u : ProfileTable} (hu : u.nullsTotal = tr
     {X : List String} {m : Measure} (hm : ∀ o ∈ m.fn.interp, o ∈ X) (J : Impl) (rows : Relation) :
     ∃ v, m.AllowedP (u.refAt X) J rows v := by
   obtain ⟨s, hs, hns⟩ := ProfileTable.nullsSorted_exists (u.nullsTotal_refAt hu X) m.sort rows
-  refine ⟨m.fn.apply (m.inputs s J), s, hs, fun _ => hns, .inl (.inl ?_)⟩
+  refine ⟨m.fn.apply (m.inputs s J), Measure.PickP.allowed ⟨s, hs, fun _ => hns, .inl (.inl ?_)⟩⟩
   exact (AggFn.allowedChoice_congr (fun o ho g => ProfileTable.refAt_allows_of_mem (hm o ho) g [])
     _ _).mpr (AggFn.allowedChoice_reference_apply _ _)
 
@@ -195,13 +195,17 @@ theorem TaintSources.ofReset_sim {u : ProfileTable} (hu : u.nullsTotal = true) (
     simp only [TaintSources.ofReset, Bool.or_eq_false_iff] at hs
     have hi : ∀ o ∈ m.fn.interp, ∀ g, (u.refAt X).allows g o [] = u.allows g o [] :=
       fun o ho g => ProfileTable.refAt_allows_of_not_mem (fun hm => by
-        have := List.any_eq_false.mp hs.2 o ho; simp_all) g []
+        have := List.any_eq_false.mp hs.1.2 o ho; simp_all) g []
     rcases h with h | h
     · exact .inl ((AggFn.allowedChoice_congr hi _ _).mpr h)
-    · exact .inr (CallExtra.reset hs.1 h)
+    · exact .inr (CallExtra.reset hs.1.1 h)
   extra m hs rows J h := by
     simp only [TaintSources.ofReset, Bool.or_eq_false_iff] at hs
-    exact MeasureExtra.reset hs.1 h
+    exact MeasureExtra.reset hs.1.1 h
+  tie m hs h := by
+    have hx : "tie_pick" ∉ X := fun hm => by
+      simp [TaintSources.ofReset, hm, AggFn.tieOpenB_iff.mpr h] at hs
+    exact ⟨h.1, by rw [ProfileTable.refAt_allows_of_not_mem hx]; exact h.2⟩
   winSum hs m h := ⟨h.1, by
     rw [ProfileTable.refAt_allows_of_not_mem (by simpa [TaintSources.ofReset] using hs)]; exact h.2⟩
   sorted keys rows out h := by

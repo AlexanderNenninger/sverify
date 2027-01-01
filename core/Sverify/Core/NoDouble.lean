@@ -86,6 +86,26 @@ theorem Value.map_canonV_of_anyDouble : ∀ {vs : List Value}, Value.anyDouble v
     simp [Value.canonV_of_hasDouble h.1, Value.map_canonV_of_anyDouble h.2]
 end
 
+mutual
+/-- `canonV` keeps whether a value holds a double. -/
+theorem Value.hasDouble_canonV : ∀ v : Value, v.canonV.hasDouble = v.hasDouble
+  | .float _ => by rw [Value.canonV_float]; rfl
+  | .list vs => by rw [Value.canonV_list]; simpa using Value.anyDouble_map_canonV vs
+  | .struct vs => by rw [Value.canonV_struct]; simpa using Value.anyDouble_map_canonV vs
+  | .null | .bool _ | .int _ | .date _ | .ts _ | .tod _ | .dec _ _ | .str _ => by simp [Value.canonV]
+
+theorem Value.anyDouble_map_canonV : ∀ vs : List Value,
+    Value.anyDouble (vs.map Value.canonV) = Value.anyDouble vs
+  | [] => rfl
+  | v :: vs => by simp [Value.anyDouble, Value.hasDouble_canonV v, Value.anyDouble_map_canonV vs]
+end
+
+/-- A value without doubles is alone in its class. -/
+theorem Value.eq_of_canonV {v w : Value} (h : v.canonV = w.canonV) (hw : w.hasDouble = false) :
+    v = w := by
+  have hv : v.hasDouble = false := by rw [← hasDouble_canonV, h, hasDouble_canonV, hw]
+  rwa [canonV_of_hasDouble hv, canonV_of_hasDouble hw] at h
+
 /-! ## Kinds -/
 
 mutual
@@ -593,7 +613,8 @@ include h1 h2
 theorem Measure.AllowedP.holdsDouble {env : List Bool} {m : Measure}
     (hm : m.holdsDouble env = false) {rows : Relation} (hr : ∀ row ∈ rows, Row.DoublesIn env row)
     {v : Value} (h : m.AllowedP t Impl.lean rows v) : v.hasDouble = false := by
-  obtain ⟨s, hs, -, ha⟩ := h
+  obtain ⟨w, ⟨s, hs, -, ha⟩, hw⟩ := h.canon
+  rw [← Value.hasDouble_canonV, hw, Value.hasDouble_canonV]
   have hc := (ha.resolve_right fun hk => h2 _ _ _ hk.1).resolve_right (h1 _ _ _)
   exact Measure.picks_holdsDouble hm (fun row hrow => hr row (hs.mem_iff.mp hrow))
     ((AggFn.allowedChoice_of_mayDouble (Measure.fn_mayDouble_of_holds hm) t _ _).mp hc)
@@ -620,14 +641,14 @@ theorem WinFn.AllowedP.holdsDouble {env : List Bool} {f : WinFn} (hf : f.holdsDo
       · exact h.holdsDouble h1 h2 hf hrows
       · rw [hs] at hfn; simp [AggFn.mayDouble] at hfn
       · rw [hs] at hfn; simp [AggFn.mayDouble] at hfn
-    · have h := h.resolve_right fun hk => h2 _ _ _ hk.1
-      simp only [WinFn.Allowed] at h
-      split at h
-      · exact Measure.picks_holdsDouble hf hrows h
-      · obtain ⟨s, hs, -, ha⟩ := Measure.eval_allowed m (fr.rows sort pb x pa)
-        rw [h]
-        exact Measure.picks_holdsDouble hf (fun row hrow => hrows row (hs.mem_iff.mp hrow))
-          ((AggFn.allowed_of_mayDouble hfn _ _).mp ha)
+    · obtain ⟨w, hw, hv⟩ := h
+      have hw := hw.resolve_right fun hk => h2 _ _ _ hk.1
+      simp only [WinFn.Allowed] at hw
+      obtain ⟨s, hs, -, ha⟩ := Measure.eval_allowed m (fr.rows sort pb x pa)
+      rw [← Value.hasDouble_canonV, show v.canonV = w.canonV from hv.elim (· ▸ rfl) (·.2.1),
+        Measure.Picks.canon hw, Value.hasDouble_canonV]
+      exact Measure.picks_holdsDouble hf (fun row hrow => hrows row (hs.mem_iff.mp hrow))
+        ((AggFn.allowed_of_mayDouble hfn _ _).mp ha)
   | lag c k d | lead c k d =>
     simp only [WinFn.holdsDouble, Bool.or_eq_false_iff] at hf
     simp only [WinFn.AllowedP] at h; rw [h]

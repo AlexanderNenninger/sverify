@@ -39,11 +39,11 @@ theorem Measure.OrderAllowed.allowed {m : Measure} {rows : Relation} {v : Value}
   obtain ⟨s, hp, hs, h⟩ := h
   split at h
   · next hsorts =>
-    subst h
-    refine ⟨s, hp, fun _ => hs, ?_⟩
-    rw [Measure.eval_sorts hsorts, mergeSort_eq_of_sorted hs]
-    exact AggFn.apply_allowed _ _
-  · exact ⟨rows, .refl _, fun h' => absurd h' ‹_›, AggFn.allowed_of_picks h⟩
+    exact ⟨s, hp, fun _ => hs, AggFn.allowed_of_picks
+      ((Measure.picks_iff_of_eval (Measure.eval_of_sorted hsorts hs)).mp h)⟩
+  · next hsorts =>
+    exact ⟨rows, .refl _, fun h' => absurd h' hsorts,
+      AggFn.allowed_of_picks ((Measure.picks_iff (by simpa using hsorts)).mp h)⟩
 
 theorem aggOrderAllowed_allowed {gs : List Expr} {ms : List Measure} {rows out : Relation}
     (h : aggOrderAllowed gs ms rows out) : aggAllowed gs ms rows out := by
