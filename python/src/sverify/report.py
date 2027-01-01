@@ -2345,7 +2345,7 @@ class Report:
                     _WINDOW,
                     "the check may pass on a tie order the run does not take, where a "
                     "value the run does not read overflows; declare an order key unique, "
-                    "or run on another engine",
+                    "sum over a RANGE frame, or run on another engine",
                     refuse=False,
                 )
         plan, issues = self._assumed_check

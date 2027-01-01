@@ -1,0 +1,5 @@
+### A run's check of a window `SUM` counts under `semantics="polars"`
+
+A run checks that no frame's sum leaves its type. Under `semantics="polars"`, which wraps where DuckDB and Spark raise, that check now proves the plan: a `SUM` over a whole partition, over a `RANGE` frame, or over a `ROWS` frame whose sort keys leave no ties ([#6960](https://github.com/AlexanderNenninger/sverify/issues/6960)). Such a plan was unproved unless `requires` bounded the sum.
+
+A `ROWS` frame over ties, such as a running total ordered by a column that repeats, stays unproved there: another order of the ties gives other sums. Add a column that breaks the ties to the `ORDER BY`, or write a `RANGE` frame.

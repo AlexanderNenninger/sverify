@@ -23,17 +23,20 @@ its type (`Rel.assumedSites_of_sumWraps`).
   its digits. So `Measure.sumOutE` holds on a group whose `SUM` leaves its
   type (`Measure.sumSite`).
 
+* `Measure.winSite`: the same for a window's `SUM`, where the order of tied rows leaves each
+  frame's rows as they are (`Rel.framesFixedAt`): a whole partition, a `RANGE` frame, or a key of
+  the input in the partition and sort columns.
+
 Not proved here, and named: an aggregate's or a window's own `±∞`
-(`Measure.infCheck`, the frames), a window's `SUM`, and a `SUM(DISTINCT x)` of
+(`Measure.infCheck`, the frames), a window's `SUM` over other frames, and a `SUM(DISTINCT x)` of
 anything but a decimal (`Rel.sumCovered`): the check sums an integer as a
-decimal, where `DISTINCT` might merge values the plan keeps apart. For `SUM(x * y)`, the issue `(.infinite, x * y)` is both the
-row's overflow and the sum's. `assumedCheck_sound` covers the row's, and the
-bridge `Rel.HasIssue.exprIssue` says nothing there, as `x * y` is a measure's
+decimal, where `DISTINCT` might merge values the plan keeps apart. For `SUM(x * y)`, the issue
+`(.infinite, x * y)` is both the row's overflow and the sum's. `assumedCheck_sound` covers the
+row's, and the bridge `Rel.HasIssue.exprIssue` says nothing there, as `x * y` is a measure's
 argument.
 
-A window's frames show why they stay out. A window `SUM` over a frame of tied
-rows sums the rows of one tie order, and another order's frame may hold other
-rows. The check sees the frames of the order it runs in, and the run's own
+A running `ROWS` frame over tied rows shows why the others stay out: another order of the ties
+gives a frame other rows. The check sees the frames of the order it runs in, and the run's own
 `sumWraps` guard (on Spark, ANSI) stops an overflow under another.
 
 The check speaks of the reference evaluator's choices: `assumedCheck_sound`'s
@@ -101,11 +104,12 @@ theorem Rel.HasIssue.exprIssue {cat : Catalog} {u : Bool} {r : Rel} {p : Issue �
   case project ih => exact h.imp (fun h => ih (u := _) h ha) id
   case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih => exact ih (u := _) h ha
   case window ih =>
-    rcases h with h | ⟨_, _, _, hpe, _⟩ | ⟨_, _, hpe, _⟩ | ⟨m, hm, hpe, _⟩
+    rcases h with h | h
     · exact ih (u := _) h ha.1
-    · rw [hpe] at hp; cases hp
-    · rw [hpe] at hp; cases hp
-    · exact (ha.2 ⟨m, hm, by rw [hpe]⟩).elim
+    · obtain ⟨m, hm, _, -, ⟨-, hpe, -⟩ | ⟨hpe, -⟩ | ⟨hpe, -⟩⟩ := h.rows
+      · rw [hpe] at hp; cases hp
+      · rw [hpe] at hp; cases hp
+      · exact (ha.2 ⟨m, hm, by rw [hpe]⟩).elim
   case cross iha ihb | unionAll iha ihb =>
     exact h.imp (fun h => iha (u := _) h ha.1) (fun h => ihb (u := _) h ha.2)
   case join iha ihb | semi iha ihb =>
@@ -367,65 +371,297 @@ theorem Measure.sumSite {cat : Catalog} {r : Rel} {gs : List Expr} {m : Measure}
   simp only [Expr.eval, List.map_cons, List.map_nil]
   rw [← hk, hget, Measure.wide_eval_sum hf hne, hsum]
 
-/-- **A `SUM` that leaves its type has a site whose flag holds** on one of the
-site's rows, where the check covers it (`Rel.sumCovered`). -/
-theorem Rel.assumedSites_of_sumWraps {cat : Catalog} {e : Expr} {u : Bool} {r : Rel}
-    (hc : r.sumCovered e = true) (h : r.HasIssue cat u (.sumWraps, e)) :
+/-! ## A window's `SUM`
+
+The check's window runs over the plan's input with the argument as one more column, which none of
+the window's own columns is. So its frames are the plan's, where the order of tied rows leaves
+them as they are (`Rel.framesFixedAt`). -/
+
+omit [Boxes.Ambient] in
+/-- A frame of rows that compare as their images is the frame of the images. -/
+theorem Frame.rows_map {g : Row → Row} {fr : Frame} {ms : List SortKey} {b a : List Row} {x : Row}
+    (h : ∀ y ∈ b ++ x :: a, fr.inRange ms (g x) (g y) = fr.inRange ms x y) :
+    fr.rows ms (b.map g) (g x) (a.map g) = (fr.rows ms b x a).map g := by
+  have hall : b.map g ++ g x :: a.map g = (b ++ x :: a).map g := by simp
+  unfold Frame.rows
+  simp only [hall, List.length_map]
+  split
+  · rw [List.filter_map]
+    exact congrArg _ (List.filter_congr fun y hy => h y hy)
+  · rw [List.zipIdx_map, List.filter_map, List.map_map, List.map_map]
+    rfl
+
+omit [Boxes.Ambient] in
+theorem Frame.inRange_congr {fr : Frame} {ms : List SortKey} {x x' y y' : Row}
+    (hx : ∀ k ∈ ms, x'.getD k.col .null = x.getD k.col .null)
+    (hy : ∀ k ∈ ms, y'.getD k.col .null = y.getD k.col .null) :
+    fr.inRange ms x' y' = fr.inRange ms x y := by
+  have hf : ∀ k ∈ ms, ∀ d, rangeFrom k d x' y' = rangeFrom k d x y := fun k hk d => by
+    simp only [rangeFrom, hx k hk, hy k hk]
+  have ht : ∀ k ∈ ms, ∀ d, rangeTo k d x' y' = rangeTo k d x y := fun k hk d => by
+    simp only [rangeTo, hx k hk, hy k hk]
+  obtain ⟨range, lo, hi⟩ := fr
+  unfold Frame.inRange
+  rw [sortLe_congr hx hy, sortLe_congr hy hx]
+  refine congr (congrArg _ ?_) ?_
+  · dsimp only
+    repeat' split
+    all_goals first | rfl | simp_all
+  · dsimp only
+    repeat' split
+    all_goals first | rfl | simp_all
+
+/-- The row of `x`, with the rows before and after it. -/
+theorem windowRows_mem_at {part : List Nat} {fns : List WinFn} :
+    ∀ {pre b a : List Row} {x : Row},
+      x ++ fns.map (·.value part (pre ++ b) a x) ∈ windowRows part fns pre (b ++ x :: a)
+  | pre, [], a, x => by simp [windowRows]
+  | pre, y :: b, a, x => by
+    simp only [List.cons_append, windowRows]
+    have h := windowRows_mem_at (fns := fns) (part := part) (pre := pre ++ [y]) (b := b) (a := a) (x := x)
+    exact List.mem_cons_of_mem _ (by simpa using h)
+
+/-- **A frame whose `SUM` leaves its type has a row of its site whose flag holds**, where the order
+of tied rows leaves the frames as they are (#6960). -/
+theorem Measure.winSite {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    {F : String → List Fact} (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+    {r : Rel} {part : List Nat} {sort : List SortKey} {fns : List WinFn}
+    (hwf : (Rel.window r part sort fns).WF cat) {m : Measure} {ms : List SortKey} {fr : Frame}
+    (hm : WinFn.agg m ms fr ∈ fns) (hf : m.fn = .sum)
+    (hd : m.distinct = false ∨ m.sumDigits.isSome = true)
+    (hfix : r.framesFixedAt cat A F K part sort ms fr = true) {f : Relation}
+    (hfr : FrameOf (fun k o => o.Pairwise (sortLe k · · = true)) part sort ms fr (r.eval cat) f)
+    (h : m.sumOk (intSum (m.inputs f)) = false) :
+    ∃ row ∈ (Rel.window (.project r [m.wide.arg]) part sort
+        [.agg { m with arg := .field (r.arity cat) } ms fr]).eval cat,
+      ((m.sumOutE (.field (r.arity cat + 1))).eval row).isTrue = true := by
+  obtain ⟨o, hp, ho, b, x, a, rfl, hfe⟩ := hfr
+  obtain ⟨hwr, hpart, hsort, hfns⟩ := hwf
+  simp only [Rel.framesFixedAt, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hfix
+  obtain ⟨hms, hfix⟩ := hfix
+  generalize hk : r.arity cat = k at hpart hsort hfns hms ⊢
+  have hlen : ∀ y ∈ b ++ x :: a, y.length = k := fun y hy =>
+    hk ▸ Rel.eval_arity hcat hwr y (hp.mem_iff.mp hy)
+  have hx : x ∈ b ++ x :: a := by simp
+  let g : Row → Row := fun y => y ++ [m.wide.arg.eval y]
+  have hget : ∀ y ∈ b ++ x :: a, ∀ c < k, (g y).getD c .null = y.getD c .null := fun y hy c hc => by
+    simp only [g, List.getD_eq_getElem?_getD, List.getElem?_append_left (hlen y hy ▸ hc)]
+  let fn : WinFn := .agg { m with arg := .field k } ms fr
+  have hp' : ((b ++ x :: a).map g).Perm ((Rel.project r [m.wide.arg]).eval cat) := hp.map g
+  have hs' : ((b ++ x :: a).map g).Pairwise (sortLe sort · · = true) :=
+    List.pairwise_map.mpr <| ho.imp_of_mem fun hy hz hyz =>
+      (sortLe_congr (fun c hc => hget _ hy _ (hsort c hc)) fun c hc => hget _ hz _ (hsort c hc)).trans hyz
+  -- The check's window gives the rows of this order.
+  have hperm : (windowRows part [fn] [] ((b ++ x :: a).map g)).Perm
+      ((Rel.window (.project r [m.wide.arg]) part sort [fn]).eval cat) := by
+    have hof : (fr.range = true ∨ fr.lo = .unboundedPreceding ∧ fr.hi = .unboundedFollowing) →
+        (windowRows part [fn] [] ((b ++ x :: a).map g)).Perm
+          ((Rel.window (.project r [m.wide.arg]) part sort [fn]).eval cat) := fun hfr =>
+      window_orderFree (by simp [fn, WinFn.orderFree, Measure.orderFree, hf, AggFn.orderFree, AggFn.decomposable, hfr]) hp'
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hfix
+    rcases hfix with hfix | hfix
+    · exact hof hfix
+    · obtain ⟨c, hc, hsub⟩ := List.any_eq_true.mp hfix
+      simp only [List.all_eq_true, decide_eq_true_eq] at hsub
+      have hkey := ((Rel.keys_sound hcat hA hF hK hwr c hc).superset hsub).perm hp.symm
+        fun h => Ne.symm h
+      have hcols : ∀ i ∈ part ++ sort.map (·.col), i < k := fun i hi => by
+        rcases List.mem_append.mp hi with hi | hi
+        · exact hpart i hi
+        · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hi
+          exact hsort s hs
+      have hkg : KeyOn (part ++ sort.map (·.col)) ((b ++ x :: a).map g) :=
+        List.pairwise_map.mpr <| List.Pairwise.imp_of_mem (S := fun y z => keyOf _ (g y) ≠ keyOf _ (g z)) (fun {y z} hy hz hne heq => hne <| by
+          have e : ∀ w ∈ b ++ x :: a, keyOf (part ++ sort.map (·.col)) (g w) =
+              keyOf (part ++ sort.map (·.col)) w := fun w hw =>
+            List.map_congr_left fun i hi => by rw [hget w hw i (hcols i hi)]
+          rw [← e y hy, ← e z hz, heq]) hkey
+      exact window_tiebreak (hkg.perm hp' fun h => Ne.symm h) hp' hs'
+  have hmem : g x ++ [fn.value part (b.map g) (a.map g) (g x)] ∈
+      windowRows part [fn] [] ((b ++ x :: a).map g) := by
+    have := windowRows_mem_at (part := part) (fns := [fn]) (pre := []) (b := b.map g)
+      (a := a.map g) (x := g x)
+    simpa using this
+  refine ⟨_, hperm.subset hmem, Measure.sumOutE_isTrue h ?_⟩
+  -- Its value: the widened sum of the plan's frame.
+  have hpartOf : ∀ l : List Row, (∀ y ∈ l, y ∈ b ++ x :: a) →
+      (l.map g).filter (samePart part (g x)) = (l.filter (samePart part x)).map g := fun l hl => by
+    rw [List.filter_map]
+    refine congrArg _ (List.filter_congr fun y hy => ?_)
+    have e : ∀ w ∈ b ++ x :: a, part.map (fun c => ((g w).getD c .null).canonV) =
+        part.map fun c => (w.getD c .null).canonV := fun w hw =>
+      List.map_congr_left fun i hi => by rw [hget w hw i (hpart i hi)]
+    simp only [Function.comp_apply, samePart, e x hx, e y (hl y hy)]
+  have hframe : fr.rows ms ((b.map g).filter (samePart part (g x))) (g x)
+      ((a.map g).filter (samePart part (g x))) = f.map g := by
+    rw [hpartOf b fun y hy => List.mem_append_left _ hy,
+      hpartOf a fun y hy => List.mem_append_right _ (List.mem_cons_of_mem _ hy), hfe]
+    refine Frame.rows_map fun y hy => ?_
+    have hy' : y ∈ b ++ x :: a := by
+      simp only [List.mem_append, List.mem_cons, List.mem_filter] at hy ⊢
+      exact hy.imp (·.1) (Or.imp id (·.1))
+    exact Frame.inRange_congr (fun c hc => hget x hx _ (hms c hc)) fun c hc => hget y hy' _ (hms c hc)
+  have hsub : ∀ y ∈ f, y ∈ b ++ x :: a := fun y hy => by
+    have := Frame.mem_rows (hfe ▸ hy)
+    simp only [List.mem_append, List.mem_cons, List.mem_filter] at this ⊢
+    exact this.imp (·.1) (Or.imp id (·.1))
+  have hrefs := hfns _ hm
+  simp only [WinFn.refsLt, Bool.and_eq_true] at hrefs
+  have hkept : ({ m with arg := .field k } : Measure).kept (f.map g) = (m.kept f).map g := by
+    unfold Measure.kept
+    cases hfil : m.filter with
+    | none => rfl
+    | some c =>
+      have hc : c.refsLt k := Expr.refsLtB_iff.mp (by simpa [hfil] using hrefs.2)
+      simp only [List.filter_map]
+      exact congrArg _ (List.filter_congr fun y hy => by
+        simp only [Function.comp_apply, g, Expr.eval_append _ hc (hlen y (hsub y hy))])
+  have hin : ({ m with arg := .field k } : Measure).inputs (f.map g) = m.wide.inputs f := by
+    simp only [Measure.inputs, hkept, m.wide_kept, m.wide_distinct, List.map_map]
+    have hv : (m.kept f).map ((fun row => (Expr.field k).eval row) ∘ g) =
+        (m.kept f).map fun row => m.wide.arg.eval row := List.map_congr_left fun y hy => by
+      have hl := hlen y (hsub y (Measure.mem_kept.mp hy |>.1))
+      simp [Expr.eval, g, List.getD_eq_getElem?_getD, ← hl]
+    rw [hv]
+  have hsum := Measure.wide_sum hd f
+  have hne : m.wide.inputs f ≠ [] := by
+    intro hnil
+    have h0 : m.sumOk 0 = true :=
+      Measure.sumOk_of_le (by have := m.sumMax_nonneg; omega) m.sumMax_nonneg
+    rw [← hsum, hnil, show intSum [] = 0 from rfl, h0] at h
+    cases h
+  have hval : fn.value part (b.map g) (a.map g) (g x) = m.wide.eval f := by
+    simp only [fn, WinFn.value, WinFn.valueIn, hframe]
+    rw [Measure.eval_eq (by simp [hf, AggFn.sorts]), Measure.eval_eq (by simp [m.wide_fn, hf, AggFn.sorts]),
+      hin, m.wide_fn]
+  have hgl : (g x).length = k + 1 := by simp [g, hlen x hx]
+  have hlast : ∀ v : Value, (g x ++ [v]).getD (k + 1) .null = v := fun v => by
+    simp [List.getD_eq_getElem?_getD, ← hgl]
+  simp only [Expr.eval]
+  rw [hlast, hval, Measure.wide_eval_sum hf hne, hsum]
+
+omit [Boxes.Ambient] in
+/-- A window's `SUM` has its site (`winSites`). -/
+theorem mem_winSites_sum {r : Rel} {k : Nat} {part : List Nat} {sort : List SortKey} {m : Measure}
+    {ms : List SortKey} {fr : Frame} {e : Expr} (hf : m.fn = .sum) (he : e = m.arg) :
+    ∀ {fns : List WinFn}, WinFn.agg m ms fr ∈ fns →
+      (Rel.window (.project r [m.wide.arg]) part sort [.agg { m with arg := .field k } ms fr],
+        m.sumOutE (.field (k + 1))) ∈ winSites (.sumWraps, e) r k part sort fns
+  | _, .head _ => by simp [winSites, hf, he]
+  | f :: _, .tail _ h => by
+    have := mem_winSites_sum (r := r) (k := k) (part := part) (sort := sort) hf he h
+    cases f <;> simp [winSites, this]
+
+/-- A `SUM` that leaves its type has a site whose flag holds on one of the site's rows, where the
+check covers it (`Rel.sumCoveredBy`) and `hw` gives the site of a window's. `P` is what `hw` needs
+of the plan: that it is well-formed, or nothing. -/
+theorem Rel.assumedSites_of_sumWraps_by {cat : Catalog} {P : Prop}
+    {w : Rel → List Nat → List SortKey → Measure → List SortKey → Frame → Bool}
+    (hw : ∀ {r : Rel} {part : List Nat} {sort : List SortKey} {fns : List WinFn} {m : Measure}
+      {ms : List SortKey} {fr : Frame} {f : Relation}, (P → (Rel.window r part sort fns).WF cat) →
+      WinFn.agg m ms fr ∈ fns → m.fn = .sum → w r part sort m ms fr = true →
+      FrameOf (fun k o => o.Pairwise (sortLe k · · = true)) part sort ms fr (r.eval cat) f →
+      m.sumOk (intSum (m.inputs f)) = false →
+      ∃ row ∈ (Rel.window (.project r [m.wide.arg]) part sort
+          [.agg { m with arg := .field (r.arity cat) } ms fr]).eval cat,
+        ((m.sumOutE (.field (r.arity cat + 1))).eval row).isTrue = true)
+    {e : Expr} {u : Bool} {r : Rel} (hwf : P → r.WF cat) (hc : r.sumCoveredBy w e = true)
+    (h : r.HasIssue cat u (.sumWraps, e)) :
     ∃ s ∈ r.assumedSites cat (.sumWraps, e) u, ∃ row ∈ s.1.eval cat,
       (s.2.eval row).isTrue = true := by
   induction r generalizing u <;>
-    simp only [Rel.HasIssue, Rel.sumCovered, Bool.and_eq_true] at h hc
+    simp only [Rel.HasIssue, Rel.sumCoveredBy, Bool.and_eq_true] at h hc
   case filter ih =>
     rcases h with h | ⟨_, _, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := ih (u := true) hc h
+    · obtain ⟨s, hs, hrest⟩ := ih (u := true) (fun p => (hwf p).1) hc h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · exact absurd rfl (Expr.issues_ne_sumWraps hi)
   case project ih =>
     rcases h with h | ⟨_, _, _, _, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := ih (u := _) hc h
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) (fun p => (hwf p).1) hc h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · exact absurd rfl (Expr.issues_ne_sumWraps hi)
-  case emit ih | fetch ih | orderBy ih | distinct ih | unnest ih =>
-    obtain ⟨s, hs, hrest⟩ := ih (u := _) hc h
+  case emit ih | orderBy ih | unnest ih =>
+    obtain ⟨s, hs, hrest⟩ := ih (u := _) (fun p => (hwf p).1) hc h
     exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-  case window ih =>
-    rcases h with h | ⟨m, hm, hf, hpe, _⟩ | ⟨_, _, hpe, _⟩ | ⟨_, _, hpe, _⟩
-    · obtain ⟨s, hs, hrest⟩ := ih (u := _) hc.1 h
+  case fetch ih | distinct ih =>
+    obtain ⟨s, hs, hrest⟩ := ih (u := _) hwf hc h
+    exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+  case window r part sort fns ih =>
+    rcases h with h | ⟨m, ms, fr, hm, f, hfr, ⟨hf, hpe, hs⟩ | ⟨hpe, -⟩ | ⟨hpe, -⟩⟩
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) (fun p => (hwf p).1) hc.1 h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-    · have := List.all_eq_true.mp hc.2 m hm
+    · have hcm := List.all_eq_true.mp hc.2 _ hm
       simp only [Prod.mk.injEq, true_and] at hpe
-      simp [hf, hpe] at this
+      have hcw : w r part sort m ms fr = true := by simpa [hf, hpe] using hcm
+      refine ⟨(.window (.project r [m.wide.arg]) part sort
+        [.agg { m with arg := .field (r.arity cat) } ms fr], m.sumOutE (.field (r.arity cat + 1))), ?_,
+        hw hwf hm hf hcw hfr hs⟩
+      simp only [Rel.assumedSites, List.mem_append]
+      exact .inr (mem_winSites_sum hf hpe hm)
     · simp at hpe
     · simp at hpe
-  case cross iha ihb | unionAll iha ihb =>
+  case cross iha ihb =>
     rcases h with h | h
-    · obtain ⟨s, hs, hrest⟩ := iha (u := _) hc.1 h
+    · obtain ⟨s, hs, hrest⟩ := iha (u := _) (fun p => (hwf p).1) hc.1 h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-    · obtain ⟨s, hs, hrest⟩ := ihb (u := _) hc.2 h
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := _) (fun p => (hwf p).2) hc.2 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+  case unionAll iha ihb =>
+    rcases h with h | h
+    · obtain ⟨s, hs, hrest⟩ := iha (u := _) (fun p => (hwf p).1) hc.1 h
+      exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := _) (fun p => (hwf p).2.1) hc.2 h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
   case join iha ihb | semi iha ihb =>
     rcases h with h | h | ⟨_, _, _, _, hi⟩
-    · obtain ⟨s, hs, hrest⟩ := iha (u := true) hc.1 h
+    · obtain ⟨s, hs, hrest⟩ := iha (u := true) (fun p => (hwf p).1) hc.1 h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
-    · obtain ⟨s, hs, hrest⟩ := ihb (u := true) hc.2 h
+    · obtain ⟨s, hs, hrest⟩ := ihb (u := true) (fun p => (hwf p).2.1) hc.2 h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · exact absurd rfl (Expr.issues_ne_sumWraps hi)
   case aggregate r gs ms ih =>
     rcases h with h | ⟨_, _, _, _, hi⟩ | ⟨m, hm, hf, hpe, grp, hg, hs⟩ | ⟨_, _, hpe, _⟩ |
       ⟨_, _, hpe, _⟩
-    · obtain ⟨s, hs, hrest⟩ := ih (u := _) hc.1 h
+    · obtain ⟨s, hs, hrest⟩ := ih (u := _) (fun p => (hwf p).1) hc.1 h
       exact ⟨s, by simp [Rel.assumedSites, hs], hrest⟩
     · exact absurd rfl (Expr.issues_ne_sumWraps hi)
     · have hcm := List.all_eq_true.mp hc.2 m hm
       simp only [Prod.mk.injEq, true_and] at hpe
       have hd : m.distinct = false ∨ m.sumDigits.isSome = true := by
-        simpa [hf, hpe] using hcm
+        simpa [hf, hpe, Measure.sumSeen] using hcm
       refine ⟨(.aggregate r gs [m.wide], m.sumOutE (.field gs.length)), ?_, Measure.sumSite hf hd hg hs⟩
       simp only [Rel.assumedSites, List.mem_append]
       refine .inr (List.mem_flatMap.mpr ⟨m, hm, List.mem_append_left _ ?_⟩)
       simp [hf, hpe]
     · simp at hpe
     · simp at hpe
+
+/-- **A `SUM` that leaves its type has a site whose flag holds** on one of the
+site's rows, where the check covers it (`Rel.sumCovered`). -/
+theorem Rel.assumedSites_of_sumWraps {cat : Catalog} {e : Expr} {u : Bool} {r : Rel}
+    (hc : r.sumCovered e = true) (h : r.HasIssue cat u (.sumWraps, e)) :
+    ∃ s ∈ r.assumedSites cat (.sumWraps, e) u, ∃ row ∈ s.1.eval cat,
+      (s.2.eval row).isTrue = true :=
+  assumedSites_of_sumWraps_by (P := False) (w := fun _ _ _ _ _ _ => false)
+    (fun _ _ _ h => absurd h Bool.false_ne_true) False.elim hc h
+
+/-- **A window's `SUM` that leaves its type has one too**, where the order of tied rows changes no
+frame (`Rel.sumCoveredIn`): `Rel.assumedSites_of_sumWraps` with the window case, which reads the
+tables' columns, facts and keys. -/
+theorem Rel.assumedSites_of_sumWraps_in {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    {F : String → List Fact} (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+    {e : Expr} {u : Bool} {r : Rel} (hwf : r.WF cat)
+    (hc : r.sumCoveredIn cat A F K e = true) (h : r.HasIssue cat u (.sumWraps, e)) :
+    ∃ s ∈ r.assumedSites cat (.sumWraps, e) u, ∃ row ∈ s.1.eval cat,
+      (s.2.eval row).isTrue = true :=
+  assumedSites_of_sumWraps_by (P := True)
+    (w := fun r part sort m ms fr => m.sumSeen && r.framesFixedAt cat A F K part sort ms fr)
+    (fun hwf hm hf hw hfr hs => by
+    simp only [Measure.sumSeen, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hw
+    exact Measure.winSite hcat hA hF hK (hwf trivial) hm hf hw.1 hw.2 hfr hs) (fun _ => hwf) hc h
 
 /-! ## The verdict -/
 
@@ -582,5 +818,21 @@ theorem assumedCheck_sound_hasIssue {cat : Catalog} {r : Rel} {ps : List (Issue 
   · obtain ⟨i, e⟩ := p
     cases hsum
     exact assumedCheck_no_site hq hpass hp (Rel.assumedSites_of_sumWraps hc h)
+
+/-- **The check rules out a window's `SUM` too**, on the plan's tables: `assumedCheck_sound_hasIssue`
+over `Rel.AssumedCoveredIn`. -/
+theorem assumedCheck_sound_hasIssue_in {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    {F : String → List Fact} (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {K : TableCond} (hK : K.Hold cat)
+    {r : Rel} (hwf : r.WF cat) {ps : List (Issue × Expr)} {q : Rel}
+    {idx : List Nat} (hq : assumedCheck cat r ps = some (q, idx))
+    (hpass : ∀ row ∈ q.eval cat, Value.int 1 ∉ row) {p : Issue × Expr} (hp : p ∈ ps)
+    (hcov : r.AssumedCoveredIn cat A F K p) : ¬ r.HasIssue cat false p := by
+  rcases hcov with hinf | ⟨hsum, hc⟩
+  · exact assumedCheck_sound_hasIssue hq hpass hp (.inl hinf)
+  · obtain ⟨i, e⟩ := p
+    cases hsum
+    exact fun h =>
+      assumedCheck_no_site hq hpass hp (Rel.assumedSites_of_sumWraps_in hcat hA hF hK hwf hc h)
 
 end Substrait

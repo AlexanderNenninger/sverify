@@ -419,29 +419,19 @@ Sverify's words claim no more than these theorems give
     no assumed issue happens on the data (`Rel.AssumedHold`), no such issue
     happens (`check_unmarked_issues_sound`), so nothing more is trusted than
     for the `SUM` itself.
-  - For a window's `SUM`, the run checks the sum of each real frame, which
-    tests cover. The theorem's premise doesn't follow from that check:
-    `Rel.AssumedHold` speaks of every list of the input's rows, repeats
-    included. The sums of `2^62` and `2^62 - 1` pass the check, and `2^62`
-    twice breaks the premise. Two theorems take it:
-    - `contract_sound_profile_assumed`, for a verdict under an engine's own
-      semantics that rests on assumed issues. Beside a window aggregate's
-      assumed sum, such a verdict stands on the run's check and on tests. On
-      Spark, `t.i.sum().over(...)` beside `t.x * 10.0` is an example: the
-      verdict rests on the product's check, and the premise speaks of the
-      window's sum too. Where the engine's profile leaves the window's own
-      option open, as Polars does `overflow`, the assumed `SUM` doesn't close
-      it (`Rel.windowsApart`).
-    - `check_unmarked_issues_sound`, for `rests_on`, which marks an overflow of
-      arithmetic on such a sum. That overflow happens only where a frame's sum
-      didn't fit, which the run checks.
-
-    No theorem covers either from the real frames' sums yet
-    ([#6960](https://github.com/AlexanderNenninger/sverify/issues/6960)).
-  - A `SUM(DISTINCT x)` of anything but a decimal is the exception, and so is
-    a `SUM` whose argument a window also sums (`Rel.sumCovered`). The check
+  - For a window's `SUM`, the check sums each real frame, and the theorem speaks
+    of the same frames (`FrameOf`), where the order of ties changes no frame's
+    rows: the whole partition, a `RANGE` frame, or a `ROWS` frame whose
+    partition and sort keys hold a key of the rows. A running `ROWS` sum with
+    ties isn't covered: the check sums the frames of one order, and another
+    order gives others. Its check, and what rests on it, an issue marked
+    `rests_on` included, stand on the run's own guard, or the engine's error,
+    and on tests. `assumed_check.tested_because` says so and names the remedy.
+  - A `SUM(DISTINCT x)` of anything but a decimal isn't covered either
+    (`Rel.sumCoveredIn`). The check
     sums an integer as a decimal, and no theorem says `DISTINCT` keeps the
-    same values there. `assumed_check.covered` is false for such a report.
+    same values there. `assumed_check.covered` is false for a report with
+    either sum.
   - An aggregate's or a window's own ±∞ (`Measure.infCheck`, the frames) has
     no theorem. For `SUM(x * y)`, the issue at `x * y` is both the row's
     overflow and the sum's. The theorem covers the row's, and the bridge to

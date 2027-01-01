@@ -1,4 +1,5 @@
 import Sverify.Analysis.Safety
+import Sverify.Analysis.Keys
 import Sverify.Core.MarginCheck
 
 /-!
@@ -166,28 +167,59 @@ def Rel.aggArgs : Rel → List Expr
   | .aggregate r _ ms => r.aggArgs ++ ms.map (·.arg)
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.aggArgs ++ b.aggArgs
 
-/-- Does the check of a `SUM` of `e` that leaves its type see every such `SUM`
-of the plan (ruling 512, A1): no window sums `e`, whose check covers the
-frames of one tie order only, and no aggregate takes a `SUM(DISTINCT e)` of
-anything but a decimal? The check sums an integer as a decimal, and `DISTINCT`
-might merge values there that the plan's own `SUM` keeps apart. -/
-def Rel.sumCovered (e : Expr) : Rel → Bool
+/-- Does the order of tied rows leave each frame's rows as they are: the frame is the whole
+partition or a `RANGE` one, or the partition and sort columns contain a key of the window's input?
+Then the frames of one order, which the check sees, are every frame (ruling 692, R6). -/
+def Rel.framesFixedAt (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (r : Rel) (part : List Nat) (sort ms : List SortKey) (fr : Frame) : Bool :=
+  ms.all (·.col < r.arity cat) &&
+    (fr.range || decide (fr.lo = .unboundedPreceding ∧ fr.hi = .unboundedFollowing) ||
+      (r.keys cat A F K).any fun k => k.all (· ∈ part ++ sort.map (·.col)))
+
+/-- Does the check see the sum of `m`, as the plan's own? It sums an integer as a decimal, and
+`DISTINCT` might merge values there that the plan's own `SUM` keeps apart. -/
+def Measure.sumSeen (m : Measure) : Bool := !m.distinct || m.sumDigits.isSome
+
+/-- Does the check of a `SUM` of `e` that leaves its type see every such `SUM` of the plan
+(ruling 512, A1): none is a `SUM(DISTINCT e)` of anything but a decimal (`Measure.sumSeen`), and
+`w` holds for each of a window? -/
+def Rel.sumCoveredBy (w : Rel → List Nat → List SortKey → Measure → List SortKey → Frame → Bool)
+    (e : Expr) : Rel → Bool
   | .read _ | .values _ _ => true
   | .fetch r _ _ | .filter r _ | .project r _ | .emit r _ | .orderBy r _ | .distinct r
-  | .unnest r _ => r.sumCovered e
-  | .window r _ _ fns =>
-    r.sumCovered e && (WinFn.aggs fns).all fun m => !decide (m.fn = .sum ∧ m.arg = e)
-  | .aggregate r _ ms => r.sumCovered e && ms.all fun m =>
-      !decide (m.fn = .sum ∧ m.arg = e) || !m.distinct || m.sumDigits.isSome
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.sumCovered e && b.sumCovered e
+  | .unnest r _ => r.sumCoveredBy w e
+  | .window r part sort fns => r.sumCoveredBy w e && fns.all fun
+      | .agg m ms fr => !decide (m.fn = .sum ∧ m.arg = e) || w r part sort m ms fr
+      | _ => true
+  | .aggregate r _ ms => r.sumCoveredBy w e && ms.all fun m =>
+      !decide (m.fn = .sum ∧ m.arg = e) || m.sumSeen
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
+      a.sumCoveredBy w e && b.sumCoveredBy w e
 
-/-- **The assumed issues whose check is proved** (`Rel.assumedHold_of_check`,
-ruling 512, A1): an overflow to `±∞` outside the measures' arguments, or a
-`SUM` that leaves its type at an aggregate (`Rel.sumCovered`). -/
+/-- `Rel.sumCoveredBy` where no window sums `e`: it needs nothing of the tables. -/
+def Rel.sumCovered (e : Expr) (r : Rel) : Bool := r.sumCoveredBy (fun _ _ _ _ _ _ => false) e
+
+/-- `Rel.sumCoveredBy` with the window sums whose frames are the same under every order of tied
+rows (`Rel.framesFixedAt`), on tables with the columns `A`, the facts `F` and the keys `K`. -/
+def Rel.sumCoveredIn (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (e : Expr) (r : Rel) : Bool :=
+  r.sumCoveredBy (fun r part sort m ms fr => m.sumSeen && r.framesFixedAt cat A F K part sort ms fr) e
+
+/-- **The assumed issues whose check is proved with no condition on the tables**
+(`Rel.assumedHold_of_check`, ruling 512, A1): an overflow to `±∞` outside the measures' arguments,
+or a `SUM` that leaves its type at an aggregate (`Rel.sumCovered`). -/
 def Rel.AssumedCovered (r : Rel) (p : Issue × Expr) : Prop :=
   (p.1 = .infinite ∧ p.2 ∉ r.aggArgs) ∨ (p.1 = .sumWraps ∧ r.sumCovered p.2 = true)
 
-instance (r : Rel) (p : Issue × Expr) : Decidable (r.AssumedCovered p) :=
+/-- **The assumed issues whose check is proved on the plan's tables**
+(`Rel.assumedHold_of_check_in`): as `Rel.AssumedCovered`, and a window's `SUM` too
+(`Rel.sumCoveredIn`; ruling 692, R6). -/
+def Rel.AssumedCoveredIn (r : Rel) (cat : Catalog) (A : String → List AVal)
+    (F : String → List Fact) (K : TableCond) (p : Issue × Expr) : Prop :=
+  (p.1 = .infinite ∧ p.2 ∉ r.aggArgs) ∨ (p.1 = .sumWraps ∧ r.sumCoveredIn cat A F K p.2 = true)
+
+instance (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
+    (K : TableCond) (p : Issue × Expr) : Decidable (r.AssumedCoveredIn cat A F K p) :=
   inferInstanceAs (Decidable (_ ∨ _))
 
 /-- The site of the expressions `es` evaluated on the rows of `r`. -/
