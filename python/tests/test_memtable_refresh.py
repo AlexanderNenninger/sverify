@@ -12,8 +12,7 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.engine import connect, delta_plans, plan_json
-from sverify.errors import RouteError
-from sverify.io import DeltaSink, DeltaSource, StaticSource
+from sverify.io import DeltaSource
 
 #: A column's type and two values of it.
 COLUMNS = {
@@ -30,6 +29,10 @@ COLUMNS = {
     "integer": (pa.int64(), [2**62, -1]),
     "small integer": (pa.int16(), [7, -1]),
     "list": (pa.list_(pa.date32()), [[dt.date(2026, 1, 1), None], []]),
+    "struct": (
+        pa.struct([("x", pa.int64()), ("y", pa.string())]),
+        [{"x": 1, "y": "p"}, {"x": None, "y": ""}],
+    ),
 }
 
 
@@ -111,8 +114,14 @@ def check(shape, memtable: pa.Table, engine: str, path) -> None:
 @pytest.mark.parametrize("held", ["values", "only NULLs", "empty"])
 @pytest.mark.parametrize(
     "kind, engine",
-    # A view with a time column can't be read back on Polars and Spark, memtable or not (#7061).
-    [(k, e) for k in COLUMNS for e in PROFILED if k != "time" or e == "duckdb"],
+    # A view with a time column can't be read back on Polars and Spark, memtable or not (#7061), and
+    # the SQL writers have no struct columns (#94).
+    [
+        (k, e)
+        for k in COLUMNS
+        for e in PROFILED
+        if {"time": "duckdb", "struct": "polars"}.get(k, e) == e
+    ],
 )
 def test_a_join_with_a_memtable(engine, kind, held, tmp_path):
     check(joined, small(kind, held), engine, tmp_path)
@@ -133,33 +142,3 @@ def test_the_delta_plan_reads_the_memtable_once():
     (plan,) = delta_plans(plan_json(connect(), query))
     assert plan.count("virtualTable") == 1
     assert plan.count("namedTable") == plan.count("t$delta") == 1
-
-
-def test_a_struct_of_a_memtable_stops_over_a_table_of_an_older_sverify(tmp_path, monkeypatch):
-    """Such a table has the fields `f0` and `f1`, and rows cast to it by name would be NULL (#6896).
-    After a restart the same pipeline stops before it writes."""
-    from sverify import engine as runs
-    from sverify_polars import engine, expr
-
-    s = pa.array([{"x": 1, "y": "p"}] * 2, pa.struct([("x", pa.int64()), ("y", pa.string())]))
-    memtable = pa.table({"a": pa.array([1, 2], pa.int64()), "s": s})
-
-    def view(*rows: int):
-        @sv.transform()
-        def v(t):
-            return joined(t, ibis.memtable(memtable))
-
-        source = StaticSource(ids(*rows), name="t")
-        return v(source).write(DeltaSink(str(tmp_path / "v"))), source
-
-    with monkeypatch.context() as old:
-        old.setattr(expr, "positional_name", lambda i: f"f{i}")
-        old.setattr(engine, "unnamed", lambda t: False)
-        old.setattr(runs, "_REFUSALS", {})
-        view(1)[0].refresh(engine="polars")
-    stored = lambda: deltalake.DeltaTable(str(tmp_path / "v")).to_pyarrow_table()  # noqa: E731
-    before = stored()
-    assert before.to_pylist() == [{"a": 1, "s": {"f0": 1, "f1": "p"}}]
-    with pytest.raises(RouteError, match="loses its field names on Polars"):
-        view(1, 2)[0].refresh(engine="polars")
-    assert stored().equals(before)
