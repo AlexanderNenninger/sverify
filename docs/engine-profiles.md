@@ -875,9 +875,8 @@ the design above:
 An installed plugin works as sverify's own engines do
 (`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
 
-- a checker its profile names is the one sverify runs, though
-  `$SVERIFY_CHECKER` still comes first, and a manifest its profile names is
-  loaded into the checker in use;
+- sverify's checker, or the one `$SVERIFY_CHECKER` names, loads the manifest
+  its profile names;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
 - a runner and a dialect give the engine `connect`, `run` and `to_sql`, and
@@ -972,8 +971,8 @@ reports the build unchecked.
 
 `builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker
 computes every engine-wide fact over its own entries' tables (each entry's
-`EngineEntry.rows`): `substrait-check` over the built-in engines, a plugin's
-checker over those and its own engine. These facts include
+`EngineEntry.rows`): `substrait-check` over the built-in engines, a checker
+that a package builds over those and its own engine. These facts include
 `Epsilon.statsProvedOn`, `EngineRobust.signKeptOn`, and the `--options` and
 `--realizability` tables.
 
@@ -1274,8 +1273,8 @@ rewrite and ASOF differential tests run on DuckDB too.
 Sverify itself holds no Snowflake writer or profile. The
 `sverify-snowflake` package in
 [`engines/snowflake/`](../engines/snowflake/README.md) (`sverify[snowflake]`)
-brings the SQL writer, the profile (`semantics="snowflake"`), its Lean proofs,
-shipped as a [manifest](#an-engines-manifest) that sverify's checker loads,
+brings the SQL writer, the profile (`semantics="snowflake"`), a
+[manifest](#an-engines-manifest) that names the theorems its Lean build proved,
 and a runner on a Snowflake connection. Its evidence is private. The checks
 in this section run the package's writer on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).

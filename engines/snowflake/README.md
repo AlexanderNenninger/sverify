@@ -37,9 +37,9 @@ The directory holds the whole engine package:
   Lake package `sverify-snowflake`. It holds the choice table, the shims,
   `Profile.snowflake`, its lowering, the `Engine` value and its entry. Unlike
   DuckDB's, Polars's and Spark's, it is not built into `substrait-check`. Its
-  build prints a [manifest](../../docs/engine-profiles.md#an-engines-manifest), `snowflake.json`,
-  which the wheel ships and sverify's own checker loads, as an engine from outside
-  does ([engines from outside](../../docs/templates/engine/outside/)).
+  build prints a [manifest](../../docs/engine-profiles.md#an-engines-manifest), `snowflake.json`.
+  The wheel ships it and sverify's own checker loads it, as for any
+  [engine from outside](../../docs/templates/engine/outside/).
 - `scripts/RegenLoweringSnowflake.lean`: the generator of
   `Sverify/Snowflake/LoweringOn/`.
 - `tests/`: its tests. They need the manifest and run in the
@@ -56,6 +56,8 @@ calls a route tested where Snowflake's profile doesn't carry the plan
 ([what a proved run covers](../../docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 ## Building
+
+You need `lake` ([elan](https://github.com/leanprover/elan)). From the repository root:
 
 ```bash
 python3 engines/snowflake/hatch_build.py
