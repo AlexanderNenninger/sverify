@@ -1036,6 +1036,33 @@ def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: 
     assert "timestamptz" not in stg.refused  # the front-end refuses it
 
 
+def test_a_test_with_an_unclear_comparison_stays_with_dbt(tmp_path: Path) -> None:
+    """`flag = other is null` is proved in one reading and fails in the other, and
+    Snowflake doesn't say which it has: neither the test nor a `where` is read (#6920)."""
+    expression = "dbt_utils.expression_is_true"
+    unclear = "flag = other is null"
+    res = _check(
+        tmp_path,
+        [
+            _model(
+                "stg_orders",
+                "select id, false as flag, false as other from RAW.PUBLIC.orders",
+                SRC,
+            )
+        ],
+        [
+            _test(STG, expression, None, expression=unclear),
+            _test(STG, expression, None, expression="id <> id")
+            | {"config": {"where": "flag <> other is null and flag"}},
+            _test(STG, expression, None, expression="flag = (other is null)"),
+        ],
+    )
+    tests = res["stg_orders"].tests
+    assert [t.status for t in tests] == ["not_checked", "not_checked", "proved"]
+    for t in tests[:2]:
+        assert "beside each other without parentheses" in str(t)
+
+
 # -- the readers of a refused model (ruling 640) ------------------------------
 
 NOTE = "which sverify could not read. The proofs assume the column types"
