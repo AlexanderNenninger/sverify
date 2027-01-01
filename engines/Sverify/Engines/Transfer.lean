@@ -100,8 +100,16 @@ Their group (`cmp`) doesn't have the option, since a read knows no kind and ever
 it. The checker adds it where the arguments may be lists (`Epsilon.kindReads`, #5628). -/
 def listOrderOptions : List Read := [("list.order", "list_null_order", [])]
 
-/-- The options the checker adds by the kinds of what a plan orders: no statement reads them. -/
-def kindOptions : List Read := sortKeyOptions ++ listOrderOptions
+/-- Which member of its class the value of an ungrouped or grouped `first` or `last` is, where the
+pick holds a list or a struct with a double, or a `FLOAT` in an order: DuckDB gives the canonical
+one, so `[-0.0]` comes back as `[0.0]` (duckdb-first-last-ties). The statements read `tie_pick`
+there (`AggFn.TieOpen`), which every `first` meets; the checker adds this one by the value's kind
+(`Epsilon.pickReads`, ruling 655, F1). -/
+def pickMemberOptions : List Read := [("agg.first", "zero_sign", [])]
+
+/-- The options the checker adds by the kinds of what a plan orders or picks: no statement reads
+them. -/
+def kindOptions : List Read := sortKeyOptions ++ listOrderOptions ++ pickMemberOptions
 
 /-- A measure's sort's options, where its function sorts its rows (`STRING_AGG`, `FIRST`, …). -/
 def Measure.sortReads (m : Measure) : List Read := if m.fn.sorts then _root_.Substrait.sortReads m.sort else []

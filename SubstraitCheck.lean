@@ -474,11 +474,11 @@ def writeEngine (es : List (EngineProfile × Option ExactKind)) (input : String)
     printWritten plan (root.enginePlan e.table plan.catalog)
 
 /-- The options at which `u` may order the values of a sort key of `p`, or two lists it compares,
-otherwise than the reference (`Epsilon.kindReads`). The core has one order under every table, so no
+otherwise than the reference (`Epsilon.orderReads`). The core has one order under every table, so no
 statement sees them: where there is one, nothing is proved of `p` under `u` (#3004, #5628, ruling
 561). -/
 def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
-  (Epsilon.kindReads (Write.planSchemas p) p.catalog p.root).filter
+  (Epsilon.orderReads (Write.planSchemas p) p.catalog p.root).filter
     (!u.withinB Profile.reference.table ·)
 
 -- Polars and Spark order a list's NULL element otherwise than the reference, and NaN and the zeros as

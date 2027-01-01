@@ -1059,6 +1059,20 @@ def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) 
     )
 
 
+def picks_read(engine: str, report: Report) -> str | None:
+    """Why no route carries the plan to `engine` under any postcondition, or None: the plan reads
+    the value a `first` or `last` picks in a way that may tell -0.0 from 0.0, and nothing says the
+    engine gives a row's own value there (`"picks_read"`, `Realize.picksRead`)."""
+    if not (verdict(report, engine) or {}).get("picks_read"):
+        return None
+    return (
+        f"the plan reads a list, a struct or a FLOAT that first or last picks, and {engine} may "
+        "give another zero or NaN there than the row's own: the filter, join, LIMIT or "
+        "expression above may then decide otherwise; pick the value the plan reads, such as "
+        "first(l[1]) for first(l)[1], or read the pick only in the result"
+    )
+
+
 def open_members(engine: str, report: Report) -> str | None:
     """Why no route carries the plan to `engine` under a postcondition that reads the members
     of a class of doubles (`Lenses.reads_members`), or None: the engine leaves open which one
@@ -2023,7 +2037,7 @@ def choose(
                 f"report's verdict is under {report._profile}'s"
             )
         # A rerun statement is a fact of the engine, whichever profile the verdict is under.
-        if (members := open_members(e, report)) is not None:
+        if (members := picks_read(e, report) or open_members(e, report)) is not None:
             return refuse(members)
         if kind != "translated":
             # The report is proved where one engine meets the stated doubles; this run is on `e`.

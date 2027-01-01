@@ -3,16 +3,18 @@
   "engine": "duckdb",
   "engine_version": "2.0.1",
   "title": "`first`, `last`: a row of the tie, in the order DuckDB reads the rows",
-  "verdict": "Among rows that tie on the measure's sort keys (or without keys), `first` and `last` take a row that depends on the read order; at four threads it varies from run to run; over a list or a struct the grouped result is the canonical value of the row's class",
+  "verdict": "Among rows that tie on the measure's sort keys (or without keys), `first` and `last` take a row that depends on the read order; at four threads it varies from run to run; over a list or a struct, and over a `FLOAT` with an `ORDER BY`, the grouped result is the canonical value of the row's class",
   "area": "aggregates",
   "options": [
-    "tie_pick"
+    "tie_pick",
+    "zero_sign"
   ],
   "description": [
     "`first(x ORDER BY k)` and `last(x ORDER BY k)` over rows that tie on `k`, and `first(x)` and `last(x)` without a sort, take a row of the tie that depends on the order DuckDB reads and merges the rows. At one thread over three tied rows `first` gave the first row read; `last(x ORDER BY k)` gave the first one too, and `last(x)` the last. Over 3,000,000 tied rows at four threads, five runs gave 368640 or 245760 for `first` and the ordered `last`, and 2703359 or 2580479 for `last` without a sort.",
     "Every one is a row of the tie, which the reference's `tie_pick` (`ANY_ROW`) allows; DuckDB's table states `FIRST_READ` (D78 split `first` and `last` into `agg.first`).",
     "Over scalars the result is the value of one row of the group, a NULL included, also with a `FILTER`, where it is a row the filter keeps: over 3,000,000 rows in four groups with a third of the values NULL, none of 320 results at one and four threads was a value no row of its group has. A `-0.0` or a negative NaN keeps its sign.",
     "Over a list or a struct that holds a double, grouped `first`, `last`, `any_value`, `arg_min` and `arg_max` give the canonical value of the row's class, which no row need hold: `first` of `[-0.0]` is `[0.0]`, and `[-nan]` gives `[nan]`. So the result is a row's value, another member of its class, or the class's canonical value, and the profile's `tie_pick` opens the class (`AggFn.TieOpen`; D78, ruling 655).",
+    "Over a `FLOAT`, grouped or not, `first`, `last` and `any_value` with an `ORDER BY`, `arg_min`, `arg_max` and `mode` give the canonical value too: `-0.0` comes back as `0.0`, and a negative NaN as the NaN. `first`, `last` and `any_value` without an `ORDER BY` keep the row's own, also with a `FILTER`, and over a `DOUBLE` every one of these forms does. So a plan whose result or whose next step reads the member of a pick over a list, a struct or an ordered `FLOAT` is refused on DuckDB (`Epsilon.pickReads`, ruling 655).",
     "Over a window `first`, `last`, `first_value` (also with `IGNORE NULLS`), `last_value`, `nth_value` and `lag` give a row's value for lists and structs too, in each of six frames. sverify writes `first_value` and `last_value` there. `any_value`, `arg_min`, `arg_max` and `mode` over a window give the canonical value of a list or struct, so the profile opens the class over a frame too: SQL that runs as it was written may hold either form, and the model reads both as `first`."
   ],
   "reference": "`AggFn.pick`: the first or last value in the measure's sort order; among ties any row (`tie_pick` = `ANY_ROW`).",
@@ -88,6 +90,32 @@
       ],
       "notes": [
         "DuckDB 2.0.1 (Python), macOS arm64. Every input holds -0.0, so `false` is a value no row has: the canonical value of the class. The window forms gave the same over six frames (the partition, the default frame, `ROWS 2 PRECEDING`, 2 preceding to 2 following, unbounded both ways, `RANGE`), for doubles, floats, lists, structs and lists of lists, with -0.0, a negative NaN and both zeros."
+      ]
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6996)",
+      "evidence": [
+        {
+          "sql": "CREATE TABLE t AS SELECT i, i % 3 AS g, -0.0::FLOAT AS f FROM range(20000) r(i); SELECT signbit(first(f)), signbit(last(f)), signbit(any_value(f)), signbit(first(f ORDER BY i)), signbit(last(f ORDER BY i)), signbit(any_value(f ORDER BY i)), signbit(arg_min(f, i)), signbit(arg_max(f, i)), signbit(first(f) FILTER (i > 2)), signbit(first(f ORDER BY i) FILTER (i > 2)), signbit(mode(f)) FROM t",
+          "observed": "(true, true, true, false, false, false, false, false, true, false, false) at one and four threads, also in each group of GROUP BY g"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT i, i % 3 AS g, -0.0::DOUBLE AS d FROM range(20000) r(i); SELECT signbit(first(d)), signbit(last(d)), signbit(any_value(d)), signbit(first(d ORDER BY i)), signbit(last(d ORDER BY i)), signbit(any_value(d ORDER BY i)), signbit(arg_min(d, i)), signbit(arg_max(d, i)), signbit(first(d) FILTER (i > 2)), signbit(first(d ORDER BY i) FILTER (i > 2)), signbit(mode(d)) FROM t",
+          "observed": "(true, true, true, true, true, true, true, true, true, true, true) at one and four threads, also in each group of GROUP BY g"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT i, i % 3 AS g, '-nan'::FLOAT AS f FROM range(20000) r(i); SELECT signbit(first(f)), signbit(last(f)), signbit(any_value(f)), signbit(first(f ORDER BY i)), signbit(last(f ORDER BY i)), signbit(any_value(f ORDER BY i)), signbit(arg_min(f, i)), signbit(arg_max(f, i)), signbit(first(f) FILTER (i > 2)), signbit(first(f ORDER BY i) FILTER (i > 2)), signbit(mode(f)) FROM t",
+          "observed": "(true, true, true, false, false, false, false, false, true, false, false) at one and four threads, also in each group of GROUP BY g"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT i, i % 3 AS g, '-nan'::DOUBLE AS d FROM range(20000) r(i); SELECT signbit(first(d)), signbit(last(d)), signbit(any_value(d)), signbit(first(d ORDER BY i)), signbit(last(d ORDER BY i)), signbit(any_value(d ORDER BY i)), signbit(arg_min(d, i)), signbit(arg_max(d, i)), signbit(first(d) FILTER (i > 2)), signbit(first(d ORDER BY i) FILTER (i > 2)), signbit(mode(d)) FROM t",
+          "observed": "(true, true, true, true, true, true, true, true, true, true, true) at one and four threads, also in each group of GROUP BY g"
+        }
+      ],
+      "notes": [
+        "DuckDB 2.0.1 (Python), macOS arm64. Every row holds the value with its sign set, so `false` is a value no row has."
       ]
     }
   ],
