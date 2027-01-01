@@ -486,7 +486,7 @@ def test_names_list_the_fields_of_structs_in_lists_and_maps() -> None:
 PRICED = pa.struct(
     [("p", pa.decimal128(6, 2)), ("l", pa.list_(pa.struct([("q", pa.decimal128(4, 1))])))]
 )
-PRICES = [
+PRICES: list[dict[str, Any]] = [
     {"a": 1, "s": {"p": Decimal("1.25"), "l": [{"q": Decimal("3.5")}, None, {"q": None}]}},
     {"a": 2, "s": None},
     {"a": 3, "s": {"p": None, "l": None}},
