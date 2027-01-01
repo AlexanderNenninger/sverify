@@ -287,6 +287,22 @@ def read_types(schema: dict) -> list[DType]:
     return out
 
 
+def cell(lit: dict, t: Any, where: str) -> Any:
+    """A literal as a value of the nested type `t` that its table declares. A literal has no
+    names for its struct's fields, and a NULL in it no type (#7039)."""
+    kind, v = _plan_read.literal(lit, Unsupported)
+    if kind == "null":
+        return None
+    if kind == "struct" and isinstance(t, pl.Struct) and len(v) == len(t.fields):
+        return {f.name: cell(e, f.dtype, where) for e, f in zip(v, t.fields, strict=True)}
+    if kind in ("list", "emptyList") and isinstance(t, pl.List):
+        return [cell(e, t.inner, where) for e in v] if kind == "list" else []
+    value, have = literal(lit)
+    if unify(t, have, where) != t:
+        raise Unsupported(f"{where} of {t} and {have}")
+    return value
+
+
 def top_level_names(schema: dict) -> list[str]:
     """The column names of a read's `baseSchema`, whose `names` list the fields
     of nested types after their own column."""
@@ -1375,10 +1391,11 @@ class Translator:
             if len(fields) != arity:
                 raise Unsupported(f"virtual table row has {len(fields)} fields, not {arity}")
             vals = []
-            for f in fields:
+            for i, (f, t) in enumerate(zip(fields, declared, strict=True)):
                 if "literal" not in f:
                     raise Unsupported("virtual table fields must be literals")
-                vals.append(literal(f["literal"]))
+                lit, where = f["literal"], f"virtual table column {i}"
+                vals.append((cell(lit, t, where), t) if nested(t) else literal(lit))
             rows.append(vals)
         dtypes: list[DType] = []
         for i in range(arity):
@@ -1397,13 +1414,7 @@ class Translator:
         lf = pl.LazyFrame(data).with_columns(
             [pl.col(col(i)).cast(dt) for i, dt in enumerate(dtypes)]
         )
-        # The literals have no field names; the read's schema has them (#7039).
-        named = [
-            d if positional_type(d) == t else t for t, d in zip(dtypes, declared, strict=True)
-        ]
-        return lf.select(
-            [relabel(pl.col(c), t, n) for c, t, n in zip(data, dtypes, named, strict=True)]
-        ), named
+        return lf, dtypes
 
     def filter(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])
