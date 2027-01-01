@@ -259,7 +259,7 @@ PLUGIN = EnginePlugin(
             ISSUE_2849,
         ),
     },
-    built_for=20,
+    built_for=21,
 )
 
 __all__ = ["PLUGIN"]

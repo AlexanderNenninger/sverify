@@ -664,7 +664,7 @@ def _manifest_refused(engine: str, path: str | Path) -> str | None:
     return _manifest_answers()[engine].refused
 
 
-_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misnamed]
+_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misfit]
 
 
 # Doubles, timestamps and dates are integer codes in the Lean model
@@ -815,6 +815,9 @@ class EngineEntry:
     `_support.EXTRAS` runs only on the engines that list it."""
     window_functions: frozenset[str] = frozenset()
     """The same over a window (`_support.WINDOW_EXTRAS`)."""
+    refused: tuple[tuple[str, str], ...] = ()
+    """The functions it refuses, by plan name, each with why. Its plugin's record may refuse
+    more (`EnginePlugin.refuses`)."""
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs, by the start of their
     message, beside the ones it runs as functions."""
@@ -903,9 +906,11 @@ def _entry(engine: str, at: Hashable) -> EngineEntry:
 def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     context = profile.get("context") or {}
     extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
+    refused = tuple((name, why) for name, why in functions.get("refused", ()))
     guards = tuple(functions.get("guards", ()))
     known = black_box.standard_names() | black_box.NAMES
-    unknown = [f"the function {n!r}" for n in sorted((extra | window) - known)]
+    named = extra | window | {n for n, _ in refused}
+    unknown = [f"the function {n!r}" for n in sorted(named - known)]
     unknown += [f"the guard {g!r}" for g in guards if not any(m.startswith(g) for m in GUARDS)]
     if unknown:
         raise PluginConflictError(
@@ -925,6 +930,7 @@ def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     return EngineEntry(
         extra,
         window,
+        refused,
         guards,
         settings,
         context.get("perStatement", ""),

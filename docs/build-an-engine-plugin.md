@@ -145,7 +145,7 @@ The plugin is an `EnginePlugin`, in `src/sverify_toysql/__init__.py`. Its interf
 from sverify.engines import PLUGIN_API
 
 print(PLUGIN_API)
-# 20
+# 21
 ```
 
 Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, `built_for`:
@@ -157,7 +157,7 @@ from sverify.engines import EnginePlugin, SQLFrontEnd
 from sverify_toysql.dialect import lift_toysql
 
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 20
+BUILT_FOR = 21
 
 PLUGIN = EnginePlugin(
     engine="toysql",
@@ -266,7 +266,7 @@ RUNNER = replace(
 )
 ```
 
-An engine of your own builds a [`Runner`](https://alexandernenninger.github.io/sverify/reference/), whose only required field is `run`. To keep state, it subclasses `sverify.engines.Store` and implements `merge`; `sverify_duckdb.WeightedSQL` implements the operations that group rows, in DuckDB's SQL: `class MyStore(WeightedSQL, Store)`. The API reference lists each field and method with its default. Where only a connection tells the engine's version, as with a warehouse, set `run_version` to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. In `__init__.py`, import the runner and DuckDB's plugin, and replace `PLUGIN` with one that names the runner and the store:
+An engine of your own builds a [`Runner`](https://alexandernenninger.github.io/sverify/reference/), whose only required field is `run`. To keep state, it subclasses `sverify.engines.Store` and implements `merge`; `sverify_duckdb.WeightedSQL` implements the operations that group rows, in DuckDB's SQL: `class MyStore(WeightedSQL, Store)`. The API reference lists each field and method with its default. Where only a connection tells the engine's version, as with a warehouse, set `run_version` to read it there: sverify refuses a verified run on an engine whose version it cannot read, since it checks the version against the profile's before the run. If the engine's profile states settings, `read_settings` returns the value of each one in the session the next run uses, and opens that session if it must: sverify refuses a verified run that relies on a setting it got no value for. In `__init__.py`, import the runner and DuckDB's plugin, and replace `PLUGIN` with one that names the runner and the store:
 
 ```python
 # src/sverify_toysql/__init__.py
@@ -463,6 +463,7 @@ It runs the operations that group, match and read rows on small tables with NaN,
 - `sverify.sql: dialect must be 'duckdb', ..., not 'toysql'`: no installed plugin reads the dialect. Install the package, and check that its entry point is in the group `sverify.engines` and that `SQLFrontEnd`'s first argument is the name you pass.
 - An `EnginePluginWarning` that the plugin is built for another plugin interface: its `built_for` lies outside the range this sverify takes. Install a sverify release that takes it, or build the package against this one.
 - An `EnginePluginWarning` that the entry point did not load: the plugin raised on import. The warning names the error.
+- An `EnginePluginWarning` that the record states a field as another type: the warning names the field and the type it takes. Correct the record.
 - An `EnginePluginWarning` that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
 - `PluginConflictError: the manifest of the engine 'toysql' ... is refused`: the message ends with the reason. For `cannot read`, print the manifest into the package. For `header.model`, it was built against another release of sverify: print it with the one you installed ([Adding a profile](#adding-a-profile)).

@@ -191,6 +191,8 @@ class DuckDBDialect(Dialect):
     def interval_micros(self, iv: str) -> str:
         return f"epoch_us({iv})"
 
+    # duckdb-exec-short-circuit, round of 2026-12-31.
+    binds_in_arms: ClassVar[bool] = True
     native_asof: ClassVar[bool] = True
     # A tolerance keeps the plan's range join, which skips most pairs (#1463).
     asof_range: ClassVar[bool] = True

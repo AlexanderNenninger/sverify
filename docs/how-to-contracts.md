@@ -1,6 +1,6 @@
 # Contracts
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
 import ibis
@@ -245,8 +245,8 @@ Where several ranges would do, the report shows one of them. For
   Spark as a union and a window
   ([spark-asof-union-window](../engines/spark/facts/spark-asof-union-window.json)).
   On Spark, sverify refuses an as-of join below a value the report assumes, such
-  as a `SUM` it can't bound, unless the right side declares `(by, on)` unique:
-  the check of that value and the run may otherwise match other rows
+  as a `SUM` it can't bound, unless the right side declares `(by, on)` unique.
+  Without that declaration, the check of that value and the run may match other rows
   ([#4629](https://github.com/AlexanderNenninger/sverify/issues/4629)). With
   the right key, each left row matches one right row, and the report is
   deterministic
