@@ -1,7 +1,8 @@
 """A struct column keeps the field names the plan declares on every engine
 (#2646): Polars named them `f0`, `f1`, … Nested structs and structs inside
-lists keep theirs too."""
+lists keep theirs too. A struct whose names only the query has is refused (#6896)."""
 
+from pathlib import Path
 from typing import Any
 
 import ibis
@@ -10,7 +11,8 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.errors import RouteError
+from sverify.errors import RouteError, UnsupportedError
+from sverify.io import DeltaSink, StaticSource
 from sverify.plan_json import struct_names
 
 S = pa.struct([("x", pa.int64()), ("y", pa.struct([("z", pa.string())]))])
@@ -23,7 +25,7 @@ ROWS: list[dict[str, Any]] = [
     {"a": 3, "s": {"x": None, "y": None}, "l": None},
 ]
 T = pa.Table.from_pylist(ROWS, pa.schema([("a", pa.int64()), ("s", S), ("l", L)]))
-#: A struct the plan builds: Polars names its fields `f0`, `f1`, nested ones too,
+#: A struct the plan builds: Polars names its fields by position, nested ones too,
 #: so meeting a table's struct goes through `relabel`'s nested path.
 BUILT: dict[str, Any] = {"x": 9, "y": {"z": "k"}}
 BUILT_LIST: list[dict[str, Any]] = [{"w": 5, "v": {"u": "k"}}]
@@ -122,6 +124,211 @@ def test_struct_fields_keep_the_plans_names(engine: str, query: str) -> None:
     assert len(got) == len(rows)
     for have, want in zip(got, sorted(rows, key=repr), strict=True):
         assert have == want
+
+
+IDS = pa.schema([("a", pa.int64())])
+BUILT_TYPE = "struct<x: int64, y: struct<z: string>>"
+
+
+def _ids(*ids: int) -> pa.Table:
+    return pa.table({"a": pa.array(ids, pa.int64())}, schema=IDS)
+
+
+#: Queries whose result has a struct that no table has: nothing but the query has its names.
+ONLY_BUILT = {
+    "struct": lambda t: ibis.literal(BUILT, type=BUILT_TYPE),
+    "list": lambda t: ibis.literal([BUILT, None], type=f"array<{BUILT_TYPE}>"),
+    "null": lambda t: ibis.null().cast(BUILT_TYPE),
+    "case": lambda t: ibis.ifelse(
+        t.a > 1, ibis.literal(BUILT, type=BUILT_TYPE), ibis.null().cast(BUILT_TYPE)
+    ),
+    "case list": lambda t: ibis.ifelse(
+        t.a > 1,
+        ibis.literal([BUILT], type=f"array<{BUILT_TYPE}>"),
+        ibis.null().cast(f"array<{BUILT_TYPE}>"),
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("query", ONLY_BUILT)
+def test_a_struct_only_the_query_has_is_refused(engine: str, query: str) -> None:
+    """Its fields came back as `f0` and `f1` on Polars (#6896)."""
+    con = sv.connect()
+    con.put("t", _ids(1, 2))
+    t = ibis.table({"a": "int64"}, name="t")
+    report = sv.verify(t.select("a", s=ONLY_BUILT[query](t)))
+    says = r"loses its field names on Polars \(s\)" if engine == "polars" else "refused on"
+    with pytest.raises(RouteError, match=says) as refused:
+        report.run(con, engine)
+    if engine == "polars":
+        assert "run it with" not in str(refused.value)  # no other engine runs it
+
+
+@pytest.fixture(params=["state", "delta", "iceberg"])
+def stored(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[Any, Any]:
+    """A function that writes a node to the sink, and one that reads the stored rows, None
+    without a table. Without a sink, the rows are the node's own."""
+    pytest.importorskip("sverify_polars")
+    if request.param == "state":
+        nodes: list[Any] = []
+
+        def keep(node: Any) -> Any:
+            nodes.append(node)
+            return node
+
+        return keep, lambda: nodes[0].to_arrow() if nodes[0]._stage else None
+    if request.param == "delta":
+        deltalake = pytest.importorskip("deltalake")
+        path = str(tmp_path / "out")
+
+        def rows() -> pa.Table | None:
+            if not deltalake.DeltaTable.is_deltatable(path):
+                return None
+            return deltalake.DeltaTable(path).to_pyarrow_table()
+
+        return lambda node: node.write(DeltaSink(path)), rows
+    sql = pytest.importorskip("pyiceberg.catalog.sql")
+    from sverify.io import IcebergSink
+
+    db = f"sqlite:///{tmp_path}/catalog.db"
+    catalog = sql.SqlCatalog("test", uri=db, warehouse=f"file://{tmp_path}/warehouse")
+    catalog.create_namespace("db")
+    return (
+        lambda node: node.write(IcebergSink(catalog, "db.out")),
+        lambda: (
+            catalog.load_table("db.out").scan().to_arrow()
+            if catalog.table_exists("db.out")
+            else None
+        ),
+    )
+
+
+def _tagged(query: str, *ids: int) -> tuple[Any, StaticSource]:
+    @sv.transform()
+    def tagged(t):
+        return t.select("a", s=ONLY_BUILT[query](t))
+
+    source = StaticSource(_ids(*ids), name="t")
+    return tagged(source), source
+
+
+FIRST = pytest.mark.parametrize("first", [(), (1,), (2,)], ids=["no rows", "only NULLs", "a value"])
+
+
+@FIRST
+@pytest.mark.parametrize("query", ONLY_BUILT)
+def test_a_pipeline_refuses_a_struct_only_the_query_has(
+    query: str, first: tuple, stored: tuple[Any, Any]
+) -> None:
+    """After a first refresh with no value the view had the names `x` and `y`, and later
+    rows, named `f0` and `f1`, were stored with every field NULL (#6896)."""
+    write, read = stored
+    node = write(_tagged(query, *first)[0])
+    with pytest.raises(RouteError, match="loses its field names on Polars"):
+        node.refresh(engine="polars")
+    assert read() is None
+
+
+@FIRST
+@pytest.mark.parametrize("more", [(), (4,)], ids=["no new rows", "a new row"])
+@pytest.mark.parametrize(
+    "stored, query",
+    # Delta stores no struct that is NOT NULL, and pyiceberg no NULL list of structs.
+    [("delta", "case"), ("delta", "case list"), ("iceberg", "case"), ("iceberg", "list")],
+    indirect=["stored"],
+)
+def test_a_table_of_an_older_sverify_gets_no_more_rows(
+    query: str,
+    first: tuple,
+    more: tuple,
+    stored: tuple[Any, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Such a table holds `f0` and `f1`, or NULL fields. After the upgrade, a restart, the same
+    query stops before it writes, and the table stays as it is."""
+    from sverify import engine as runs
+    from sverify_polars import engine, expr
+
+    write, read = stored
+    with monkeypatch.context() as old:
+        old.setattr(expr, "positional_name", lambda i: f"f{i}")
+        old.setattr(engine, "unnamed", lambda t: False)
+        old.setattr(runs, "_REFUSALS", {})  # a restart forgets what the old version answered
+        node, source = _tagged(query, *first)
+        node = write(node)
+        node.refresh(engine="polars")
+        source.replace(_ids(*first, 3), 1)
+        node.refresh(engine="polars")
+    before = read()
+    assert len(before) == len(first) + 1
+    (value,) = [r["s"] for r in before.to_pylist() if r["a"] == 3]
+    fields = value[0] if isinstance(value, list) else value
+    assert set(fields) == {"f0", "f1"} or fields == {"x": None, "y": None}
+    again = write(_tagged(query, *first, 3, *more)[0])
+    with pytest.raises(RouteError, match="loses its field names on Polars"):
+        again.refresh(engine="polars")
+    assert read().equals(before)
+
+
+#: The same over a table with a struct column, whose names the result doesn't get.
+BESIDE_A_TABLES = {
+    "distinct": lambda t: t.select(v=ibis.literal(BUILT, type=BUILT_TYPE)).distinct(),
+    "nullif": lambda t: t.select("a", v=ibis.literal(BUILT, type=BUILT_TYPE).nullif(t.s)),
+}
+
+
+@pytest.mark.parametrize("query", BESIDE_A_TABLES)
+def test_a_built_struct_beside_a_tables_is_refused(query: str, stored: tuple[Any, Any]) -> None:
+    """The route isn't asked about a table with a struct column, so the run refuses."""
+    con = sv.connect(engine="polars")
+    con.put("t", T)
+    refused = pytest.raises(
+        (RouteError, UnsupportedError), match=r"loses its field names on Polars \(v\)"
+    )
+    with refused:
+        sv.verify(BESIDE_A_TABLES[query](con.table("t"))).run(con, "polars")
+
+    @sv.transform()
+    def built(t):
+        return BESIDE_A_TABLES[query](t)
+
+    write, read = stored
+    node = write(built(StaticSource(T.slice(0, 0), name="t")))
+    with refused:
+        node.refresh(engine="polars")
+    assert read() is None
+
+
+def test_a_pipeline_stores_a_built_struct_under_a_tables_names() -> None:
+    pytest.importorskip("sverify_polars")
+
+    @sv.transform()
+    def filled(t):
+        return t.select("a", s=t.s.fill_null(ibis.literal(BUILT, type=BUILT_TYPE)))
+
+    source = StaticSource(T.select(["a", "s"]).slice(0, 0), name="t")
+    node = filled(source)
+    node.refresh(engine="polars")
+    source.replace(T.select(["a", "s"]), 1)
+    node.refresh(engine="polars")
+    got = sorted(node.to_arrow().select(["a", "s"]).to_pylist(), key=lambda r: r["a"])
+    assert got == [_with(r, s=r["s"] or BUILT) for r in ROWS]
+
+
+def test_polars_runs_a_query_that_only_reads_a_built_struct() -> None:
+    """The result has no struct, or one of a table whose fields are called `f0` and `f1`."""
+    pytest.importorskip("sverify_polars")
+    con = sv.connect(engine="polars")
+    fields = pa.struct([("f0", pa.int64()), ("f1", pa.string())])
+    rows = [{"a": 1, "s": {"f0": 1, "f1": "x"}}, {"a": 2, "s": {"f0": 2, "f1": None}}]
+    con.put("t", pa.Table.from_pylist(rows, pa.schema([("a", pa.int64()), ("s", fields)])))
+    t = con.table("t")
+    built = ibis.literal({"f0": 1, "f1": "x"}, type="struct<f0: int64, f1: string>")
+    assert sv.verify(t.filter(t.s == built)).run(con, "polars").to_pylist() == rows[:1]
+    assert sv.verify(t.filter(t.s == built).select("a")).run(con, "polars").to_pylist() == [
+        {"a": 1}
+    ]
 
 
 def test_names_list_the_fields_of_structs_in_lists_and_maps() -> None:
