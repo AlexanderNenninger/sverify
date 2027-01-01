@@ -2,8 +2,9 @@
 
 `g` is `CAST(x AS BIGINT)` on a row where `x` is 1e300, so it raises wherever the engine computes
 it. Each query runs as sverify writes it, beside an operand that is NULL in the row (or FALSE,
-TRUE, or the first argument of a `COALESCE`), or beside a constant. The reference evaluates both sides, except in the operand of an
-`AND` or `OR` that stands after the one that decides, and in the arm of a `CASE` no row takes.
+TRUE, or the first argument of a `COALESCE`), or beside a constant. The reference evaluates both
+sides, except in the operand of an `AND` or `OR` that stands after the one that decides, and in
+the arm of a `CASE` no row takes.
 
 `python skipped_operands.py duckdb`, or `polars` or `spark`, prints what each query gives: a raise,
 or rows where the engine skipped `g`. Each query also runs on a row where `g` is 3, as a control."""
@@ -25,7 +26,7 @@ COLUMNS = {  # by name: the expression, then `k` and `b` on the row
     "k + g": (T.k + G, None, None),
     "g + k": (G + T.k, None, None),
     "g * k": (G * T.k, None, None),
-    "g < k": (G < T.k, None, None),
+    "g < k": (G < T.k, None, None),  # noqa: SIM300
     "k - g": (T.k - G, None, None),
     "k * g": (T.k * G, None, None),
     "k // g": (T.k // G, None, None),

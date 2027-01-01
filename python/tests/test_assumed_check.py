@@ -107,7 +107,7 @@ SHAPES = {
     # (f) beside an operand that decides the result: NULL on the left, or the first of a COALESCE
     # (spark-exec-evaluation-order, duckdb-exec-short-circuit).
     "product-add-null": lambda: T.select("a", q=NULL_BELOW_ZERO + T.f * 10.0),
-    "product-less-than-null": lambda: T.select("a", q=T.f * 10.0 > NULL_BELOW_ZERO),
+    "product-less-than-null": lambda: T.select("a", q=NULL_BELOW_ZERO < T.f * 10.0),  # noqa: SIM300
     "product-coalesce": lambda: T.select("a", q=ibis.coalesce(T.f, T.f * 10.0)),
 }
 
