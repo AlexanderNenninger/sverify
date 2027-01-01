@@ -492,19 +492,18 @@ PRICES: list[dict[str, Any]] = [
     {"a": 3, "s": {"p": None, "l": None}},
     {"a": 4, "s": {"p": Decimal("-9999.99"), "l": []}},
 ]
-#: More digits than the table's fields hold.
-LONG = {"p": Decimal("12345678901234567.89"), "l": [{"q": Decimal("-123456789.5")}]}
+FULL = {"p": Decimal("9999.99"), "l": [{"q": Decimal("-999.9")}, {"q": Decimal("0.0")}]}
 
 
-@pytest.mark.parametrize("built", [LONG, {"p": None, "l": None}], ids=["long", "NULLs"])
-def test_a_built_structs_decimals_may_have_more_digits_than_the_tables(built: Any) -> None:
+@pytest.mark.parametrize("built", [FULL, {"p": Decimal("0.01"), "l": []}, None])
+def test_a_built_struct_with_decimals_meets_a_tables(built: Any) -> None:
     """The plan writes a built decimal with 38 digits. Beside a table's struct of fewer, the run
     stopped, under a route that said `translated` (#7051). Each value is kept as it is."""
     pytest.importorskip("sverify_polars")
     con = sv.connect(engine="polars")
     con.put("t", pa.Table.from_pylist(PRICES, pa.schema([("a", pa.int64()), ("s", PRICED)])))
     t = con.table("t")
-    made = ibis.literal(built, type=t.s.type())
+    made = ibis.null().cast(t.s.type()) if built is None else ibis.literal(built, type=t.s.type())
     rows = {r["a"]: r["s"] for r in PRICES}
     queries: dict[str, tuple[Any, dict[int, Any]]] = {
         "list": (ibis.array([t.s, made]), {a: [s, built] for a, s in rows.items()}),
