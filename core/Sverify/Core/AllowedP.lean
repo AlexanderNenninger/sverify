@@ -15,6 +15,9 @@ relation with every choice point read from a profile's table `t`
   (`Impl.Within`). The values of those behaviours are not modelled yet, so
   such a call may take any value there: an over-approximation that each
   engine profile narrows as its behaviours get their semantics (step 3a);
+* `agg_nulls` lets a `FIRST`, `LAST` or list keep the NULLs among its values
+  (`Measure.KeptP`), and `tie_pick` opens nothing of its own, since a measure
+  takes its rows in any order that keeps its sort (`callInterpreted`);
 * `sum_order`, `stat_algo` and `quantile_interp` give the doubles a `SUM`,
   `AVG`, statistical aggregate or `QUANTILE_CONT` may return;
 * `null_order` gives an `ORDER BY` key's NULL placement, from the key's own
@@ -195,6 +198,25 @@ def QuantInterp (b : Behaviour) (num scale : Nat) (vs : List Value) (v : Value) 
 /-- The options `AggFn.AllowedP` interprets. -/
 def aggInterpreted : List String := ["sum_order", "stat_algo", "quantile_interp"]
 
+/-- The options that open no value of their own (`ExtraAt`): `aggInterpreted`, and `tie_pick`,
+which row of a tie `FIRST`, `LAST` or `MODE` takes. `Measure.AllowedP` takes the rows in any order
+that keeps the measure's sort, so the first row read is one it allows already (ruling 655, B3). -/
+def callInterpreted : List String := "tie_pick" :: aggInterpreted
+
+omit [Boxes.Ambient] in
+theorem not_mem_aggInterpreted {o : String} (h : o ∉ callInterpreted) : o ∉ aggInterpreted :=
+  fun hm => h (List.mem_cons_of_mem _ hm)
+
+-- `tie_pick` has only these behaviours, each a row of the tie, and every aggregate that reads it
+-- takes its rows in an order `Measure.AllowedP` chooses.
+#guard (OptionSpec.find? "tie_pick").map (·.core) == some ["ANY_ROW", "FIRST_READ"]
+#guard (Functions.all.filter fun f =>
+  ((Functions.groups.lookup f.group).getD []).contains "tie_pick").all fun f =>
+    match f.ctor with
+    | some (.agg g) => g.sorts
+    | some _ => false
+    | none => true
+
 /-- The relational options `Rel.AllowedI` reads a table at, by group: each
 sort's `null_order` and `clustered` (`SortedP`, `NullsSortedP`), and a window
 sum's `window_sum_algo` (`SlidingSum`). A function group's options are all read,
@@ -213,14 +235,14 @@ behaviour the call itself asks for (`Ctor.asks`). An option that `c`'s group lis
 gives this call nothing extra moves no value of it. `extraAtB` decides it. -/
 def ExtraAt (t : ProfileTable) (c : Functions.Ctor) (o : String) : Prop :=
   ∃ r, Functions.rowOf c = some r ∧ ∃ os, Functions.groups.lookup r.group = some os ∧
-    o ∈ os ∧ o ∉ aggInterpreted ∧ ∃ b ∈ t.allows r.group o (c.asks o),
+    o ∈ os ∧ o ∉ callInterpreted ∧ ∃ b ∈ t.allows r.group o (c.asks o),
       b ∉ Profile.reference.table.allows r.group o (c.asks o)
 
 /-- `ExtraAt`, decidably. -/
 def extraAtB (t : ProfileTable) (c : Functions.Ctor) (o : String) : Bool :=
   match Functions.rowOf c with
   | some r => match Functions.groups.lookup r.group with
-    | some os => os.contains o && !aggInterpreted.contains o &&
+    | some os => os.contains o && !callInterpreted.contains o &&
         (t.allows r.group o (c.asks o)).any fun b =>
           !(Profile.reference.table.allows r.group o (c.asks o)).contains b
     | none => false
@@ -257,9 +279,14 @@ abbrev AggExtra (t : ProfileTable) (f : AggFn) (q : Option Nat) (vs : List Value
 def Measure.keptVals (m : Measure) (rows : Relation) (I : Impl) : List Value :=
   (m.kept rows I).map fun row => m.arg.eval row I
 
+/-- The values `m` aggregates where an engine keeps the NULLs (D78): `Measure.inputs` without the
+NULL drop. -/
+def Measure.keptInputs (m : Measure) (rows : Relation) (I : Impl) : List Value :=
+  if m.distinct then distinctVals (m.keptVals rows I) else m.keptVals rows I
+
 /-- Does `t` allow `m`'s function a behaviour the reference does not at
 `agg_nulls`, with a NULL among the values `m` keeps (D78)? Then the measure
-may give any value. `AggExtra` sees only `Measure.inputs`, which hold no NULL,
+may keep them (`Measure.KeptP`). `AggExtra` sees only `Measure.inputs`, which hold no NULL,
 so the option is read here, at its scope (`optionScope "agg_nulls"`) over the
 kept values. -/
 def MeasureExtra (t : ProfileTable) (m : Measure) (rows : Relation) (I : Impl) : Prop :=
@@ -267,6 +294,11 @@ def MeasureExtra (t : ProfileTable) (m : Measure) (rows : Relation) (I : Impl) :
     "agg_nulls" ∈ os ∧ (∃ b ∈ t.allows r.group "agg_nulls" [],
       b ∉ Profile.reference.table.allows r.group "agg_nulls" []) ∧
     optionScope "agg_nulls" (.agg m.fn) (m.keptVals rows I) = true
+
+/-- What `m` may give where `t` lets it keep the NULLs among its values (`MeasureExtra`): what its
+function gives over them, such as a NULL first value for `FIRST` (D78 as ruling 655 amends it). -/
+def Measure.KeptP (t : ProfileTable) (m : Measure) (rows : Relation) (I : Impl) (v : Value) : Prop :=
+  MeasureExtra t m rows I ∧ m.fn.Picks (m.keptInputs rows I) v
 
 /-! ## Sorts -/
 
@@ -319,11 +351,21 @@ def AggFn.AllowedP (t : ProfileTable) (f : AggFn) (q : Option Nat) (vs : List Va
     (v : Value) : Prop :=
   f.AllowedChoice t vs v ∨ AggExtra t f q vs
 
+-- Every function that reads `agg_nulls` picks from its values, under any table: `Measure.KeptP`
+-- leaves out none of its choices (ruling 655, B2).
+example (t : ProfileTable) (vs : List Value) (v : Value) :
+    (∀ last, (AggFn.pick last).AllowedChoice t vs v ↔ (AggFn.pick last).Picks vs v) ∧
+      (AggFn.collect.AllowedChoice t vs v ↔ AggFn.collect.Picks vs v) :=
+  ⟨fun _ => .rfl, .rfl⟩
+#guard ((Functions.all.filter fun f =>
+    ((Functions.groups.lookup f.group).getD []).contains "agg_nulls").map (·.ctor)) ==
+  [some (.agg .collect), some (.agg (.pick false)), some (.agg (.pick true))]
+
 /-- `Measure.Allowed` with the choices of `t` and the functions of `I`. -/
 def Measure.AllowedP (t : ProfileTable) (I : Impl) (m : Measure) (rows : Relation)
     (v : Value) : Prop :=
   ∃ s, s.Perm rows ∧ (m.fn.sorts = true → NullsSortedP t m.sort s) ∧
-    (m.fn.AllowedP t m.sumDigits (m.inputs s I) v ∨ MeasureExtra t m s I)
+    (m.fn.AllowedP t m.sumDigits (m.inputs s I) v ∨ m.KeptP t s I v)
 
 /-- `aggAllowed` with the choices of `t` and the functions of `I`. -/
 def aggAllowedP (t : ProfileTable) (I : Impl) (gs : List Expr) (ms : List Measure)
@@ -347,9 +389,9 @@ def SlidingSum (t : ProfileTable) (m : Measure) : Prop :=
 takes its measure's choice (`Measure.AllowedP`), as a grouped aggregate does:
 a double `SUM` or `AVG` any sum `sum_order` allows, a `MIN` or `MAX` any
 member of its class (D45). Every other aggregate gives what the reference
-allows (`WinFn.Allowed`), or any value where `t` lets it keep the NULLs its
-measure skips (`MeasureExtra`, #4441 W20): `FIRST` over a frame that starts with
-one. Every other window function gives its value. The frame's rows come from the
+allows (`WinFn.Allowed`), or what it gives with the NULLs its measure skips where
+`t` lets it keep them (`Measure.KeptP`, #4441 W20): `FIRST` over a frame that starts
+with one. Every other window function gives its value. The frame's rows come from the
 window's own columns, so the measure reads them with Lean's functions, as
 `WinFn.valueIn` does.
 
@@ -364,7 +406,7 @@ def WinFn.AllowedP (t : ProfileTable) (pb : List Row) (x : Row) (pa : List Row) 
   match f with
   | .agg m sort fr =>
     if m.orderFree then m.AllowedP t Impl.lean (fr.rows sort pb x pa) v ∨ SlidingSum t m
-    else f.Allowed pb x pa v ∨ MeasureExtra t m (fr.rows sort pb x pa) Impl.lean
+    else f.Allowed pb x pa v ∨ m.KeptP t (fr.rows sort pb x pa) Impl.lean v
   | _ => v = f.valueIn pb x pa
 
 /-- `windowRows` with each function's value one `WinFn.AllowedP` allows. -/
@@ -465,7 +507,7 @@ theorem NullsSortedP.mono {keys : List SortKey} {out : Relation} :
 theorem Measure.AllowedP.mono {I : Impl} {m : Measure} {rows : Relation} {v : Value} :
     m.AllowedP t I rows v → m.AllowedP u I rows v := fun ⟨s, hs, hsort, hf⟩ =>
   ⟨s, hs, fun hm => NullsSortedP.mono h (hsort hm),
-    hf.imp (AggFn.AllowedP.mono h) (MeasureExtra.mono h)⟩
+    hf.imp (AggFn.AllowedP.mono h) (And.imp_left (MeasureExtra.mono h))⟩
 
 theorem aggAllowedP.mono {I : Impl} {gs : List Expr} {ms : List Measure} {rows out : Relation} :
     aggAllowedP t I gs ms rows out → aggAllowedP u I gs ms rows out := by
@@ -482,7 +524,7 @@ theorem WinFn.AllowedP.mono {pb : List Row} {x : Row} {pa : List Row} {f : WinFn
   cases f <;> simp only [WinFn.AllowedP] <;> try exact id
   split
   · exact Or.imp (Measure.AllowedP.mono h) fun ⟨hf, hb⟩ => ⟨hf, h _ _ _ _ hb⟩
-  · exact Or.imp id (MeasureExtra.mono h)
+  · exact Or.imp id (And.imp_left (MeasureExtra.mono h))
 
 theorem windowRowsP.mono {part : List Nat} {fns : List WinFn} :
     ∀ {before s : List Row} {out : Relation},
@@ -560,6 +602,9 @@ theorem MeasureExtra.not_reference (m : Measure) (rows : Relation) (I : Impl) :
     ¬MeasureExtra Profile.reference.table m rows I :=
   fun ⟨_, _, _, _, _, ⟨_, hb, hn⟩, _⟩ => hn hb
 
+theorem Measure.KeptP.not_reference (m : Measure) (rows : Relation) (I : Impl) (v : Value) :
+    ¬m.KeptP Profile.reference.table rows I v := fun h => MeasureExtra.not_reference m rows I h.1
+
 theorem AggFn.allowedP_reference (f : AggFn) (q : Option Nat) (vs : List Value) (v : Value) :
     f.AllowedP Profile.reference.table q vs v ↔ f.Allowed vs v := by
   rw [AggFn.AllowedP, or_iff_left (AggExtra.not_reference f q vs)]
@@ -619,7 +664,7 @@ theorem NullsSortedP.reference (keys : List SortKey) (out : Relation) :
 theorem Measure.allowedP_reference (m : Measure) (rows : Relation) (v : Value) :
     m.AllowedP Profile.reference.table Impl.lean rows v ↔ m.Allowed rows v := by
   simp only [Measure.AllowedP, Measure.Allowed, AggFn.allowedP_reference, NullsSortedP.reference,
-    or_iff_left (MeasureExtra.not_reference m _ _)]
+    or_iff_left (Measure.KeptP.not_reference m _ _ _)]
 
 omit [Boxes.Ambient] in
 theorem forall₂_iff {α β : Type} {R S : α → β → Prop} (h : ∀ a b, R a b ↔ S a b) {l : List α}
@@ -674,7 +719,7 @@ theorem WinFn.allowedP_reference (pb : List Row) (x : Row) (pa : List Row) (f : 
     · next hc =>
       rw [Measure.eval_eq (AggFn.ne_collect_of_orderFree hm)]
       exact ⟨fun h => h.resolve_right fun ⟨h', _⟩ => hc h', .inl⟩
-  · exact or_iff_left (MeasureExtra.not_reference _ _ _)
+  · exact or_iff_left (Measure.KeptP.not_reference _ _ _ _)
 
 theorem windowRowsP_reference (part : List Nat) (fns : List WinFn) :
     ∀ (before s : List Row) (out : Relation),

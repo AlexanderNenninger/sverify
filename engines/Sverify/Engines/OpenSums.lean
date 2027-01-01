@@ -247,7 +247,7 @@ theorem Measure.AllowedP.refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.A
     · exact ⟨v, ⟨s, hs, hsort, .inl (.inr (CallExtra.refSums ⟨fun e => hfa (.inl (Functions.Ctor.agg.inj e)),
         fun e => hfa (.inr (Functions.Ctor.agg.inj e))⟩ hx))⟩,
         .refl hc v⟩
-  · exact ⟨v, ⟨s, hs, hsort, .inr hx.refSums⟩, .refl hc v⟩
+  · exact ⟨v, ⟨s, hs, hsort, .inr ⟨hx.1.refSums, hx.2⟩⟩, .refl hc v⟩
 
 /-- The measures of a group, each with its twin. -/
 theorem measures_refSums (hc : ctx.ReflAt q) (hI : I.Within t) (hi : r.AllowedI t I cat i)

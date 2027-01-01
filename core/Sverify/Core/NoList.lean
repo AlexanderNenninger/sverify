@@ -485,7 +485,7 @@ theorem Measure.AllowedP.mayList {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra
     (h : m.AllowedP t Impl.lean rows v) : v.mayList = false := by
   simp only [Measure.mayList, Bool.or_eq_false_iff] at hm
   obtain ⟨s, hs, -, ha'⟩ := h
-  have hc := (ha'.resolve_right (h2 _ _ _)).resolve_right (h1 _ _ _)
+  have hc := (ha'.resolve_right fun hk => h2 _ _ _ hk.1).resolve_right (h1 _ _ _)
   exact hc.mayList hm.1.1 ha (Measure.inputs_mayList hm.1.2 (hr.perm hs))
 
 theorem aggAllowedP_noLists {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra t f q vs)
@@ -535,7 +535,7 @@ theorem WinFn.AllowedP.mayList {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra t
         have h2' := ha.2
         rw [hb, hc] at h2'
         exact absurd h2' (by decide)
-    · exact WinFn.Allowed.mayList hf hr (h.resolve_right (h2 _ _ _))
+    · exact WinFn.Allowed.mayList hf hr (h.resolve_right fun hk => h2 _ _ _ hk.1)
   | _ => exact WinFn.Allowed.mayList hf hr h
 
 omit [Boxes.Ambient] in

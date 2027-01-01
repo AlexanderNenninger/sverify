@@ -308,7 +308,7 @@ theorem Measure.AllowedP.sim_same (H : S.Sim P u u' I I') {m : Measure} (hm : S.
     (hs : m.fn.sorts = true → S.sort m.sort = false) {J : Impl} {rows : Relation} {v : Value}
     (h : m.AllowedP u J rows v) : m.AllowedP u' J rows v := by
   obtain ⟨s, hp, hsort, hv⟩ := h
-  refine ⟨s, hp, fun hf => ?_, hv.imp (H.agg m hm _ _) (H.extra m hm _ _)⟩
+  refine ⟨s, hp, fun hf => ?_, hv.imp (H.agg m hm _ _) (And.imp_left (H.extra m hm _ _))⟩
   obtain ⟨nfs, hn, hpw⟩ := hsort hf
   exact ⟨nfs, Forall2.imp_mem (fun k hk nf h => H.nullOk _ (hs hf) k hk nf h) hn, hpw⟩
 
@@ -350,10 +350,12 @@ theorem Measure.AllowedP.sim (H : S.Sim P u u' I I') {t : Taint} {m : Measure}
   · have hin : m.inputs s I = m.inputs s' I' := by simp only [Measure.inputs, hvals]
     have hkv : m.keptVals s I = m.keptVals s' I' := hvals
     rw [← hin]
-    refine hv.imp (H.agg m hsrc _ _) fun he => ?_
-    have := H.extra m hsrc s I he
-    unfold MeasureExtra at this ⊢
-    rwa [← hkv]
+    refine hv.imp (H.agg m hsrc _ _) fun ⟨he, hk⟩ => ⟨?_, ?_⟩
+    · have := H.extra m hsrc s I he
+      unfold MeasureExtra at this ⊢
+      rwa [← hkv]
+    · unfold Measure.keptInputs at hk ⊢
+      rwa [← hkv]
 
 /-- Measures over related rows: the clean ones keep their values, the others
 take one `u'` allows. -/
@@ -396,7 +398,7 @@ theorem WinFn.AllowedP.sim_same (H : S.Sim P u u' I I') {f : WinFn} (hf : f.tain
         rcases hsl.1 with he | he <;> simp [he] at hw
     · next ho =>
       simp only [ho, Bool.false_eq_true, ↓reduceIte] at h
-      exact h.imp id (H.extra m hm _ _)
+      exact h.imp id (And.imp_left (H.extra m hm _ _))
   | _ => exact h
 
 theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) (pa : List Row)

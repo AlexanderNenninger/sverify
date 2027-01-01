@@ -10,7 +10,8 @@
   ],
   "description": [
     "`first(x ORDER BY k)` and `last(x ORDER BY k)` over rows that tie on `k`, and `first(x)` and `last(x)` without a sort, take a row of the tie that depends on the order DuckDB reads and merges the rows. At one thread over three tied rows `first` gave the first row read; `last(x ORDER BY k)` gave the first one too, and `last(x)` the last. Over 3,000,000 tied rows at four threads, five runs gave 368640 or 245760 for `first` and the ordered `last`, and 2703359 or 2580479 for `last` without a sort.",
-    "Every one is a row of the tie, which the reference's `tie_pick` (`ANY_ROW`) allows; DuckDB's table states `FIRST_READ` (D78 split `first` and `last` into `agg.first`)."
+    "Every one is a row of the tie, which the reference's `tie_pick` (`ANY_ROW`) allows; DuckDB's table states `FIRST_READ` (D78 split `first` and `last` into `agg.first`).",
+    "The result is the value of one row of the group, a NULL included, also with a `FILTER`, where it is a row the filter keeps: over 3,000,000 rows in four groups with a third of the values NULL, none of 320 results at one and four threads was a value no row of its group has. The profiles rest on this: `tie_pick` opens no value beside the rows' (D78, `callInterpreted`)."
   ],
   "reference": "`AggFn.pick`: the first or last value in the measure's sort order; among ties any row (`tie_pick` = `ANY_ROW`).",
   "status": "no-finding",
@@ -42,9 +43,28 @@
       "notes": [
         "DuckDB 2.0.1 (Python), macOS arm64."
       ]
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583)",
+      "evidence": [
+        {
+          "sql": "SET threads=1; CREATE TABLE t AS SELECT i % 4 AS g, 1 AS k, CASE WHEN i % 3 = 0 THEN NULL ELSE i END AS x, i % 5 < 2 AS c FROM range(3000000) r(i); WITH a AS (SELECT g, unnest([first(x), last(x), first(x ORDER BY k), last(x ORDER BY k)]) AS v FROM t GROUP BY g), f AS (SELECT g, unnest([first(x) FILTER (c), last(x) FILTER (c), first(x ORDER BY k) FILTER (c), last(x ORDER BY k) FILTER (c)]) AS v FROM t GROUP BY g) SELECT (SELECT count(*) FROM a), (SELECT count(*) FROM f), (SELECT count(*) FROM a WHERE NOT EXISTS (FROM t WHERE t.g = a.g AND t.x IS NOT DISTINCT FROM a.v)), (SELECT count(*) FROM f WHERE NOT EXISTS (FROM t WHERE c AND t.g = f.g AND t.x IS NOT DISTINCT FROM f.v)), (SELECT count(*) FROM (FROM a UNION ALL FROM f) WHERE v IS NULL)",
+          "observed": "(16, 16, 0, 0, 14) in each of five runs"
+        },
+        {
+          "sql": "SET threads=4; CREATE TABLE t AS SELECT i % 4 AS g, 1 AS k, CASE WHEN i % 3 = 0 THEN NULL ELSE i END AS x, i % 5 < 2 AS c FROM range(3000000) r(i); WITH a AS (SELECT g, unnest([first(x), last(x), first(x ORDER BY k), last(x ORDER BY k)]) AS v FROM t GROUP BY g), f AS (SELECT g, unnest([first(x) FILTER (c), last(x) FILTER (c), first(x ORDER BY k) FILTER (c), last(x ORDER BY k) FILTER (c)]) AS v FROM t GROUP BY g) SELECT (SELECT count(*) FROM a), (SELECT count(*) FROM f), (SELECT count(*) FROM a WHERE NOT EXISTS (FROM t WHERE t.g = a.g AND t.x IS NOT DISTINCT FROM a.v)), (SELECT count(*) FROM f WHERE NOT EXISTS (FROM t WHERE c AND t.g = f.g AND t.x IS NOT DISTINCT FROM f.v)), (SELECT count(*) FROM (FROM a UNION ALL FROM f) WHERE v IS NULL)",
+          "observed": "(16, 16, 0, 0, 14) in each of five runs"
+        }
+      ],
+      "notes": [
+        "DuckDB 2.0.1 (Python), macOS arm64. The columns are the results without and with the `FILTER`, those of each that are no row's value, and the NULL results."
+      ]
     }
   ],
   "issues": [
-    2824
+    2824,
+    6583
   ]
 }

@@ -386,7 +386,8 @@ theorem Measure.inputsI_congr {I J : Impl} {m : Measure} (h : Impl.AgreeOn m.cto
 theorem Measure.allowedP_congr {t : ProfileTable} {I J : Impl} {m : Measure}
     (h : Impl.AgreeOn m.ctors I J) : m.AllowedP t I = m.AllowedP t J := by
   funext rows v
-  simp only [Measure.AllowedP, Measure.inputsI_congr h, MeasureExtra, Measure.keptValsI_congr h]
+  simp only [Measure.AllowedP, Measure.inputsI_congr h, Measure.KeptP, Measure.keptInputs, MeasureExtra,
+    Measure.keptValsI_congr h]
 
 omit [Boxes.Ambient] in
 theorem forall₂_congr_mem {α β : Type} {R S : α → β → Prop} {l : List α} {l' : List β}
@@ -595,7 +596,8 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
       simp only [AggFn.reads, ctorReads, hr, hos, Option.getD_some, List.mem_append, List.mem_map,
         List.mem_filter]
       exact .inl ⟨o, ⟨ho, optionApplies_of_scope hsc⟩, rfl⟩
-    exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp) hi hb, hn⟩⟩, hsc⟩
+    exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp)
+      (not_mem_aggInterpreted hi) hb, hn⟩⟩, hsc⟩
 
 omit [Boxes.Ambient] in
 theorem NullsSortedP.monoOn {keys : List SortKey} (h : ∀ p ∈ sortReads keys, t.LeAt u p)
@@ -634,8 +636,8 @@ theorem Measure.AllowedP.monoOn {I : Impl} {m : Measure} (h : ∀ p ∈ m.reads,
       (hsort hm),
     hf.imp
       (AggFn.AllowedP.monoOn fun p hp => h p (List.mem_append_right _ (List.mem_append_left _ hp)))
-      (MeasureExtra.monoOn fun p hp => h p (List.mem_append_right _ (List.mem_append_left _
-        (List.mem_append_left _ hp))))⟩
+      (And.imp_left (MeasureExtra.monoOn fun p hp => h p (List.mem_append_right _
+        (List.mem_append_left _ (List.mem_append_left _ hp)))))⟩
 
 theorem aggAllowedP.monoOn {I : Impl} {gs : List Expr} {ms : List Measure}
     (h : ∀ p ∈ ms.flatMap Measure.reads, t.LeAt u p) {rows out : Relation} :
@@ -661,8 +663,8 @@ theorem WinFn.AllowedP.monoOn {f : WinFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {p
           simp only [WinFn.reads, List.mem_append]
           exact .inr (by simp only [hf, ↓reduceIte]; exact List.mem_singleton_self _)
         exact ProfileTable.LeAt.mem (h _ hp) (by simp [aggInterpreted]) hb
-    · exact Or.imp id (MeasureExtra.monoOn fun p hp => h p (List.mem_append_left _
-        (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp)))))
+    · exact Or.imp id (And.imp_left (MeasureExtra.monoOn fun p hp => h p (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp))))))
   | _ => simp only [WinFn.AllowedP]; exact id
 
 theorem windowRowsP.monoOn {part : List Nat} {fns : List WinFn}
@@ -741,7 +743,7 @@ theorem Rel.AllowedP_transfer {t u : ProfileTable} {cat : Catalog} {r : Rel}
     fun c hc _ ⟨o, ⟨row, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ =>
       ⟨o, ⟨row, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ (Rel.ctorReads_sub hc _ (by
         simp only [ctorReads, hr, hos, Option.getD_some, List.mem_map, List.mem_filter]
-        exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩))) hi hb,
+        exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩))) (not_mem_aggInterpreted hi) hb,
         hn⟩⟩, hs⟩
   refine ⟨J, ⟨fun f v => ?_, fun f v w => ?_⟩, ?_⟩
   · by_cases hf : Ctor.un f ∈ r.ctors

@@ -485,14 +485,14 @@ def openScopeLabel : String :=
 
 /-- **Where an engine's model allows any value at every call of a group** (ruling 295
 W): the group reads an option whose scope is every call, the option is not
-interpreted (`aggInterpreted`, `relInterpreted`), and the table `t` opens it. A row there
+interpreted (`callInterpreted`, `relInterpreted`), and the table `t` opens it. A row there
 keeps a proof of the lowered run, labelled `openScopeLabel` (ruling 315), and under the
 engine's own profile the call is unproved. The list only shrinks: each entry goes when a
 proof needs its option's scope narrowed, as ruling 295 narrowed
-`stat_degenerate`'s (no longer in the list). -/
+`stat_degenerate`'s and 655 left out `tie_pick` (neither is in the list). -/
 def ProfileTable.anyValueReads (t : ProfileTable) : List (String × String) :=
   Functions.groups.flatMap fun (g, os) =>
-    (os.filter fun o => everyCallOptions.contains o && !aggInterpreted.contains o &&
+    (os.filter fun o => everyCallOptions.contains o && !callInterpreted.contains o &&
       !relInterpreted.any (·.2 == o) && t.opens g o).map (g, ·)
 
 

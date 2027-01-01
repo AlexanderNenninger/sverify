@@ -8,7 +8,9 @@ import json
 
 import ibis
 import pytest
+from ibis import _
 
+import sverify as sv
 from _engines import PROFILED
 from sverify._lean_eval import inline_tables, lean_values
 from sverify.engine import connect, run_plan, written_plan
@@ -49,3 +51,34 @@ def test_a_null_at_the_picked_place_is_the_references(name, engine, target):
     con.create("t", T.schema(), ROWS)
     got = run_plan(con, written_plan(plan), target).to_pylist()
     assert sorted((tuple(r.values()) for r in got), key=repr) == lean
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("pick", ["first", "last"])
+def test_two_measures_may_read_different_rows(pick, engine):
+    """With `a = b` on every row, `first(a)` and `first(b)` are equal only if both measures read
+    one row. No engine's profile says so, since each measure takes its own order of the rows
+    (ruling 655, B5)."""
+    t = ibis.table({"k": "int64", "a": "int64", "b": "int64"}, name="t")
+    both = t.group_by("k").aggregate(p=getattr(t.a, pick)(), q=getattr(t.b, pick)())
+    report = sv.verify(
+        both,
+        requires={"t": [_.a == _.b]},
+        ensures=[_.p == _.q],
+        semantics=engine,
+        counterexamples=0,
+    )
+    assert report.verdict != sv.Verdict.PROVED, report
+
+
+def test_a_mode_without_an_order_is_one_of_the_groups_values():
+    """Which of the most frequent values DuckDB gives is open, but it is one of the group's or
+    NULL, so a bound on the column holds of it (`tie_pick`, ruling 655 B3)."""
+    report = sv.verify(
+        T.group_by("k").aggregate(v=T.x.mode()),
+        requires={"t": [_.x.isnull() | _.x.between(0, 9)]},
+        ensures=[_.v.isnull() | _.v.between(0, 9)],
+        semantics="duckdb",
+        counterexamples=0,
+    )
+    assert report.verdict == sv.Verdict.PROVED, report

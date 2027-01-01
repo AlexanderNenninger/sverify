@@ -61,11 +61,11 @@ theorem CallExtra.false_of_noDouble {c : Ctor} {args : List Value} {q : Option N
     (hr : (c.result args).hasDouble = false) : ¬CallExtra t c args q := by
   rintro ⟨o, ⟨row, hrow, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   by_cases hf : o ∈ floatOnlyOptions
-  · rw [optionScope_floatOnly hf hi ha hr] at hs; exact Bool.false_ne_true hs
+  · rw [optionScope_floatOnly hf (not_mem_aggInterpreted hi) ha hr] at hs; exact Bool.false_ne_true hs
   · have hp : (row.group, o, c.asks o) ∈ ctorReads c := by
       simp only [ctorReads, hrow, hos, Option.getD_some, List.mem_map, List.mem_filter]
       exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩
-    exact hn ((hl _ hp).mem hi (by rw [ProfileTable.refAt_allows_of_not_mem hf]; exact hb))
+    exact hn ((hl _ hp).mem (not_mem_aggInterpreted hi) (by rw [ProfileTable.refAt_allows_of_not_mem hf]; exact hb))
 
 theorem AggExtra.false_of_noDouble {f : AggFn} {q : Option Nat} {vs : List Value}
     (hl : ∀ p ∈ ctorReads (.agg f), NearRef t p) (ha : ∀ v ∈ vs, v.hasDouble = false)
@@ -192,8 +192,8 @@ theorem Measure.allowedP_noDouble (hI : I.Within t) {m : Measure} (hm : m.mayDou
     (h : m.AllowedP t I rows v) :
     m.AllowedP Profile.reference.table Impl.lean rows v ∧ v.hasDouble = false := by
   obtain ⟨s, hs, hsort, ha⟩ := h
-  have ha := ha.resolve_right (MeasureExtra.false_of_nearRef
-    fun p hp => hl p (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp))))
+  have ha := ha.resolve_right fun hk => MeasureExtra.false_of_nearRef
+    (fun p hp => hl p (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp)))) hk.1
   have hsr := hr.perm hs
   rw [Measure.inputsI_noDouble hI hm hl hsr] at ha
   have hf := (Measure.mayDouble_parts hm).1
@@ -289,9 +289,9 @@ theorem WinFn.allowedP_noDouble {f : WinFn} (hf : f.mayDouble = false)
         rcases hs with hs | hs <;> simp [hs, AggFn.mayDouble] at this
     · rename_i ho
       simp only [ho, Bool.false_eq_true, ↓reduceIte]
-      replace h := h.resolve_right (MeasureExtra.false_of_nearRef fun p hp =>
+      replace h := h.resolve_right fun hk => MeasureExtra.false_of_nearRef (fun p hp =>
         hl p (List.mem_append_left _ (List.mem_append_right _
-          (List.mem_append_left _ (List.mem_append_left _ hp)))))
+          (List.mem_append_left _ (List.mem_append_left _ hp))))) hk.1
       refine ⟨.inl h, ?_⟩
       simp only [WinFn.Allowed] at h
       split at h

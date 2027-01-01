@@ -65,7 +65,7 @@ theorem Measure.collect_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {ro
   simp only [Value.int.injEq] at hk
   subst hk
   obtain ⟨s, hs, hsort, hf⟩ := hb
-  have hf := hf.resolve_right (MeasureExtra.false_skipNulls hI)
+  have hf := hf.resolve_right fun hk => MeasureExtra.false_skipNulls hI hk.1
   rw [Measure.inputs_skipNulls hI] at hf
   have hp := m.inputs_perm' I (hs.trans hs'.symm)
   have hsort' : m.fn.sorts = true → NullsSortedP (t.refAt collectOptions) m.sort s := fun hso =>
@@ -132,7 +132,7 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
     have hof' : m.skipNulls.orderFree = false := hof
     simp only [WinFn.AllowedP, hof, hof', Bool.false_eq_true, ↓reduceIte, WinFn.Allowed,
       show m.skipNulls.fn = m.fn from rfl, hc, AggFn.classPick] at hb ⊢
-    replace hb := hb.resolve_right (MeasureExtra.false_skipNulls hl)
+    replace hb := hb.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1
     refine .inl ?_
     have he : m.skipNulls.eval (fr.rows sort pb x pa) = m.eval (fr.rows sort pb x pa) := by
       unfold Measure.eval

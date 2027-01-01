@@ -149,7 +149,7 @@ theorem Measure.nulls_sound {t : ProfileTable} {I : Impl} {m : Measure} {rows : 
     {b : Value} (hI : I.Within t) (hb : m.skipNulls.AllowedP t I rows b) :
     m.AllowedP (t.refAt ["agg_nulls"]) I rows b := by
   obtain ⟨s, hs, hsort, hf⟩ := hb
-  have hf := hf.resolve_right (MeasureExtra.false_skipNulls hI)
+  have hf := hf.resolve_right fun hk => MeasureExtra.false_skipNulls hI hk.1
   rw [Measure.inputs_skipNulls hI] at hf
   refine ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => ProfileTable.leAt_self_refAt fun ho => ?_)
     (hsort hso), .inl ?_⟩
@@ -195,7 +195,7 @@ theorem WinFn.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {sort
       rwa [ProfileTable.refAt_allows_of_not_mem (by simp)]
     · rename_i hof
       simp only [hof, Bool.false_eq_true, ↓reduceIte]
-      replace hb := hb.resolve_right (MeasureExtra.false_skipNulls hl)
+      replace hb := hb.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1
       refine .inl ?_
       simp only [WinFn.Allowed] at hb ⊢
       have hi : ∀ rows, m.skipNulls.inputs rows = m.inputs rows := Measure.inputs_skipNulls hl m

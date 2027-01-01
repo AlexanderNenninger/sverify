@@ -594,7 +594,7 @@ theorem Measure.AllowedP.holdsDouble {env : List Bool} {m : Measure}
     (hm : m.holdsDouble env = false) {rows : Relation} (hr : ∀ row ∈ rows, Row.DoublesIn env row)
     {v : Value} (h : m.AllowedP t Impl.lean rows v) : v.hasDouble = false := by
   obtain ⟨s, hs, -, ha⟩ := h
-  have hc := (ha.resolve_right (h2 _ _ _)).resolve_right (h1 _ _ _)
+  have hc := (ha.resolve_right fun hk => h2 _ _ _ hk.1).resolve_right (h1 _ _ _)
   exact Measure.picks_holdsDouble hm (fun row hrow => hr row (hs.mem_iff.mp hrow))
     ((AggFn.allowedChoice_of_mayDouble (Measure.fn_mayDouble_of_holds hm) t _ _).mp hc)
 
@@ -620,7 +620,7 @@ theorem WinFn.AllowedP.holdsDouble {env : List Bool} {f : WinFn} (hf : f.holdsDo
       · exact h.holdsDouble h1 h2 hf hrows
       · rw [hs] at hfn; simp [AggFn.mayDouble] at hfn
       · rw [hs] at hfn; simp [AggFn.mayDouble] at hfn
-    · have h := h.resolve_right (h2 _ _ _)
+    · have h := h.resolve_right fun hk => h2 _ _ _ hk.1
       simp only [WinFn.Allowed] at h
       split at h
       · exact Measure.picks_holdsDouble hf hrows h

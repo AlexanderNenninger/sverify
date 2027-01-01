@@ -127,7 +127,7 @@ theorem Measure.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List
     (hrows : ∀ n, rows = some n → grp.length ≤ n) {v : Value}
     (hv : m.AllowedP t Impl.lean grp v) : (m.absA env fs nonEmpty rows true).Mem v := by
   obtain ⟨s, hp, hsort, hf⟩ := hv
-  have hf := (hf.resolve_right (ht.noMeasureExtra _ _ _)).resolve_right (ht.noAggExtra _ _ _)
+  have hf := (hf.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1).resolve_right (ht.noAggExtra _ _ _)
   have halls : ∀ y ∈ s, EnvMem env y ∧ FactsHold fs y := fun y hy => hall y (hp.mem_iff.mp hy)
   have hnes : nonEmpty = true → s ≠ [] := fun hg h0 =>
     hne hg (List.eq_nil_of_length_eq_zero (by rw [← hp.length_eq, h0]; rfl))
@@ -216,7 +216,7 @@ theorem Measure.allowedP_canon {t : ProfileTable} (ht : t.Approx) {m : Measure} 
     {v : Value} (hfn : m.fn = .min ∨ m.fn = .max ∨ m.fn = .iavg) (hv : m.AllowedP t Impl.lean grp v) :
     v.canonV = (m.eval grp).canonV := by
   obtain ⟨s, hp, -, hf⟩ := hv
-  have hf := (hf.resolve_right (ht.noMeasureExtra _ _ _)).resolve_right (ht.noAggExtra _ _ _)
+  have hf := (hf.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1).resolve_right (ht.noAggExtra _ _ _)
   have ho : m.orderFree = true := by
     rcases hfn with h | h | h <;> simp [Measure.orderFree, AggFn.orderFree, AggFn.decomposable, h]
   have hs : m.fn.sorts = false := by rcases hfn with h | h | h <;> simp [AggFn.sorts, h]
@@ -413,7 +413,7 @@ theorem Measure.allowedP_sumCount {t : ProfileTable} (ht : t.Approx) {m : Measur
     {v : Value} (hfn : m.fn = .sum ∨ m.fn = .count) (hv : m.AllowedP t Impl.lean grp v) :
     v = m.eval grp := by
   obtain ⟨s, hp, -, hf⟩ := hv
-  have hf := (hf.resolve_right (ht.noMeasureExtra _ _ _)).resolve_right (ht.noAggExtra _ _ _)
+  have hf := (hf.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1).resolve_right (ht.noAggExtra _ _ _)
   have ho : m.orderFree = true := by
     rcases hfn with h | h <;> simp [Measure.orderFree, AggFn.orderFree, AggFn.decomposable, h]
   have hs : m.fn.sorts = false := by rcases hfn with h | h <;> simp [AggFn.sorts, h]
@@ -549,7 +549,7 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
         · exact Measure.absA_sound_approx ht hallf m false (by simp) rows hfr h
         · exact absurd hf hs
       · simp only [ho, Bool.false_eq_true, ite_false, WinFn.Allowed] at h
-        replace h := h.resolve_right (ht.noMeasureExtra _ _ _)
+        replace h := h.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1
         refine Measure.absA_of_abs hs ?_
         have hm := Measure.abs_sound hallf m false (by simp) rows hfr
         by_cases hc : m.fn.classPick = true

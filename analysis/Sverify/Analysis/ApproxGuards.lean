@@ -118,7 +118,7 @@ theorem aggAllowedP_mapExprs {t : ProfileTable} {J : Impl} {f : Expr → Expr}
       rw [← Measure.inputs_mapExpr fun row hr e h => he row hr e h.mem]
       exact hf
     · refine .inr ?_
-      unfold MeasureExtra at hf ⊢
+      unfold Measure.KeptP Measure.keptInputs MeasureExtra at hf ⊢
       rwa [← Measure.keptVals_mapExpr he]
   unfold aggAllowedP at ha ⊢
   have he : (gs.map f).isEmpty = gs.isEmpty := by cases gs <;> rfl

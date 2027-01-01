@@ -2576,9 +2576,19 @@ reads it too once it has its group (ruling 316).
 The option is read at the measure, before its NULLs are dropped. `Measure.AllowedP` has a third
 case, `MeasureExtra`: where a table allows a behaviour the reference does not at `agg_nulls`, and
 the values the measure keeps after its `FILTER` hold a NULL (`optionScope "agg_nulls"`, the one
-scope function), the measure may give any value. `AggExtra`, which reads every other option on
-`Measure.inputs`, never sees a NULL there. It stays uninterpreted until a census needs `KEEP`
-modelled.
+scope function), the measure may give what its function gives over those values, NULLs included
+(`Measure.KeptP`). `AggExtra`, which reads every other option on `Measure.inputs`, never sees a
+NULL there.
+
+Amended 2027-01-01 by the theory advisor (ruling 655, amendment B;
+[#6583](https://github.com/AlexanderNenninger/sverify/issues/6583)). Until then the measure could
+give any value. `DISTINCT` applies to the kept values too, as DuckDB's `list(DISTINCT v)` keeps one
+NULL ([duckdb-agg-keeps-nulls](../engines/duckdb/facts/duckdb-agg-keeps-nulls.json)). The same
+amendment gives `tie_pick` no value of its own: a measure takes its rows in any order that keeps its
+sort, so the row an engine reads first is one the core allows already
+([duckdb-first-last-ties](../engines/duckdb/facts/duckdb-first-last-ties.json),
+[polars-first-last](../engines/polars/facts/polars-first-last.json)). Polars's `array_agg` over a
+group of only NULLs still may give any value, through `empty_group_aggregates`.
 
 Where an engine keeps the NULL, the checker writes the measure with `AND NOT v IS NULL` added to
 its `FILTER` (`AggShimKind.nulls`); under the reference that filter changes nothing.

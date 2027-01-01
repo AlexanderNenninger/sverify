@@ -320,7 +320,7 @@ theorem Measure.counted_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {ro
     rw [hg, hl, Option.some.injEq] at hos
     subst hos
     simp at ho
-  · have := hx.reads
+  · have := hx.1.reads
     simp only [Measure.counted] at this
     exact absurd this (by decide +kernel)
 
@@ -346,7 +346,7 @@ theorem Measure.shim_allowedP {t : ProfileTable} {I : Impl} {m : Measure} {rows 
     ∃ k : Int, b = .int k ∧ m.AllowedP (t.refAt emptyOptions) I rows (if k = 0 then .null else a) := by
   obtain ⟨s', hs', rfl⟩ := Measure.counted_allowedP hb
   obtain ⟨s, hs, hsort, hf⟩ := ha
-  have hf := hf.resolve_right (AggFn.noMeasureExtra_of_emptyOpen hm)
+  have hf := hf.resolve_right fun hk => AggFn.noMeasureExtra_of_emptyOpen hm hk.1
   refine ⟨_, rfl, ?_⟩
   have hp := m.inputs_perm' I (hs.trans hs'.symm)
   by_cases hv : m.inputs s I = []

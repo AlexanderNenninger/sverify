@@ -130,7 +130,7 @@ theorem MeasureExtra.reset {t : ProfileTable} {X : List String} {m : Measure}
     MeasureExtra t m rows J → MeasureExtra (t.refAt X) m rows J := by
   rintro ⟨r, hr, os, hos, ho, hb, hs⟩
   obtain ⟨r', hr', os', hos', -, -, hb'⟩ :=
-    ExtraAt.reset hc (o := "agg_nulls") ⟨r, hr, os, hos, ho, by simp [aggInterpreted], hb⟩
+    ExtraAt.reset hc (o := "agg_nulls") ⟨r, hr, os, hos, ho, by simp [callInterpreted, aggInterpreted], hb⟩
   obtain rfl : r = r' := Option.some.inj (hr.symm.trans hr')
   exact ⟨r, hr, os, hos, ho, hb', hs⟩
 
