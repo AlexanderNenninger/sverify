@@ -1069,7 +1069,8 @@ def picks_read(engine: str, report: Report) -> str | None:
         f"the plan reads a list, a struct or a FLOAT that first or last picks, and {engine} may "
         "give another zero or NaN there than the row's own: the filter, join, LIMIT or "
         "expression above may then decide otherwise; pick the value the plan reads, such as "
-        "first(l[1]) for first(l)[1], or read the pick only in the result"
+        "first(l[1]) for first(l)[1], or a DOUBLE, such as first(f::DOUBLE) for a FLOAT f, "
+        "or read the pick only in the result"
     )
 
 
@@ -1090,6 +1091,8 @@ def open_members(engine: str, report: Report) -> str | None:
     # A key, a product, and a MIN or MAX beside a LIMIT stay open whatever stands above them.
     if all(p["tie_down"] for p in found):
         way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
+    if any(p.get("group") == "agg.first" for p in options):
+        way += ", or pick a DOUBLE, such as first(f::DOUBLE ORDER BY i) for a FLOAT f"
     if silent:
         way += (
             f". Nothing says which one {engine} returns at {', '.join(silent)}: state it in the "

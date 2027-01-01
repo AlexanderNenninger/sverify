@@ -133,8 +133,12 @@ def test_sql_keeps_the_same_rule():
     assert refusal(sql("first(f)"), "duckdb", EXACT) is None
     assert refusal(sql("first(f ORDER BY i)"), "duckdb", EXACT) is not None
     assert refusal(sql("signbit(first(l ORDER BY i)[1])"), "duckdb") is not None
-    # The way out the message names.
-    assert refusal(sql("signbit(first(l[1] ORDER BY i))"), "duckdb", EXACT) is None
+    # The ways out the messages name.
+    for way_out in ("signbit(first(l[1] ORDER BY i))", "first(f::DOUBLE ORDER BY i)"):
+        assert refusal(sql(way_out), "duckdb", EXACT) is None, way_out
+    assert refusal(sql("signbit(first(f::DOUBLE ORDER BY i))"), "duckdb", EXACT) is None
+    for read in ("first(f ORDER BY i)", "signbit(first(f ORDER BY i))"):
+        assert "first(f::DOUBLE" in str(refusal(sql(read), "duckdb", EXACT)), read
 
 
 def test_the_member_duckdb_gives():
@@ -145,9 +149,11 @@ def test_the_member_duckdb_gives():
     con.execute("CREATE TABLE t AS SELECT 1 AS i, [-0.0::DOUBLE] AS l, -0.0::DOUBLE AS x")
     got = con.execute(
         "SELECT signbit(l[1]), signbit((SELECT first(l ORDER BY i) FROM t)[1]),"
-        " signbit((SELECT first(x ORDER BY i) FROM t)) FROM t"
+        " signbit((SELECT first(x ORDER BY i) FROM t)),"
+        " signbit((SELECT first(x::FLOAT ORDER BY i) FROM t)),"
+        " signbit((SELECT first(x::FLOAT::DOUBLE ORDER BY i) FROM t)) FROM t"
     ).fetchone()
-    assert got == (True, False, True)
+    assert got == (True, False, True, False, True)
 
 
 @pytest.mark.parametrize(("picked", "whole"), [("[x]", False), ("[x, x]", True), ("l", True)])
