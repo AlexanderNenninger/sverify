@@ -10,5 +10,5 @@ One transform, `big_orders` in `orders.py`, verified three ways:
   is not proved, followed by a task that applies the transform.
 
 `python/tests/test_orchestrator_templates.py` runs each example; the Dagster and Airflow tests
-skip when the orchestrator is not installed. These are examples to copy, not maintained
-integrations. Tested versions are in [compatibility](../pipelines/docs/compatibility.md).
+skip when the orchestrator is not installed. These are examples to copy. Sverify doesn't
+maintain them as integrations. Tested versions are in [compatibility](../pipelines/docs/compatibility.md).

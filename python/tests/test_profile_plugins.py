@@ -456,7 +456,7 @@ def test_the_oldest_plugin_api_has_its_upgrading_note():
 
 #: PLUGIN_API and EnginePlugin's fields; change both together.
 PINNED = (
-    20,
+    21,
     (
         "engine",
         "title",

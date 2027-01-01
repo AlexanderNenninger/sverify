@@ -408,7 +408,7 @@ def test_the_sql_dialect_agrees_with_the_default_engine(monkeypatch: pytest.Monk
         _engines.sql_dialect()
     none = {"duckdb": replace(duckdb, runner=None, store=None), "substrait": found["substrait"]}
     monkeypatch.setattr(_plugins, "plugins", lambda: none)
-    assert _engines.sql_dialect() is found["duckdb"].dialect
+    assert _engines.sql_dialect() is _plugins.writes(found["duckdb"])
 
 
 def test_an_unnamed_engine_or_dialect_is_the_default_engine_s(
