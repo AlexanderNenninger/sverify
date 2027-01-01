@@ -45,11 +45,13 @@ run(con, c.internal_plan, "polars")            # a node's plan; a report runs by
 ```
 
 `Node.to_sql` and `Report.to_sql` write the plan a proof checked as DuckDB,
-Snowflake or Spark SQL, with its run-time checks. They refuse a plan that
-is not proved, as `refresh` and `run` refuse it. Where `run` checks a
-threshold on a sum of doubles on the data
-([Float error bounds](float-bounds.md)), the SQL starts with a comment that names
-the condition, since nothing checks the data you run it on.
+Snowflake or Spark SQL. They refuse a plan that is not proved, as `refresh` and
+`run` refuse it. Before a query, `run` checks on the data each threshold on a sum
+of doubles ([Float error bounds](float-bounds.md)) and each assumption in
+`report.assumed`. Nothing checks the data you run the SQL on, so it starts with a
+comment that names each of these conditions. The query itself also stops where it
+computes a value that breaks an assumption, but an engine may skip a value that the
+result doesn't need.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.

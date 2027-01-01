@@ -81,7 +81,7 @@ from sverify.conditions import (
     TableCondition,
     label,
 )
-from sverify.contracts import _lookup, _register, audited
+from sverify.contracts import _fused, _lookup, _register, audited
 from sverify.engine import connect, ibis_schema, plain_schema, plan_json_over, written_plan
 from sverify.incremental import (
     _UNCHECKABLE,
@@ -293,7 +293,7 @@ class Node:
 
     def to_sql(self, dialect: Any = None) -> str:
         """The node's stage as SQL, in `dialect`: what `refresh` runs for a
-        full recompute, with every run-time check, and the meaning the
+        full recompute, with the checks inside the query, and the meaning the
         proof gives it. Windows of a `deterministic` report need no
         row-order tiebreak (`Report.to_sql`).
 
@@ -301,9 +301,9 @@ class Node:
         (`internal_plan`). A node whose contract is not proved is refused, as
         `refresh` refuses it; a node without a contract (a source, or a
         plain function's result) has no proof to check. The SQL starts with a
-        comment for each threshold on a sum of doubles that a refresh checks
-        on the data, whichever step of the stage has it, as in
-        `Report.to_sql`.
+        comment for each threshold on a sum of doubles and each assumption
+        (`Report.assumed`) that a refresh checks on the data, whichever step of
+        the stage has it, as in `Report.to_sql`.
 
         Args:
             dialect: `"duckdb"`, `"snowflake"` or `"spark"`, or a `Dialect`
@@ -336,11 +336,15 @@ class Node:
         # ones, so the thresholds on them are the whole stage's to name, as a refresh checks
         # them (`IncrementalView._margins`).
         checks = report._margin_checks
+        # A step's report assumes what its own query needs, and nothing of the steps before it.
+        assumed = [*report.assumed, *(i for p in _chain(self) for i in p.report.assumed)]
         expr = self._query()._expr
         if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
             checks = joined_report(expr, prov.external, report.semantics)._margin_checks
         # As the report writes its own plan (#4501).
-        return report._written(self.internal_plan, dialect, stated=False, checks=checks)
+        return report._written(
+            self.internal_plan, dialect, stated=False, checks=checks, assumed=assumed
+        )
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is
@@ -1863,10 +1867,7 @@ def _unproved_above(node: Node, leaves: Sequence[Node]) -> dict[str, tuple[list[
         if isinstance(leaf, _Stored) and leaf._stage is not None
     }
     wide: dict[str, dict[str, Condition]] = {}
-    prov = _lookup(node._query()._expr.op())
-    chain = [] if prov is None else [prov]
-    for p in chain:
-        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+    for p in _chain(node):
         for name, t in p.inputs.items():
             if t in stored:
                 own = {label(g) for g in stored[t].guarantees}  # its own stage checks them
@@ -3262,16 +3263,8 @@ def _chain(node: Node) -> list[Provenance]:
     then those of the contracted nodes fused into its stage, transitively
     (`Provenance.upstream`; ruling 492 A1). A stored node it reads is a stage
     of its own, with its own chain."""
-    first = _lookup(node._query()._expr.op())
-    out: list[Provenance] = []
-    todo = [] if first is None else [first]
-    while todo:
-        prov = todo.pop(0)
-        if any(prov is p for p in out):
-            continue
-        out.append(prov)
-        todo += prov.upstream
-    return out
+    prov = _lookup(node._query()._expr.op())
+    return [] if prov is None else _fused(prov)
 
 
 def _route(

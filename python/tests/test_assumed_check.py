@@ -20,6 +20,7 @@ import math
 import warnings
 from typing import Any
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -54,6 +55,10 @@ E = ibis.table({"a": "int64", "s": "string"}, name="e")
 # row with a > 0 does not.
 BAD = pa.table({"a": [1, -1, -1], "x": [1, 2**62, 2**62], "f": [1.0, 1e308, -1e308]})
 GOOD = pa.table({"a": [1, -1, -1], "x": [1, 2, 3], "f": [1.0, 2.0, 3.0]})
+
+
+#: NULL on the rows of `BAD` whose product overflows.
+NULL_BELOW_ZERO = ibis.ifelse(T.a > 0, 1.0, ibis.null("float64"))
 
 
 def _sums():
@@ -98,6 +103,11 @@ SHAPES = {
     # (e) a count above it.
     "sum-count": lambda: (s := _sums()).aggregate(n=s.count()),
     "product-count": lambda: (p := _product()).aggregate(n=p.count()),
+    # (f) beside an operand that decides the result: NULL on the left, or the first of a COALESCE
+    # (spark-exec-evaluation-order, duckdb-exec-short-circuit).
+    "product-add-null": lambda: T.select("a", q=NULL_BELOW_ZERO + T.f * 10.0),
+    "product-less-than-null": lambda: T.select("a", q=T.f * 10.0 > NULL_BELOW_ZERO),
+    "product-coalesce": lambda: T.select("a", q=ibis.coalesce(T.f, T.f * 10.0)),
 }
 
 
@@ -116,6 +126,57 @@ def test_an_assumed_issue_the_output_does_not_need_refuses_the_run(engine, shape
     report.run(_con(GOOD), engine, optimize=False)
     with pytest.raises(PreconditionError, match="assumed"):
         report.run(_con(BAD), engine, optimize=False)
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+@pytest.mark.parametrize("shape", SHAPES)
+def test_the_sql_names_what_a_run_would_check(dialect, shape):
+    """Nothing checks the data that exported SQL runs on, and an engine skips the query's own
+    check where it doesn't need the value (#6944)."""
+    report = _verify(shape)
+    notes = [line for line in report.to_sql(dialect).splitlines() if line.startswith("--")]
+    for label in {i.assumption for i in report.assumed}:
+        assert [n for n in notes if f"where {label}; this query may return rows" in n], notes
+
+
+def test_duckdb_runs_exported_sql_on_data_that_breaks_its_assumption():
+    """Why the SQL needs the note: DuckDB returns rows here, and `run` refuses the data."""
+    report = _verify("product-coalesce")
+    con = duckdb.connect()
+    con.register("t", BAD)
+    assert con.execute(report.to_sql("duckdb")).fetchall() == [(1, 1.0), (-1, 1e308), (-1, -1e308)]
+
+
+def test_a_note_about_an_assumption_is_one_line_and_said_once():
+    t = ibis.table({"a": "int64", "v\nDROP TABLE t; --": "int64"}, name="t")
+    total = t["v\nDROP TABLE t; --"].sum()
+    report = sv.verify(t.group_by("a").aggregate(p=total, q=total + 0.5), ensures=EXACT)
+    first, rest = report.to_sql("duckdb").split("\n", 1)
+    assert report.assumed and first.startswith("-- the proof holds where ")
+    assert rest.startswith(("SELECT", "WITH"))
+
+
+@sv.transform(ensures=[_.a.notnull()], requires={"t": [_.a.notnull()]})
+def _totals(t):
+    return t.group_by("a").aggregate(s=t.x.sum())
+
+
+@sv.transform(ensures=[_.a.notnull()])
+def _keys(t):
+    return t.select("a")
+
+
+def test_a_nodes_sql_names_what_an_earlier_step_assumes():
+    from sverify.io import StaticSource
+
+    node = StaticSource(GOOD.select(["a", "x"]), name="orders").pipe(_totals).pipe(_keys)
+    assert node.report is not None and not node.report.assumed
+    notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
+    assert len(notes) == 1 and "fits 64 bits" in notes[0]
+
+
+def test_sql_without_an_assumption_says_nothing():
+    assert sv.verify(T.select("a"), ensures=EXACT).to_sql("duckdb").startswith("SELECT")
 
 
 def _flags(n: int, col: pa.Array) -> pa.Table:

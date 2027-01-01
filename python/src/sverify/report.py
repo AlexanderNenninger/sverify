@@ -1487,10 +1487,13 @@ class Report:
             One SQL query, reading the plan's tables by the names it was
             verified with. It keeps the checks written into the query, such
             as integers at their declared width. It leaves to you the
-            preconditions, for which it writes no comment, and the margin
-            checks, each with a comment at its start: a `HAVING` on a `SUM`
-            or `AVG` of doubles keeps the proved rows only where no group
-            lies within its bound of the threshold (`docs/float-bounds.md`).
+            preconditions, for which it writes no comment, and two kinds of
+            check, each with a comment at its start. One is the margin check:
+            a `HAVING` on a `SUM` or `AVG` of doubles keeps the proved rows only
+            where no group lies within its bound of the threshold
+            (`docs/float-bounds.md`). The other is the check of each assumption
+            in `assumed`: the query raises where the engine computes a value that
+            breaks one, and an engine may skip a value that the result doesn't need.
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -1531,7 +1534,9 @@ class Report:
         plan = self._plan_to_run(kind, checked=optimize, engine="to_sql", runs_on=d.name)
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
-        sql = self._write(plan, d, finite, stated=True, checks=self._margin_checks)
+        sql = self._write(
+            plan, d, finite, stated=True, checks=self._margin_checks, assumed=self.assumed
+        )
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1541,7 +1546,13 @@ class Report:
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
     def _written(
-        self, plan: str, dialect: Any, *, stated: bool, checks: Sequence[Mapping[str, Any]]
+        self,
+        plan: str,
+        dialect: Any,
+        *,
+        stated: bool,
+        checks: Sequence[Mapping[str, Any]],
+        assumed: Sequence[Issue],
     ) -> str:
         """`plan`, this report's plan or one that runs it (a node's), as SQL
         in `dialect` by the report's route: the engine's own doubles where
@@ -1549,9 +1560,9 @@ class Report:
         tiebreak where the report is tie-free, and the context bound where
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
-        its sorts; `checks`: the margin checks of `plan`."""
+        its sorts; `checks` and `assumed`: the margin checks of `plan` and what it assumes."""
         d, finite, _ = self._sql_route(dialect)
-        return self._write(plan, d, finite, stated=stated, checks=checks)
+        return self._write(plan, d, finite, stated=stated, checks=checks, assumed=assumed)
 
     def _write(
         self,
@@ -1561,6 +1572,7 @@ class Report:
         *,
         stated: bool,
         checks: Sequence[Mapping[str, Any]],
+        assumed: Sequence[Issue],
     ) -> str:
         """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
@@ -1582,6 +1594,12 @@ class Report:
             notes.append(
                 f"-- the proof holds where {_margin_label(c)}; this query doesn't check it "
                 f"(report.run and node.refresh do, on {on})"
+            )
+        # The query's own check stops only where the engine computes the value (#6944).
+        for what in dict.fromkeys(" ".join(_assumption(i).split()) for i in assumed):
+            notes.append(
+                f"-- the proof holds where {what}; this query may return rows where it doesn't "
+                "(report.run and node.refresh check it first)"
             )
         return "\n".join([*notes, sql])
 
