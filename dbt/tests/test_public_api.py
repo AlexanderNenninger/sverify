@@ -1,4 +1,4 @@
-"""sverify-dbt reaches into sverify through its public API only (#891 1.9)."""
+"""sverify-dbt uses only sverify's public API, except the names in `PRIVATE` (#891 1.9)."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ PUBLIC = (
     "sverify.odcs",
     "sverify.openlineage",
 )
-#: What it still takes from outside the public API. It takes none; a name
-#: added here needs an entry in API-NOTES.md.
+#: What it still takes from outside the public API. A name added here needs an
+#: entry in API-NOTES.md.
 PRIVATE: set[tuple[str, str]] = {
     # The check action's SARIF merge (distribution/github-action/action.yml, Q77).
     ("sverify.cli._formats", "merge_sarif"),

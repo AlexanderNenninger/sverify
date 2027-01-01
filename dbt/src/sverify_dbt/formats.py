@@ -1,6 +1,6 @@
 """`sverify-dbt check` for CI systems (#891): GitHub's workflow commands,
 SARIF 2.1.0 and JUnit XML, written by `sverify.cli`'s `github`, `sarif` and
-`junit`. Each is a view of the same findings: one per unproved test or
+`junit`. Each has the same findings: one per unproved test or
 constraint, per refused model and per contract mismatch."""
 
 from __future__ import annotations
