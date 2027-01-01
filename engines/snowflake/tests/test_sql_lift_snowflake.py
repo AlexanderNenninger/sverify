@@ -1153,8 +1153,9 @@ def test_a_quotient_is_null_only_where_an_operand_is(divisor: str) -> None:
 
     given = ["a is not null", "k is not null"]
     assert proved(*given, "k >= 1")
-    assert not proved("a is not null", "k >= 1")
+    assert proved("a is not null", "k >= 1")  # a `k >= 1` that holds has a `k`
     assert not proved("k is not null", "k >= 1")
+    assert not proved(*given)
 
     plan = json.dumps(lift_snowflake(query, tables, "portable").plan)
     for ks, want in {
