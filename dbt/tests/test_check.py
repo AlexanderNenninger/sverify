@@ -5,12 +5,14 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 import sverify
 import yaml
 
 import sverify_dbt
+from conftest import dbt
 from sverify_dbt.check import _rewrite, _Unreadable
 from sverify_dbt.cli import main
 from sverify_dbt.mapping import _RUNS
@@ -1654,6 +1656,40 @@ def test_a_fqn_selects_across_packages_as_dbt_does() -> None:
     assert _fqn_selects("p.quality", ["other", "p", "quality"])
     assert _fqn_selects("p.q", ["other", "p", "q", "extra"])
     assert not _fqn_selects("p.q", ["p", "quality"])
+
+
+@pytest.mark.parametrize("on_model", [False, True], ids=["column", "model"])
+@pytest.mark.parametrize("kind", ["not_null", "primary_key"])
+def test_dbt_on_duckdb_stops_on_a_null_under_a_contract(
+    make_project, kind: str, on_model: bool
+) -> None:
+    """What `DuckDBEngine.contract_stops_null` states. dbt leaves a `not_null` on the model out
+    of the DDL, so that one builds the table with the NULL (#6490)."""
+    from sverify_dbt.adapters import DuckDBEngine
+
+    assert kind in DuckDBEngine.contract_stops_null
+    column: dict[str, Any] = {"name": "id", "data_type": "integer"}
+    held: dict[str, Any] = {
+        "name": "held",
+        "config": {"materialized": "table", "contract": {"enforced": True}},
+        "columns": [column],
+    }
+    if on_model:
+        held["constraints"] = [{"type": kind, "columns": ["id"]}]
+    else:
+        column["constraints"] = [{"type": kind}]
+    for sql, built in (("select 1 as id", True), ("select null::integer as id", False)):
+        root = make_project(
+            {
+                "models/held.sql": sql,
+                "models/held.yml": json.dumps({"version": 2, "models": [held]}),
+            }
+        )
+        if built or (on_model and kind == "not_null"):
+            dbt(root, "run")
+        else:
+            with pytest.raises(RuntimeError, match="dbt run failed"):
+                dbt(root, "run")
 
 
 def _selected(root: Path) -> set[str]:

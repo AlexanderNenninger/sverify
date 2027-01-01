@@ -673,6 +673,34 @@ def test_a_contract_with_the_models_types_is_met(tmp_path: Path) -> None:
     assert [t.skippable for t in stg.tests] == [True]
 
 
+@pytest.mark.parametrize("on_model", [False, True], ids=["column", "model"])
+@pytest.mark.parametrize("kind", ["not_null", "primary_key"])
+def test_only_a_columns_not_null_is_trusted_to_stop_a_null(
+    tmp_path: Path, kind: str, on_model: bool
+) -> None:
+    """dbt's `unique` passes NULLs by, so a reader has the key only where `id` can't be one
+    (#6490)."""
+    column: dict[str, Any] = {"data_type": "number(38,0)"}
+    more: dict[str, Any] = {}
+    if on_model:
+        more["constraints"] = [{"type": kind, "columns": ["id"]}]
+    else:
+        column["constraints"] = [{"type": kind}]
+    models = [
+        _model("stg_orders", "select id from RAW.PUBLIC.orders", SRC, contract={"id": column})
+        | more,
+        _model("last", "select id from ANALYTICS.PUBLIC.stg_orders", STG),
+    ]
+    key = "dbt_utils.unique_combination_of_columns"
+    tests = [
+        _test(STG, "unique", "id"),
+        _test("model.shop.last", key, None, combination_of_columns=["id"]),
+    ]
+    [status] = _statuses(_check(tmp_path, models, tests)["last"]).values()
+    trusted = kind == "not_null" and not on_model
+    assert status == ("proved" if trusted else "not_proved")
+
+
 @pytest.mark.parametrize("declared", ["number", "number(38,2)", "number(10,2)", "variant"])
 def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
     tmp_path: Path, declared: str
