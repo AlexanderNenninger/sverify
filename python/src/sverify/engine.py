@@ -61,8 +61,9 @@ from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify._scan import Native, Scan
+from sverify._to_schema import times_in_micros
 from sverify._unsupported import SverifyError, UnsupportedError
-from sverify._weighted import instants_in_utc
+from sverify._weighted import modelled
 from sverify.ibis_substrait._base import plan_and_differences as ibis_plan
 from sverify.sql_lift.surface import CONTEXT, keyed_table
 
@@ -1228,7 +1229,7 @@ def _run_plan(
     if runner.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runner.credentials, credentials or {})
     out = runner.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
-    return instants_in_utc(out) if isinstance(out, pa.Table) else out
+    return modelled(out) if isinstance(out, pa.Table) else out
 
 
 def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]) -> dict[str, Any]:
@@ -1296,7 +1297,7 @@ def run_guard_free(
     _refused_at_run(con, runner, engine, plan_json)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
-    return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+    return modelled(run(plan_json, tables, guard_free=True, finite=finite, **extra))
 
 
 def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
@@ -1996,19 +1997,8 @@ def _check_times(schema: pa.Schema) -> None:
     the nanoseconds (#627)."""
     from sverify.plan_json import Unsupported
 
-    def walk(t: pa.DataType) -> bool:
-        if pa.types.is_time64(t):
-            return t.unit == "ns"
-        if pa.types.is_struct(t):
-            return any(walk(t.field(i).type) for i in range(t.num_fields))
-        if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
-            return walk(t.value_type)
-        if pa.types.is_map(t):
-            return walk(t.key_type) or walk(t.item_type)
-        return False
-
     for f in schema:
-        if walk(f.type):
+        if times_in_micros(f.type) != f.type:
             raise Unsupported(
                 f"column {f.name}: times in nanoseconds ({f.type}) are not supported; "
                 "cast them to microseconds (time64[us])"

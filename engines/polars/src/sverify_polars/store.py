@@ -176,14 +176,13 @@ class PolarsBackend(Backend):
                     raise ValueError(misfit(f))
         frame = _typed(frame, names, schema)
         # The Arrow schema carries NOT NULL and Iceberg's field ids
-        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types.
+        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types, but for a time:
+        # Polars's has nanoseconds, and a table format's has microseconds (#7061).
         own = pl.DataFrame(schema=frame.collect_schema()).to_arrow().schema
-        arrow = pa.schema(
-            [
-                pa.field(f.name, t.type, f.nullable, f.metadata)
-                for f, t in zip(schema, own, strict=True)
-            ]
-        )
+        types = [
+            f.type if pa.types.is_time(f.type) else o.type for f, o in zip(schema, own, strict=True)
+        ]
+        arrow = pa.schema([f.with_type(t) for f, t in zip(schema, types, strict=True)])
         os.makedirs(directory)
         file = os.path.join(directory, "part-0.parquet")
         frame.sink_parquet(file, engine="streaming", arrow_schema=arrow)
