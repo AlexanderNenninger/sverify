@@ -2,7 +2,7 @@
   "version": "1",
   "metadata": {
     "marimo_version": "0.26.1",
-    "script_metadata_hash": "ecd7e0684b5786635e0efac3f5e01341"
+    "script_metadata_hash": "56543af0a50ad500d077bfb7e10e2ba1"
   },
   "cells": [
     {
@@ -33,12 +33,12 @@
     },
     {
       "id": "vblA",
-      "code_hash": "e8dbb01645e064063590ddca637926d0",
+      "code_hash": "9a4dcedf5e9180f35e804833c7a96085",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"2-sensor-alerts-from-an-iceberg-table\">2. Sensor alerts from an Iceberg table</h1>\n<span class=\"paragraph\">Say you look after a plant's temperature sensors. When a machine runs\nhot for three minutes in a row, someone on call gets paged, and if the\nalert is wrong in either direction, it's their night or the machine\nthat pays for it. You want an alert at every reading that is the third\nor more in a row above 30 \u00b0C.</span>\n<span class=\"paragraph\">The sensors write a reading per device per minute to an Iceberg table,\nand the rule is <code>iot-consecutive-threshold</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a> (Azure Stream Analytics'\n<code>MATCH_RECOGNIZE</code> example). In SQL that is two <code>LAG</code>s over a window.\nEngines disagree on window queries, and you'll run into three causes:</span>\n<ul>\n<li>Ties: two readings of a device at the same instant make \"previous\n  reading\" ambiguous, and each engine picks one.</li>\n<li>NaN: a glitching sensor sends NaN. In SQL <code>NaN &gt; 30</code> is TRUE, because\n  NaN sorts above every number. In Python and pandas it is False, so a\n  prototype and the production job disagree.</li>\n<li>Warehouses without row order: Snowflake and Spark tables have no order\n  to break ties with.</li>\n</ul>\n<span class=\"paragraph\">As in the <a href=\"?file=01_duplicate_payments.py\">first notebook</a>, the job\nreads the source, states and proves a contract, runs on several engines,\nkeeps up with new data and writes a sink.</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"2-sensor-alerts-from-an-iceberg-table\">2. Sensor alerts from an Iceberg table</h1>\n<span class=\"paragraph\">Say you look after a plant's temperature sensors. When a machine runs\nhot for three minutes in a row, someone on call gets paged, and if the\nalert is wrong in either direction, it's their night or the machine\nthat pays for it. You want an alert at every reading that is the third\nor more in a row above 30 \u00b0C.</span>\n<span class=\"paragraph\">The sensors write a reading per device per minute to an Iceberg table,\nand the rule is <code>iot-consecutive-threshold</code> in the\n<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/catalogue/INDEX.md\" rel=\"noopener noreferrer\" target=\"_blank\">query catalogue</a> (Azure Stream Analytics'\n<code>MATCH_RECOGNIZE</code> example). In SQL that is two <code>LAG</code>s over a window.\nEngines disagree on window queries, and you'll run into three causes:</span>\n<ul>\n<li>Ties: two readings of a device at the same instant make \"previous\n  reading\" ambiguous, and each engine picks one.</li>\n<li>NaN: a glitching sensor sends NaN. In SQL <code>NaN &gt; 30</code> is TRUE, because\n  NaN sorts above every number. In Python and pandas it is False, so a\n  prototype and the production job disagree.</li>\n<li>Warehouses without row order: Snowflake and Spark tables have no order\n  to break ties with.</li>\n</ul>\n<span class=\"paragraph\">As in the <a href=\"?file=01_duplicate_payments.py\">first notebook</a>, the job\nreads the source, states and proves a contract, runs on several engines,\nkeeps up with new data and writes a sink.</span></span>"
           }
         }
       ],
@@ -150,12 +150,12 @@
     },
     {
       "id": "emfo",
-      "code_hash": "1e0c73e9f2ffe25ff40ccea00a316c00",
+      "code_hash": "707559bf3be571ded54b2bd8fce4ad52",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>temperature &gt; 30</code> is proved: it holds whichever reading the engine takes\nas the previous one. One alert per device and minute is not proved, and\nthe report warns that the result is not deterministic. If a device can\nsend two readings with the same <code>ts</code>, the engine's tie-break decides\nwhich one is \"previous\", and a rerun may page you twice.</span>\n<span class=\"paragraph\">Ties are the most common way for engines to disagree. The catalogue\nfound them in 44 of its 139 queries: dedup, top-N and <code>LAG</code> over equal\ntimestamps (see its <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/catalogue/FINDINGS.md\" rel=\"noopener noreferrer\" target=\"_blank\">findings</a>).</span>\n<span class=\"paragraph\">The fix is to state what the source promises: at most one reading per\ndevice and minute. The sensor team can make that promise, and the job\nchecks it on every batch.</span>\n<h2 id=\"3-the-nan-glitch\">3. The NaN glitch</h2>\n<span class=\"paragraph\">Try again with that key. Also ask that no alert is a NaN, since the\nperson paged needs a temperature:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><code>temperature &gt; 30</code> is proved: it holds whichever reading the engine takes\nas the previous one. One alert per device and minute is not proved, and\nthe report warns that the result is not deterministic. If a device can\nsend two readings with the same <code>ts</code>, the engine's tie-break decides\nwhich one is \"previous\", and a rerun may page you twice.</span>\n<span class=\"paragraph\">Ties are the most common way for engines to disagree. The catalogue\nfound them in 44 of its 139 queries: dedup, top-N and <code>LAG</code> over equal\ntimestamps (see its <a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/catalogue/FINDINGS.md\" rel=\"noopener noreferrer\" target=\"_blank\">findings</a>).</span>\n<span class=\"paragraph\">The fix is to state what the source promises: at most one reading per\ndevice and minute. The sensor team can make that promise, and the job\nchecks it on every batch.</span>\n<h2 id=\"3-the-nan-glitch\">3. The NaN glitch</h2>\n<span class=\"paragraph\">Try again with that key. Also ask that no alert is a NaN, since the\nperson paged needs a temperature:</span></span>"
           }
         }
       ],
@@ -280,12 +280,12 @@
     },
     {
       "id": "ulZA",
-      "code_hash": "eedc576a878cac1cc0ea80ae7522b58b",
+      "code_hash": "025c7a8e88b949bba44e0f255899f477",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-every-engine-and-the-warehouses\">5. Every engine, and the warehouses</h2>\n<span class=\"paragraph\">The alerts may run on a laptop today and in a warehouse tomorrow.\nDuckDB and Polars run the checked plan with the same rows, whichever\n<code>engine=</code> the node is refreshed with (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>). Snowflake\nand Spark tables have no row order. The SQL sverify writes for them\nleaves ties in a window open, as the portable semantics does. The report's\n<code>deterministic</code> says whether a rerun can return other rows. Sverify\nproves it from the key:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-every-engine-and-the-warehouses\">5. Every engine, and the warehouses</h2>\n<span class=\"paragraph\">The alerts may run on a laptop today and in a warehouse tomorrow.\nDuckDB and Polars run the checked plan with the same rows, whichever\n<code>engine=</code> the node is refreshed with (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/stability.md#engines\" rel=\"noopener noreferrer\" target=\"_blank\">the engines</a>). Snowflake\nand Spark tables have no row order. The SQL sverify writes for them\nleaves ties in a window open, as the portable semantics does. The report's\n<code>deterministic</code> says whether a rerun can return other rows. Sverify\nproves it from the key:</span></span>"
           }
         }
       ],
@@ -306,12 +306,12 @@
     },
     {
       "id": "Pvdt",
-      "code_hash": "85e64d8bc9f5002c5969b5c946593239",
+      "code_hash": "965e7bca89928ec62210fd1937292a07",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The key proved <code>deterministic</code>, so <code>alerts_node.to_sql(\"duckdb\")</code> gives\nthe same rows on every run. The plain function has no such proof: its\nnode writes the SQL too, with ties open.</span>\n<h2 id=\"6-new-readings-and-a-sensor-that-sends-twice\">6. New readings, and a sensor that sends twice</h2>\n<span class=\"paragraph\">Windows that share one <code>PARTITION BY</code> recompute only the partitions a\nbatch touches. This holds for inputs without ties on the partition and\nsort columns (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>). The\nnode's status says how it is refreshed. Its change flows to the sink and\nto nodes downstream:</span></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">The key proved <code>deterministic</code>, so <code>alerts_node.to_sql(\"duckdb\")</code> gives\nthe same rows on every run. The plain function has no such proof: its\nnode writes the SQL too, with ties open.</span>\n<h2 id=\"6-new-readings-and-a-sensor-that-sends-twice\">6. New readings, and a sensor that sends twice</h2>\n<span class=\"paragraph\">Windows that share one <code>PARTITION BY</code> recompute only the partitions a\nbatch touches. This holds for inputs without ties on the partition and\nsort columns (<a href=\"https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/how-to-nodes.md#nodes-composing-storing-refreshing\" rel=\"noopener noreferrer\" target=\"_blank\">the guide</a>). The\nnode's status says how it is refreshed. Its change flows to the sink and\nto nodes downstream:</span></span>"
           }
         }
       ],
