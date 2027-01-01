@@ -97,6 +97,7 @@ RULES: Mapping[str, str] = {
     "Lag": "sf-ev-046",
     "Lead": "sf-ev-046",
     # Values
+    # A number; the escapes of a string are in sf-ev-073 (`_unescaped`)
     "Literal": "sf-ev-058",
     "Null": "sf-ev-052",
     "Boolean": "sf-ev-053",
@@ -1024,6 +1025,32 @@ class _Parser(SnowflakeParser):
     }
 
 
+#: What a backslash and a character stand for in a string, where that isn't the character
+#: (sf-ev-073), and the forms that name a character by its code.
+_ESCAPES = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "0": "\0"}
+_ESCAPE = re.compile(r"\\([0-7]{3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|.)|''", re.DOTALL)
+
+
+def _unescaped(text: str) -> str | None:
+    """The value of the string written `text`, with its quotes. None for one with a NUL, half
+    of a surrogate pair, a code past ASCII in octal or hexadecimal, or a code of too few
+    digits, such as `\\u00e`, which are not read."""
+    codes: list[bool] = []
+
+    def value(m: re.Match[str]) -> str:
+        if (s := m[1]) is None:
+            return "'"
+        if len(s) == 1:
+            codes.append(s not in "ux1234567")
+            return _ESCAPES.get(s, s)
+        code = int(s, 8) if s[0] in "01234567" else int(s[1:], 16)
+        codes.append(code < 128 or (s[0] == "u" and not 0xD800 <= code < 0xE000))
+        return chr(code)
+
+    out = _ESCAPE.sub(value, text[1:-1])
+    return out if all(codes) and "\0" not in out else None
+
+
 class _LooseParser(SnowflakeParser):
     """SQLGlot's parser, with `IS` binding looser than a comparison, as in standard SQL."""
 
@@ -1062,7 +1089,7 @@ def _unparenthesized(tree: Any) -> Any:
 
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     """Refuse a unary `+`, which SQLGlot drops, a number with an exponent, and a string
-    with a backslash, whose escapes are not read yet."""
+    with a backslash that SQLGlot reads otherwise than `_unescaped`, or that is not read."""
     _check_is(query, tokens)
     if any(t.token_type == TokenType.PLUS for t in tokens):
         with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
@@ -1089,9 +1116,10 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
                 "write it without an exponent",
                 "LITERAL",
             )
-        if kind == "STRING" and "\\" in query[t.start : t.end + 1]:
+        text = query[t.start : t.end + 1]
+        if kind == "STRING" and "\\" in text and _unescaped(text) != t.text:
             raise _refuse(
-                "a string with a backslash is not read in Snowflake SQL yet",
+                f"the string {text} is not read in Snowflake SQL yet, for one of its escapes",
                 "write the character itself",
                 "LITERAL",
             )

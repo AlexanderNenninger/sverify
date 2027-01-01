@@ -500,6 +500,15 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (4, False, True, False),
         ],
     ),
+    "a string with escapes": (
+        r"SELECT 'it\'s' AS a, 'C:\\tmp\\' AS b, 'a\tb\n' AS c, '\d\%' AS d, '\x41\102\u00e9' AS e"
+        " FROM orders WHERE id = 1",
+        [("it's", "C:\\tmp\\", "a\tb\n", "d%", "ABé")],
+    ),
+    "a comparison with an escape": (
+        r"SELECT id FROM orders WHERE status = '\x78' OR id = 2",
+        [(1,), (2,), (4,)],
+    ),
     "exists": (
         "SELECT id FROM orders o WHERE EXISTS (SELECT 1 FROM cust c WHERE c.id = o.cust)",
         [(1,), (2,)],
@@ -929,7 +938,17 @@ REFUSED: dict[str, tuple[str, str]] = {
         "BY NAME",
     ),
     "an exponent": ("SELECT 1e3 AS a FROM orders", "exponent"),
-    "a backslash": (r"SELECT 'a\n' AS a FROM orders", "backslash"),
+    "a NUL": (r"SELECT 'a\0' AS a FROM orders", "one of its escapes"),
+    "an octal code of one digit": (r"SELECT 'a\1' AS a FROM orders", "one of its escapes"),
+    "an octal code of two digits": (r"SELECT 'a\12' AS a FROM orders", "one of its escapes"),
+    "a hexadecimal code of one digit": (r"SELECT '\x4' AS a FROM orders", "one of its escapes"),
+    "a Unicode code of three digits": (r"SELECT '\u00e' AS a FROM orders", "one of its escapes"),
+    "a code past ASCII": (r"SELECT '\xe9' AS a FROM orders", "one of its escapes"),
+    "half of a surrogate pair": (r"SELECT '\ud83d' AS a FROM orders", "one of its escapes"),
+    "LIKE with a backslash": (
+        r"SELECT id FROM orders WHERE status LIKE 'x\\y%'",
+        "backslash in the pattern",
+    ),
     "a unary plus": ("SELECT +id AS a FROM orders", "unary"),
     "a unary plus after a binary one": ("SELECT id + +1 AS a FROM orders", "unary"),
     "a unary plus after a keyword": ("SELECT id FROM orders WHERE id BETWEEN +1 AND 2", "unary"),
