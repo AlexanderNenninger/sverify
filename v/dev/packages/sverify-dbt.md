@@ -180,7 +180,16 @@ Everything `check` found about one model.
 refused
 ```
 
-Why the model was not checked at all.
+Why the model was not checked at all: the first of `blockers`.
+
+
+## `ModelResult.blockers`
+
+``` python
+blockers
+```
+
+Each reason found why sverify does not read the model. A refusal of a join or of another part that is no expression ends the search, so there may be more.
 
 
 ## `ModelResult.cause`

@@ -149,7 +149,7 @@ means.lenses.equal(duckdb_result, polars_result)  # True
 
 Polars sums doubles in its own order, so its mean is within the plan's bound of the portable profile's. Here the bound is about `1.2e-4`, from the bounds on `x` and the row cap (`--contract`'s `epsilon`, `SubstraitLean/Epsilon.lean`). The values may cancel, so only an absolute bound holds, and the tolerance is absolute.
 
-Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/core-semantics.md#the-default-observation)):
+Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lenses apply ([the table](https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/core-semantics.md#the-default-observation)):
 
 - rows and list elements are multisets;
 - one zero and one NaN are read;
@@ -245,4 +245,4 @@ assert sorted(totals.to_arrow().to_pylist(), key=str) == [
 
 Pass inputs by their SQL names in one mapping, for example `sv.sql(query, tables={"orders": orders, "customers": customers})`. The SQL is DuckDB's. Sverify plans it itself, through SQLGlot, with sverify's portable semantics (`semantics="portable"`, the default) or DuckDB's (`semantics="duckdb"`). It reads a subset of SQL so far ([what the SQL lift reads](../semantics/portable-semantics.md#what-the-sql-lift-reads)).
 
-`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/dbt/README.md).
+`sverify check` reads a Python file, or a `.sql` file of one query with `--schema` for its tables ([The command line](how-to-command-line.md#the-command-line)). A directory with a `dbt_project.yml` goes to [sverify-dbt](https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/dbt/README.md).

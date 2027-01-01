@@ -27,6 +27,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -88,7 +123,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -502,6 +537,11 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 <p><code>substrait-check --manifest ENGINE</code> prints everything the checker holds for a built-in engine as one line of JSON: its choice table and rows with their evidence, its shims, what reruns give, how each function is lowered, and the theorems its soundness rests on. <code>substrait-check --check-manifest FILE</code> reads such a file back, and says why where it refuses one. <code>Manifest</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/Manifest.lean"><code>Manifest.lean</code></a>) is the format: each section is a Lean structure, with one key per field.</p>
 <p>The header names the engine and its versions, the schema, the build, the axioms that the manifest’s theorems rest on, and the sverify whose sources the claims were proved against (<code>substrait-check --model</code> prints the checker’s own). <code>functions</code> and <a href="../reference/types.Route.html#sverify.types.Route.settings" class="gdls-link gdls-code">settings</a> say which functions the engine runs that not every engine runs, and which session settings its facts hold under. Its seal is the SHA-256 of the contents. It finds a file that was edited, cut short or merged by hand, and it is no signature: whoever writes the file can compute it.</p>
 <p>Sverify’s own checker can load the manifest of an engine from outside, which its plugin names (<a href="../reference/engines.Profile.html#sverify.engines.Profile.manifest" class="gdls-link gdls-code">Profile.manifest</a>). It loads every installed manifest when it starts, whichever engine it is asked about, in about 60 ms each (<a href="https://github.com/AlexanderNenninger/sverify/pull/5631">#5631</a>). Where it refuses the file, any use of the engine raises <a href="../reference/errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">PluginConflictError</a> with the reason, and the other engines keep working. The checker does not run the proofs again. It counts them as tests where the build that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify’s <a href="../design/trusted-base.html">trusted base</a>, or where the header lists no axioms. Every route on such an engine says <code>tested</code>, and the report says why. That the build ran and that the file is what it printed is trusted.</p>
+<p>An engine that runs its plans on DuckDB, Polars or Spark gets its manifest from the installed sverify, without a Lean build:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> manifest derive duckdb mydb <span class="at">-o</span> mydb.json</span></code></pre></div>
+<p>The file is DuckDB’s manifest under the name <code>mydb</code>: DuckDB’s versions, table, rows, functions and lowering. It leaves out what sverify claims of DuckDB alone, such as exact runs and a run with fewer checks. An engine that runs on another states and reports that engine’s versions, since the facts were probed there; an engine with versions of its own probes its facts at them and doesn’t derive.</p>
+<p><code>sverify manifest seal FILE -o FILE</code> checks a manifest that you wrote by hand and writes it with its seal. No build speaks for such a file, so its rows are tested at most: a row that names a theorem is refused.</p>
+<p>A report names the seal of each manifest it was made with. Once an engine’s manifest has changed, a report made before no longer runs on that engine, and <a href="../reference/Report.route.html#sverify.Report.route" class="gdls-link gdls-code">Report.route</a> says so with both seals: verify the plan again. The portable verdict and the other engines’ routes stand.</p>
 <p>A report’s answers speak for sverify’s engines, and for a loaded engine as well where the request’s profile is that engine. A loaded engine that doesn’t meet what the report says is refused the plan.</p>
 <p>A manifest that cites a theorem, such as one with a <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.proved" class="gdls-link gdls-code">proved</a> row, holds for the sverify it was built against. Another release’s checker refuses it, so it is printed again for each sverify release. One that cites no theorem isn’t tied to a release, though a later one refuses it where it no longer knows a name in it, or models an option that the file lists as unmodelled.</p>
 </section>
@@ -570,13 +610,13 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 <li>transferred: the engine’s table allows only what the portable semantics allows there (<code>transferB</code>);</li>
 <li>unreached: the engine’s value at the option never matters for this plan. The basis says why:
 <ul>
-<li><code>unreached: issue</code>: the issue analysis reports no issue, so no call is in an issue option’s scope (<code>overflow</code>, <code>on_domain_error</code>, <code>on_log_zero</code>, <code>date_range</code>, <code>float_overflow</code>, <code>nan_creation</code>);</li>
+<li><code>unreached: issue</code>: the issue analysis reports no issue, so no call is in an issue option’s scope (<code>overflow</code>, <code>on_domain_error</code>, <code>on_log_zero</code>, <code>date_range</code>, <code>float_overflow</code>, <code>nan_creation</code>). It reads the row caps in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a> (<code>sv.max_rows</code>), so a capped <code>SUM</code> of bounded values, grouped or over a window, leaves <code>overflow</code> unreached;</li>
 <li><code>no double</code>: nothing in the plan that reads <code>zero_sign</code>, <code>nan_order</code> or <code>nan_equality</code> meets a double. No comparison, <code>MIN</code>, <code>MAX</code>, key or sort that reads the option has an operand or a result that may be one (<code>Rel.doubleSite</code>), so a column of doubles that the plan only carries or never uses doesn’t matter;</li>
 <li><code>non-empty</code>: each aggregate’s groups are grouped rows with a NOT NULL argument and no <code>FILTER</code>, so <code>empty_group_aggregates</code> never applies;</li>
 <li><code>no list</code>: no list or struct occurs, or no <code>MIN</code>, <code>MAX</code> or other call that reads <code>list_null_order</code> takes a value that may be one (<code>Rel.listSite</code>), so the option never applies there. A sort by a list, or a comparison of two, has no basis.</li>
 </ul></li>
 </ul>
-<p>Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a <code>SUM</code> that may leave 64 bits or an overflow to <code>±∞</code> does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (<code>Rel.detPlan</code>) also leaves the issue options unreached. The basis then reads <code>unreached: issue (assumed, checked on the data)</code>, and <a href="../reference/types.Meaning.html#sverify.types.Meaning.verdict" class="gdls-link gdls-code">Meaning.verdict</a> is PROVED_WITH_CHECKS too (<code>contract_sound_profile_assumed</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean">ProfileReportAssumed.lean</a>).</p>
+<p>Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a <code>SUM</code> that may leave 64 bits or an overflow to <code>±∞</code> does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (<code>Rel.detPlan</code>) also leaves the issue options unreached, except those of a window’s aggregates, since the theorem on windows asks more than the job checks (<code>Rel.windowsApart</code>). The basis then reads <code>unreached: issue (assumed, checked on the data)</code>, and <a href="../reference/types.Meaning.html#sverify.types.Meaning.verdict" class="gdls-link gdls-code">Meaning.verdict</a> is PROVED_WITH_CHECKS too (<code>contract_sound_profile_assumed</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean">ProfileReportAssumed.lean</a>).</p>
 <p>Where every option the plan reads has a basis, every result the engine’s table allows is one the portable semantics allows (<code>Rel.allowed_of_basis</code> and <code>contract_sound_profile</code>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportCases.lean">ProfileReportCases.lean</a>). An option with no basis leaves the postconditions it can reach unproved under the profile, and <code>Report.meaning.open</code> names it. An option whose scope is every call (<code>sum_order</code>, <code>stat_algo</code>, <code>decimal_rescale</code>, <code>rounding</code>) has no basis.</p>
 <p><code>Report.meaning</code> (<a href="../reference/types.Meaning.html#sverify.types.Meaning" class="gdls-link gdls-code">sverify.types.Meaning</a>) has four fields:</p>
 <ul>
@@ -585,6 +625,7 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 <li><a href="../reference/types.Meaning.html#sverify.types.Meaning.bases" class="gdls-link gdls-code">bases</a>, the basis of each option where the engine’s table allows more;</li>
 <li><a href="../reference/types.Meaning.html#sverify.types.Meaning.open" class="gdls-link gdls-code">open</a>, the options with no basis.</li>
 </ul>
+<p>Each condition on a row and each <a href="../reference/unique.html#sverify.unique" class="gdls-link gdls-code">unique</a> in <code>Report.ensures</code> has its own verdict under the profile as <a href="../reference/types.Postcondition.html#sverify.types.Postcondition.meaning" class="gdls-link gdls-code">Postcondition.meaning</a> (<a href="../reference/types.ConditionMeaning.html#sverify.types.ConditionMeaning" class="gdls-link gdls-code">sverify.types.ConditionMeaning</a>): whether it is proved, which open options reach it, and whether it holds without what the report assumes.</p>
 <p>The report’s JSON keeps it as <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.meaning" class="gdls-link gdls-code">meaning</a>, so a report read back routes as the live one (<a href="https://github.com/AlexanderNenninger/sverify/issues/4949">#4949</a>).</p>
 <p>The report’s details show it in one line beside the portable verdict. For a double <code>SUM</code> the line reads <code>under polars's own profile: not proved: sum_order, nan_creation, float_overflow allow more</code>.</p>
 <p>The profile’s verdict carries over the portable one. So a verdict of not proved with no option open repeats a portable failure. For example, <code>ensures=[_.odd &gt;= 0]</code> of <code>x % 2</code> under <code>semantics="spark"</code> gives <code>under spark's own profile: not proved</code>, because the portable profile’s <code>%</code> truncates. The report’s counterexample, <code>x = -1</code>, is the portable profile’s.</p>
@@ -754,7 +795,7 @@ Integers divided by zero follow <code>error_on_division_by_zero</code> (on by de
 </section>
 <section id="engine-profiles-from-outside" class="level1">
 <h1>Engine profiles from outside</h1>
-<p>A package can add an engine without changing sverify. It registers an <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> under the entry-point group <code>sverify.engines</code>, and sverify finds engines in that group and nowhere else. Sverify’s own engines register there too: Snowflake’s dialect and Substrait’s profile from <code>sverify._builtin</code>, and DuckDB, Polars and Spark from their engine packages in <code>engines/duckdb/</code>, <code>engines/polars/</code> and <code>engines/spark/</code>, the distributions <code>sverify-duckdb</code>, <code>sverify-polars</code> and <code>sverify-spark</code>. Each is installed by its extra, such as <code>sverify[duckdb]</code>. <code>tests/test_engines_table.py</code> checks that with the entry points gone, sverify names no engine.</p>
+<p>A package can add an engine without changing sverify. It registers an <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a> under the entry-point group <code>sverify.engines</code>, and sverify finds engines in that group and nowhere else. Sverify’s own engines register there too: DuckDB, Polars, Spark and Snowflake from their engine packages in <code>engines/</code>, the distributions <code>sverify-duckdb</code>, <code>sverify-polars</code>, <code>sverify-spark</code> and <code>sverify-snowflake</code>, and Substrait’s profile from <code>sverify._builtin</code>. Each package is installed by its extra, such as <code>sverify[duckdb]</code>. <code>tests/test_engines_table.py</code> checks that with the entry points gone, sverify names no engine.</p>
 <p>A plugin brings the parts its engine has, and each part has its place in the design above:</p>
 <ul>
 <li>a <a href="../reference/engines.Profile.html#sverify.engines.Profile" class="gdls-link gdls-code">Profile</a> is an engine profile, a sibling of the others: what the engine computes, proved in a Lean package of the plugin’s own;</li>

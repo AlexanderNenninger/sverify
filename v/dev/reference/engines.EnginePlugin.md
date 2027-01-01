@@ -24,7 +24,7 @@ engines.EnginePlugin(
 
 (`sverify.engines`). This is the plugin interface; sverify's own engines use it as a package from outside does. A package registers its plugin under the entry-point group `sverify.engines`, and `docs/build-an-engine-plugin.md` builds one. A record needs only [engine](io.Stored.md#sverify.io.Stored.engine), but sverify skips one without [built_for](engines.EnginePlugin.md#sverify.engines.EnginePlugin.built_for).
 
-An engine has one plugin. An installed package's plugin replaces a built-in plugin of the same engine whole, so it names every part, its dialect too. Where two installed packages register one engine, or its plugin does not load, sverify warns ([EnginePluginWarning](errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning)) when it reads its plugins, and any use of the engine's name raises [PluginConflictError](errors.PluginConflictError.md#sverify.errors.PluginConflictError). The portable semantics and the other engines keep working.
+An engine has one plugin. An installed package's plugin replaces the one in sverify's own metadata, Substrait's, whole. DuckDB, Polars, Spark and Snowflake come from packages like any other. Where two installed packages register one engine, or its plugin does not load, sverify warns ([EnginePluginWarning](errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning)) when it reads its plugins, and any use of the engine's name raises [PluginConflictError](errors.PluginConflictError.md#sverify.errors.PluginConflictError). The portable semantics and the other engines keep working.
 
 
 ## Parameter Attributes
@@ -37,7 +37,12 @@ The engine's name, the profile's in the checker's tables, in lower case.
 The engine's name as prose writes it (`"DuckDB"`); empty: [engine](io.Stored.md#sverify.io.Stored.engine).
 
 `profile: Profile | None = None`  
-The checker's profile of the engine, which needs a Lean package ([Profile.checker](engines.Profile.md#sverify.engines.Profile.checker)). With it, `verify(semantics=engine)` checks under the profile and `sverify.routes.choose` routes plans to the engine with their class. None: the engine only runs plans, reads or writes SQL. Its plans are verified under the portable semantics, and a route to it takes the portable profile's translation with no class claimed. That route is refused where a postcondition holds a double the plan computes, or the plan's rows depend on one, since nothing bounds the engine's doubles.
+What says how a proof reaches the engine. The manifest it names decides ([Profile.manifest](engines.Profile.md#sverify.engines.Profile.manifest)):
+
+- With a [table](Node.table.md#sverify.Node.table), `verify(semantics=engine)` checks under the engine's profile, and a verified plan has a route to the engine with its class.
+- Without one, the manifest states which functions the engine runs, and the engine is no semantics. A plan verified under the portable semantics has a route there with the class `exact` and the evidence `tested`, since sverify has no profile of the engine. It is refused where a postcondition holds a double the plan computes, or the plan's rows depend on one, since nothing bounds the engine's doubles.
+
+None, or a profile that names no manifest: no route. The engine reads SQL, writes it, and runs plans with `run(..., unverified=True)`.
 
 `dialect: Callable[[], Any] | None = None`  
 Makes the [sverify.engines.Dialect](engines.Dialect.md#sverify.engines.Dialect) that [Node.to_sql](Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](Report.to_sql.md#sverify.Report.to_sql) write for the engine, on first use, with the engine's name: an engine that writes another's SQL gives `dataclasses.replace(dialect, name=...)`. The dialect also says whether the engine keeps a result's row order ([Dialect.rows](sql.Dialect.md#sverify.sql.Dialect.rows)), which context functions it writes natively ([Dialect.context_native](sql.Dialect.md#sverify.sql.Dialect.context_native)), and which plans its writer refuses ([Dialect.refuse_plan](sql.Dialect.md#sverify.sql.Dialect.refuse_plan)), where a route to the engine is refused too. None: [to_sql](sql.to_sql.md#sverify.sql.to_sql) refuses the engine's name.
@@ -49,7 +54,7 @@ The SQL the engine's package reads (`sverify.sql`, `sverify check query.sql`). T
 Runs plans on the engine. None: the engine runs no plan.
 
 `store: type[Store] | None = None`  
-Keeps an incremental pipeline's state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. [sverify.testing.assert_store](testing.assert_store.md#sverify.testing.assert_store) tests a store.
+Keeps an incremental pipeline's state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. [sverify.testing.assert_store](testing.assert_store.md#sverify.testing.assert_store) and [assert_refresh](testing.assert_refresh.md#sverify.testing.assert_refresh) test a store.
 
 `refuses: Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]] = dict()`  
 The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug), `""` where the engine refuses the function for good.

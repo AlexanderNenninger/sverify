@@ -40,13 +40,19 @@ verified with. It keeps the checks written into the query, such
 
 as integers at their declared width. It leaves to you the
 
-preconditions, for which it writes no comment, and the margin
+preconditions, for which it writes no comment, and two kinds of
 
-checks, each with a comment at its start: a `HAVING` on a `SUM`
+check, each with a comment at its start. One is the margin check:
 
-or `AVG` of doubles keeps the proved rows only where no group
+a `HAVING` on a `SUM` or `AVG` of doubles keeps the proved rows only
 
-lies within its bound of the threshold (`docs/float-bounds.md`).
+where no group lies within its bound of the threshold
+
+(`docs/float-bounds.md`). The other is the check of each assumption
+
+in [assumed](types.Issue.md#sverify.types.Issue.assumed): the query raises where the engine computes a value that
+
+breaks one, and an engine may skip a value that the result doesn't need.
 
 
 ## Raises

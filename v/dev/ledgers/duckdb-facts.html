@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="191 facts: what the engine does, with provenance">
+<meta name="description" content="192 facts: what the engine does, with provenance">
 
 <title>DuckDB facts – sverify (dev)</title>
 <style>
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="DuckDB facts – sverify (dev)">
-  <meta property="og:description" content="191 facts: what the engine does, with provenance">
+  <meta property="og:description" content="192 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="DuckDB facts – sverify (dev)">
-  <meta name="twitter:description" content="191 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="192 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    191 facts: what the engine does, with provenance
+    192 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html" aria-current="page">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="191 facts: 123 settled, 41 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.40%"></span><span class="lg-g-handled" style="width: 21.47%"></span><span class="lg-g-open" style="width: 14.14%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>123</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>41</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="192 facts: 123 settled, 42 handled by sverify, 27 open"><span class="lg-g-settled" style="width: 64.06%"></span><span class="lg-g-handled" style="width: 21.88%"></span><span class="lg-g-open" style="width: 14.06%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>123</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>42</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>27</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">20</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">35</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">21</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">17</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">33</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F1">duckdb-F1</a></th><td>/ and // on integers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -960,7 +960,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-libm">duckdb-ulp-libm</a></th><td>Elementary functions and logarithms: the platform libm on doubles</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ulp-round">duckdb-ulp-round</a></th><td>round(x, d): one rounding after the decimal pick</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 35 facts in doubles</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 20 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 21 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-F4">duckdb-F4</a></th><td>Collations, macros and identifiers</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R13">duckdb-R13</a></th><td>substring with a negative start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R15-digests">duckdb-R15-digests</a></th><td>md5, sha256 of VARCHAR</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -969,6 +969,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-ascii">duckdb-ascii</a></th><td>ascii: the first character's code point, also past ASCII</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-engine_test">engine test</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-case-mapping">duckdb-case-mapping</a></th><td>upper, lower: Unicode's simple one-to-one case mappings</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-coerce-varchar-number">duckdb-coerce-varchar-number</a></th><td>A VARCHAR against a number is cast to the number, and raises on a string that is not one</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#duckdb-column-collation">duckdb-column-collation</a></th><td>A column's collation follows its values through views and functions, and no type shows it</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-default-collation-matching">duckdb-default-collation-matching</a></th><td>A NOCASE default_collation reaches LIKE, contains, starts_with and strpos at 2.0.1; sverify refuses the run</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-enum-order">duckdb-enum-order</a></th><td>An ENUM orders by declaration position</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-printf">duckdb-printf</a></th><td>printf and format: strict, raise on a format that does not fit</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -981,7 +982,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#duckdb-substring-range">duckdb-substring-range</a></th><td>substring raises for an offset or a length outside 32 bits</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-text-past-ascii">duckdb-text-past-ascii</a></th><td>reverse, levenshtein, ILIKE and the regular expressions' classes on text past ASCII</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-uuid-text-order">duckdb-uuid-text-order</a></th><td>UUID order equals the canonical text order</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 20 facts in strings</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 21 facts in strings</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 17 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-R10">duckdb-R10</a></th><td>Casts between date and timestamp literals</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>fixed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#duckdb-calendar-range">duckdb-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -4987,6 +4988,55 @@ Provenance
 </ul>
 </details>
 </section>
+<section id="duckdb-column-collation" class="level2">
+<h2 class="anchored" data-anchor-id="duckdb-column-collation">duckdb-column-collation: A column’s collation follows its values through views and functions, and no type shows it</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: <code>=</code>, <code>&lt;</code>, grouping, <code>DISTINCT</code> and joins of a <code>VARCHAR COLLATE NOCASE</code> column ignore case, also through a view, <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a> or a cast to <code>VARCHAR</code>, while <code>typeof</code> and <code>DESCRIBE</code> say <code>VARCHAR</code></p>
+<p>A table’s column can be declared <code>VARCHAR COLLATE NOCASE</code>, <code>NOACCENT</code>, <code>NFC</code> or with a language of the <code>icu</code> extension. Over <code>A</code>, <code>a</code> and <code>b</code> in a <code>NOCASE</code> column, <code>y = 'a'</code> keeps <code>A</code> and <code>a</code>, <code>GROUP BY y</code> and <code>DISTINCT</code> give two groups, <code>count(DISTINCT y)</code> is 2, and a join on <code>y</code> matches <code>A</code> with <code>a</code>, also where the other column has no collation. <code>min</code> and <code>max</code> compare by it too.</p>
+<p>The collation stays on the value: it holds through a view, a subquery, <code>y || ''</code>, <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>, <code>coalesce</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.trim" class="gdls-link gdls-code">trim</a>, <code>CASE</code> and <code>y::VARCHAR</code>. <code>COLLATE "binary"</code>, <code>COLLATE "C"</code> and <code>COLLATE POSIX</code> on the operand compare by code points again; <code>COLLATE BINARY</code> without the quotes is a syntax error.</p>
+<p><code>typeof</code>, <code>DESCRIBE</code>, <code>duckdb_columns()</code> and a relation’s types say <code>VARCHAR</code>. Only the text of the statement in <code>duckdb_tables()</code> has the collation, which no view or query has. An Arrow table read from the column is a plain <code>string</code>.</p>
+<p>A type inside a struct or a list can’t be declared with a collation (a syntax error), but <code>{'a': y}</code> and <code>[y]</code> keep the collation of <code>y</code>, also in a table made from them: <code>s.a = 'a'</code> and <code>l[1] = 'a'</code> keep <code>A</code>.</p>
+<p>Under <code>SET default_collation = 'nocase'</code> every text without a collation of its own compares so, literals included.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Text compares by its code points. On the caller’s own Ibis connection, <code>check_collations</code> (<code>python/src/sverify/engine.py</code>) compares five texts as values of each text that a transform uses, also in a list, a struct or a map, and refuses a column with a collation (#6984). A run of sverify’s own refuses a changed <code>default_collation</code> (duckdb-exec-settings).
+</dd>
+<dt>Options</dt>
+<dd>
+<code>case_sensitivity</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>COLLATE</code>, <code>=</code>, <code>&lt;</code>, <code>GROUP BY</code>, <code>DISTINCT</code>, <code>JOIN</code>, <code>min</code>, <code>max</code>, <code>typeof</code>
+</dd>
+<dt>Settings</dt>
+<dd>
+<code>{"default_collation": ["the default", "nocase"]}</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6984">#6984</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2027-01-01, probe, by session sql-lane (#6984), DuckDB 2.0.1 on macOS and Linux
+<ul>
+<li><code>CREATE TABLE t (y VARCHAR COLLATE NOCASE); INSERT INTO t VALUES ('A'), ('a'); SELECT y, typeof(y) FROM t WHERE y = 'a'</code> gives <code>('A', 'VARCHAR'), ('a', 'VARCHAR')</code></li>
+<li><code>CREATE TABLE t (y VARCHAR COLLATE NOCASE); INSERT INTO t VALUES ('A'), ('a'); SELECT y FROM t WHERE y COLLATE "binary" = 'a'</code> gives <code>('a',)</code></li>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_own_connection_collations.py"><code>python/tests/test_own_connection_collations.py</code></a> Also in a struct, a list and a map. Each of <code>NOCASE</code>, <code>NOACCENT</code>, <code>NOCASE.NOACCENT</code> and <code>NFC</code> in a table, a view and a filtered query, a computed column, an empty and a NULL column, and <code>default_collation</code>.</li>
+</ul></li>
+</ul>
+</details>
+</section>
 <section id="duckdb-default-collation-matching" class="level2">
 <h2 class="anchored" data-anchor-id="duckdb-default-collation-matching">duckdb-default-collation-matching: A NOCASE <code>default_collation</code> reaches <code>LIKE</code>, <code>contains</code>, <code>starts_with</code> and <code>strpos</code> at 2.0.1; sverify refuses the run</h2>
 <div class="lg-meta">
@@ -8029,7 +8079,7 @@ Provenance
 <p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: <code>agg_nulls</code> = <code>KEEP</code> at <code>first</code>, <code>last</code> and <code>list</code>, as at 2.0.0</p>
-<p><code>first</code> and <code>last</code> return a NULL value where it is the first or last row, with and without <code>ORDER BY</code>, and <code>list</code> (<code>array_agg</code>) keeps each NULL in its place: over the values NULL, 5, NULL in that order, <code>first</code> and <code>last</code> are NULL and <code>list</code> is <code>[NULL, 5, NULL]</code>; grouped and ordered, <code>list(v ORDER BY o)</code> is <code>[NULL, 7]</code> and <code>first</code> NULL where the first value is NULL. Over NULLs only they are NULL and <code>[NULL, NULL]</code>, and over no rows all three are NULL. The behaviour of 2.0.0 that duckdb-list-functions-nulls records for these functions, whose <code>list_contains</code> part duckdb-list-contains-null supersedes.</p>
+<p><code>first</code> and <code>last</code> return a NULL value where it is the first or last row, with and without <code>ORDER BY</code>, and <code>list</code> (<code>array_agg</code>) keeps each NULL in its place: over the values NULL, 5, NULL in that order, <code>first</code> and <code>last</code> are NULL and <code>list</code> is <code>[NULL, 5, NULL]</code>; grouped and ordered, <code>list(v ORDER BY o)</code> is <code>[NULL, 7]</code> and <code>first</code> NULL where the first value is NULL. Over NULLs only they are NULL and <code>[NULL, NULL]</code>, and over no rows all three are NULL. The behaviour of 2.0.0 that duckdb-list-functions-nulls records for these functions, whose <code>list_contains</code> part duckdb-list-contains-null supersedes. With <code>DISTINCT</code> the kept values hold NULL once: over NULL, 5, NULL, 5, 7, <code>list(DISTINCT v)</code> holds NULL, 5 and 7 (<code>Measure.keptInputs</code>).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -8050,7 +8100,7 @@ Provenance
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3601">#3601</a>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/3601">#3601</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6583">#6583</a>
 </dd>
 </dl>
 </div>
@@ -8065,6 +8115,10 @@ Provenance
 <li><code>SELECT first(v), last(v), list(v), array_agg(v) FROM (VALUES (NULL::INT), (NULL)) t(v)</code> gives <code>NULL, NULL, [NULL, NULL], [NULL, NULL]</code></li>
 <li><code>SELECT first(v), last(v), list(v) FROM (SELECT 1::INT v WHERE false)</code> gives <code>NULL, NULL, NULL</code></li>
 <li><code>SELECT g, list(v ORDER BY o), first(v ORDER BY o), last(v ORDER BY o) FROM (VALUES (1,1,NULL::INT),(1,2,7),(2,1,8),(2,2,NULL)) t(g,o,v) GROUP BY g ORDER BY g</code> gives <code>(1, [NULL, 7], NULL, 7), (2, [8, NULL], 8, NULL)</code></li>
+</ul></li>
+<li>2027-01-01, probe, by Lean lane (#6583): DuckDB 2.0.1 (Python), macOS arm64.
+<ul>
+<li><code>SELECT list(DISTINCT v ORDER BY v NULLS FIRST), first(DISTINCT v ORDER BY v NULLS FIRST) FROM (VALUES (NULL::INT), (5), (NULL), (5), (7)) t(v)</code> gives <code>[NULL, 5, 7], NULL</code></li>
 </ul></li>
 </ul>
 </details>
@@ -8687,9 +8741,12 @@ Provenance
 <div class="lg-meta">
 <p><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">DuckDB 2.0.1</span> <span class="lg-tag">aggregates</span></p>
 </div>
-<p>Verdict: Among rows that tie on the measure’s sort keys (or without keys), <code>first</code> and <code>last</code> take a row that depends on the read order; at four threads it varies from run to run</p>
+<p>Verdict: Among rows that tie on the measure’s sort keys (or without keys), <code>first</code> and <code>last</code> take a row that depends on the read order; at four threads it varies from run to run; over a list or a struct the grouped result is the canonical value of the row’s class</p>
 <p><code>first(x ORDER BY k)</code> and <code>last(x ORDER BY k)</code> over rows that tie on <code>k</code>, and <code>first(x)</code> and <code>last(x)</code> without a sort, take a row of the tie that depends on the order DuckDB reads and merges the rows. At one thread over three tied rows <code>first</code> gave the first row read; <code>last(x ORDER BY k)</code> gave the first one too, and <code>last(x)</code> the last. Over 3,000,000 tied rows at four threads, five runs gave 368640 or 245760 for <code>first</code> and the ordered <code>last</code>, and 2703359 or 2580479 for <code>last</code> without a sort.</p>
 <p>Every one is a row of the tie, which the reference’s <code>tie_pick</code> (<code>ANY_ROW</code>) allows; DuckDB’s table states <code>FIRST_READ</code> (D78 split <code>first</code> and <code>last</code> into <code>agg.first</code>).</p>
+<p>Over scalars the result is the value of one row of the group, a NULL included, also with a <code>FILTER</code>, where it is a row the filter keeps: over 3,000,000 rows in four groups with a third of the values NULL, none of 320 results at one and four threads was a value no row of its group has. A <code>-0.0</code> or a negative NaN keeps its sign.</p>
+<p>Over a list or a struct that holds a double, grouped <code>first</code>, <code>last</code>, <code>any_value</code>, <code>arg_min</code> and <code>arg_max</code> give the canonical value of the row’s class, which no row need hold: <code>first</code> of <code>[-0.0]</code> is <code>[0.0]</code>, and <code>[-nan]</code> gives <code>[nan]</code>. So the result is a row’s value, another member of its class, or the class’s canonical value, and the profile’s <code>tie_pick</code> opens the class (<code>AggFn.TieOpen</code>; D78, ruling 655).</p>
+<p>Over a window <code>first</code>, <code>last</code>, <code>first_value</code> (also with <code>IGNORE NULLS</code>), <code>last_value</code>, <code>nth_value</code> and <code>lag</code> give a row’s value for lists and structs too, in each of six frames. sverify writes <code>first_value</code> and <code>last_value</code> there. <code>any_value</code>, <code>arg_min</code>, <code>arg_max</code> and <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a> over a window give the canonical value of a list or struct, so the profile opens the class over a frame too: SQL that runs as it was written may hold either form, and the model reads both as <code>first</code>.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -8706,7 +8763,7 @@ Provenance
 </dd>
 <dt>See</dt>
 <dd>
-issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2824">#2824</a>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/2824">#2824</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6583">#6583</a>, <a href="https://github.com/AlexanderNenninger/sverify/issues/6996">#6996</a>
 </dd>
 </dl>
 </div>
@@ -8719,6 +8776,18 @@ Provenance
 <ul>
 <li><code>SET threads=1; SELECT first(x ORDER BY k), last(x ORDER BY k), first(x), last(x) FROM (VALUES (1,'a'),(1,'b'),(1,'c')) t(k,x)</code> gives <code>('a', 'a', 'a', 'c')</code></li>
 <li><code>SET threads=4; CREATE TABLE big AS SELECT 1 AS k, i AS x FROM range(3000000) r(i); SELECT first(x ORDER BY k), last(x ORDER BY k), first(x), last(x) FROM big  -- five runs</code> gives <code>(368640, 368640, 368640, 2703359), (245760, 245760, 245760, 2703359), (368640, 368640, 368640, 2703359), (368640, 368640, 368640, 2580479), (245760, 245760, 245760, 2703359)</code></li>
+</ul></li>
+<li>2027-01-01, probe, by Lean lane (#6583): DuckDB 2.0.1 (Python), macOS arm64. The columns are the results without and with the <code>FILTER</code>, those of each that are no row’s value, and the NULL results.
+<ul>
+<li><code>SET threads=1; CREATE TABLE t AS SELECT i % 4 AS g, 1 AS k, CASE WHEN i % 3 = 0 THEN NULL ELSE i END AS x, i % 5 &lt; 2 AS c FROM range(3000000) r(i); WITH a AS (SELECT g, unnest([first(x), last(x), first(x ORDER BY k), last(x ORDER BY k)]) AS v FROM t GROUP BY g), f AS (SELECT g, unnest([first(x) FILTER (c), last(x) FILTER (c), first(x ORDER BY k) FILTER (c), last(x ORDER BY k) FILTER (c)]) AS v FROM t GROUP BY g) SELECT (SELECT count(*) FROM a), (SELECT count(*) FROM f), (SELECT count(*) FROM a WHERE NOT EXISTS (FROM t WHERE t.g = a.g AND t.x IS NOT DISTINCT FROM a.v)), (SELECT count(*) FROM f WHERE NOT EXISTS (FROM t WHERE c AND t.g = f.g AND t.x IS NOT DISTINCT FROM f.v)), (SELECT count(*) FROM (FROM a UNION ALL FROM f) WHERE v IS NULL)</code> gives <code>(16, 16, 0, 0, 14) in each of five runs</code></li>
+<li><code>SET threads=4; CREATE TABLE t AS SELECT i % 4 AS g, 1 AS k, CASE WHEN i % 3 = 0 THEN NULL ELSE i END AS x, i % 5 &lt; 2 AS c FROM range(3000000) r(i); WITH a AS (SELECT g, unnest([first(x), last(x), first(x ORDER BY k), last(x ORDER BY k)]) AS v FROM t GROUP BY g), f AS (SELECT g, unnest([first(x) FILTER (c), last(x) FILTER (c), first(x ORDER BY k) FILTER (c), last(x ORDER BY k) FILTER (c)]) AS v FROM t GROUP BY g) SELECT (SELECT count(*) FROM a), (SELECT count(*) FROM f), (SELECT count(*) FROM a WHERE NOT EXISTS (FROM t WHERE t.g = a.g AND t.x IS NOT DISTINCT FROM a.v)), (SELECT count(*) FROM f WHERE NOT EXISTS (FROM t WHERE c AND t.g = f.g AND t.x IS NOT DISTINCT FROM f.v)), (SELECT count(*) FROM (FROM a UNION ALL FROM f) WHERE v IS NULL)</code> gives <code>(16, 16, 0, 0, 14) in each of five runs</code></li>
+</ul></li>
+<li>2027-01-01, probe, by Lean lane (#6583): DuckDB 2.0.1 (Python), macOS arm64. Every input holds -0.0, so <code>false</code> is a value no row has: the canonical value of the class. The window forms gave the same over six frames (the partition, the default frame, <code>ROWS 2 PRECEDING</code>, 2 preceding to 2 following, unbounded both ways, <code>RANGE</code>), for doubles, floats, lists, structs and lists of lists, with -0.0, a negative NaN and both zeros.
+<ul>
+<li><code>CREATE TABLE t AS SELECT i, -0.0::DOUBLE AS d, -0.0::FLOAT AS f, [-0.0::DOUBLE] AS a, {'d': -0.0::DOUBLE} AS s FROM range(20000) r(i); SELECT signbit(first(a)[1]), signbit(last(a)[1]), signbit(first(a ORDER BY i)[1]), signbit(any_value(a)[1]), signbit(arg_min(a, i)[1]), signbit(first(d)), signbit(last(d)), signbit(first(f)), signbit(last(f)) FROM t</code> gives <code>(false, false, false, false, false, true, true, true, true) at one and four threads</code></li>
+<li><code>CREATE TABLE t AS SELECT i, -0.0::DOUBLE AS d, -0.0::FLOAT AS f, [-0.0::DOUBLE] AS a, {'d': -0.0::DOUBLE} AS s FROM range(20000) r(i); SELECT signbit(first(s).d), signbit(last(s).d), signbit(first(s ORDER BY i).d), signbit(first(a) FILTER (i &gt; 2)[1]) FROM t</code> gives <code>(false, false, false, false) at one and four threads</code></li>
+<li><code>CREATE TABLE t AS SELECT i, -0.0::DOUBLE AS d, -0.0::FLOAT AS f, [-0.0::DOUBLE] AS a, {'d': -0.0::DOUBLE} AS s FROM range(20000) r(i); SELECT DISTINCT signbit(first(a) OVER w[1]), signbit(last(a) OVER w[1]), signbit(first_value(a) OVER w[1]), signbit(first_value(a IGNORE NULLS) OVER w[1]), signbit(last_value(a) OVER w[1]) FROM t WINDOW w AS (ORDER BY i ROWS 2 PRECEDING)</code> gives <code>(true, true, true, true, true) at one and four threads</code></li>
+<li><code>CREATE TABLE t AS SELECT i, -0.0::DOUBLE AS d, -0.0::FLOAT AS f, [-0.0::DOUBLE] AS a, {'d': -0.0::DOUBLE} AS s FROM range(20000) r(i); SELECT DISTINCT signbit(any_value(a) OVER w[1]), signbit(arg_min(a, i) OVER w[1]), signbit(mode(a) OVER w[1]), signbit(mode(d) OVER w), signbit(mode(f) OVER w) FROM t WINDOW w AS (ORDER BY i ROWS 2 PRECEDING)</code> gives <code>(false, false, false, true, true) at one and four threads</code></li>
 </ul></li>
 </ul>
 </details>
@@ -8970,6 +9039,7 @@ Provenance
 <p>Verdict: ties are the engine’s without ORDER BY; with one, the first in that order</p>
 <p><code>MODE(x)</code> counts each non-NULL value and keeps, of the most frequent, the one whose first row came first (<code>first_row</code>). Without an <code>ORDER BY</code> that is the order in which threads read and merge the rows, so ties depend on parallelism: on 3,000,000 rows alternating 5 and 3, starting with 5, <code>MODE(x)</code> gave 3. With <code>MODE(x ORDER BY …)</code> the rows arrive sorted, and the first of the tied values in that order wins: <code>MODE(x ORDER BY x)</code> is the smallest, <code>ORDER BY x DESC</code> the largest. <code>mode() WITHIN GROUP (ORDER BY x)</code> is the same. NULLs are skipped; no values give NULL. <code>-0.0</code> and <code>0.0</code> count as one value.</p>
 <p>The docs are silent on the first-occurrence tie rule: a docs gap.</p>
+<p>The result is one of the group’s most frequent values, or NULL where the group has no value, also with a <code>FILTER</code>, where it is a value the filter keeps. Over doubles it keeps a row’s sign of zero and NaN; over a <code>FLOAT</code>, a list or a struct a grouped <code>MODE</code> gives the class’s canonical value, which no row need hold (<code>0.0</code> for rows of <code>-0.0</code>). The profile rests on this: the result is a row’s value, another member of its class, or the canonical one.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -9029,6 +9099,12 @@ Provenance
 <li>2026-11-29, probe, by #2824’s DuckDB 2.0.1 sweep (duckdb 2.0.1, Python 3.12, macOS arm64): DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 5 recorded queries (a multi-statement entry checked statement by statement).
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/facts_replay.py"><code>engines/duckdb/probes/facts_replay.py</code></a> each recorded SQL query of this fact, run again: python facts_replay.py duckdb-mode-ties</li>
+</ul></li>
+<li>2027-01-01, probe, by Lean lane (#6583): DuckDB 2.0.1 (Python), macOS arm64. In the first query every input holds -0.0, so <code>false</code> is the canonical value.
+<ul>
+<li><code>CREATE TABLE t AS SELECT i, -0.0::DOUBLE AS d, -0.0::FLOAT AS f, [-0.0::DOUBLE] AS a, {'d': -0.0::DOUBLE} AS s FROM range(20000) r(i); SELECT signbit(mode(d)), signbit(mode(d ORDER BY i)), signbit(mode(f)), signbit(mode(a)[1]), signbit(mode(a ORDER BY i)[1]), signbit(mode(s).d) FROM t</code> gives <code>(true, true, false, false, false, false) at one and four threads</code></li>
+<li><code>CREATE TABLE t AS SELECT i%4 AS g, CASE WHEN i%4=3 OR (i//4)%15&gt;=9 THEN NULL ELSE 1+(i//4)%15 END AS a, (i//4)%2 AS f FROM range(600000) r(i); SELECT g, mode(a), mode(a) FILTER (f=1) FROM t GROUP BY g</code> gives <code>nine values from 1 to 9 tie in the groups 0 to 2, and NULL is more frequent than each; group 3 holds only NULLs. Of 80 results in five runs at one and four threads, each in the groups 0 to 2 is one of the nine, and each in group 3 is NULL</code></li>
+<li><code>CREATE TABLE t AS SELECT i, (i*7919+3)%9 AS x FROM range(600000) r(i); SELECT mode(x ORDER BY i DESC), first(x ORDER BY i DESC) FROM t</code> gives <code>the two are equal at one and four threads, also for the orders x, x DESC, i and a hash of i, and over 900 and 90,000 rows</code></li>
 </ul></li>
 </ul>
 </details>
@@ -11163,6 +11239,7 @@ Provenance
 <p>Round 3 (engine tests): DuckDB’s tests pin lazy <code>CASE</code> (also an <code>AND</code> in a <code>WHEN</code>) and <code>COALESCE</code>, a failing constant left unfolded, and <code>NOT (false AND error('…'))</code> raising: an <code>AND</code> evaluated as a value runs every operand. No test covers a <code>WHEN</code> that raises at plan time.</p>
 <p>Round 4 (probes): the <code>CASE</code> simplification raises while planning, as round 2 read. <code>CASE WHEN x &gt; 0 THEN 1 WHEN 1 // 0 = 1 THEN 2 END</code> raises <code>Division by zero</code> over a table whose one row takes the first branch, over an empty table and under <code>EXPLAIN</code>; a constant <code>WHEN 'a'::INTEGER = 1</code> raises its conversion error the same way. A raising <code>ELSE</code> that no row reaches does not raise. This is DD-7, and it breaks the reference’s lazy <code>CASE</code>. <code>AND</code> and <code>OR</code> as values raise on <code>x = 0</code> (<code>(x &lt;&gt; 0) AND (10 // x &gt; 1)</code> over 0 and 5), except when statistics decide the guard: over a one-row table holding 0 the projection is folded to <code>false</code> and nothing raises. As a <code>WHERE</code> they do not raise, in either written order when the guard is a column compared with a constant (<code>x &lt;&gt; 0</code> is pushed into the scan and runs first), and in the written order otherwise: <code>WHERE (10 // x &gt; 1) AND (x * x &lt;&gt; 0)</code> raises. An <code>AND</code> in a <code>CASE</code> <code>WHEN</code> is lazy. An aggregate’s <code>FILTER (WHERE (x &lt;&gt; 0) AND (10 // x &gt; 1))</code> raises: the filter clause evaluates its conjunction as a value.</p>
 <p>A <code>CASE</code> in a subquery stays lazy when the engine moves or merges it: <code>SELECT CASE WHEN g THEN b0 * 2 + b0 ELSE 0 END FROM (SELECT g, CASE WHEN g THEN CAST(s AS INTEGER) ELSE NULL END AS b0 FROM t)</code> gives what the same query gives with the cast in the arm, and raises on no row that doesn’t take the arm. So the writer computes an operand that an arm repeats in such a column (F681). That holds with the optimizer on and off, without common subexpressions, without filter pushdown and under verification.</p>
+<p>Outside <code>CASE</code>, <code>COALESCE</code>, <code>AND</code> and <code>OR</code>, no operator skips an operand because the other one is NULL in the row: <code>k + g</code>, <code>k &lt; g</code>, <code>nullif(k, g)</code>, <code>k IN (g, 1)</code> and the other operators probed raise where <code>g</code> does, also in a filter and in the argument of a <code>SUM</code>. Beside a constant NULL the operand is skipped, on either side: <code>NULL + g</code>, <code>g * NULL</code>, <code>NULL &lt; g</code>, <code>nullif(NULL, g)</code> and <code>NULL IN (g, 1)</code> give NULL, while <code>greatest(NULL, g)</code> raises. So is the operand before a constant that decides: <code>g &gt; 0 AND FALSE</code> and <code>g &gt; 0 OR TRUE</code> give <code>false</code> and <code>true</code>. A column that nothing reads, or whose row a filter above drops, isn’t computed (duckdb-unread-raise-skipped). <code>AND</code> and <code>OR</code>, as sverify writes them, skip the operand after the one that decides.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -11270,6 +11347,10 @@ Provenance
 <li>2026-12-31, probe, by session for #6724, duckdb 2.0.1 Python package: 1,280 pairs, each with the operand in the arm and in the subquery, in five configurations: no difference. The cases: four tables, one empty and two without a row that takes the arm; four operands that raise; eight shapes, one of them raising in both forms by design; projection, aggregate, <code>GROUP BY</code>, three filters, and two conditions of which the second raises, in one filter and in two, with a first condition that is FALSE or NULL. Four queries as sverify writes them, with and without such a column, agree as well. One of them, a filter of two conditions, has the same text both ways. A NULL for the rows that don’t take the arm keeps the operand’s type, for each type the writer has. As a control, each operand raises where no <code>CASE</code> guards it.
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/probes/case_in_subquery.py"><code>engines/duckdb/probes/case_in_subquery.py</code></a></li>
+</ul></li>
+<li>2027-01-01, probe, by session for #6944, duckdb 2.0.1, on a GitHub runner: 45 queries as sverify writes them, each with a cast that raises beside an operand that decides the result, and each with a row where the cast is in range as a control.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/skipped_operands.py"><code>engines/spark/probes/skipped_operands.py</code></a></li>
 </ul></li>
 </ul>
 </details>

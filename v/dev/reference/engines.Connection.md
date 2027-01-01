@@ -22,7 +22,7 @@ engines.Connection(engine=None)
 
 
 `engine: Engine | None = None`  
-`"duckdb"` or `"polars"`. Default: the engine `SVERIFY_ENGINE` names, or else the only one installed.
+As [sverify.connect](connect.md#sverify.connect) takes it. Default: the engine `SVERIFY_ENGINE` names, or else the only one installed.
 
 
 ## Attributes

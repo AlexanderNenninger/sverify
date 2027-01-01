@@ -73,6 +73,7 @@
 - [types.Discharged](https://alexandernenninger.github.io/sverify/reference/types.Discharged.html)
 - [types.Counterexample](https://alexandernenninger.github.io/sverify/reference/types.Counterexample.html)
 - [types.ColumnFacts](https://alexandernenninger.github.io/sverify/reference/types.ColumnFacts.html)
+- [types.ConditionMeaning](https://alexandernenninger.github.io/sverify/reference/types.ConditionMeaning.html)
 - [types.Lenses](https://alexandernenninger.github.io/sverify/reference/types.Lenses.html)
 - [types.Within](https://alexandernenninger.github.io/sverify/reference/types.Within.html)
 - [types.Route](https://alexandernenninger.github.io/sverify/reference/types.Route.html)
@@ -215,6 +216,7 @@
 
 - [testing.assert_contract](https://alexandernenninger.github.io/sverify/reference/testing.assert_contract.html)
 - [testing.assert_engines_agree](https://alexandernenninger.github.io/sverify/reference/testing.assert_engines_agree.html)
+- [testing.assert_refresh](https://alexandernenninger.github.io/sverify/reference/testing.assert_refresh.html)
 - [testing.assert_store](https://alexandernenninger.github.io/sverify/reference/testing.assert_store.html)
 - [testing.cases](https://alexandernenninger.github.io/sverify/reference/testing.cases.html)
 - [testing.source](https://alexandernenninger.github.io/sverify/reference/testing.source.html)
@@ -297,6 +299,7 @@
 - [engines.plan.RANGE_GUARD](https://alexandernenninger.github.io/sverify/reference/engines.plan.RANGE_GUARD.html)
 - [engines.plan.DECIMAL_MOD_38](https://alexandernenninger.github.io/sverify/reference/engines.plan.DECIMAL_MOD_38.html)
 - [engines.plan.stop_message](https://alexandernenninger.github.io/sverify/reference/engines.plan.stop_message.html)
+- [engines.plan.per_install](https://alexandernenninger.github.io/sverify/reference/engines.plan.per_install.html)
 
 #### Errors
 > What sverify raises, and when (`sverify.errors`). Every exception is a `SverifyError` with a `code`; every warning a `SverifyWarning`.

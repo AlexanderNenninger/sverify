@@ -21,6 +21,7 @@ types.Postcondition(
     robust_on=(),
     allowed=False,
     without_assumed=False,
+    meaning=None,
     depends=None,
     approx=False,
     nullable=None,
@@ -81,6 +82,9 @@ Proved on every result the portable semantics allows, whichever values the plan'
 
 `without_assumed: bool = ``False`  
 Proved without the report's assumed issues (`Report.assumed`): it holds whatever happens there, as a key does beside a sum of doubles that may overflow. Read it only together with [proved](types.Postcondition.md#sverify.types.Postcondition.proved); the condition still needs the report's preconditions. The checker says so under an engine's own semantics alone (`semantics="duckdb"`), for a condition on the rows or a key. It may be False where nothing is assumed, so ask `not report.assumed or p.without_assumed`.
+
+`meaning: ConditionMeaning | None = None`  
+The verdict on this condition under the engine's own profile, where the report has one (`Report.meaning`). None without one, and for a condition on the table other than [unique](unique.md#sverify.unique).
 
 `depends: tuple[str, …] | None = None`  
 The components of an observation the condition's value depends on, as the checker computes them from the columns it reads (`Expr.depends`, `core/Sverify/Core/Robust.lean`): an observation that coarsens none of them keeps the condition TRUE (`Expr.robust_of_depends`). None where the checker does not know them.

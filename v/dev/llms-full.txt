@@ -47,7 +47,9 @@ Args:
         run it unverified, each with an `UnverifiedRunWarning`
         (`refresh(unverified=True)`).
     check_requires: Whether to check preconditions on the data of bound
-        inputs at call time. Default True. False with an
+        inputs at call time, and that their dates, timestamps and
+        `HUGEINT`s lie in the range the proof takes from the type.
+        Default True. False with an
         `on_violation` other than `"error"` raises `ValueError`: that
         setting acts on those checks.
     check_engine: Where checks on data run, each condition's plan as
@@ -930,10 +932,13 @@ Returns:
     One SQL query, reading the plan's tables by the names it was
     verified with. It keeps the checks written into the query, such
     as integers at their declared width. It leaves to you the
-    preconditions, for which it writes no comment, and the margin
-    checks, each with a comment at its start: a `HAVING` on a `SUM`
-    or `AVG` of doubles keeps the proved rows only where no group
-    lies within its bound of the threshold (`docs/float-bounds.md`).
+    preconditions, for which it writes no comment, and two kinds of
+    check, each with a comment at its start. One is the margin check:
+    a `HAVING` on a `SUM` or `AVG` of doubles keeps the proved rows only
+    where no group lies within its bound of the threshold
+    (`docs/float-bounds.md`). The other is the check of each assumption
+    in `assumed`: the query raises where the engine computes a value that
+    breaks one, and an engine may skip a value that the result doesn't need.
 
 Raises:
     ValueError: The report has no plan (it was not made by
@@ -1221,7 +1226,7 @@ on one input column. `Report.needs` lists those the proof needs
 rule out one runtime error, and `Postcondition.needs` those under
 which an unproved postcondition is proved.
 
-Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, without_assumed: 'bool' = False, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, _open_measure: 'str | None' = None, detail: 'str | None' = None, hash_of: 'tuple[str, ...] | None' = None, _profile_open: 'tuple[str, ...]' = (), _profile_why: 'str | None' = None, _raises: 'tuple[str, ...]' = (), ties: 'bool' = False) -> None
+Postcondition(label: 'str', proved: 'bool', value: 'str', counterexample: 'Counterexample | None' = None, checked: 'bool' = False, needs: 'tuple[Needed, ...]' = (), ignores: 'tuple[str, ...]' = (), reads: 'tuple[str, ...] | None' = None, robust: 'bool' = False, _checker_ignores: 'tuple[str, ...] | None' = None, robust_on: 'tuple[str, ...]' = (), allowed: 'bool' = False, without_assumed: 'bool' = False, meaning: 'ConditionMeaning | None' = None, depends: 'tuple[str, ...] | None' = None, approx: 'bool' = False, nullable: 'tuple[str, ...] | None' = None, condition: 'Any' = None, _inferred_used: 'bool' = False, _open_measure: 'str | None' = None, detail: 'str | None' = None, hash_of: 'tuple[str, ...] | None' = None, _profile_open: 'tuple[str, ...]' = (), _profile_why: 'str | None' = None, _raises: 'tuple[str, ...]' = (), ties: 'bool' = False) -> None
 
 One postcondition in a `Report`, and what became of its proof.
 Frozen: a transform's cached report serves every call (#4502 Z2).
@@ -1240,6 +1245,11 @@ ColumnFacts(nullable: 'bool', lower: 'Any' = None, upper: 'Any' = None, _text: '
 
 What the checker proved about one output column (`Report.facts`), as
 data. `str()` gives it in words: "an integer ≥ 1".
+
+ConditionMeaning(proved: 'bool', tainted_by: 'tuple[str, ...]' = (), without_assumed: 'bool' = False) -> None
+
+The verdict on one postcondition under an engine's own profile
+(`Postcondition.meaning`).
 
 Lenses(rows: 'Rows' = 'multiset', floats: 'Floats' = 'exact', zeros: 'Exactness' = 'exact', timestamps: 'Precision' = 'ns', strings: 'Strings' = 'exact', decimals: 'Decimals' = 'exact', errors: 'Errors' = 'exact', elements: 'Elements' = 'sequence', bound: 'Within | None' = None) -> None
 
@@ -1584,7 +1594,7 @@ Raises:
 to_sql(self, dialect: 'Any' = None) -> 'str'
 
 The node's stage as SQL, in `dialect`: what `refresh` runs for a
-full recompute, with every run-time check, and the meaning the
+full recompute, with the checks inside the query, and the meaning the
 proof gives it. Windows of a `deterministic` report need no
 row-order tiebreak (`Report.to_sql`).
 
@@ -1592,9 +1602,9 @@ The SQL reads the sources and stored nodes upstream by their names
 (`internal_plan`). A node whose contract is not proved is refused, as
 `refresh` refuses it; a node without a contract (a source, or a
 plain function's result) has no proof to check. The SQL starts with a
-comment for each threshold on a sum of doubles that a refresh checks
-on the data, whichever step of the stage has it, as in
-`Report.to_sql`.
+comment for each threshold on a sum of doubles and each assumption
+(`Report.assumed`) that a refresh checks on the data, whichever step of
+the stage has it, as in `Report.to_sql`.
 
 Args:
     dialect: `"duckdb"`, `"snowflake"` or `"spark"`, or a `Dialect`
@@ -3075,8 +3085,9 @@ connect(engine: 'Engine | None' = None) -> 'Connection'
 A new, empty connection whose plans run on `engine`.
 
 Args:
-    engine: `"duckdb"` or `"polars"` (see
-        `sverify.engines.ENGINES`). Default: the engine
+    engine: `"duckdb"`, `"polars"`, or an installed engine from outside
+        sverify whose runner is local (`sverify.engines.ENGINES` lists
+        them). Default: the engine
         `SVERIFY_ENGINE` names, or else the only one installed.
 
 Returns:
@@ -3198,7 +3209,7 @@ Named Arrow tables, and the engine that runs plans over them.
   another.
 
 Args:
-    engine: `"duckdb"` or `"polars"`. Default: the engine
+    engine: As `sverify.connect` takes it. Default: the engine
         `SVERIFY_ENGINE` names, or else the only one installed.
 
 Attributes:
@@ -3752,6 +3763,42 @@ Examples:
     assert_engines_agree(orders.pipe(doubled), {"orders": [(1, 30), (2, 7)]})
     ```
 
+assert_refresh(engine: 'Any') -> 'None'
+
+Assert that refreshes on a plugin's engine give the rows of a full recompute.
+
+An incremental pipeline trusts its engine's store to add each change to the
+state it keeps (`sverify.engines.Store.merge`). This refreshes small
+pipelines on the engine, among them joins, totals per group and a `DISTINCT`,
+through one change after another: rows added and deleted, one of two equal
+rows deleted, an old row updated, and a table emptied and filled again, with
+NULL, NaN and -0.0 among the values. Once, it opens the pipeline again on its
+stored rows, as a restarted job does. After each change it compares the
+pipeline's rows with its plan run from scratch on the same engine.
+
+It tests the store alone, without a proof or a route, so the plugin needs no
+manifest. Both sides run on one engine: a pass says nothing about the runner,
+which `assert_engines_agree` tests.
+
+Args:
+    engine: The engine, as `Node.refresh` takes it: its name, or a session
+        of it, such as a `SparkSession`. Its plugin is installed, or registered
+        for a block with `sverify.engines.installed`.
+
+Raises:
+    AssertionError: A refresh fails or gives other rows. The message names
+        each such pipeline, the first change that went wrong, and the rows
+        that the refresh lacks or has too many.
+    sverify.errors.EngineMissingError: No installed package registers the engine.
+    ValueError: The engine's plugin has no store.
+
+Examples:
+    ```python
+    from sverify.testing import assert_refresh
+
+    assert_refresh("duckdb")
+    ```
+
 assert_store(store: 'type[Store[Any]]') -> 'None'
 
 Assert that a plugin's store groups, matches and reads rows as sverify's
@@ -3763,8 +3810,8 @@ structs compare by element. This runs the store's operations on small tables
 of such rows: the nine a store must implement beside `merge`, `with_keys`,
 `without_keys`, and `read` where the store has one, on Parquet files with
 deleted rows, renamed columns and partition values. `content_digest` and
-`filter_rows` are checked where they give an answer. It doesn't run `merge`,
-which a refresh on the engine tests.
+`filter_rows` are checked where they give an answer. It doesn't run `merge`:
+`assert_refresh` does.
 
 Args:
     store: The class a plugin names (`sverify.engines.EnginePlugin.store`).
@@ -4309,13 +4356,13 @@ under the entry-point group `sverify.engines`, and
 `docs/build-an-engine-plugin.md` builds one. A record needs only
 `engine`, but sverify skips one without `built_for`.
 
-An engine has one plugin. An installed package's plugin replaces a
-built-in plugin of the same engine whole, so it names every part, its
-dialect too. Where two installed packages register one engine, or its
-plugin does not load, sverify warns (`EnginePluginWarning`) when it
-reads its plugins, and any use of the engine's name raises
-`PluginConflictError`. The portable semantics and the other engines keep
-working.
+An engine has one plugin. An installed package's plugin replaces the one
+in sverify's own metadata, Substrait's, whole. DuckDB, Polars, Spark and
+Snowflake come from packages like any other. Where two installed packages
+register one engine, or its plugin does not load, sverify warns
+(`EnginePluginWarning`) when it reads its plugins, and any use of the
+engine's name raises `PluginConflictError`. The portable semantics and the
+other engines keep working.
 
 Profile(checker: 'str | Path | None' = None, manifest: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), version_range: 'tuple[str, str] | None' = None, translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, refuse_plan: 'Callable[[Any], None] | None' = None) -> None
 
@@ -4403,7 +4450,7 @@ names its record states, and one sverify does not know raises
 (#5002). A use by name checks (`plugins()[e]`, `.get`);
 iterating the mapping does not, so a lookup by name comes before a
 record is trusted. The mapping is read-only. An installed
-package's record replaces a built-in one of the same engine. An engine
+package's record replaces the one in sverify's metadata, Substrait's. An engine
 two installed records claim, or whose record does not load, warns here
 and raises `sverify.errors.PluginConflictError` wherever its name is
 used: neither record is registered (ruling 403, amendment B). So does a
@@ -4416,8 +4463,8 @@ installed package's entry points register them: a notebook trying a
 plugin, or a plugin's own tests.
 
 Inside the block the records count as installed: they are checked and
-may conflict as an installed package's are, a record replaces a
-built-in engine of its name, and the engine lists are refreshed, so
+may conflict as an installed package's are, so a record can't stand in
+for DuckDB where `sverify-duckdb` is installed. The engine lists are refreshed, so
 `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
 engine while the block runs.
 
@@ -4669,6 +4716,23 @@ stop_message(kind: 'str', operation: 'str') -> 'str'
 
 What a run says that stops on the check `kind` of `operation`, at a limit of its engine: the
 kind, then what the run needs of the data. An error's kind is read up to the first colon.
+
+per_install(maxsize: 'int') -> 'Callable[[Callable[P, R]], _PerInstall[P, R]]'
+
+`functools.lru_cache(maxsize)` for a function that reads an engine's record, its
+SQL front-end, or one of the checker's tables: it is asked again once an engine, a
+manifest or the checker has changed (`installed_at`). A plain cache there keeps an answer
+of an engine that is gone, and a lifted plan kept that way was called proved.
+
+Don't call the function while the engine's own module loads: it looks up the installed
+engines, which loads that module again. It is for functions, not for methods: `self`
+isn't bound, and the call raises `TypeError`.
+
+Args:
+    maxsize: How many calls to keep, as `functools.lru_cache` takes it.
+
+Returns:
+    A decorator. The function it gives has `cache_clear`.
 
 
 ## Errors

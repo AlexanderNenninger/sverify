@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -632,6 +632,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.ColumnFacts.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.ColumnFacts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.ConditionMeaning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ConditionMeaning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1302,6 +1308,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_refresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_refresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.assert_store</span></a>
   </div>
@@ -1704,6 +1716,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">engines.plan.stop_message</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.per_install.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.per_install</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1967,7 +1985,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L898-L3768" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/report.py#L934-L3839" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-name">Report</span>(</span>
@@ -2075,7 +2093,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">deterministic</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
 <dd>
-<p>True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined (up to the class: two runs may give <code>-0.0</code> for <code>0.0</code>, or another NaN). False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
+<p>True when every result the portable semantics allows is one up to row order and up to the member of each class of doubles (<code>-0.0</code> and <code>0.0</code>; every NaN; D31, D48): <code>check_class_determined_sound</code>. A <code>DISTINCT</code> or a group key over doubles, <code>MIN</code>, <code>MAX</code>, <code>MODE</code> and <code>QUANTILE_DISC</code> only pick a member of a class, which leaves the result determined (up to the class: two runs may give <code>-0.0</code> for <code>0.0</code>, or another NaN). False when rows may tie in the ORDER BY of a window or of an ordered aggregate (<code>first</code>, <code>last</code>, <code>group_concat</code>; without an <code>order_by</code> every row ties), when a <code>LIMIT</code> takes rows that tie in its <code>ORDER BY</code> or has none, when an expression reads a picked double and can tell the members apart (<code>atan2</code>), when the portable semantics leaves a value open (the median of doubles), or where the checker has not proved an aggregate a function of its values. The engine then picks, and a rerun may pick another. The proved postconditions hold for every choice. A rerun that must reproduce the result (<code>run(reproducible=sv.equivalent())</code>, a refresh, a sink’s <code>reproducible=</code>) refuses such a plan and names each place; one whose observation reads the members of a class (exact doubles and zeros) also refuses each class pick (D48).</p>
 <p>The flag speaks of the portable semantics, also for a report under an engine’s own (<code>semantics="duckdb"</code>), whose <code>meaning.open</code> lists what that engine leaves open. There a sum, a mean or a statistic of doubles is one value. An engine rounds it by its own order of additions, which this flag leaves out: two runs may differ in the double, and in a rank, a kept row or a group decided from it. A rerun that must reproduce the result refuses such a plan unless its observation allows the difference in the double.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_exact</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">bool</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default"><span class="va">True</span></span></code></dt>
@@ -2300,7 +2318,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">black_boxes</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, tuple[Law, …]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The black boxes the transformation calls, in the order of first call, each with the laws its row declares, as <code>sverify.black_box.Law</code> tuples (<code>("non_null",)</code>, <code>("at_least", 0)</code>), from the checker (#1484). The proofs trust a black box for these laws, its signature and its strictness, and <code>test_black_box.py</code> tests them (D16); no run checks them on the data. The verdict does not read this field.</p>
+<p>The black boxes the transformation and its conditions call, in the order of first call, each with the laws its row declares, as <code>sverify.black_box.Law</code> tuples (<code>("non_null",)</code>, <code>("at_least", 0)</code>), from the checker (#1484). The proofs trust a black box for these laws, its signature and its strictness, and <code>test_black_box.py</code> tests them (D16); no run checks them on the data. The verdict does not read this field.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">_margin_flags</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">dict[str, int]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>

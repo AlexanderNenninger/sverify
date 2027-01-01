@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -312,13 +312,13 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>What a pipeline uses in sverify 1.0 keeps working on every 1.x release. A Python name or command-line form that is to go is deprecated first, at least two minor releases and six months before it goes. Sverify makes a pipeline three promises:</p>
+<p>What a pipeline uses in sverify 1.0 keeps working on every 1.x release. A Python name or command-line form that is to be removed is deprecated first, at least two minor releases and six months before its removal. Sverify makes a pipeline three promises:</p>
 <ul>
 <li>The formats a running pipeline reads don’t break.</li>
 <li>A contract proved in 1.x stays proved.</li>
-<li>A name or form of the Python API or a command line goes only after a deprecation, which warns and comes with a migration note (<a href="#deprecations">Deprecations</a>).</li>
+<li>A name or form of the Python API or a command line is removed only after a deprecation, which warns and comes with a migration note (<a href="#deprecations">Deprecations</a>).</li>
 </ul>
-<p>Each rule names the test that holds sverify to it.</p>
+<p>Each rule names the test that checks it.</p>
 <section id="the-formats" class="level1">
 <h1>The formats</h1>
 <p>Jobs and tools read these formats that sverify writes:</p>
@@ -326,7 +326,7 @@ main section.level2 {
 <thead>
 <tr class="header">
 <th>Format</th>
-<th>Where it lives</th>
+<th>Where it is stored</th>
 <th>Version</th>
 <th>Schema</th>
 </tr>
@@ -482,11 +482,11 @@ main section.level2 {
 <li>the checker’s engine list (<code>EngineEntry</code>, <code>builtinEntries</code>, <a href="../design/engine-profiles.html#engine-profiles-from-outside">engine profiles from outside</a>).</li>
 </ul>
 <p>The proposer extension point, <code>sverify.proposers</code>, is documented and outside the promise as well (<a href="https://github.com/AlexanderNenninger/sverify/issues/2245">#2245</a>, ruling 428): the entry-point group <code>sverify.proposers</code>, <code>Proposer</code>, <code>Obligation</code>, <code>Proposal</code>, <code>Confirmation</code>, <code>Script</code> and <code>Step</code>, the checker’s <code>--confirm</code>, and the record of proposals on a report: <code>Report.rewrites.proposals</code> and the report JSON’s <code>rewrites.proposals</code>.</p>
-<p>A plugin states the <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> it was built for (<a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">EnginePlugin.built_for</a>), and sverify loads it where that lies between <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>; an engine package also pins the sverify version it was built for. What <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> versions, <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a>, <a href="../reference/engines.Runner.html#sverify.engines.Runner" class="gdls-link gdls-code">Runner</a>, <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">Store</a>, their parts and <code>WeightedSQL</code>, gets one minor release of notice: a member that is to go or to change incompatibly is deprecated in one minor release, and the next one changes it, bumps <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> and raises <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> past the revisions that relied on it. The release that deprecates it supports both forms. A new optional member needs neither notice nor a bump; a new member every plugin must provide is an incompatible change. The toolkits beside it (<code>sverify.engines.plan</code>, <code>sverify.engines.parts</code>, <code>sverify.sql_lift</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>’s methods) stay outside the promise. Custom sources and sinks are the stable extension points.</p>
-<p><a href="../reference/testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">sverify.testing.assert_store</a> keeps its name and its parameter through 1.x, but what it checks follows <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">Store</a>: a release that checks another operation or another row can fail a store that passed before.</p>
+<p>A plugin states the <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> it was built for (<a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">EnginePlugin.built_for</a>), and sverify loads it where that lies between <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> and <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a>; an engine package also pins the sverify version it was built for. What <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> versions, <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a>, <a href="../reference/engines.Runner.html#sverify.engines.Runner" class="gdls-link gdls-code">Runner</a>, <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">Store</a>, their parts and <code>WeightedSQL</code>, gets one minor release of notice: a member that is to be removed or to change incompatibly is deprecated in one minor release, and the next one changes it, bumps <a href="../reference/engines.PLUGIN_API.html#sverify.engines.PLUGIN_API" class="gdls-link gdls-code">PLUGIN_API</a> and raises <a href="../reference/engines.PLUGIN_API_OLDEST.html#sverify.engines.PLUGIN_API_OLDEST" class="gdls-link gdls-code">PLUGIN_API_OLDEST</a> past the revisions that relied on it. The release that deprecates it supports both forms. A new optional member needs neither notice nor a bump; a new member every plugin must provide is an incompatible change. The toolkits beside it (<code>sverify.engines.plan</code>, <code>sverify.engines.parts</code>, <code>sverify.sql_lift</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>’s methods) stay outside the promise. Custom sources and sinks are the stable extension points.</p>
+<p><a href="../reference/testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">sverify.testing.assert_store</a> and <a href="../reference/testing.assert_refresh.html#sverify.testing.assert_refresh" class="gdls-link gdls-code">sverify.testing.assert_refresh</a> keep their names and their parameters through 1.x, but what they check follows <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">Store</a>: a release that checks another operation, pipeline or row can fail a store that passed before.</p>
 <p>The checker, <code>substrait-check</code>, ships in the wheel as part of the package. Its flags and its JSON protocol belong to one release of sverify. For a binary of another release, the whole promise is <a href="../reference/errors.CheckerVersionError.html#sverify.errors.CheckerVersionError" class="gdls-link gdls-code">CheckerVersionError</a>.</p>
 <p>The engines in the promise are those <a href="#engines">Engines</a> lists.</p>
-<p><a href="#deprecations">Deprecations</a> says how a public name goes.</p>
+<p><a href="#deprecations">Deprecations</a> says how a public name is removed.</p>
 <p>The 1.x promise covers sverify-dbt’s command line, exit codes and JSON, which are sverify’s own (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/dbt/README.md">the package’s README</a>). Sverify-dbt reads dbt-duckdb projects, and the other adapters are outside the 1.x promise. Its Python names are documented and outside the promise.</p>
 </section>
 <section id="deprecations" class="level1">
@@ -512,7 +512,7 @@ main section.level2 {
 </section>
 <section id="removing-a-deprecated-form" class="level2">
 <h2 class="anchored" data-anchor-id="removing-a-deprecated-form">Removing a deprecated form</h2>
-<p>A deprecated form keeps working for at least two minor releases and six months. The earliest release that may remove it is the second minor release after the one that deprecated it, and only if it comes at least six months after that release: a form deprecated in 1.3 may go in 1.5. The warning names that release. The release that removes it does so loudly:</p>
+<p>A deprecated form keeps working for at least two minor releases and six months. The earliest release that may remove it is the second minor release after the one that deprecated it, and only if it comes at least six months after that release: a form deprecated in 1.3 may be removed in 1.5. The warning names that release. In the release that removes it:</p>
 <ul>
 <li>a call or command that uses the old form raises, and the error names the replacement;</li>
 <li>a test uses the old form and asserts that it raises;</li>
@@ -544,7 +544,7 @@ main section.level2 {
 <td><code>"duckdb"</code></td>
 <td>for plans proved never to raise</td>
 <td>yes</td>
-<td><code>sverify[duckdb]</code>; its SQL, <a href="../reference/io.Stored.html#sverify.io.Stored.sverify" class="gdls-link gdls-code">sverify</a></td>
+<td><code>sverify[duckdb]</code></td>
 </tr>
 <tr class="even">
 <td>Polars 2.2, streaming</td>
@@ -662,7 +662,7 @@ main section.level2 {
 <tbody>
 <tr class="odd">
 <td>The sink’s contract record</td>
-<td>The tables that carry it are read by delta-rs, pyiceberg and DuckDB’s <code>delta</code> and <code>iceberg</code> extensions, after the sink’s merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite (<a href="https://github.com/AlexanderNenninger/sverify/issues/861">#861</a>). The record’s JSON has only <code>sink-contract.schema.json</code>: sverify’s own schema is the oracle. Spark’s readers are left out (<a href="https://github.com/AlexanderNenninger/sverify/issues/2140">#2140</a>).</td>
+<td>The tables that contain it are read by delta-rs, pyiceberg and DuckDB’s <code>delta</code> and <code>iceberg</code> extensions, after the sink’s merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite (<a href="https://github.com/AlexanderNenninger/sverify/issues/861">#861</a>). The record’s JSON has only <code>sink-contract.schema.json</code>: sverify’s own schema is the oracle. Spark’s readers are left out (<a href="https://github.com/AlexanderNenninger/sverify/issues/2140">#2140</a>).</td>
 <td><code>tests/test_io_sink_readers.py</code>, <code>tests/test_delta_dat.py</code>, <code>tests/test_formats.py</code></td>
 </tr>
 <tr class="even">
@@ -740,7 +740,7 @@ main section.level2 {
 </section>
 <section id="status" class="level1">
 <h1>Status</h1>
-<p>Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn’t depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that goes is gone in that release, with no alias. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md">The changelog</a> lists each move and what replaces it (<a href="https://github.com/AlexanderNenninger/sverify/issues/1288">#1288</a>). Until 1.0 a name may go without notice. <a href="#deprecations">Deprecations</a> applies from 1.0 on. Sverify describes each engine as observed at pinned versions, without certifying or ranking it. It isn’t affiliated with any engine’s project or vendor.</p>
+<p>Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn’t depend on it yet, as the API will change (sometimes drastically) between minor releases. A name that is removed has no alias in that release. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md">The changelog</a> lists each move and what replaces it (<a href="https://github.com/AlexanderNenninger/sverify/issues/1288">#1288</a>). Until 1.0 a name may be removed without notice. <a href="#deprecations">Deprecations</a> applies from 1.0 on. Sverify describes each engine as observed at pinned versions, without certifying or ranking it. It isn’t affiliated with any engine’s project or vendor.</p>
 
 
 </section>

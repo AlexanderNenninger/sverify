@@ -109,7 +109,7 @@ try:
     per_line.run(gcon, "duckdb", route="auto")
 except EngineSettingsError as e:
     print(e)
-# duckdb's integer_division is True, and the facts of semantics="duckdb" hold under False (the facts in engines/duckdb/facts that name integer_division): ...
+# duckdb's integer_division is True, and the facts of semantics="duckdb" hold under False (engines/duckdb/facts that name integer_division): ...
 lines.get_backend().raw_sql("SET GLOBAL integer_division = false")
 ```
 

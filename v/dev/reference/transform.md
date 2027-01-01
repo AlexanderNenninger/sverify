@@ -40,7 +40,7 @@ Postconditions on the result, in the same forms (but not [references](references
 What happens when a postcondition, or a precondition on another contracted transformation's result, is not proved: `"error"` (the default) raises; `"check"` checks a postcondition on the output data instead (bound inputs, or a node at every refresh) and a precondition on a bound input's data; `"warn"` emits a warning and returns the result, and a node's refreshes run it unverified, each with an [UnverifiedRunWarning](errors.UnverifiedRunWarning.md#sverify.errors.UnverifiedRunWarning) (`refresh(unverified=True)`).
 
 `check_requires: bool = ``True`  
-Whether to check preconditions on the data of bound inputs at call time. Default True. False with an [on_violation](ContractedTransform.md#sverify.ContractedTransform.on_violation) other than `"error"` raises `ValueError`: that setting acts on those checks.
+Whether to check preconditions on the data of bound inputs at call time, and that their dates, timestamps and `HUGEINT`s lie in the range the proof takes from the type. Default True. False with an [on_violation](ContractedTransform.md#sverify.ContractedTransform.on_violation) other than `"error"` raises `ValueError`: that setting acts on those checks.
 
 `check_engine: Engine | None = None`  
 Where checks on data run, each condition's plan as Lean wrote it: `"duckdb"`, `"polars"` or `"spark"`, or None (the default) for the engine of the inputs' [sverify.connect()](connect.md#sverify.connect) connection. A table of another Ibis backend is checked by Ibis there. `refresh(engine=)` says where a node's plan runs.

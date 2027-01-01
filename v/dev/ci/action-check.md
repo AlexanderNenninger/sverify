@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-`distribution/github-action/` is a composite GitHub Action. It installs sverify, runs `sverify check --format sarif` on the targets, and uploads the findings to code scanning, so they mark the pull request's lines. The job exits with the worst code of the targets'.
+`distribution/github-action/` is a composite GitHub Action. It installs sverify, runs `sverify check --format sarif` on the targets, and uploads the findings to code scanning, so they mark the pull request's lines. The job exits with the worst of the targets' codes.
 
 
 # A minimal workflow
@@ -92,7 +92,7 @@ The exit codes are those of `sverify check`, from 0 for proved to 8 for an error
 
 # What it produces
 
-A SARIF 2.1.0 log in one run, since code scanning takes one run per category. It has one rule per finding code, with the text `sverify explain` gives, and a result per finding on the line of the transform. A transform's first [needs](../reference/Report.needs.md#sverify.Report.needs) result carries a fix: the edits `sverify check --fix` makes to its `requires=` ([the formats](../examples/how-to-command-line.md#in-github-actions)).
+The action writes a SARIF 2.1.0 log in one run, since code scanning takes one run per category. It has one rule per finding code, with the text `sverify explain` gives, and a result per finding on the line of the transform. A transform's first [needs](../reference/Report.needs.md#sverify.Report.needs) result contains a fix: the edits `sverify check --fix` makes to its `requires=` ([the formats](../examples/how-to-command-line.md#in-github-actions)).
 
 In a public repository, code scanning shows the results on the pull request's lines. A private repository needs GitHub Code Security for it, and `actions: read` as well ([the template's check workflow](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/pipelines/.github/workflows/check.yml) says so). Without code scanning, set `upload: "false"` and run `sverify check --format github` in a step of your own: it prints one annotation per finding, which GitHub shows on the line in any repository.
 
@@ -101,7 +101,7 @@ For a dbt project, the findings join the SARIF with their paths from the reposit
 
 # Versions and pinning
 
-The action lives in the sverify repository, so each release tag holds the action as released with that version: the tag `v<version>` holds the action of sverify `<version>`. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
+The action is in the sverify repository, so each release tag holds the action as released with that version: the tag `v<version>` holds the action of sverify `<version>`. The repository has the fixed tags of [its releases](https://github.com/AlexanderNenninger/sverify/tags) and no moving tag such as `v0` or `v0.10`. A workflow that pins a release tag gets the same action each run. A full commit SHA pins it as tightly as GitHub allows. The action pins its own steps, `actions/setup-python` and `github/codeql-action/upload-sarif`, to commit SHAs.
 
 The [version](../reference/types.Reading.md#sverify.types.Reading.version) input names the sverify and sverify-dbt to install. Its default at a release tag is that release, so a workflow pinned to `v<version>` runs one fixed pair, and the action's scripts read the formats that release wrote. `version: latest` installs the newest release instead, and a version number installs that one. On a branch such as [main](../reference/cli.main.md#sverify.cli.main), which names no release, the default is the latest release. The release script writes the default into `action.yml` on the release branch. A tag cannot change once it is released: `@v0.11.0` and earlier install the latest unless `version:` is set, so set it to freeze their pair. The action needs sverify 0.10.0 or later and sverify-dbt at the same version for a dbt project. It checks the installed version first, fails once and names the minimum. A project on sverify below 0.10.0 uses the action at that release's own tag.
 installs something else in place of sverify (a wheel or a checkout, for testing a build) and leaves [version](../reference/types.Reading.md#sverify.types.Reading.version) and `extras` unused.

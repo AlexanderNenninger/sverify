@@ -85,7 +85,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -585,6 +585,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/types.ColumnFacts.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.ColumnFacts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.ConditionMeaning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ConditionMeaning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1255,6 +1261,12 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_refresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_refresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.assert_store</span></a>
   </div>
@@ -1655,6 +1667,12 @@ ul.task-list li input[type="checkbox"] {
   <div class="sidebar-item-container"> 
   <a href="../reference/engines.plan.stop_message.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">engines.plan.stop_message</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.per_install.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.per_install</span></a>
   </div>
 </li>
       </ul>
@@ -2170,6 +2188,10 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>What the checker proved about one output column (<code>Report.facts</code>), as</p>
 </dd>
+<dt><a href="../reference/types.ConditionMeaning.html#sverify.types.ConditionMeaning" class="doc-class doc-label doc-label-dataclass">types.ConditionMeaning</a></dt>
+<dd>
+<p>The verdict on one postcondition under an engine’s own profile</p>
+</dd>
 <dt><a href="../reference/types.Lenses.html#sverify.types.Lenses" class="doc-class doc-label doc-label-dataclass">types.Lenses</a></dt>
 <dd>
 <p>What a consumer of a result observes (<code>equivalent</code>), as a product of</p>
@@ -2638,6 +2660,10 @@ ul.task-list li input[type="checkbox"] {
 <dd>
 <p>Assert that every engine gives the same rows for a node on <code>data</code>.</p>
 </dd>
+<dt><a href="../reference/testing.assert_refresh.html#sverify.testing.assert_refresh" class="doc-function doc-label doc-label-function">testing.assert_refresh()</a></dt>
+<dd>
+<p>Assert that refreshes on a plugin’s engine give the rows of a full recompute.</p>
+</dd>
 <dt><a href="../reference/testing.assert_store.html#sverify.testing.assert_store" class="doc-function doc-label doc-label-function">testing.assert_store()</a></dt>
 <dd>
 <p>Assert that a plugin’s store groups, matches and reads rows as sverify’s</p>
@@ -2917,6 +2943,10 @@ ul.task-list li input[type="checkbox"] {
 <dt><a href="../reference/engines.plan.stop_message.html#sverify.engines.plan.stop_message" class="doc-function doc-label doc-label-function">engines.plan.stop_message()</a></dt>
 <dd>
 <p>What a run says that stops on the check <code>kind</code> of <code>operation</code>, at a limit of its engine: the</p>
+</dd>
+<dt><a href="../reference/engines.plan.per_install.html#sverify.engines.plan.per_install" class="doc-function doc-label doc-label-function">engines.plan.per_install()</a></dt>
+<dd>
+<p><code>functools.lru_cache(maxsize)</code> for a function that reads an engine’s record, its</p>
 </dd>
 </dl>
 </section>

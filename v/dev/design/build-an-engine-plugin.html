@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -420,7 +420,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>In this tutorial you build <code>sverify-toysql</code>, a package that gives sverify a new engine. The engine reads its own SQL dialect, Toy SQL, and runs plans on DuckDB behind a token. Once you install the package, <code>sverify.sql(query, dialect="toysql")</code> reads Toy SQL into a plan, the checker verifies it, and <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> runs it on the engine.</p>
+<p>In this tutorial you build <code>sverify-toysql</code>, a package that gives sverify a new engine. The engine reads its own SQL dialect, Toy SQL, and runs plans on DuckDB, for which it requires a token. Once you install the package, <code>sverify.sql(query, dialect="toysql")</code> reads Toy SQL into a plan, the checker verifies it, and <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">Report.run</a> runs it on the engine.</p>
 <p>You need Python 3.12 or later. In a new environment, install sverify and pytest:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs from PyPI</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"sverify[duckdb]"</span> pytest</span></code></pre></div>
@@ -460,7 +460,7 @@ main section.level2 {
 <section id="reading-the-dialect" class="level1">
 <h1>Reading the dialect</h1>
 <p>A front-end turns the dialect’s text into a plan. Sverify parses the text with SQLGlot first, to find the tables a query reads, so the dialect needs a SQLGlot class. SQLGlot has none for Toy SQL, so subclass the closest one, DuckDB’s. SQLGlot registers the class <code>Toysql</code> as the dialect <code>toysql</code>.</p>
-<p>The lift, <code>lift_toysql(query, schemas, semantics)</code>, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a <a href="../reference/engines.Lifted.html#sverify.engines.Lifted" class="gdls-link gdls-code">Lifted</a>: the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB’s SQL, so the lift hands the text to DuckDB’s front-end. The lift refuses every other construct, <code>/</code> among them, since Toy SQL’s <code>/</code> differs from DuckDB’s.</p>
+<p>The lift, <code>lift_toysql(query, schemas, semantics)</code>, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a <a href="../reference/engines.Lifted.html#sverify.engines.Lifted" class="gdls-link gdls-code">Lifted</a>: the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB’s SQL, so the lift passes the text to DuckDB’s front-end. The lift refuses every other construct, <code>/</code> among them, since Toy SQL’s <code>/</code> differs from DuckDB’s.</p>
 <p>Write <code>src/sverify_toysql/dialect.py</code>:</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/dialect.py</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co">"""Toy SQL's dialect: its SQLGlot class and the lift of its text to a plan."""</span></span>
@@ -556,7 +556,7 @@ main section.level2 {
 <p>Install the package, in the environment you run sverify in:</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs the package</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">-e</span> .</span></code></pre></div>
-<p>Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside <code>with engines.installed(PLUGIN):</code> the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:</p>
+<p>Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside <code>with engines.installed(PLUGIN):</code> the record counts as installed, engine lists included. Sverify keeps a lifted query until a record, a manifest file or the checker changes, so a lift gives one plan for one query, schema and semantics. In a new Python process, check that sverify finds the plugin:</p>
 <div class="sourceCode" id="cb10"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(engines.plugins()[<span class="st">"toysql"</span>].title)</span>
@@ -591,11 +591,11 @@ main section.level2 {
 </section>
 <section id="running-plans-on-the-engine" class="level1">
 <h1>Running plans on the engine</h1>
-<p>A runner runs plans on the engine, and a store keeps an incremental pipeline’s state there. An engine that keeps no state names no store, and sverify refuses a refresh on it. Toy SQL takes DuckDB’s store, and DuckDB’s runner with two fields of its own: the function that runs a plan and the secrets the function takes. It keeps DuckDB’s version: an engine that runs on another reports that engine’s version, and sverify compares it with the versions the profile’s facts were probed at before each verified run.</p>
+<p>A runner runs plans on the engine, and a store keeps an incremental pipeline’s state there. An engine that keeps no state names no store, and sverify refuses a refresh on it. Toy SQL uses DuckDB’s store, and DuckDB’s runner with two fields of its own: the function that runs a plan and the secrets the function takes. It keeps DuckDB’s version: an engine that runs on another reports that engine’s version, and sverify compares it with the versions the profile’s facts were probed at before each verified run.</p>
 <p>A runner takes no secret as a value. It lists each in <a href="../reference/Node.credentials.html#sverify.Node.credentials" class="gdls-link gdls-code">credentials</a>, by the name the configuration looks it up by. Each run passes <a href="../reference/Report.run.html#sverify.Report.run" class="gdls-link gdls-code">run</a> a <a href="../reference/io.Secret.html#sverify.io.Secret" class="gdls-link gdls-code">Secret</a>, which it reads when it connects (<a href="../examples/how-to-credentials.html">credentials</a>). A name the configuration does not list is an environment variable, so <code>toysql-token</code> reads <code>TOYSQL_TOKEN</code>.</p>
 <p>Write <code>src/sverify_toysql/runner.py</code>:</p>
 <div class="sourceCode" id="cb13"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/runner.py</span></span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="co">"""Toy SQL's runner: DuckDB's, behind a token."""</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a><span class="co">"""Toy SQL's runner: DuckDB's, which also requires a token."""</span></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> collections.abc <span class="im">import</span> Mapping</span>
 <span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> dataclasses <span class="im">import</span> replace</span>
@@ -617,8 +617,8 @@ main section.level2 {
 <span id="cb13-21"><a href="#cb13-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> DUCKDB.runner.run(con, plan_json, session, <span class="op">**</span>run)</span>
 <span id="cb13-22"><a href="#cb13-22" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb13-23"><a href="#cb13-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-24"><a href="#cb13-24" aria-hidden="true" tabindex="-1"></a><span class="co">#: DuckDB's runner behind a token. It reports DuckDB's version, which the profile's facts were</span></span>
-<span id="cb13-25"><a href="#cb13-25" aria-hidden="true" tabindex="-1"></a><span class="co">#: probed at.</span></span>
+<span id="cb13-24"><a href="#cb13-24" aria-hidden="true" tabindex="-1"></a><span class="co">#: DuckDB's runner, which also requires a token. It reports DuckDB's version, which the profile's</span></span>
+<span id="cb13-25"><a href="#cb13-25" aria-hidden="true" tabindex="-1"></a><span class="co">#: facts were probed at.</span></span>
 <span id="cb13-26"><a href="#cb13-26" aria-hidden="true" tabindex="-1"></a>RUNNER <span class="op">=</span> replace(</span>
 <span id="cb13-27"><a href="#cb13-27" aria-hidden="true" tabindex="-1"></a>    DUCKDB.runner,</span>
 <span id="cb13-28"><a href="#cb13-28" aria-hidden="true" tabindex="-1"></a>    run<span class="op">=</span>run_toysql,</span>
@@ -757,14 +757,19 @@ main section.level2 {
 tests/test_toysql.py .........                                           [100%]
 
 ============================== 9 passed in 2.05s ===============================</code></pre>
-<p>Toy SQL takes DuckDB’s store. If your plugin brings a store of its own, test it with <a href="../reference/"><code>sverify.testing.assert_store</code></a>:</p>
+<p>Toy SQL uses DuckDB’s store. If your plugin brings a store of its own, test it with <a href="../reference/"><code>sverify.testing.assert_store</code></a>:</p>
 <div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
 <span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_store</span>
 <span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>store <span class="op">=</span> engines.plugins()[<span class="st">"toysql"</span>].store</span>
 <span id="cb25-5"><a href="#cb25-5" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> store <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span></span>
 <span id="cb25-6"><a href="#cb25-6" aria-hidden="true" tabindex="-1"></a>assert_store(store)</span></code></pre></div>
-<p>It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify’s model. It doesn’t run <a href="../reference/engines.Store.html#sverify.engines.Store.merge" class="gdls-link gdls-code">merge</a>: refresh a node on the engine to test that.</p>
+<p>It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify’s model.</p>
+<p><a href="../reference/testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">assert_store</a> doesn’t run <a href="../reference/engines.Store.html#sverify.engines.Store.merge" class="gdls-link gdls-code">merge</a>, which adds each change to the state. <a href="../reference/"><code>sverify.testing.assert_refresh</code></a> does: it refreshes small pipelines on the engine through inserts, deletes, updates and a restart, and compares each with a full recompute. It takes the engine’s name or a session of it, since <a href="../reference/engines.Store.html#sverify.engines.Store.merge" class="gdls-link gdls-code">merge</a> runs on the engine:</p>
+<div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_refresh</span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>assert_refresh(<span class="st">"toysql"</span>)</span></code></pre></div>
+<p>Its error names each pipeline that differs and the change that it got wrong.</p>
 </section>
 <section id="fixing-common-errors" class="level1">
 <h1>Fixing common errors</h1>
@@ -781,7 +786,7 @@ tests/test_toysql.py .........                                           [100%]
 </section>
 <section id="next" class="level1">
 <h1>Next</h1>
-<p>You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it behind a token. From here:</p>
+<p>You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it once a token is set. From here:</p>
 <ul>
 <li><a href="../design/engine-profiles.html#a-profiles-lean-side">a profile’s Lean side</a> explains the Lean package a profile of your engine’s own needs;</li>
 <li>the <a href="../reference/">API reference</a>’s Plugin API section states every field of <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="gdls-link gdls-code">EnginePlugin</a>, <a href="../reference/engines.Profile.html#sverify.engines.Profile" class="gdls-link gdls-code">Profile</a>, <a href="../reference/engines.Runner.html#sverify.engines.Runner" class="gdls-link gdls-code">Runner</a>, <a href="../reference/engines.Store.html#sverify.engines.Store" class="gdls-link gdls-code">Store</a>, <a href="../reference/engines.Setting.html#sverify.engines.Setting" class="gdls-link gdls-code">Setting</a> and <a href="../reference/engines.SQLFrontEnd.html#sverify.engines.SQLFrontEnd" class="gdls-link gdls-code">SQLFrontEnd</a>;</li>

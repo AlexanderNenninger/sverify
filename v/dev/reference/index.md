@@ -182,6 +182,9 @@ Input tables that meet the preconditions, and the transformation's
 [types.ColumnFacts](types.ColumnFacts.md#sverify.types.ColumnFacts)  
 What the checker proved about one output column (`Report.facts`), as
 
+[types.ConditionMeaning](types.ConditionMeaning.md#sverify.types.ConditionMeaning)  
+The verdict on one postcondition under an engine's own profile
+
 [types.Lenses](types.Lenses.md#sverify.types.Lenses)  
 What a consumer of a result observes (`equivalent`), as a product of
 
@@ -539,6 +542,9 @@ Assert that a node's contract is proved, and that it holds on `data`.
 [testing.assert_engines_agree()](testing.assert_engines_agree.md#sverify.testing.assert_engines_agree)  
 Assert that every engine gives the same rows for a node on `data`.
 
+[testing.assert_refresh()](testing.assert_refresh.md#sverify.testing.assert_refresh)  
+Assert that refreshes on a plugin's engine give the rows of a full recompute.
+
 [testing.assert_store()](testing.assert_store.md#sverify.testing.assert_store)  
 Assert that a plugin's store groups, matches and reads rows as sverify's
 
@@ -744,6 +750,9 @@ What a write says that raises on a value the type of `f` doesn't hold, on every 
 
 [engines.plan.stop_message()](engines.plan.stop_message.md#sverify.engines.plan.stop_message)  
 What a run says that stops on the check `kind` of `operation`, at a limit of its engine: the
+
+[engines.plan.per_install()](engines.plan.per_install.md#sverify.engines.plan.per_install)  
+`functools.lru_cache(maxsize)` for a function that reads an engine's record, its
 
 
 ## Errors

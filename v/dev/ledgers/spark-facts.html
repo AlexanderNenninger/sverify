@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="149 facts: what the engine does, with provenance">
+<meta name="description" content="150 facts: what the engine does, with provenance">
 
 <title>Spark facts – sverify (dev)</title>
 <style>
@@ -88,20 +88,20 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
 <link rel="stylesheet" href="../brand.css">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Spark facts – sverify (dev)">
-  <meta property="og:description" content="149 facts: what the engine does, with provenance">
+  <meta property="og:description" content="150 facts: what the engine does, with provenance">
   <meta property="og:url" content="https://alexandernenninger.github.io/sverify/ledgers/spark-facts.html">
   <meta property="og:site_name" content="sverify">
   <meta property="og:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Spark facts – sverify (dev)">
-  <meta name="twitter:description" content="149 facts: what the engine does, with provenance">
+  <meta name="twitter:description" content="150 facts: what the engine does, with provenance">
   <meta name="twitter:image" content="https://alexandernenninger.github.io/sverify/assets/social-card.png">
 </head>
 
@@ -220,7 +220,7 @@ ul.task-list li input[type="checkbox"] {
 
 <div>
   <div class="description">
-    149 facts: what the engine does, with provenance
+    150 facts: what the engine does, with provenance
   </div>
 </div>
 
@@ -889,9 +889,9 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 </script>
 <nav class="lg-tabs" aria-label="Ledgers"><a href="index.html">All entries</a><a href="upstream-bugs.html">Upstream bugs</a><a href="spec-gaps.html">Spec gaps</a><a href="duckdb-facts.html">DuckDB facts</a><a href="polars-facts.html">Polars facts</a><a href="spark-facts.html" aria-current="page">Spark facts</a><a href="other-facts.html">Other engines</a><a href="coverage.html">Coverage</a><a href="realizability.html">Realizability</a></nav>
 <p>Each fact records what the engine does at a pinned version, what the portable semantics does, and the checks behind it, from <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines"><code>engines/&lt;engine&gt;/facts/</code></a> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/fact.schema.json">the format</a>). Evidence runs from <code>docs</code> to <a href="../reference/io.Sink.html#sverify.io.Sink.source" class="gdls-link gdls-code">source</a>, <code>engine_test</code>, <code>probe</code>, <code>fuzz</code> and <code>proof</code>. The tables list each area’s facts; each id leads to its fact.</p>
-<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="149 facts: 107 settled, 26 handled by sverify, 16 open"><span class="lg-g-settled" style="width: 71.81%"></span><span class="lg-g-handled" style="width: 17.45%"></span><span class="lg-g-open" style="width: 10.74%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>107</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>26</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>16</b> open</li></ul></div>
+<div class="lg lg-headline"><div class="lg-bar" role="img" aria-label="150 facts: 107 settled, 27 handled by sverify, 16 open"><span class="lg-g-settled" style="width: 71.33%"></span><span class="lg-g-handled" style="width: 18.00%"></span><span class="lg-g-open" style="width: 10.67%"></span></div><ul class="lg-legend"><li><span class="lg-dot lg-dot-settled"></span> <b>107</b> settled</li><li><span class="lg-dot lg-dot-handled"></span> <b>27</b> handled by sverify</li><li><span class="lg-dot lg-dot-open"></span> <b>16</b> open</li></ul></div>
 <div class="lg" data-lg-facts="">
-<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">13</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">24</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
+<nav class="lg-chips" aria-label="Areas"><span class="lg-label">Area</span><a class="lg-pill" href="#overview-integers">integers <span class="lg-n">7</span></a><a class="lg-pill" href="#overview-decimals">decimals <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-doubles">doubles <span class="lg-n">25</span></a><a class="lg-pill" href="#overview-strings">strings <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-temporal">temporal <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-casts">casts <span class="lg-n">9</span></a><a class="lg-pill" href="#overview-nulls">nulls <span class="lg-n">5</span></a><a class="lg-pill" href="#overview-nested">nested <span class="lg-n">6</span></a><a class="lg-pill" href="#overview-aggregates">aggregates <span class="lg-n">24</span></a><a class="lg-pill" href="#overview-windows">windows <span class="lg-n">8</span></a><a class="lg-pill" href="#overview-relations">relations <span class="lg-n">12</span></a><a class="lg-pill" href="#overview-errors">errors <span class="lg-n">1</span></a><a class="lg-pill" href="#overview-execution">execution <span class="lg-n">14</span></a><a class="lg-pill" href="#overview-frontend">frontend <span class="lg-n">3</span></a><a class="lg-pill" href="#overview-io">io <span class="lg-n">4</span></a></nav>
 <div class="lg-split"><div>
 <section class="lg-area" data-first="6" aria-labelledby="overview-integers"><h2 id="overview-integers" class="anchored">integers <span class="lg-sub">· 7 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-floor-remainder">spark-floor-remainder</a></th><td>(x % k + k) % k is the floor remainder of BIGINTs</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -937,9 +937,10 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-zero-order">spark-zero-order</a></th><td>The two zeros compare equal; grouping normalises to 0.0; min, max keep the first</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-zero-sign">spark-zero-sign</a></th><td>Two zeros in double arithmetic; a -0.0 literal is a decimal</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 </tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 25 facts in doubles</button></p></section>
-<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 13 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<section class="lg-area" data-first="6" aria-labelledby="overview-strings"><h2 id="overview-strings" class="anchored">strings <span class="lg-sub">· 14 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-case">spark-case</a></th><td>upper, lower: full Unicode mappings (ICU by default, the JVM's under a conf), in the JVM's default locale</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-case-collated">spark-case-collated</a></th><td>upper and lower through COLLATE UNICODE give the same mapping in every JVM locale</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
+<tr><th scope="row"><a class="lg-id" href="#spark-column-collation">spark-column-collation</a></th><td>A STRING COLLATE UTF8_LCASE column compares and groups without case</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-digests">spark-digests</a></th><td>md5, sha1, sha2, crc32: lowercase hex of the UTF-8 bytes</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-ilike-past-ascii">spark-ilike-past-ascii</a></th><td>ILIKE on text past ASCII</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-match-functions">spark-match-functions</a></th><td>LIKE, contains, startswith, instr, RLIKE, replace are case-sensitive</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -951,7 +952,7 @@ main details.lg-prov > summary { cursor: pointer; color: var(--lg-muted); min-he
 <tr><th scope="row"><a class="lg-id" href="#spark-strpos">spark-strpos</a></th><td>instr, locate, position: 1-based characters, 0 when absent</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-substring">spark-substring</a></th><td>substring: 1-based characters; a start of 0 is 1; negative counts from the end</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-substring-range">spark-substring-range</a></th><td>substring positions and lengths are INT: wider ones raise (ANSI) or wrap</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>decided</span></td><td><span class="lg-ev lg-ev-fuzz">fuzz</span></td></tr>
-</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 13 facts in strings</button></p></section>
+</tbody></table></div><p class="lg-more" hidden=""><button type="button" aria-expanded="false">All 14 facts in strings</button></p></section>
 <section class="lg-area" data-first="6" aria-labelledby="overview-temporal"><h2 id="overview-temporal" class="anchored">temporal <span class="lg-sub">· 12 facts</span></h2><div class="lg-wrap"><table class="lg-table"><thead><tr><th scope="col">Id</th><th scope="col">Fact</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
 <tr><th scope="row"><a class="lg-id" href="#spark-calendar-range">spark-calendar-range</a></th><td>Calendar parts and truncations agree with the reference from 0001 to 9999</td><td><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>shimmed</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
 <tr><th scope="row"><a class="lg-id" href="#spark-current-timestamp-per-query">spark-current-timestamp-per-query</a></th><td>current_timestamp() and current_date() give one value per query: the optimizer's start</td><td><span class="lg-chip lg-settled"><span class="lg-dot lg-dot-settled"></span>no finding</span></td><td><span class="lg-ev lg-ev-probe">probe</span></td></tr>
@@ -3422,6 +3423,51 @@ Provenance
 <li>2026-12-05, probe, by session quantile-2983 (#2824, ruling 314)
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_renderings.py"><code>engines/spark/tests/test_spark_renderings.py</code></a> test_upper_and_lower_are_the_references: ASCII with I and i and letters outside ASCII equal the reference.</li>
+</ul></li>
+</ul>
+</details>
+</section>
+<section id="spark-column-collation" class="level2">
+<h2 class="anchored" data-anchor-id="spark-column-collation">spark-column-collation: A <code>STRING COLLATE UTF8_LCASE</code> column compares and groups without case</h2>
+<div class="lg-meta">
+<p><span class="lg-chip lg-handled"><span class="lg-dot lg-dot-handled"></span>workaround</span> <span class="lg-ev lg-ev-probe">probe</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">strings</span></p>
+</div>
+<p>Verdict: <code>=</code>, <code>GROUP BY</code> and <code>DISTINCT</code> ignore case; a comparison with a column of another collation raises <code>INDETERMINATE_COLLATION_IN_EXPRESSION</code></p>
+<p>Over <code>A</code>, <code>a</code> and <code>b</code> in a <code>STRING COLLATE UTF8_LCASE</code> column, <code>y = 'a'</code> keeps <code>A</code> and <code>a</code>, <code>GROUP BY y</code> gives two groups, with <code>A</code> or <code>a</code> as the key of the first, and <code>DISTINCT</code> two rows. A window with <code>PARTITION BY y ORDER BY</code> a key numbers <code>A</code> and <code>a</code> as one partition.</p>
+<p><code>y = z</code>, where <code>z</code> is a plain <code>STRING</code>, raises <code>INDETERMINATE_COLLATION_IN_EXPRESSION</code>. A <code>UNION</code> of a collated column with a plain string raises <code>INCOMPATIBLE_COLUMN_TYPE</code>, for <code>UTF8_LCASE</code>, <code>UNICODE</code> and <code>UTF8_BINARY_RTRIM</code> alike.</p>
+<p><code>DESCRIBE</code> and the DataFrame’s types show the collation (<code>string collate UTF8_LCASE</code>). Ibis 12’s schema of the table says <code>string</code>, and so does an Arrow table read from it.</p>
+<p><code>CREATE SCHEMA … DEFAULT COLLATION</code> is refused (<code>UNSUPPORTED_FEATURE.SCHEMA_LEVEL_COLLATIONS</code>), and a table’s <code>DEFAULT COLLATION</code> gives its columns that collation.</p>
+<p>A struct’s field and a list’s element can be declared with a collation, and compare by it: <code>s STRUCT&lt;a: STRING COLLATE UTF8_LCASE&gt;</code> with <code>s.a = 'a'</code> keeps <code>A</code>.</p>
+<div class="lg-fields">
+<dl>
+<dt>Reference</dt>
+<dd>
+Text compares by its UTF-8 bytes, as <code>UTF8_BINARY</code>. On the caller’s own Ibis connection, <code>check_collations</code> refuses a text column that has another collation: its query unites plain texts with the column, which Spark refuses (#6984). SQL from <a href="../reference/sql.to_sql.html#sverify.sql.to_sql" class="gdls-link gdls-code">to_sql</a> assumes <code>UTF8_BINARY</code> columns.
+</dd>
+<dt>Options</dt>
+<dd>
+<code>case_sensitivity</code>
+</dd>
+<dt>Constructs</dt>
+<dd>
+<code>COLLATE</code>, <code>=</code>, <code>GROUP BY</code>, <code>DISTINCT</code>, <code>JOIN</code>, <code>UNION</code>
+</dd>
+<dt>See</dt>
+<dd>
+issues <a href="https://github.com/AlexanderNenninger/sverify/issues/6984">#6984</a>
+</dd>
+</dl>
+</div>
+<details class="lg-prov">
+<summary>
+Provenance
+</summary>
+<ul>
+<li>2027-01-01, probe, by session sql-lane (#6984), pyspark 4.3.0 on a GitHub runner
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/tests/test_spark_collations.py"><code>engines/spark/tests/test_spark_collations.py</code></a> <code>UTF8_LCASE</code>, <code>UNICODE</code> and <code>UTF8_BINARY_RTRIM</code> columns are refused, <code>UTF8_LCASE</code> in a struct and a list too, and a plain one beside them runs.</li>
+<li><a href="https://github.com/AlexanderNenninger/sverify/actions/runs/53093068329" class="uri">https://github.com/AlexanderNenninger/sverify/actions/runs/53093068329</a> The statements and their rows, in the log of shard 1.</li>
+<li><code>CREATE TABLE t (y STRING COLLATE UTF8_LCASE) USING parquet; INSERT INTO t VALUES ('A'), ('a'), ('b'); SELECT y, count(*) FROM t GROUP BY y</code> gives <code>('a', 2), ('b', 1); in another run ('A', 2), ('b', 1)</code></li>
 </ul></li>
 </ul>
 </details>
@@ -6154,6 +6200,7 @@ Provenance
 <p><code>first(x)</code> and <code>last(x)</code> take the first and last row in the order the rows reach the aggregate, NULL included unless <code>ignoreNulls</code> is true (<code>first(x, true)</code>). Over one partition that is input order; after a shuffle it is the order of the partitions’ rows, which Spark documents as non-deterministic (over a 3-partition <code>range(0, 1000)</code> they gave 279 and 635). <code>min_by(v, k)</code> and <code>max_by(v, k)</code> take the row with the least or greatest <code>k</code>, among ties the last one seen in the probes (<code>b</code> and <code>d</code>); they skip NULL keys.</p>
 <p><code>mode(x)</code> returns one of the most frequent values, any of a tie (<code>maxBy</code> over a hash map); <code>mode(x, true)</code> the lowest; <code>mode() WITHIN GROUP (ORDER BY x DESC)</code> the highest. NULLs are skipped.</p>
 <p><code>collect_list</code>, <code>array_agg</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.string_agg" class="gdls-link gdls-code">string_agg</a> and <code>listagg</code> keep the order the rows arrive in, NULLs skipped (3, 1, 2 in input order; a different order after a shuffle); <code>listagg(...) WITHIN GROUP (ORDER BY ...)</code> sorts. <code>collect_set</code> has no stated order.</p>
+<p>The result of <code>first</code>, <code>last</code>, <code>any_value</code>, <code>min_by</code> and <code>max_by</code>, also with a <code>FILTER</code>, and of <code>first</code>, <code>last</code> and <code>first_value</code> over a window, is one row’s value bit for bit: the sign of a zero or a NaN and a NaN’s payload are that row’s, inside a list or a struct too. So Spark’s <code>tie_pick</code> opens nothing the reference doesn’t allow.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -6206,6 +6253,11 @@ Provenance
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/mode.sql.out#L85-L90" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/mode.sql.out#L85-L90</a> <code>mode(col, true)</code> over -10, 0, 10 returns the lowest, -10 (<code>mode(col)</code> gives 0)</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/mode.sql.out#L213-L221" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/mode.sql.out#L213-L221</a> <code>mode() WITHIN GROUP (ORDER BY salary)</code> gives the lowest of the tie, 5186, and <code>ORDER BY salary DESC</code> the highest, 11798</li>
 <li><a href="https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/mode.sql.out#L190-L198" class="uri">https://github.com/apache/spark/blob/v4.3.0/sql/core/src/test/resources/sql-tests/results/mode.sql.out#L190-L198</a> <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.mode" class="gdls-link gdls-code">mode</a> of NULLs only is NULL</li>
+</ul></li>
+<li>2027-01-01, probe, by Lean lane (#6583), homelab job 0101-071855-782694: Spark 4.3.0. t: 20,000 rows repartitioned over 4 partitions by k, x a double, a float, a list and a struct of a double, holding -0.0, a negative NaN, a NaN with another payload, or NaNs of both signs; the results read as bits through <code>toArrow()</code>.
+<ul>
+<li><code>SELECT first(x), last(x), first(x, true), any_value(x), min_by(x, k), max_by(x, k), first(x) FILTER (WHERE k % 5 &lt;&gt; 0) FROM t, and the same with GROUP BY g</code> gives <code>only bits that a row of x has, in every case</code></li>
+<li><code>SELECT first(x) OVER (PARTITION BY g ORDER BY k), last(x) OVER (PARTITION BY g ORDER BY k ROWS BETWEEN 2 PRECEDING AND 2 FOLLOWING), first_value(x) OVER (PARTITION BY g) FROM t</code> gives <code>only bits that a row of x has, in every case</code></li>
 </ul></li>
 </ul>
 </details>
@@ -6263,8 +6315,9 @@ Provenance
 <p><span class="lg-chip lg-open"><span class="lg-dot lg-dot-open"></span>open</span> <span class="lg-ev lg-ev-fuzz">fuzz</span> <span class="lg-tag">Spark 4.3.0</span> <span class="lg-tag">aggregates</span></p>
 </div>
 <p>Verdict: a most frequent value, NULLs skipped, NaN one value and ±0 one value; of tied values any one, or the lowest with <code>mode(v, true)</code> (spark-first-last)</p>
-<p><code>mode(v)</code> gives one of the group’s most frequent non-NULL values, and NULL without values. NaN counts as one value and -0.0 and 0.0 as one, as in grouping (spark-nan-equality); the sign of the zero it returns is not checked.</p>
+<p><code>mode(v)</code> gives one of the group’s most frequent non-NULL values, and NULL without values. NaN counts as one value and -0.0 and 0.0 as one, as in grouping (spark-nan-equality).</p>
 <p>Of values that tie for most frequent, <code>mode(v)</code> returns any one: Spark counts the values in a map per partition and merges the maps, so the pick may depend on the partitioning. <code>mode(v, true)</code> returns the lowest of the tied values and <code>mode() WITHIN GROUP (ORDER BY v DESC)</code> the highest (spark-first-last, from the source and Spark’s own <code>mode.sql</code> tests: -10 of -10, 0, 10); sverify writes <code>mode(v, true)</code> for a <code>MODE</code> sorted by its own value.</p>
+<p>The value returned is the canonical one of its class: <code>0.0</code> for rows of <code>-0.0</code>, and the plain NaN for a NaN of any sign or payload, over doubles, floats, lists and structs, for <code>mode(x)</code> and <code>mode() WITHIN GROUP (ORDER BY x)</code>. No row need hold it.</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -6293,6 +6346,10 @@ Provenance
 <li>2026-11-29, fuzz, by Claude session for #2540 (S3b/P3), quantile_probe.py on homelab, job 1129-143935-daa15a: 400 random groups per type (double, int64, string), each of 0, 1, 2, 3, 4, 5, 7, 10, 26 or 50 rows plus one NULL, about 10 % NULLs; the doubles draw from NaN, ±0.0, ±inf, ±1.0, 2.5, ±1e308, 5e-324 and the integers −5 to 5. Twelve fractions q: 0, 0.001, 0.1, 0.25, 0.3, 0.333, 0.5, 0.6, 0.75, 0.9, 0.999, 1. Each result is compared with a Python model of the reference (core/Sverify/Core/Aggregate.lean): <code>discIndex</code> (the value at ⌈n·q⌉, at least the first, of the sorted non-NULL values, NaN greatest, one zero), <code>contAllowed</code> (the value at the exact position or any double between its neighbours) and the modes (the most frequent values, NaN one value, ±0 one value).
 <ul>
 <li>Spark 4.3.0, local session (SPARK_CONF: ANSI on), the table repartitioned over 3 partitions, <code>SELECT g, mode(v) FROM t GROUP BY g</code>: 0 of 400 groups each of doubles, int64 and strings returns a value that is not one of the modes (NULL for a group without values).</li>
+</ul></li>
+<li>2027-01-01, probe, by Lean lane (#6583), homelab job 0101-071855-782694: Spark 4.3.0. t: 20,000 rows repartitioned over 4 partitions by k, x a double, a float, a list and a struct of a double, holding -0.0, a negative NaN, a NaN with another payload, or NaNs of both signs; the results read as bits through <code>toArrow()</code>.
+<ul>
+<li><code>SELECT mode(x), mode() WITHIN GROUP (ORDER BY x) FROM t, and the same with GROUP BY g</code> gives <code>the canonical bits (0.0, and the NaN 0x7ff8000000000000, for a float 0x7fc00000) in every case</code></li>
 </ul></li>
 </ul>
 </details>
@@ -6761,6 +6818,7 @@ Provenance
 <p>Verdict: <code>i8</code>…<code>i32</code> widen to <code>BIGINT</code>; <code>i64</code>: <a href="../reference/cli.ExitCode.html#sverify.cli.ExitCode.ERROR" class="gdls-link gdls-code">ERROR</a> on a partial sum (ANSI), order-dependent; no values NULL</p>
 <p><code>sum</code> of <code>TINYINT</code>, <code>SMALLINT</code>, <code>INT</code> and <code>BIGINT</code> returns <code>BIGINT</code>, so the narrow widths cannot overflow (two <code>INT</code> maxima sum to 4294967294). A <code>BIGINT</code> sum adds in <code>BIGINT</code> with the <code>+</code> of the mode: under ANSI it raises <code>ARITHMETIC_OVERFLOW</code> as soon as a partial sum passes 64 bits, without ANSI it wraps. Whether a partial sum overflows depends on the order and the partitioning: 2⁶³ - 1, 1, -2 in one partition in that order raises, in the reverse order (or split over two partitions) it gives 2⁶³ - 2.</p>
 <p><code>sum</code> of no rows, or of NULLs only, is NULL; <code>count(x)</code> skips NULLs and is 0 there. <code>try_sum</code> gives NULL on overflow.</p>
+<p>No verdict under <code>semantics="spark"</code> lists the partial sum as Spark’s own raise, because no run that sverify makes has it: for an Ibis or portable plan the writer sums as <code>DECIMAL(38,0)</code>. Spark SQL read as written carries the condition in its plan, as the positive and the negative parts each summed (ruling 400).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -8375,6 +8433,7 @@ Provenance
 <p>The other optimizer rules that make a predicate, read at v4.3.0: <code>InferFiltersFromGenerate</code> adds <code>size(x) &gt; 0</code> and <code>x IS NOT NULL</code> over a column, which can’t raise; <code>PushExtraPredicateThroughJoin</code> takes a side’s own parts out of a join condition; <code>InjectRuntimeFilter</code> and <code>PartitionPruning</code> compare a side’s own key with values of the other side; <code>InferWindowGroupLimit</code> limits a rank by the query’s own window. Each evaluates the query’s own expressions on its own input.</p>
 <p>A <code>CASE</code> in a subquery stays lazy when the engine moves or merges it: <code>SELECT CASE WHEN g THEN b0 * 2 + b0 ELSE 0 END FROM (SELECT g, CASE WHEN g THEN CAST(s AS INTEGER) ELSE NULL END AS b0 FROM t)</code> gives what the same query gives with the cast in the arm, and raises on no row that doesn’t take the arm. So the writer computes an operand that an arm repeats in such a column (F681). That holds folded on the driver, in generated code and interpreted, and with the optimizer rules that merge, move or fold projections left out. One case differs: a filter of two conditions, or two filters that the optimizer merges, where the first condition is NULL on a row and the second one raises on it. Interpreted (<code>spark.sql.codegen.factoryMode=NO_CODEGEN</code>, whole-stage code off) with every rule on, the query with the cast in the arm raises there and the one with the column below gives the rows. The optimized plan holds <code>CASE WHEN g THEN ... END AND second</code> for the first, NULL on that row, and <code>CASE WHEN g THEN ... ELSE false END AND second</code> for the second. None of these queries raised with the column below and not without it. In the other four configurations the two agree.</p>
 <p><code>+</code> skips its right side on a row whose left side is NULL, so <code>k + CAST(x + 1.0 AS BIGINT)</code>, with the cast guarded as sverify writes it, gives NULL for <code>k</code> NULL and <code>x</code> = 1e300. Where the right side repeats a text, the elimination of common subexpressions computes that text before the <code>+</code>, and the row raises: <code>k + abs(CAST(x AS BIGINT))</code>, since <a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> repeats its operand in a <code>CASE</code>. A column below that holds a part of the operand can make the copies one text, so <code>k + abs(CAST(x + 1.0 AS BIGINT))</code> raises on that row with the column and gives NULL without it. With the elimination off, or interpreted, each gives NULL. The reference evaluates both sides and raises on the row in every form (F681, amendment B).</p>
+<p>Beside a NULL on the left, <code>+</code>, <code>-</code>, <code>*</code>, <code>%</code>, <code>&amp;</code>, <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>NULLIF</code> and <code>IN</code> skip their right side, so a check that sverify writes into that side doesn’t run there. The same holds in a filter (<code>+</code>, <code>&lt;</code> and <code>IN</code> probed) and in the argument of a <code>SUM</code> (<code>+</code>, <code>*</code> and <code>NULLIF</code>), and beside a constant NULL on the left. With the raising operand on the left, <code>+</code>, <code>*</code> and <code>&lt;</code> raise, also beside a constant NULL (<code>g * NULL</code>) or a constant that decides (<code>g &gt; 0 AND FALSE</code>). <code>//</code>, <code>BETWEEN</code>, <code>GREATEST</code>, <code>&lt;=&gt;</code>, <code>||</code>, <code>substr</code> and <code>XOR</code>, as sverify writes them, raise. So the checks inside a query can’t show that the data keeps a report’s assumptions: <code>report.run</code> asks each in a query of its own, and the SQL of <code>report.to_sql</code> names them in comments (#6944).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -8445,6 +8504,10 @@ Provenance
 <li>2026-12-31, probe, by reviewer of #6899, repeated in the session for #6724, pyspark 4.3.0 local[1], ANSI on: Three queries over a Parquet file, each as sverify writes it with and without <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.binds_in_arms" class="gdls-link gdls-code">binds_in_arms</a>, in three configurations. Only <code>k + abs(CAST(x + 1.0 AS BIGINT))</code> differs, with Spark’s defaults: NULL without, a raise with. The reviewer found it among 295 random plans whose SQL the option changes, each on four small tables, with generated code and interpreted: the one difference.
 <ul>
 <li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/null_beside_a_raise.py"><code>engines/spark/probes/null_beside_a_raise.py</code></a></li>
+</ul></li>
+<li>2027-01-01, probe, by session for #6944, pyspark 4.3.0, on a GitHub runner: 45 queries as sverify writes them, each with a cast that raises beside an operand that decides the result, and each with a row where the cast is in range as a control.
+<ul>
+<li>in <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/probes/skipped_operands.py"><code>engines/spark/probes/skipped_operands.py</code></a></li>
 </ul></li>
 </ul>
 </details>

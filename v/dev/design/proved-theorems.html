@@ -88,7 +88,7 @@ ul.task-list li input[type="checkbox"] {
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -383,7 +383,7 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Each of sverify’s guarantees rests on Lean theorems, given here under their Lean names. They moved here from <a href="../design/how-it-works.html#what-is-proved">How it works</a>, so that its explanation keeps the user’s terms. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#the-guarantees-and-their-theorems">The proof map</a> names every guarantee with its theorem, its layer and its module. The sections below explain the main ones.</p>
+<p>Each of sverify’s guarantees rests on Lean theorems, given here under their Lean names. <a href="../design/how-it-works.html#what-is-proved">How it works</a> keeps to the user’s terms. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#the-guarantees-and-their-theorems">The proof map</a> names every guarantee with its theorem, its layer and its module. The sections below explain the main ones.</p>
 <section id="contracts" class="level1">
 <h1>Contracts</h1>
 <p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Contracts.lean"><code>Contracts.lean</code></a> is an abstract interpreter over <code>Rel</code>. Each column gets an <code>AVal</code>, a set of possible values. An <code>AVal</code> records whether the column can be NULL, an integer interval, the possible booleans, and whether the column can be a string. When the strings are few, at most <code>strCap</code> (64), the <code>AVal</code> lists them; past that it allows any string.</p>
@@ -398,10 +398,10 @@ main section.level2 {
 <li><p><code>Rel.keys_sound</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Keys.lean"><code>Keys.lean</code></a>): derived keys hold. No two output rows agree on them.</p></li>
 <li><p><code>Rel.optimize_sound</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Semantic.lean"><code>Semantic.lean</code></a>): the rewrites a contract’s keys and facts allow keep a plan’s rows, on data that meets the preconditions. The rewrites are these:</p>
 <ul>
-<li>A <code>DISTINCT</code> or measure-less <code>GROUP BY</code> over a key goes, and so does the <code>DISTINCT</code> of <code>COUNT(DISTINCT id)</code> with <code>id</code> a key.</li>
-<li>A filter the preconditions imply goes; one they rule out empties the plan.</li>
+<li>A <code>DISTINCT</code> or measure-less <code>GROUP BY</code> over a key is removed, and so is the <code>DISTINCT</code> of <code>COUNT(DISTINCT id)</code> with <code>id</code> a key.</li>
+<li>A filter the preconditions imply is removed; one they rule out empties the plan.</li>
 <li>A left join on a NOT NULL foreign key (<code>sv.references</code>) becomes an inner join, and so does one under a filter that rejects its padded rows.</li>
-<li>A join whose condition hits a key of the right side goes when nothing reads the right side’s columns (for an inner join, given a NOT NULL foreign key).</li>
+<li>A join whose condition hits a key of the right side is removed when nothing reads the right side’s columns (for an inner join, given a NOT NULL foreign key).</li>
 <li>A <code>GROUP BY</code> column that the other grouping columns determine moves into a <code>MIN</code>. The functional dependencies come from keys and equalities (<code>Rel.fds_sound</code>).</li>
 <li>A <code>GROUP BY</code> of left columns over a join on a key of the right side is computed before the join (eager aggregation).</li>
 </ul>
@@ -470,6 +470,7 @@ main section.level2 {
 <li><code>Rel.zeval_terms</code>: a plan’s result is the concatenation of its union-free terms’ results (<code>Rel.terms</code>), for an engine that runs the terms one by one.</li>
 <li><code>Rel.weighted_eval</code>: running the weight-column encoding (<code>Rel.weighted</code>) on an ordinary bag engine gives exactly the Z-set result, with each weight as a trailing column. Old tables get weight 1, and joins multiply weights.</li>
 <li><code>Rel.zeval_prune</code>: take a stored table pruned to the columns the view reads (<code>Rel.colsOf</code>, checked by <code>Rel.readsOnly</code>) and consolidated. It gives every row of the view its weight. The plan reads the pruned table through one <a href="../reference/openlineage.Lineage.html#sverify.openlineage.Lineage.emit" class="gdls-link gdls-code">emit</a> that puts NULL in the dropped columns. <code>Rel.incremental_sound_prune</code> carries the delta rule to that store (#1329).</li>
+<li><code>Rel.allowedI_mask</code>: setting the columns a plan doesn’t read to NULL changes no result it allows, under any engine’s table. It covers aggregates, <code>DISTINCT</code>, semi and anti joins too (<code>Rel.prunable</code>), and <code>Rel.allowedI_prune</code> says the same of a store without those columns (#6584).</li>
 </ul>
 <p>Equivalence is <code>List.Perm</code>, which never cancels <code>+1</code> against <code>-1</code>. That makes it stronger than Z-set equality, so the results also hold under consolidation. <code>Examples.lean</code> runs a delete, an insert and an update through a filter/project plan and an inner join where both sides change.</p>
 </section>

@@ -15,7 +15,7 @@ main section.level2 {
 }
 </style>
 
-Each of sverify's guarantees rests on Lean theorems, given here under their Lean names. They moved here from [How it works](how-it-works.md#what-is-proved), so that its explanation keeps the user's terms. [The proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#the-guarantees-and-their-theorems) names every guarantee with its theorem, its layer and its module. The sections below explain the main ones.
+Each of sverify's guarantees rests on Lean theorems, given here under their Lean names. [How it works](how-it-works.md#what-is-proved) keeps to the user's terms. [The proof map](https://github.com/AlexanderNenninger/sverify/blob/main/docs/proofs.md#the-guarantees-and-their-theorems) names every guarantee with its theorem, its layer and its module. The sections below explain the main ones.
 
 
 # Contracts
@@ -40,10 +40,10 @@ Each of sverify's guarantees rests on Lean theorems, given here under their Lean
 
 - `Rel.optimize_sound` ([`Semantic.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/analysis/Sverify/Analysis/Semantic.lean)): the rewrites a contract's keys and facts allow keep a plan's rows, on data that meets the preconditions. The rewrites are these:
 
-  - A `DISTINCT` or measure-less `GROUP BY` over a key goes, and so does the `DISTINCT` of `COUNT(DISTINCT id)` with `id` a key.
-  - A filter the preconditions imply goes; one they rule out empties the plan.
+  - A `DISTINCT` or measure-less `GROUP BY` over a key is removed, and so is the `DISTINCT` of `COUNT(DISTINCT id)` with `id` a key.
+  - A filter the preconditions imply is removed; one they rule out empties the plan.
   - A left join on a NOT NULL foreign key (`sv.references`) becomes an inner join, and so does one under a filter that rejects its padded rows.
-  - A join whose condition hits a key of the right side goes when nothing reads the right side's columns (for an inner join, given a NOT NULL foreign key).
+  - A join whose condition hits a key of the right side is removed when nothing reads the right side's columns (for an inner join, given a NOT NULL foreign key).
   - A `GROUP BY` column that the other grouping columns determine moves into a `MIN`. The functional dependencies come from keys and equalities (`Rel.fds_sound`).
   - A `GROUP BY` of left columns over a join on a key of the right side is computed before the join (eager aggregation).
 
@@ -115,6 +115,7 @@ Table updates are Z-sets: rows with signed weights, where a deletion has weight 
 - `Rel.zeval_terms`: a plan's result is the concatenation of its union-free terms' results (`Rel.terms`), for an engine that runs the terms one by one.
 - `Rel.weighted_eval`: running the weight-column encoding (`Rel.weighted`) on an ordinary bag engine gives exactly the Z-set result, with each weight as a trailing column. Old tables get weight 1, and joins multiply weights.
 - `Rel.zeval_prune`: take a stored table pruned to the columns the view reads (`Rel.colsOf`, checked by `Rel.readsOnly`) and consolidated. It gives every row of the view its weight. The plan reads the pruned table through one [emit](../reference/openlineage.Lineage.md#sverify.openlineage.Lineage.emit) that puts NULL in the dropped columns. `Rel.incremental_sound_prune` carries the delta rule to that store (#1329).
+- `Rel.allowedI_mask`: setting the columns a plan doesn't read to NULL changes no result it allows, under any engine's table. It covers aggregates, `DISTINCT`, semi and anti joins too (`Rel.prunable`), and `Rel.allowedI_prune` says the same of a store without those columns (#6584).
 
 Equivalence is `List.Perm`, which never cancels `+1` against `-1`. That makes it stronger than Z-set equality, so the results also hold under consolidation. `Examples.lean` runs a delete, an insert and an update through a filter/project plan and an inner join where both sides change.
 

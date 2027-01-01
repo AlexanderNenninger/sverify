@@ -15,7 +15,7 @@ connect(engine=None)
 
 
 `engine: Engine | None = None`  
-`"duckdb"` or `"polars"` (see [sverify.engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES)). Default: the engine `SVERIFY_ENGINE` names, or else the only one installed.
+`"duckdb"`, `"polars"`, or an installed engine from outside sverify whose runner is local ([sverify.engines.ENGINES](engines.ENGINES.md#sverify.engines.ENGINES) lists them). Default: the engine `SVERIFY_ENGINE` names, or else the only one installed.
 
 
 ## Returns

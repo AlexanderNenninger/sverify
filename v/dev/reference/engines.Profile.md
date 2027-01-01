@@ -39,7 +39,7 @@ The engine versions its facts were probed at. Empty for a profile the checker ca
 The versions the profile covers: the lowest one and the first one above them, `("1.2.0", "2.0")`. For a service, whose users don't choose the version they run. A verified run on a version inside the range that is not one of [versions](Node.versions.md#sverify.Node.versions) warns ([EngineVersionWarning](errors.EngineVersionWarning.md#sverify.errors.EngineVersionWarning)) and marks its route ([Route.unprobed_version](types.Route.md#sverify.types.Route.unprobed_version)); one outside it is refused. None: the minor releases that hold a probed version, each from its lowest probed patch up. Only a profile that states [versions](Node.versions.md#sverify.Node.versions) states a range, and every one of them lies in it.
 
 `translation: str = ``""`  
-The translation from the portable profile to the engine, with what makes it sound, as a route line names it. Empty: no translation of its own, so a route takes the portable profile's.
+The translation from the portable profile to the engine, with what makes it sound, as a route line names it. It is only the words: the [manifest](engines.Profile.md#sverify.engines.Profile.manifest) decides whether a route reaches the engine, and the line of one without words says that the translation is its package's own.
 
 `guard_free_theorem: str = ``""`  
 The theorem that covers `Runner.run_tables(..., guard_free=True)`, as the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a [manifest](engines.Profile.md#sverify.engines.Profile.manifest), the name in its `theorems.guardFree`: another one is refused at the engine's first use.

@@ -2902,6 +2902,69 @@ Found by the review of \#6794, and \#6795.
 - Checked 2026-12-31 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above
 
 
+## IB-33: `con.sql(query)` on DuckDB reads the query's schema with `fetch_arrow_table()`, which DuckDB 2.0 removed …
+
+
+<span class="lg-dot lg-dot-settled">fixed upstream</span> Ibis 12.0.0 bug fixed in 13.0.0 (unreleased)
+
+
+`con.sql(query)` on DuckDB reads the query's schema with `fetch_arrow_table()`, which DuckDB 2.0 removed from its connection, and raises `AttributeError`.
+
+Reproduction:
+
+- ``` python
+  import ibis
+  ibis.duckdb.connect().sql('SELECT 1 AS x')
+  # AttributeError: '_duckdb.DuckDBPyConnection' object has no attribute 'fetch_arrow_table'
+  ```
+
+How sverify handles it:
+
+- The check of a computed column's type on the caller's own connection (`check_values_there`) asks DuckDB's `typeof` for each value, and doesn't read the query's schema ([\#6905](https://github.com/AlexanderNenninger/sverify/issues/6905)).
+
+Status: Fixed on Ibis's main by [\#12001](https://github.com/ibis-project/ibis/pull/12001), merged 2026-05-12, which reads the schema with `to_arrow_table`. 12.0.0, the latest release, still fails with DuckDB 2.0.1.
+
+See: issues [\#6898](https://github.com/AlexanderNenninger/sverify/issues/6898), [\#6905](https://github.com/AlexanderNenninger/sverify/issues/6905); upstream <https://github.com/ibis-project/ibis/pull/12001>; files [`python/src/sverify/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/engine.py).
+
+Found by \#6898.
+
+- Checked 2026-12-31 against ibis-framework 12.0.0, duckdb 2.0.1: the repro above; Ibis's main read, not run
+
+
+## IB-35: Ibis writes a relation that is used twice as a CTE named `t0`, `t1` and so on, and doesn't check whether …
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> Ibis 12.0.0 bug
+
+
+Ibis writes a relation that is used twice as a CTE named `t0`, `t1` and so on, and doesn't check whether the query also reads a database table of that name. The CTE hides the table, so the query returns the CTE's rows. `t.alias(name)` has the same clash with a table called [name](../reference/io.Secret.md#sverify.io.Secret.name). A table read with its schema (`database=`) isn't hidden.
+
+Reproduction:
+
+- ``` python
+  import ibis
+
+  con = ibis.duckdb.connect()
+  con.raw_sql("CREATE TABLE u AS SELECT unnest([2, 20]) AS k")
+  con.raw_sql("CREATE TABLE t2 AS SELECT 80 AS k")
+  u = con.table("u")
+  r = u.filter(u.k > 1)
+  r.union(r).union(con.table("t2")).to_pyarrow()  # [2, 20, 2, 20, 2, 20]; 80 is missing
+  ```
+
+How sverify handles it:
+
+- `sverify.engine.refuse_hidden_tables` refuses the clash: when a transform is called over a backend of the caller's, in the checks on the data there, and when a table of [sverify.connect()](../reference/connect.md#sverify.connect) is read through Ibis. [Report.run](../reference/Report.run.md#sverify.Report.run) and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) don't use Ibis's SQL.
+
+Status: Reproduces on Ibis 12.0.0, the latest release; main names the CTEs the same way. Not reported.
+
+See: issues [\#7005](https://github.com/AlexanderNenninger/sverify/issues/7005); files [`python/src/sverify/engine.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/engine.py), [`python/tests/test_ibis_cte_names.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_ibis_cte_names.py).
+
+Found by the review of \#7004 (2027-01-01).
+
+- Checked 2027-01-01 against ibis-framework 12.0.0, duckdb 2.0.1, ibis main 8de89ca7: Run on the release. On main, read in `ibis/backends/sql/compilers/base.py`: the names still come from a counter. No issue found for it.
+
+
 # Polars
 
 
@@ -4456,6 +4519,36 @@ See: facts [duckdb-adjacent-strings](https://github.com/AlexanderNenninger/sveri
 Found by the review of \#6934.
 
 - Checked 2026-12-31 against sqlglot 30.41.0, duckdb 2.0.1: the repro, on 30.35.0 (pinned) and 30.41.0 (latest)
+
+
+## SG-23: A column that QUALIFY names with its table outside a window, `o.a > 1`, goes to the outer `WHERE` as it is
+
+
+<span class="lg-dot lg-dot-open">confirmed</span> SQLGlot 30.35.0 bug
+
+
+A column that QUALIFY names with its table outside a window, `o.a > 1`, goes to the outer `WHERE` as it is. The outer query reads only the subquery `_t`, so `o` names nothing there and the query fails in every dialect that gets this form.
+
+Reproduction:
+
+- ``` python
+  import sqlglot
+  sql = 'SELECT o.a FROM t AS o QUALIFY ROW_NUMBER() OVER (ORDER BY o.b) = 1 AND o.a > 1'
+  sqlglot.transpile(sql, read='duckdb', write='postgres')[0]
+  # SELECT a FROM (SELECT o.a, ROW_NUMBER() OVER (ORDER BY o.b) AS _w FROM t AS o) AS _t WHERE _w = 1 AND o.a > 1
+  ```
+
+How sverify handles it:
+
+- The SQL lift gives such a column an alias of its own in the inner select before the rewrite, and the filter reads the alias (`_name_inputs`).
+
+Status: Reproduces on 30.35.0 (pinned) and on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for `eliminate_qualify` found none about a table's name outside a window (2027-01-01); \#8446, closed, is about a column of an output alias's name.
+
+See: issues [\#6981](https://github.com/AlexanderNenninger/sverify/issues/6981); files [`python/src/sverify/sql_lift/relations.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/src/sverify/sql_lift/relations.py), [`python/tests/test_sql_lift_relations.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_sql_lift_relations.py).
+
+Found by the review of a change to QUALIFY.
+
+- Checked 2027-01-01 against sqlglot 30.41.0: the repro, on 30.35.0 (pinned) and 30.41.0
 
 
 # Spark

@@ -144,6 +144,18 @@ The header names the engine and its versions, the schema, the build, the axioms 
 
 Sverify's own checker can load the manifest of an engine from outside, which its plugin names ([Profile.manifest](../reference/engines.Profile.md#sverify.engines.Profile.manifest)). It loads every installed manifest when it starts, whichever engine it is asked about, in about 60 ms each ([\#5631](https://github.com/AlexanderNenninger/sverify/pull/5631)). Where it refuses the file, any use of the engine raises [PluginConflictError](../reference/errors.PluginConflictError.md#sverify.errors.PluginConflictError) with the reason, and the other engines keep working. The checker does not run the proofs again. It counts them as tests where the build that printed the file left generated proofs unchecked, where an axiom they rest on is outside sverify's [trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says `tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
+An engine that runs its plans on DuckDB, Polars or Spark gets its manifest from the installed sverify, without a Lean build:
+
+``` bash
+sverify manifest derive duckdb mydb -o mydb.json
+```
+
+The file is DuckDB's manifest under the name `mydb`: DuckDB's versions, table, rows, functions and lowering. It leaves out what sverify claims of DuckDB alone, such as exact runs and a run with fewer checks. An engine that runs on another states and reports that engine's versions, since the facts were probed there; an engine with versions of its own probes its facts at them and doesn't derive.
+
+`sverify manifest seal FILE -o FILE` checks a manifest that you wrote by hand and writes it with its seal. No build speaks for such a file, so its rows are tested at most: a row that names a theorem is refused.
+
+A report names the seal of each manifest it was made with. Once an engine's manifest has changed, a report made before no longer runs on that engine, and [Report.route](../reference/Report.route.md#sverify.Report.route) says so with both seals: verify the plan again. The portable verdict and the other engines' routes stand.
+
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
 
 A manifest that cites a theorem, such as one with a [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) row, holds for the sverify it was built against. Another release's checker refuses it, so it is printed again for each sverify release. One that cites no theorem isn't tied to a release, though a later one refuses it where it no longer knows a name in it, or models an option that the file lists as unmodelled.
@@ -220,12 +232,12 @@ Integer `//` and `%`, `round` and `ceil` have no shims of their own. The transla
 
 - transferred: the engine's table allows only what the portable semantics allows there (`transferB`);
 - unreached: the engine's value at the option never matters for this plan. The basis says why:
-  - `unreached: issue`: the issue analysis reports no issue, so no call is in an issue option's scope (`overflow`, `on_domain_error`, `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
+  - `unreached: issue`: the issue analysis reports no issue, so no call is in an issue option's scope (`overflow`, `on_domain_error`, `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`). It reads the row caps in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) (`sv.max_rows`), so a capped `SUM` of bounded values, grouped or over a window, leaves `overflow` unreached;
   - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort that reads the option has an operand or a result that may be one (`Rel.doubleSite`), so a column of doubles that the plan only carries or never uses doesn't matter;
   - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, or no `MIN`, `MAX` or other call that reads `list_null_order` takes a value that may be one (`Rel.listSite`), so the option never applies there. A sort by a list, or a comparison of two, has no basis.
 
-Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (`Rel.detPlan`) also leaves the issue options unreached. The basis then reads `unreached: issue (assumed, checked on the data)`, and [Meaning.verdict](../reference/types.Meaning.md#sverify.types.Meaning.verdict) is PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`, [ProfileReportAssumed.lean](https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean)).
+Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (`Rel.detPlan`) also leaves the issue options unreached, except those of a window's aggregates, since the theorem on windows asks more than the job checks (`Rel.windowsApart`). The basis then reads `unreached: issue (assumed, checked on the data)`, and [Meaning.verdict](../reference/types.Meaning.md#sverify.types.Meaning.verdict) is PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`, [ProfileReportAssumed.lean](https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean)).
 
 Where every option the plan reads has a basis, every result the engine's table allows is one the portable semantics allows (`Rel.allowed_of_basis` and `contract_sound_profile`, [ProfileReportCases.lean](https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportCases.lean)). An option with no basis leaves the postconditions it can reach unproved under the profile, and `Report.meaning.open` names it. An option whose scope is every call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
@@ -235,6 +247,8 @@ Where every option the plan reads has a basis, every result the engine's table a
 - [verdict](../reference/Report.verdict.md#sverify.Report.verdict), a [Verdict](../reference/Verdict.md#sverify.Verdict): proved or proved with checks where every option has a basis and every postcondition holds under the profile, else unproved. A run cites [Report.verdict](../reference/Report.verdict.md#sverify.Report.verdict), which one open option leaves proved where no postcondition reads what it can move;
 - [bases](../reference/types.Meaning.md#sverify.types.Meaning.bases), the basis of each option where the engine's table allows more;
 - [open](../reference/types.Meaning.md#sverify.types.Meaning.open), the options with no basis.
+
+Each condition on a row and each [unique](../reference/unique.md#sverify.unique) in `Report.ensures` has its own verdict under the profile as [Postcondition.meaning](../reference/types.Postcondition.md#sverify.types.Postcondition.meaning) ([sverify.types.ConditionMeaning](../reference/types.ConditionMeaning.md#sverify.types.ConditionMeaning)): whether it is proved, which open options reach it, and whether it holds without what the report assumes.
 
 The report's JSON keeps it as [meaning](../reference/cli.ExitCode.md#sverify.cli.ExitCode.meaning), so a report read back routes as the live one ([\#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
 
@@ -326,7 +340,7 @@ A run on an unprobed Spark 4.3 patch warns, and a run on another minor is refuse
 
 # Engine profiles from outside
 
-A package can add an engine without changing sverify. It registers an [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) under the entry-point group `sverify.engines`, and sverify finds engines in that group and nowhere else. Sverify's own engines register there too: Snowflake's dialect and Substrait's profile from `sverify._builtin`, and DuckDB, Polars and Spark from their engine packages in `engines/duckdb/`, `engines/polars/` and `engines/spark/`, the distributions `sverify-duckdb`, `sverify-polars` and `sverify-spark`. Each is installed by its extra, such as `sverify[duckdb]`. `tests/test_engines_table.py` checks that with the entry points gone, sverify names no engine.
+A package can add an engine without changing sverify. It registers an [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) under the entry-point group `sverify.engines`, and sverify finds engines in that group and nowhere else. Sverify's own engines register there too: DuckDB, Polars, Spark and Snowflake from their engine packages in `engines/`, the distributions `sverify-duckdb`, `sverify-polars`, `sverify-spark` and `sverify-snowflake`, and Substrait's profile from `sverify._builtin`. Each package is installed by its extra, such as `sverify[duckdb]`. `tests/test_engines_table.py` checks that with the entry points gone, sverify names no engine.
 
 A plugin brings the parts its engine has, and each part has its place in the design above:
 

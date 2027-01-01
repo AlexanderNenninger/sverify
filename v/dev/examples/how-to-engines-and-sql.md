@@ -60,7 +60,7 @@ con.create("customers", ibis.schema({"name": "string", "city": "string"}),
 run(con, c.internal_plan, "polars")            # a node's plan; a report runs by report.run(con)
 ```
 
-[Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL, with its run-time checks. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it. Where [run](../reference/Report.run.md#sverify.Report.run) checks a threshold on a sum of doubles on the data ([Float error bounds](../design/float-bounds.md)), the SQL starts with a comment that names the condition, since nothing checks the data you run it on.
+[Node.to_sql](../reference/Node.to_sql.md#sverify.Node.to_sql) and [Report.to_sql](../reference/Report.to_sql.md#sverify.Report.to_sql) write the plan a proof checked as DuckDB, Snowflake or Spark SQL. They refuse a plan that is not proved, as [refresh](../reference/Node.refresh.md#sverify.Node.refresh) and [run](../reference/Report.run.md#sverify.Report.run) refuse it. Before a query, [run](../reference/Report.run.md#sverify.Report.run) checks on the data each threshold on a sum of doubles ([Float error bounds](../design/float-bounds.md)) and each assumption in `report.assumed`. Nothing checks the data you run the SQL on, so it starts with a comment that names each of these conditions, and for an assumption its tables. The query itself also stops where it computes a value that breaks an assumption, but an engine may skip a value that the result doesn't need.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `check_engine=` on a transform pick where checks on data run.
 
@@ -70,6 +70,7 @@ A call that names no engine runs on the engine the environment variable `SVERIFY
 
 `run(con, node.internal_plan, "spark")` runs the Spark SQL on a local session, and `run(con, node.internal_plan, session)` runs it on one you pass (the `spark` extra). The generated SQL assumes the following about the warehouse:
 
+- DuckDB: text columns have no collation such as `NOCASE`, and the settings of [DuckDB's page](../engines/engine-duckdb.md#settings) have their defaults.
 - Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no collation, and tables and columns have quoted lower-case names. Snowflake has no interval type, so interval-valued expressions are refused there.
 - Spark and Databricks: the session uses the settings of `sverify_spark.dialect.SPARK_CONF` (ANSI mode, a pinned time zone, NTZ timestamps, case-sensitive names), and strings use the default `UTF8_BINARY` collation.
 - Both have no row order. [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) writes sorts, `LIMIT` and windows with ties and a `LIMIT`'s rows open, as the portable semantics allows (`rows="multiset"`, the default for these engines). It refuses `rows="sequence"`, the portable profile's list order, unless the report is [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic): the contract has a key on the order columns, which [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql) reads from the report.
@@ -182,7 +183,7 @@ The bound grows with the row cap and the values. For a `SUM` of `n` values of at
 
 An engine may return `-0.0` or `0.0` for a zero, and any NaN for a NaN ([equivalence classes](../semantics/portable-semantics.md#equivalence-classes)). The default lenses read one zero and one NaN, so the member matters only where a consumer asks for the bits. `zeros="exact"` in `sv.equivalent` does, which is also what `sv.equivalent()` means without arguments, whether it stands in `ensures` or is the `reproducible=` of [run](../reference/Report.run.md#sverify.Report.run) or of a sink. There sverify refuses to run these on an engine that leaves the member open:
 
-- a result that is one of its input doubles, from `MIN`, `MAX`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
+- a result that is one of its input doubles, from `MIN`, `MAX`, `MODE`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
 - a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's order of additions ([\#3683](https://github.com/AlexanderNenninger/sverify/issues/3683));
 - arithmetic on doubles on Polars, which returns `-0.0` for `-0.0 + 0.0` ([\#5394](https://github.com/AlexanderNenninger/sverify/issues/5394)).
 
@@ -212,7 +213,7 @@ print(tied.deterministic)  # True
 tied.run(db, "duckdb", reproducible=sv.equivalent(zeros="exact"))
 ```
 
-The `CASE` goes into an outer query, as here. In the same `SELECT` as the `MIN` or the addition it doesn't fix the member, and neither does it for a `GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum or a difference; a product stays open on Polars. Beside a `LIMIT` it still fixes a sum or a difference, but not a `MIN`, a `MAX` or a `QUANTILE_DISC`, wherever the `CASE` stands: there only `zeros="canon"` helps.
+The `CASE` goes into an outer query, as here. In the same `SELECT` as the `MIN` or the addition it doesn't fix the member, and neither does it for a `GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum or a difference; a product stays open on Polars. Beside a `LIMIT` it still fixes a sum or a difference, but not a `MIN`, a `MAX`, a `MODE` or a `QUANTILE_DISC`, wherever the `CASE` stands: there only `zeros="canon"` helps.
 
 The `CASE` needs both its tests: without the NaN test the NaN stays open, and the plan is still refused.
 

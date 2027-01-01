@@ -120,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 <script>document.addEventListener("DOMContentLoaded",function(){var base="https://alexandernenninger.github.io/sverify";var path=window.location.pathname;var prefix="/v/dev/";if(path.startsWith(prefix)){path=path.slice(prefix.length-1)}var link=document.createElement("link");link.rel="canonical";link.href=base+path;document.head.appendChild(link)});</script>
 
 
@@ -632,6 +632,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <div class="sidebar-item-container"> 
   <a href="../reference/types.ColumnFacts.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">types.ColumnFacts</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/types.ConditionMeaning.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">types.ConditionMeaning</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1302,6 +1308,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/testing.assert_refresh.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">testing.assert_refresh</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/testing.assert_store.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">testing.assert_store</span></a>
   </div>
@@ -1704,6 +1716,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">engines.plan.stop_message</span></a>
   </div>
 </li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/engines.plan.per_install.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">engines.plan.per_install</span></a>
+  </div>
+</li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
@@ -1967,7 +1985,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L756-L827" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L758-L836" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">EnginePlugin</span>(</span>
@@ -1985,7 +2003,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-text">
 <p>(<code>sverify.engines</code>). This is the plugin interface; sverify’s own engines use it as a package from outside does. A package registers its plugin under the entry-point group <code>sverify.engines</code>, and <code>docs/build-an-engine-plugin.md</code> builds one. A record needs only <a href="io.Stored.html#sverify.io.Stored.engine" class="gdls-link gdls-code">engine</a>, but sverify skips one without <a href="engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a>.</p>
-<p>An engine has one plugin. An installed package’s plugin replaces a built-in plugin of the same engine whole, so it names every part, its dialect too. Where two installed packages register one engine, or its plugin does not load, sverify warns (<a href="errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a>) when it reads its plugins, and any use of the engine’s name raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">PluginConflictError</a>. The portable semantics and the other engines keep working.</p>
+<p>An engine has one plugin. An installed package’s plugin replaces the one in sverify’s own metadata, Substrait’s, whole. DuckDB, Polars, Spark and Snowflake come from packages like any other. Where two installed packages register one engine, or its plugin does not load, sverify warns (<a href="errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a>) when it reads its plugins, and any use of the engine’s name raises <a href="errors.PluginConflictError.html#sverify.errors.PluginConflictError" class="gdls-link gdls-code">PluginConflictError</a>. The portable semantics and the other engines keep working.</p>
 </div>
 <section id="parameter-attributes" class="level2 doc-parameter-attributes">
 <h2 class="doc-parameter-attributes">Parameter Attributes</h2>
@@ -2001,7 +2019,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">profile</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Profile | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>The checker’s profile of the engine, which needs a Lean package (<a href="engines.Profile.html#sverify.engines.Profile.checker" class="gdls-link gdls-code">Profile.checker</a>). With it, <code>verify(semantics=engine)</code> checks under the profile and <code>sverify.routes.choose</code> routes plans to the engine with their class. None: the engine only runs plans, reads or writes SQL. Its plans are verified under the portable semantics, and a route to it takes the portable profile’s translation with no class claimed. That route is refused where a postcondition holds a double the plan computes, or the plan’s rows depend on one, since nothing bounds the engine’s doubles.</p>
+<p>What says how a proof reaches the engine. The manifest it names decides (<a href="engines.Profile.html#sverify.engines.Profile.manifest" class="gdls-link gdls-code">Profile.manifest</a>):</p>
+<ul>
+<li>With a <a href="Node.table.html#sverify.Node.table" class="gdls-link gdls-code">table</a>, <code>verify(semantics=engine)</code> checks under the engine’s profile, and a verified plan has a route to the engine with its class.</li>
+<li>Without one, the manifest states which functions the engine runs, and the engine is no semantics. A plan verified under the portable semantics has a route there with the class <code>exact</code> and the evidence <code>tested</code>, since sverify has no profile of the engine. It is refused where a postcondition holds a double the plan computes, or the plan’s rows depend on one, since nothing bounds the engine’s doubles.</li>
+</ul>
+<p>None, or a profile that names no manifest: no route. The engine reads SQL, writes it, and runs plans with <code>run(..., unverified=True)</code>.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">dialect</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[], Any] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
@@ -2017,7 +2040,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">store</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">type[Store] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p>Keeps an incremental pipeline’s state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. <a href="testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">sverify.testing.assert_store</a> tests a store.</p>
+<p>Keeps an incremental pipeline’s state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. <a href="testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">sverify.testing.assert_store</a> and <a href="testing.assert_refresh.html#sverify.testing.assert_refresh" class="gdls-link gdls-code">assert_refresh</a> test a store.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">refuses</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>

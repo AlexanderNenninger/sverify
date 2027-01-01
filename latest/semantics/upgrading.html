@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-e05e76dc08dca8f47239e9679356a3ed.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4e7dd931641499636b7be1904f1cf7f9.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -122,7 +122,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <meta name="gd-logo-dark" content="logo-navbar-dark.svg">
 <link rel="icon" type="image/svg+xml" href="https://alexandernenninger.github.io/sverify/favicon.svg">
 <script src="../theme-init.js"></script>
-<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.2&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
+<meta name="gd-version-map" content="{&quot;versions&quot;:[{&quot;tag&quot;:&quot;dev&quot;,&quot;label&quot;:&quot;dev&quot;,&quot;path_prefix&quot;:&quot;v/dev&quot;,&quot;prerelease&quot;:true},{&quot;tag&quot;:&quot;0.13&quot;,&quot;label&quot;:&quot;0.13.3&quot;,&quot;latest&quot;:true,&quot;path_prefix&quot;:&quot;&quot;},{&quot;tag&quot;:&quot;0.12&quot;,&quot;label&quot;:&quot;0.12.2&quot;,&quot;path_prefix&quot;:&quot;v/0.12&quot;},{&quot;tag&quot;:&quot;0.11&quot;,&quot;label&quot;:&quot;0.11.0&quot;,&quot;path_prefix&quot;:&quot;v/0.11&quot;},{&quot;tag&quot;:&quot;0.10&quot;,&quot;label&quot;:&quot;0.10.1&quot;,&quot;path_prefix&quot;:&quot;v/0.10&quot;},{&quot;tag&quot;:&quot;0.9&quot;,&quot;label&quot;:&quot;0.9.0&quot;,&quot;path_prefix&quot;:&quot;v/0.9&quot;}],&quot;pages&quot;:{}}">
 
 
 <link rel="stylesheet" href="../brand.css">
@@ -284,7 +284,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#from-0131-to-0132" id="toc-from-0131-to-0132" class="nav-link active" data-scroll-target="#from-0131-to-0132">From 0.13.1 to 0.13.2</a>
+  <li><a href="#from-0132-to-0133" id="toc-from-0132-to-0133" class="nav-link active" data-scroll-target="#from-0132-to-0133">From 0.13.2 to 0.13.3</a>
+  <ul class="collapse">
+  <li><a href="#column-mapped-delta-sinks" id="toc-column-mapped-delta-sinks" class="nav-link" data-scroll-target="#column-mapped-delta-sinks">Column-mapped Delta sinks</a></li>
+  <li><a href="#delta-sinks-with-deletion-vectors" id="toc-delta-sinks-with-deletion-vectors" class="nav-link" data-scroll-target="#delta-sinks-with-deletion-vectors">Delta sinks with deletion vectors</a></li>
+  <li><a href="#snowflake-sql-that-needs-parentheses" id="toc-snowflake-sql-that-needs-parentheses" class="nav-link" data-scroll-target="#snowflake-sql-that-needs-parentheses">Snowflake SQL that needs parentheses</a></li>
+  </ul></li>
+  <li><a href="#from-0131-to-0132" id="toc-from-0131-to-0132" class="nav-link" data-scroll-target="#from-0131-to-0132">From 0.13.1 to 0.13.2</a>
   <ul class="collapse">
   <li><a href="#some-stated-tolerances-are-no-longer-proved" id="toc-some-stated-tolerances-are-no-longer-proved" class="nav-link" data-scroll-target="#some-stated-tolerances-are-no-longer-proved">Some stated tolerances are no longer proved</a></li>
   <li><a href="#a-renamed-time-bucket-column-or-a-removed-arrives_within-stops-the-refresh" id="toc-a-renamed-time-bucket-column-or-a-removed-arrives_within-stops-the-refresh" class="nav-link" data-scroll-target="#a-renamed-time-bucket-column-or-a-removed-arrives_within-stops-the-refresh">A renamed time bucket column, or a removed <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>, stops the refresh</a></li>
@@ -441,7 +447,25 @@ main section.level2 {
   margin-top: 2.25rem; padding-top: 0.75rem;
 }
 </style>
-<p>Each breaking change of a release has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md">The changelog</a> lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it (<a href="../semantics/stability.html#deprecations">Deprecations</a>). Each release’s last section names the engine fact or upstream record behind its soundness fixes.</p>
+<p>Each breaking change of a release has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/CHANGELOG.md">The changelog</a> lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it (<a href="../semantics/stability.html#deprecations">Deprecations</a>). Each release’s last section names the engine fact or upstream record behind its soundness fixes.</p>
+<section id="from-0132-to-0133" class="level1">
+<h1>From 0.13.2 to 0.13.3</h1>
+<p>0.13.3 fixes wrong results of 0.13.2 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: <code>pip install -U 'sverify[duckdb]'</code>, and <code>sverify-dbt</code> or <code>sverify-snowflake</code> if you use them.</p>
+<section id="column-mapped-delta-sinks" class="level2">
+<h2 class="anchored" data-anchor-id="column-mapped-delta-sinks">Column-mapped Delta sinks</h2>
+<p>On a Delta table for which another tool has switched on column mapping (<code>delta.columnMapping.mode</code>), a <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> now stops with a <code>DeltaError</code> if it has to replace the rows, for example after you change the query. With deltalake 1.8.0, earlier releases replaced them (<a href="https://github.com/AlexanderNenninger/sverify/issues/6906">#6906</a>). Write the changed query to a new table. A node whose query stays the same goes on.</p>
+<p>If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for <code>NULL</code> in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can’t give, write the node to a new table: a refresh may leave them in rows that don’t change. If the change added a column that is never <code>NULL</code>, such as a <code>COUNT(*)</code>, the next refresh stops with “Non-nullable column … is missing” instead, and the node needs a new table too.</p>
+</section>
+<section id="delta-sinks-with-deletion-vectors" class="level2">
+<h2 class="anchored" data-anchor-id="delta-sinks-with-deletion-vectors">Delta sinks with deletion vectors</h2>
+<p>If another tool deleted rows of a <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>’s table between two refreshes of one process, with <code>delta.enableDeletionVectors</code> on, and the node runs on DuckDB, check the table for rows stored twice and for deleted rows that came back (<a href="https://github.com/AlexanderNenninger/sverify/issues/6909">#6909</a>). They stay after the update. Write the node to a new table to get rid of them.</p>
+<p>A new table is computed from the source alone. With <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>, final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and <code>VACUUM</code> it.</p>
+</section>
+<section id="snowflake-sql-that-needs-parentheses" class="level2">
+<h2 class="anchored" data-anchor-id="snowflake-sql-that-needs-parentheses">Snowflake SQL that needs parentheses</h2>
+<p>A Snowflake query, or a dbt model on Snowflake, with <code>IS</code> beside a comparison is refused until you write the parentheses (<a href="https://github.com/AlexanderNenninger/sverify/issues/6920">#6920</a>): <code>(a = b) IS NULL</code>, or <code>a = (b IS NULL)</code>. A dbt test on Snowflake with such a condition in an argument or its <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> is no longer proved, and dbt runs it as before. The same goes for <code>a = b not in (true, false)</code> or <code>a = b = c</code>, on Snowflake and on Spark.</p>
+</section>
+</section>
 <section id="from-0131-to-0132" class="level1">
 <h1>From 0.13.1 to 0.13.2</h1>
 <p>0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: <code>pip install -U 'sverify[duckdb]'</code>, and <code>sverify-dbt</code> or <code>sverify-snowflake</code> if you use them.</p>
@@ -1562,7 +1586,7 @@ main section.level2 {
 </section>
 <section id="from-0120-to-0121" class="level1">
 <h1>From 0.12.0 to 0.12.1</h1>
-<p>0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify’s API needs to change. A pipeline that ran on 0.12.0 may now stop with an <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> for a query that the SQL lift used to read wrongly, and a few plans read differently. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md">The changelog</a> lists the cases.</p>
+<p>0.12.1 fixes results and times of 0.12.0 and changes no API, so no call of sverify’s API needs to change. A pipeline that ran on 0.12.0 may now stop with an <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a> for a query that the SQL lift used to read wrongly, and a few plans read differently. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/CHANGELOG.md">The changelog</a> lists the cases.</p>
 <section id="stored-tables-that-0121-doesnt-correct" class="level2">
 <h2 class="anchored" data-anchor-id="stored-tables-that-0121-doesnt-correct">Stored tables that 0.12.1 doesn’t correct</h2>
 <p>Two fixes of 0.12.1 change values, and neither recomputes the rows that a table already holds, since the plan’s digest stays and a refresh resumes. For the <code>float32</code> case, those rows keep their old values until the node’s next refresh that brings a change, which corrected them in our tests; to be sure, write the node to a new sink and compare. A query with two <code>float32</code> columns cast to <code>DOUBLE</code> and added, subtracted, multiplied or divided, run on DuckDB, could store other values than 0.12.1 computes (<a href="https://github.com/AlexanderNenninger/sverify/issues/5538">#5538</a>). A query with arithmetic on narrow integer columns cast to <code>BIGINT</code>, or in Ibis without a cast, can store wrong values on Polars; 0.12.1 doesn’t change that, and 0.12.2 will fix it (<a href="https://github.com/AlexanderNenninger/sverify/issues/5543">#5543</a>). For the <code>float32</code> case, write the node to a new sink and keep the old table until you have compared the two: the source may no longer hold every row. For the integer case, a new sink written by the same query gets the same wrong values: write the way around into the query first (the first known issue of the changelog), or wait for 0.12.2, and then write the new sink.</p>
@@ -1603,7 +1627,7 @@ main section.level2 {
 <li><code>ROLLUP</code>, <code>CUBE</code> or <code>GROUPING SETS</code> that names one column in two ways, as in <code>ROLLUP (b, t.b)</code>, also an expression, as in <code>ROLLUP (coalesce(s, 'k'), coalesce("s", 'k'))</code>: write each column once, under one name. Some of these gave the right rows under 0.12.0 and are refused too.</li>
 <li>A <code>PIVOT</code> or <code>UNPIVOT</code> directly on a <code>VALUES</code>: put the <code>VALUES</code> in a CTE and, for an <code>UNPIVOT</code>, label the columns, <code>UNPIVOT (x FOR k IN (a AS 'a', b AS 'b'))</code>.</li>
 <li>On Spark, <code>rank(sum(a)) OVER (…)</code>: write <code>rank()</code>, since Spark’s <code>rank</code> ignores the argument.</li>
-<li>A cast to an <code>ENUM</code> written in the query: rank the text instead, as the known issue of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md#0120-2026-12-23">0.12.0</a> says.</li>
+<li>A cast to an <code>ENUM</code> written in the query: rank the text instead, as the known issue of <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/CHANGELOG.md#0120-2026-12-23">0.12.0</a> says.</li>
 <li>A name in a star’s <code>EXCLUDE</code>, <code>EXCEPT</code> or <code>REPLACE</code> that is no column of the star: correct the name. <code>report.output</code> lists the columns a plan gives.</li>
 </ul>
 <p>A grouping set with a column in parentheses, or with quotes in one place only, now gives the column’s value where 0.12.0 gave NULL, as in <code>GROUPING SETS ((a, b), ("a"))</code> and <code>GROUPING SETS (((a), b), (a))</code>. Nothing is refused there, so a table that 0.12.0 stored from such a query holds the NULLs: run the plan again and compare.</p>
@@ -2042,27 +2066,27 @@ main section.level2 {
 <tr class="odd">
 <td><a href="../reference/types.Within.html#sverify.types.Within.abs" class="gdls-link gdls-code">abs</a> of a double clears the sign (#3774)</td>
 <td>value</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d57-a-doubles-abs-clears-the-sign">D57</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/decisions.md#d57-a-doubles-abs-clears-the-sign">D57</a></td>
 </tr>
 <tr class="even">
 <td>A virtual table’s timestamp cells have their column’s precision (#4077)</td>
 <td>misread</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d61-timestamp-precisions">D61</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/decisions.md#d61-timestamp-precisions">D61</a></td>
 </tr>
 <tr class="odd">
 <td><code>log(+∞, +∞)</code> is a domain error (#4441)</td>
 <td>value</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d37-no-operation-creates-a-nan">D37</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/decisions.md#d37-no-operation-creates-a-nan">D37</a></td>
 </tr>
 <tr class="even">
 <td>A left join’s condition no longer guards an expression above the join (#3993, #4019): a report could leave out that the expression may raise</td>
 <td>proof</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition">D81</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/decisions.md#d81-the-loose-reading-of-a-left-join-keeps-no-fact-from-its-condition">D81</a></td>
 </tr>
 <tr class="odd">
 <td>A timestamp moved past ±(2⁶³ − 2) microseconds raises (#4215)</td>
 <td>value</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits">D82</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/decisions.md#d82-a-computed-timestamp-keeps-clear-of-the-ends-of-64-bits">D82</a></td>
 </tr>
 </tbody>
 </table>
@@ -2971,7 +2995,7 @@ main section.level2 {
 </section>
 <section id="from-09-to-010" class="level1">
 <h1>From 0.9 to 0.10</h1>
-<p>0.10.0 keeps no deprecated alias: an old spelling raises, and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/python/tests/test_breaking_0_10.py"><code>tests/test_breaking_0_10.py</code></a> runs each one.</p>
+<p>0.10.0 keeps no deprecated alias: an old spelling raises, and <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/python/tests/test_breaking_0_10.py"><code>tests/test_breaking_0_10.py</code></a> runs each one.</p>
 <section id="profilependingwarning-is-gone" class="level2">
 <h2 class="anchored" data-anchor-id="profilependingwarning-is-gone"><code>ProfilePendingWarning</code> is gone</h2>
 <p><code>verify(semantics="polars")</code> and <code>"spark"</code> no longer warn. The report holds <code>Report.meaning</code> (<a href="../reference/types.Meaning.html#sverify.types.Meaning" class="gdls-link gdls-code">sverify.types.Meaning</a>): whether the postconditions hold under that engine’s own profile, and the options that leave them open. Drop the filter or <code>except</code> that named the warning.</p>
@@ -3047,11 +3071,11 @@ main section.level2 {
 <tbody>
 <tr class="odd">
 <td><code>round(x, d)</code> on DuckDB 2.0.1 gives the portable profile’s value at a midpoint (#2825)</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/duckdb/facts/duckdb-round-digits-3.json"><code>duckdb-round-digits-3</code></a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/engines/duckdb/facts/duckdb-round-digits-3.json"><code>duckdb-round-digits-3</code></a></td>
 </tr>
 <tr class="even">
 <td><code>atan2</code> of a zero and a non-positive <code>x</code> raises (#2787)</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/polars/facts/polars-atan2.json"><code>polars-atan2</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result">D76</a></td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/engines/polars/facts/polars-atan2.json"><code>polars-atan2</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/decisions.md#d76-the-reference-raises-where-a-zeros-member-decides-the-result">D76</a></td>
 </tr>
 <tr class="odd">
 <td>Each engine states what a rerun gives (#2628)</td>
@@ -3063,7 +3087,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td>A double <code>SUM</code> or <code>AVG</code> of zeros on Polars is the portable profile’s <code>+0.0</code> (#3029)</td>
-<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/polars/facts/polars-sum-negative-zero.json"><code>polars-sum-negative-zero</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/engines/polars/facts/polars-literal-sign.json"><code>polars-literal-sign</code></a>, ruling 367</td>
+<td><a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/engines/polars/facts/polars-sum-negative-zero.json"><code>polars-sum-negative-zero</code></a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/engines/polars/facts/polars-literal-sign.json"><code>polars-literal-sign</code></a>, ruling 367</td>
 </tr>
 <tr class="even">
 <td>Polars raises on non-ASCII text where engines differ (#2857)</td>
@@ -3094,8 +3118,8 @@ main section.level2 {
 </section>
 <section id="from-08-to-09" class="level1">
 <h1>From 0.8 to 0.9</h1>
-<p>Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/docs/CHANGELOG.md">The changelog</a>’s 0.9.0 section lists the changes, and <a href="../semantics/stability.html#the-python-api">Stability in 1.x</a> states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.</p>
-<p>0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (<code>sverify.types.Observation</code>) and a removed flag also said what replaced them. After 0.10 they raise Python’s own <code>AttributeError</code>, <code>ImportError</code> or argument error, and the notes below name the replacement (<a href="https://github.com/AlexanderNenninger/sverify/issues/3390">#3390</a>). A sink that sets <code>_keeps_retired</code> still raises a <code>TypeError</code> naming <a href="../reference/io.Sink.html#sverify.io.Sink.keeps_retired" class="gdls-link gdls-code">keeps_retired</a>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.2/python/tests/test_breaking_0_9.py"><code>tests/test_breaking_0_9.py</code></a> runs each old spelling.</p>
+<p>Each breaking change of 0.9.0 has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/docs/CHANGELOG.md">The changelog</a>’s 0.9.0 section lists the changes, and <a href="../semantics/stability.html#the-python-api">Stability in 1.x</a> states the rule each break follows. The last section names the engine fact or upstream record behind each soundness fix of 0.9.0.</p>
+<p>0.9.0 keeps no deprecated alias. An old spelling raises. Through 0.10, a renamed name of a public module read as an attribute (<code>sverify.types.Observation</code>) and a removed flag also said what replaced them. After 0.10 they raise Python’s own <code>AttributeError</code>, <code>ImportError</code> or argument error, and the notes below name the replacement (<a href="https://github.com/AlexanderNenninger/sverify/issues/3390">#3390</a>). A sink that sets <code>_keeps_retired</code> still raises a <code>TypeError</code> naming <a href="../reference/io.Sink.html#sverify.io.Sink.keeps_retired" class="gdls-link gdls-code">keeps_retired</a>. <a href="https://github.com/AlexanderNenninger/sverify/blob/v0.13.3/python/tests/test_breaking_0_9.py"><code>tests/test_breaking_0_9.py</code></a> runs each old spelling.</p>
 <section id="install" class="level2">
 <h2 class="anchored" data-anchor-id="install">Install</h2>
 <p>Each engine is an extra of its own, and <code>pip install sverify</code> installs none.</p>
@@ -3351,7 +3375,7 @@ main section.level2 {
 </section>
 <section id="soundness-fixes-and-their-evidence-1" class="level2">
 <h2 class="anchored" data-anchor-id="soundness-fixes-and-their-evidence-1">Soundness fixes and their evidence</h2>
-<p>Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.13.2/engines"><code>engines/&lt;engine&gt;/facts/</code></a>, upstream records under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.13.2/docs/upstream/bugs"><code>docs/upstream/bugs/</code></a>.</p>
+<p>Each soundness fix of 0.9.0 that refuses or changes a proof, with the engine fact or upstream record that holds its evidence. Facts are under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.13.3/engines"><code>engines/&lt;engine&gt;/facts/</code></a>, upstream records under <a href="https://github.com/AlexanderNenninger/sverify/tree/v0.13.3/docs/upstream/bugs"><code>docs/upstream/bugs/</code></a>.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
