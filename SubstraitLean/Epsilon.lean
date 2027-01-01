@@ -3000,8 +3000,9 @@ knows more, the columns' types and what the preconditions rule out, and its
 
 * the keys' NaN and zeros (`rel.keys`), where no grouping or `DISTINCT` key
   may hold a double, and no join or measure compares such values;
-* `empty_group_aggregates`, where every `SUM` and `AVG` is grouped, without a
-  filter, over an argument that cannot be NULL (a group then has a value);
+* `empty_group_aggregates`, where every aggregate whose group has the option is grouped, or over
+  a frame that holds its own row, without a filter, over an argument that cannot be NULL: it then
+  has a value (`Rel.nonEmptyAbsorbs`);
 * a comparison's NaN and zeros options (`cmp`), where no comparison has a
   side that may hold a double;
 * `min_mod_neg_one`, where every integer `%`'s dividend is bounded above
@@ -3024,16 +3025,15 @@ knows more, the columns' types and what the preconditions rule out, and its
 `ctorReads`), only an integer `AVG` reads it. The options that depend on the kinds of what a plan
 orders are added to these (`kindReads`). -/
 
-/-- Every aggregate of a plan: its input, and its measures with whether their rows are some, as a
-group's are and a frame's that holds its own row (`Frame.holdsSelf`). -/
-def aggNodes : Rel → List (Rel × List (Bool × Measure))
+/-- Every aggregate of a plan, a window's among them: its input and its measures. -/
+def aggNodes : Rel → List (Rel × List Measure)
   | .read _ | .values _ _ => []
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _
   | .distinct r | .unnest r _ => aggNodes r
   | .window r _ _ fns =>
-    (r, fns.filterMap fun | .agg m _ fr => some (fr.holdsSelf, m) | _ => none) :: aggNodes r
+    (r, fns.filterMap fun | .agg m _ _ => some m | _ => none) :: aggNodes r
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => aggNodes a ++ aggNodes b
-  | .aggregate r gs ms => (r, ms.map (!gs.isEmpty, ·)) :: aggNodes r
+  | .aggregate r _ ms => (r, ms) :: aggNodes r
 
 /-- Does an expression compare values that may hold a double (`Kind.mayDouble`), on their own or
 within a list or a struct (`cmp`)? It follows a lambda's body too, whose column 0 is the
@@ -3207,7 +3207,7 @@ def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
 them, take an argument that may be a list? Where none does, no call meets the option's scope
 (`optionScope`, #2439). -/
 def listOrders (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : Bool :=
-  (aggNodes r).any fun (a, ms) => ms.any fun (_, m) =>
+  (aggNodes r).any fun (a, ms) => ms.any fun m =>
     (ctorReads (.agg m.fn)).any (·.2.1 == "list_null_order") &&
       holdsList ((Write.relKinds schemas cat a).map Write.WKind.toKind) m.arg
 
@@ -3216,7 +3216,7 @@ that may hold a double? Where none does, the plan picks no zero there: the call 
 the option's scope (`Scopes.optionScope`: a zero argument or result), and the dependency
 report drops the read (ruling 291). Found as `listOrders` finds its calls. -/
 def zeroOrders (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : Bool :=
-  (aggNodes r).any fun (a, ms) => ms.any fun (_, m) =>
+  (aggNodes r).any fun (a, ms) => ms.any fun m =>
     (ctorReads (.agg m.fn)).any (fun (g, o, _) => g == "agg.order" && o == "zero_sign") &&
       holdsDouble ((Write.relKinds schemas cat a).map Write.WKind.toKind) m.arg
 
@@ -3425,10 +3425,8 @@ def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (Li
   let some ⟨_, plan, cat, A, F, _, _, T⟩ := P.I? | return none
   let ps := Write.planSchemas plan
   let keys := doubleKeys (ps) cat plan.root
-  -- The condition the decision reads, `Rel.nonEmptyAbsorbs`'s.
-  let empty := (aggNodes plan.root).any fun (r, ms) => ms.any fun (held, m) =>
-    (m.fn = .sum || m.fn = .fsum || m.fn = .avg) &&
-      !m.nonEmptyAbsorbs (r.aeval cat A F T) (r.facts cat F T) held
+  -- The decision's own condition (`Rel.absorbers`), for every aggregate whose group has the option.
+  let empty := !plan.root.nonEmptyAbsorbs cat A F T
   let ctx := exprCtx (ps) cat A F T plan.root
   let cmp := ctx.any fun (e, cols, _) => cmpDouble cols e
   let minMod := ctx.any fun (e, _, env) => (subExprs e).any (minModPossible env)

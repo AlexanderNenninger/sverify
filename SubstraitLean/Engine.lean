@@ -112,15 +112,18 @@ theorem builtinEntries_honoursNulls :
       true := by
   decide +kernel
 
--- Of the built-in engines, only Polars's table opens `empty_group_aggregates` at the sums
--- (`AggFn.emptyOpen`), and a double `AVG` reads it nowhere (`emptyReads`, ruling 414); every one opens an option at `array_agg` (`AggFn.collectOpen`):
+-- Of the built-in engines, only Polars's table opens `empty_group_aggregates` at the sums and at
+-- `string_agg` (`AggFn.emptyOpen`), so over a window too (`Measure.EmptyExtra`), and a double `AVG` reads it nowhere (`emptyReads`, ruling 414); every one opens an option at `array_agg` (`AggFn.collectOpen`):
 -- `empty_group_aggregates` on Polars and Spark, `agg_nulls` on DuckDB and Polars (rulings
 -- 316, 330). The checker writes those through `Rel.aggShims`.
 #guard letI := Boxes.Ambient.none; builtinEntries.all fun e =>
-  [AggFn.sum, .iavg, .fsum].all (·.emptyOpen e.engine.table == (e.engine.name == "polars")) &&
+  [AggFn.sum, .iavg, .fsum, .concat ","].all (·.emptyOpen e.engine.table == (e.engine.name == "polars")) &&
     !AggFn.avg.emptyOpen e.engine.table &&
     AggFn.collect.collectOpen e.engine.table
 #guard letI := Boxes.Ambient.none; builtinEntries.any fun e => e.engine.name == "polars"
+-- Under the reference's own table neither is open.
+#guard letI := Boxes.Ambient.none
+  !(AggFn.concat ",").emptyOpen Profile.reference.table && !AggFn.collect.collectOpen Profile.reference.table
 
 -- The engines whose exact runs a theorem covers (#3811, #5021, ruling 478 amendment H): each
 -- built-in engine, by its two theorems in `ContractCheck`.

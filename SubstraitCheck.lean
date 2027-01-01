@@ -64,8 +64,9 @@ reason where it isn't; the verdict has no `exceptions` (#6093). 31: a plain
 `greatest` or `least` without a signature is refused where a front end's plan is read, and a
 contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568). 32: a
 manifest of schema 2 is read, and `--options` gives a refused function as an object, with what tracks it
-(#6904, ruling 688). -/
-def protocol : Nat := 32
+(#6904, ruling 688). 36: the plan for Polars guards a `string_agg` of no values, and the report names
+the no-values guard at every aggregate whose group has the option (#6360, ruling 626). -/
+def protocol : Nat := 36
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`

@@ -2434,6 +2434,32 @@
    {
     "choice": {
      "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "duckdb-string-agg-empty"
+    ],
+    "group": "agg.seq",
+    "issue": 1985,
+    "option": "empty_group_aggregates",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-string-agg-empty"
+    ],
+    "rerun_issue": 1985,
+    "shim": null,
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "INFINITY"
      ],
      "kind": "oneOf"
@@ -4571,6 +4597,32 @@
     "rerun_issue": 3638,
     "shim": null,
     "theorem": "Polars.min_ignore_nan",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "ZERO"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-string-join-empty"
+    ],
+    "group": "agg.seq",
+    "option": "empty_group_aggregates",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-string-join-empty"
+    ],
+    "rerun_issue": 3638,
+    "shim": "concat_empty_null",
+    "theorem": "Rel.AllowedI.aggShims",
     "version": "2.2.0"
    },
    {
@@ -7992,6 +8044,32 @@
    {
     "choice": {
      "behaviours": [
+      "NULL"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "tested",
+    "facts": [
+     "spark-string-agg"
+    ],
+    "group": "agg.seq",
+    "issue": 2544,
+    "option": "empty_group_aggregates",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-string-agg"
+    ],
+    "rerun_issue": 2544,
+    "shim": null,
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "ANY_ROW"
      ],
      "kind": "oneOf"
@@ -9157,7 +9235,8 @@
    "nan_order"
   ],
   "agg.seq": [
-   "tie_order"
+   "tie_order",
+   "empty_group_aggregates"
   ],
   "agg.stat": [
    "stat_algo",
@@ -10426,6 +10505,30 @@
       "tested": [
        "duckdb-sum-double",
        "duckdb-avg-int"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": "agg.seq",
+    "option": "empty_group_aggregates",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 1985,
+      "tested": [
+       "duckdb-string-agg-empty"
       ]
      },
      "q": {
@@ -12049,6 +12152,30 @@
       "zeros": "exact"
      },
      "shim": "sum_empty_null"
+    }
+   },
+   {
+    "group": "agg.seq",
+    "option": "empty_group_aggregates",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "polars-string-join-empty"
+      ],
+      "proved": "Rel.AllowedI.aggShims"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "concat_empty_null"
     }
    },
    {
@@ -14960,6 +15087,30 @@
     }
    },
    {
+    "group": "agg.seq",
+    "option": "empty_group_aggregates",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "issue": 2544,
+      "tested": [
+       "spark-string-agg"
+      ]
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
     "group": "agg.list",
     "option": "empty_group_aggregates",
     "row": {
@@ -17110,7 +17261,7 @@
    "precondition": "",
    "shims": {
     "duckdb": 0,
-    "polars": 2,
+    "polars": 3,
     "spark": 1
    },
    "tool": "choose"

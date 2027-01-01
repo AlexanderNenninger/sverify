@@ -136,14 +136,14 @@ def AggFn.nullsOpen (t : ProfileTable) (f : AggFn) : Bool :=
 theorem AggExtra.refAt_aggNulls {t : ProfileTable} {f : AggFn} {q : Option Nat} {vs : List Value}
     (hv : ∀ v ∈ vs, v ≠ .null) :
     AggExtra t f q vs → AggExtra (t.refAt ["agg_nulls"]) f q vs := by
-  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
+  rintro ⟨o, hx, hs⟩
   have hno : o ∉ ["agg_nulls"] := by
     simp only [List.mem_singleton]
     rintro rfl
     simp only [optionScope, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at hs
     obtain ⟨-, x, hx, rfl⟩ := hs
     exact hv _ hx rfl
-  exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
+  exact ⟨o, hx.refAt hno, hs⟩
 
 theorem Measure.nulls_sound {t : ProfileTable} {I : Impl} {m : Measure} {rows : Relation}
     {b : Value} (hI : I.Within t) (hb : m.skipNulls.AllowedP t I rows b) :
@@ -197,7 +197,9 @@ theorem WinFn.nulls_sound_kind {t : ProfileTable} {I : Impl} {m : Measure} {sort
       rwa [ProfileTable.refAt_allows_of_not_mem (by simp)]
     · rename_i hof
       simp only [hof, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨w, hw, hv⟩ := hb
+      refine hb.imp ?_ fun hx => ⟨hx.1.refAt (by simp), by
+        have hs := hx.2; rwa [Measure.inputs_skipNulls hl] at hs⟩
+      rintro ⟨w, hw, hv⟩
       replace hb := hw.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1
       refine ⟨w, .inl ?_, hv.imp_right fun ⟨ht, hc, hv⟩ => ⟨⟨ht.1, by
         rw [ProfileTable.refAt_allows_of_not_mem (by simp)]; exact ht.2⟩, hc,

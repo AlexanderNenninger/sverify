@@ -220,6 +220,7 @@ structure TaintSources.Sim (S : TaintSources) (P : Measure → Prop) (u u' : Pro
   agg : ∀ m, S.measure m = false → ∀ vs v, m.fn.AllowedP u m.sumDigits vs v →
     m.fn.AllowedP u' m.sumDigits vs v
   extra : ∀ m, S.measure m = false → ∀ rows J, MeasureExtra u m rows J → MeasureExtra u' m rows J
+  empty : ∀ m, S.measure m = false → ∀ rows J, m.EmptyExtra u rows J → m.EmptyExtra u' rows J
   tie : ∀ m, S.measure m = false → m.fn.TieOpen u → m.fn.TieOpen u'
   winSum : S.winSum = false → ∀ m, SlidingSum u m → SlidingSum u' m
   sorted : ∀ keys (rows out : Relation), SortedP u keys out → ∃ s, s.Perm rows ∧ SortedP u' keys s
@@ -398,9 +399,8 @@ theorem WinFn.AllowedP.sim_same (H : S.Sim P u u' I I') {f : WinFn} (hf : f.tain
         rcases hsl.1 with he | he <;> simp [he] at hw
     · next ho =>
       simp only [ho, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨w, hw, hv⟩ := h
-      exact ⟨w, hw.imp id (And.imp_left (H.extra m hm _ _)),
-        hv.imp_right (And.imp_left (H.tie m hm))⟩
+      exact h.imp (fun ⟨w, hw, hv⟩ => ⟨w, hw.imp id (And.imp_left (H.extra m hm _ _)),
+        hv.imp_right (And.imp_left (H.tie m hm))⟩) (H.empty m hm _ _)
   | _ => exact h
 
 theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) (pa : List Row)
@@ -411,7 +411,7 @@ theorem WinFn.allowedP_exists (H : S.Sim P u u' I I') (pb : List Row) (x : Row) 
     split
     · obtain ⟨v, hv⟩ := H.measure m (hP m sort fr rfl) Impl.lean (fr.rows sort pb x pa)
       exact ⟨v, .inl hv⟩
-    · exact ⟨_, _, .inl (WinFn.allowed_valueIn pb x pa _), .inl rfl⟩
+    · exact ⟨_, .inl ⟨_, .inl (WinFn.allowed_valueIn pb x pa _), .inl rfl⟩⟩
   | _ => exact ⟨_, rfl⟩
 
 omit [Boxes.Ambient] in
@@ -986,6 +986,7 @@ theorem TaintSources.Sim.mono {S' : TaintSources} (H : S.Sim P u u' I I') (h : S
   clustered keys hs := H.clustered keys (h.sort keys hs)
   agg m hm := H.agg m (h.measure m hm)
   extra m hm := H.extra m (h.measure m hm)
+  empty m hm := H.empty m (h.measure m hm)
   tie m hm := H.tie m (h.measure m hm)
   winSum hw := H.winSum (h.winSum hw)
   sorted := H.sorted

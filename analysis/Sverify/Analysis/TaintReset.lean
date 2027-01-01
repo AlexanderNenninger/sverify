@@ -113,12 +113,8 @@ omit [Boxes.Ambient] in
 /-- **The reset keeps a call's extra behaviours** where `X` holds none of them. -/
 theorem ExtraAt.reset {t : ProfileTable} {X : List String} {c : Ctor}
     (hc : X.any (extraAtB t c) = false) {o : String} (h : ExtraAt t c o) :
-    ExtraAt (t.refAt X) c o := by
-  have hx : o ∉ X := fun hm => by
-    have := List.any_eq_false.mp hc o hm
-    exact this (extraAtB_iff.mpr h)
-  obtain ⟨r, hr, os, hos, ho, hi, b, hb, hn⟩ := h
-  exact ⟨r, hr, os, hos, ho, hi, b, by rwa [ProfileTable.refAt_allows_of_not_mem hx], hn⟩
+    ExtraAt (t.refAt X) c o :=
+  h.refAt fun hm => List.any_eq_false.mp hc o hm (extraAtB_iff.mpr h)
 
 theorem CallExtra.reset {t : ProfileTable} {X : List String} {c : Ctor}
     (hc : X.any (extraAtB t c) = false) {args : List Value} {q : Option Nat} :
@@ -202,6 +198,9 @@ theorem TaintSources.ofReset_sim {u : ProfileTable} (hu : u.nullsTotal = true) (
   extra m hs rows J h := by
     simp only [TaintSources.ofReset, Bool.or_eq_false_iff] at hs
     exact MeasureExtra.reset hs.1.1 h
+  empty m hs rows J h := by
+    simp only [TaintSources.ofReset, Bool.or_eq_false_iff] at hs
+    exact ⟨h.1.reset hs.1.1, h.2⟩
   tie m hs h := by
     have hx : "tie_pick" ∉ X := fun hm => by
       simp [TaintSources.ofReset, hm, AggFn.tieOpenB_iff.mpr h] at hs

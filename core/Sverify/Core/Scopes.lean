@@ -163,12 +163,13 @@ def positionReads : Ctor → Bool
 
 /-- Does a call of `c` read `empty_group_aggregates`? The aggregates an engine renders
 through a sum, whose value of no values is the sum's: `SUM` of integers and of doubles,
-`array_agg`, and the integer `AVG` (F329). A double `AVG` the engine computes itself
+`array_agg`, and the integer `AVG` (F329); and `string_agg`, whose value of no values an engine
+may give as the empty string (ruling 626, amendment B). A double `AVG` the engine computes itself
 does not read it (ruling 414, part 6). A window reads the option through the same
 predicate, so its double `AVG` rests on the window translation, a trusted reader; if
 windows get a read of their own, the windowed `AVG` takes its proved guard back (H8). -/
 def emptyReads : Ctor → Bool
-  | .agg .sum | .agg .fsum | .agg .collect | .agg .iavg => true
+  | .agg .sum | .agg .fsum | .agg .collect | .agg .iavg | .agg (.concat _) => true
   | _ => false
 
 /-- **The scope of option `o`** at a call of `c` on `args` (an aggregate's

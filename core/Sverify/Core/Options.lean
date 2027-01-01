@@ -175,7 +175,8 @@ def options : List OptionSpec := [
   { id := "distribution", substrait := some "distribution", core := ["SAMPLE", "POPULATION"],
     yaml := ["SAMPLE", "POPULATION"] },
   -- An aggregate of no values (or NULLs only): NULL (the YAML's `sum`), or the empty
-  -- fold's value, `ZERO`: 0 for `SUM` (`sum0`), `[]` for `array_agg` (ruling 316).
+  -- fold's value, `ZERO`: 0 for `SUM` (`sum0`), `[]` for `array_agg` (ruling 316), `''` for
+  -- `string_agg` (ruling 626, amendment B).
   { id := "empty_group_aggregates", substrait := none, core := ["NULL", "ZERO"],
     extra := [("ZERO", "polars-sum-int")] },
   -- A NULL among the values `first`, `last` or `collect` aggregates (D78):

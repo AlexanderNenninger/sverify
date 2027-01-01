@@ -1441,7 +1441,8 @@
   "group": "agg.seq",
   "name": "string_agg",
   "options": [
-   "tie_order"
+   "tie_order",
+   "empty_group_aggregates"
   ],
   "reads": "own"
  },

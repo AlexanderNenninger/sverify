@@ -475,7 +475,8 @@ class Measure:
         (`Measure.eval`): the list, its values joined by the separator, its
         first or last value (`AggFn.pick`), the value at `⌈n·q⌉` (at least the
         first) of the sorted values, or the smallest of the most frequent. NULL
-        for no values (Polars's list is empty). Every other measure is
+        for no values (Polars's list is empty), but for the empty string of a
+        `STRING_AGG`, which the checker guards in the plan (`Rel.aggShims`). Every other measure is
         `native`'s."""
         if self.fn == "qcont":
             # The exact position `(n − 1)·q` in integers: the neighbours at its
@@ -525,8 +526,9 @@ class Measure:
         if self.fn == "last":
             return values.list.last().cast(self.dtype)
         assert self.fn in ("collect", "concat"), self.fn
-        out = values if self.fn == "collect" else values.list.join(self.sep)
-        return pl.when(values.list.len() == 0).then(None).otherwise(out)
+        if self.fn == "concat":
+            return values.list.join(self.sep)
+        return pl.when(values.list.len() == 0).then(None).otherwise(values)
 
     def neighbours(self, values: pl.Expr) -> tuple[pl.Expr, pl.Expr, pl.Expr]:
         """`qcont`'s neighbours in its group's doubles, which `aggregate` sorts
@@ -1038,9 +1040,8 @@ class Windows:
         )
         if m.fn == "concat":
             # The frame's list in its order, as `Measure.result` reads a group's.
-            lst = pl.col(name)
-            nat = NativeAgg({name: pl.col(name).sort_by(at).drop_nulls()},
-                            pl.when(lst.list.len() > 0).then(lst.list.join(m.sep)))  # fmt: skip
+            values = pl.col(name).sort_by(at).drop_nulls()
+            nat = NativeAgg({name: values}, pl.col(name).list.join(m.sep))
         else:
             nat = m.native(name)
             assert nat is not None, m.fn

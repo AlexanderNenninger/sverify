@@ -212,6 +212,7 @@ SHIM_NOTES = {
     "max_nan_greatest": "makes NaN the greatest value of an ordered aggregate",
     "corr_degenerate_null": "writes degenerate correlations as the portable semantics states them",
     "avg_int_declared": "writes an integer mean as the portable semantics states it",
+    "concat_empty_null": "writes a `string_agg` of no values as the portable semantics states it",
     "sum_empty_null": "writes a sum of no values as the portable semantics states it",
     "substring from the slice": "turns Polars's 0-based string positions into the portable "
     "profile's 1-based ones",
