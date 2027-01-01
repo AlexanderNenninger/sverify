@@ -242,9 +242,10 @@ theorem Rel.not_hitsAllI_of_divisorsNonzero {u vt : ProfileTable} {cat : Catalog
     · exact Expr.not_hits_of_divisorsNonzero hos hd.2 hh
   | .window r _ _ fns, hd, h => by
     simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
-    rcases h with h | ⟨_, _, m, hm, _, _, hh⟩
+    rcases h with h | ⟨_, _, hw⟩
     · exact not_hitsAllI_of_divisorsNonzero hos hd.1 h
-    · exact ExtraIn.false_of_agg hos (hd.2 m hm) hh
+    · obtain ⟨m, hm, _, _, hh⟩ := hw.rows
+      exact ExtraIn.false_of_agg hos (hd.2 m hm) hh
   | .aggregate r gs ms, hd, h => by
     simp only [Rel.divisorsNonzero, Bool.and_eq_true, List.all_eq_true] at hd
     rcases h with h | ⟨_, _, ⟨_, _, e, he, hh⟩ | ⟨m, hm, _, _, hh⟩⟩

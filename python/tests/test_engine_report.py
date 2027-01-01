@@ -245,14 +245,12 @@ def test_a_capped_sum_within_its_type_leaves_overflow_unreached(engine: str, sum
     loose = sv.verify(expr, requires={"t": bounded}, semantics=engine)
     assert [i.kind for i in loose.assumed] == ["SUM overflow"], loose.assumed
     assert loose.meaning is not None, str(loose)
-    # Polars wraps where DuckDB and Spark raise, so only its table opens `overflow`; and its sum of
-    # no values is 0, which a window's frame counts as able to hold (`empty_group_aggregates`).
+    # Polars wraps where DuckDB and Spark raise, so only its table opens `overflow`. Its sum of no
+    # values is 0, and each of these frames holds its own row's value (#6941).
     if engine == "polars":
         assert capped.meaning.bases.get("overflow") == "unreached: issue", capped.meaning
         assert loose.meaning.bases.get("overflow") != "unreached: issue", loose.meaning
-        assert set(capped.meaning.open) == (
-            set() if sums == "grouped" else {"empty_group_aggregates"}
-        ), capped.meaning
+        assert capped.meaning.open == (), capped.meaning
     else:
         assert capped.meaning.verdict == sv.Verdict.PROVED, capped.meaning
 

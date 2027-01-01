@@ -707,7 +707,8 @@ window's input where `rows` bounds them (`capRows`); `LAG`/`LEAD` read a
 value of the same column of another input row, or give the default;
 `FIRST_VALUE` and its like read one of a row of the frame, or give `NULL`
 (#6545); `PERCENT_RANK` and `CUME_DIST` are doubles. An aggregate over a frame is
-described like one over a group (`Measure.abs`). -/
+described like one over a group (`Measure.abs`), whose rows are some where each frame
+holds its own row (`Frame.holdsSelf`, #7002). -/
 def WinFn.abs (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ =>
     { int := some ⟨some 1, rows.map Int.ofNat⟩, nk := some .int }
@@ -715,7 +716,7 @@ def WinFn.abs (env : List AVal) (rows : Option Nat := none) : WinFn → AVal
   -- An aggregate over a frame, rows of the input: a sum of non-negative
   -- integers is not negative, `MIN` and `MAX` are among the inputs (#229), and a
   -- `COUNT` is at most the input's rows (#5642).
-  | .agg m _ _ => m.abs env [] false rows
+  | .agg m _ fr => m.abs env [] fr.holdsSelf rows
   | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ => (env.getD c AVal.top).nullable
   | .lag c _ d | .lead c _ d => (env.getD c AVal.top).join (AVal.ofValue d)
 
@@ -742,7 +743,8 @@ any value; another aggregate over a frame is `Measure.absA`'s. -/
 def WinFn.absA (approx : Bool) (env : List AVal) (rows : Option Nat := none) (f : WinFn) :
     AVal :=
   match approx, f with
-  | true, .agg m _ _ => if m.fn = .fsum ∨ m.fn = .avg then AVal.top else m.absA env [] false rows true
+  | true, .agg m _ fr =>
+    if m.fn = .fsum ∨ m.fn = .avg then AVal.top else m.absA env [] fr.holdsSelf rows true
   | _, _ => f.abs env rows
 
 @[simp] theorem Measure.absA_false (env : List AVal) (fs : List Fact) (m : Measure) (nonEmpty : Bool)
@@ -1059,7 +1061,7 @@ omit [Boxes.Ambient] in
     hi (.aggregate (.read "t") [] [count]) true approx == some ⟨some 0, some (2 ^ 63 - 1)⟩ &&
       hi (.aggregate (.read "t") [] [count]) false approx == some ⟨some 0, none⟩ &&
       hi (.window (.read "t") [] [] [.agg count [] .all]) true approx ==
-        some ⟨some 0, some Text.rowCap⟩
+        some ⟨some 1, some Text.rowCap⟩
 
 -- A `VALUES` is described by its own rows: `r + 100` over 0 to 2 lies in [100, 102], a NULL row
 -- leaves the column nullable, and `VALUES (2147483647)` says so (#5415).

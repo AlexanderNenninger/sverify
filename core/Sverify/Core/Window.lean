@@ -139,6 +139,41 @@ theorem Frame.length_rows {fr : Frame} {sort : List SortKey} {pb pa : List Row} 
   · rw [List.length_map]
     exact Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq List.length_zipIdx)
 
+/-- Does every frame of this shape hold its own row (`Frame.rows_ne_nil`)? A `RANGE` bound with
+an offset other than 0 is left out: it compares numbers, and on another key a row isn't in its own
+frame. -/
+def Frame.holdsSelf (fr : Frame) : Bool :=
+  (match fr.lo with
+    | .unboundedPreceding => true
+    | .preceding k => !fr.range || k == 0
+    | .following k => k == 0
+    | .unboundedFollowing => false) &&
+  (match fr.hi with
+    | .unboundedFollowing => true
+    | .following k => !fr.range || k == 0
+    | .preceding k => k == 0
+    | .unboundedPreceding => false)
+
+omit [Boxes.Ambient] in
+/-- A frame that holds its own row is not empty. -/
+theorem Frame.rows_ne_nil {fr : Frame} (h : fr.holdsSelf = true) {sort : List SortKey}
+    {pb pa : List Row} {x : Row} : fr.rows sort pb x pa ≠ [] := by
+  have hx : sortLe sort x x = true := by simpa using (sortLe_totalPre sort).total x x
+  rcases fr with ⟨range, lo, hi⟩
+  simp only [Frame.holdsSelf, Bool.and_eq_true] at h
+  obtain ⟨hl, hh⟩ := h
+  refine List.ne_nil_of_mem (a := x) ?_
+  cases range
+  · simp only [Frame.rows, Bool.false_eq_true, ↓reduceIte, List.mem_map, List.mem_filter,
+      Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨(x, pb.length), ⟨List.mem_zipIdx_iff_getElem?.mpr (by simp), ?_⟩, rfl⟩
+    cases lo <;> cases hi <;>
+      simp only [FrameBound.offset, Option.getD_some, List.length_append, List.length_cons,
+        beq_iff_eq, Bool.false_eq_true] at hl hh ⊢ <;> omega
+  · simp only [Frame.rows, ↓reduceIte, List.mem_filter]
+    refine ⟨by simp, ?_⟩
+    cases lo <;> cases hi <;> simp_all [Frame.inRange, FrameBound.offset]
+
 /-! ## Window functions -/
 
 inductive WinFn where
@@ -189,6 +224,34 @@ def WinFn.refsLt (n : Nat) : WinFn → Bool
 (NULLs are equal; partition keys are an identity boundary, D31). -/
 def samePart (part : List Nat) (x y : Row) : Bool :=
   decide (part.map (fun c => (x.getD c .null).canonV) = part.map (fun c => (y.getD c .null).canonV))
+
+/-- `f` is the frame `fr` of some row of `i`, among its partition's rows under an order of `i`
+that `P` allows for the window's `sort`; `ms` are the keys the frame compares. `P` is the
+reference's order (`Pairwise` of `sortLe`) or a table's (`NullsSortedP`), so this covers each
+frame under each allowed order of tied rows, and no other list of rows (ruling 692). -/
+def FrameOf (P : List SortKey → Relation → Prop) (part : List Nat) (sort ms : List SortKey)
+    (fr : Frame) (i f : Relation) : Prop :=
+  ∃ o, o.Perm i ∧ P sort o ∧ ∃ b x a, o = b ++ x :: a ∧
+    f = fr.rows ms (b.filter (samePart part x)) x (a.filter (samePart part x))
+
+omit [Boxes.Ambient] in
+/-- A frame's rows are rows of the window's input, and no more of them than it has. -/
+theorem FrameOf.sub {P : List SortKey → Relation → Prop} {part : List Nat} {sort ms : List SortKey}
+    {fr : Frame} {i f : Relation} (h : FrameOf P part sort ms fr i f) :
+    (∀ y ∈ f, y ∈ i) ∧ f.length ≤ i.length := by
+  obtain ⟨o, ho, -, b, x, a, rfl, rfl⟩ := h
+  have hsub : (b.filter (samePart part x) ++ x :: a.filter (samePart part x)).Sublist (b ++ x :: a) :=
+    List.filter_sublist.append (List.filter_sublist.cons_cons x)
+  exact ⟨fun y hy => ho.mem_iff.mp (hsub.subset (Frame.mem_rows hy)),
+    ho.length_eq ▸ Nat.le_trans Frame.length_rows hsub.length_le⟩
+
+omit [Boxes.Ambient] in
+/-- A frame that holds its own row is not empty. -/
+theorem FrameOf.ne_nil {P : List SortKey → Relation → Prop} {part : List Nat}
+    {sort ms : List SortKey} {fr : Frame} {i f : Relation} (h : FrameOf P part sort ms fr i f)
+    (hs : fr.holdsSelf = true) : f ≠ [] := by
+  obtain ⟨_, -, -, _, _, _, -, rfl⟩ := h
+  exact Frame.rows_ne_nil hs
 
 /-- Ties with `x` on every sort key. -/
 def peer (sort : List SortKey) (x y : Row) : Bool := sortLe sort y x && sortLe sort x y
