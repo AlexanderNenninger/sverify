@@ -217,6 +217,7 @@ from sverify.report import (
     VerificationError,
     _assumption,
     _not_true,
+    _renamed,
     proved_not_null,
     refuse_schema,
     table_holds,
@@ -2264,8 +2265,6 @@ class IncrementalView:
         names = _mentioned_names(query, contract.requires if contract else {}, conditions)
         with mentioning(names):
             self._plan(query, standalone=pipeline is None)
-        if pipeline is not None:
-            pipeline._covers(self)
         self.lens_rows: SqlRows = (
             "multiset"
             if (contract is None or contract.rows == "multiset") and not self.ties_open
@@ -2313,6 +2312,7 @@ class IncrementalView:
         here (`_check_margins`, #5207)."""
         self.pipeline = pipeline or Pipeline(con, engine)
         self._check_engine: Engine | None = contract.check_engine if contract else None
+        self.pipeline._covers(self)
         self.pipeline._check_new_requires(
             self.requires,
             contract.policies if contract else None,
@@ -5306,35 +5306,44 @@ class Pipeline:
         return ""
 
     def _kept_columns(self, t: str, names: Sequence[str]) -> frozenset[str] | None:
-        """The columns of source `t` its views and conditions read, where that
-        is fewer than all (#1329, reduction 2): each view's by the checker
-        (`substrait-check --reads`, `Rel.zeval_prune`), and each condition's
-        by the columns it reads bound over the table's schema, as
-        `contracts._mentioned_names` reads them (#4641, F1). None where a
-        condition's columns can't be read, nothing is left out, nothing is
+        """The columns of source `t` its views and conditions read (`_needed`), where that
+        is fewer than all (#1329, reduction 2). None where nothing is left out, nothing is
         read of a table whose every column is nested, or `t` sets rows aside:
         quarantine tells rows apart by every column (#4297)."""
         if self._quarantining(t):
             return None
-        keep: set[str] = set()
-        for v in self._views:
-            others = [
-                o for c in v.checked if isinstance(c, References) and c.table == t for o in c.others
-            ]
-            keep.update(others)
-            if t not in v.tables:
-                continue
-            keep.update(_reads(v, t, names))
-        schema = dict(ibis_schema(self.con.schema(t)).items())
-        for c in self.requires.get(t, []):
-            if (ws := _condition_reads(c, schema)) is None:
-                return None
-            keep.update(ws)
+        keep = self._needed(t, names, self._views, self.requires.get(t, []))
         if not keep:
             # Nothing is read (`SELECT 1`). A state of weights alone has no columns to write
             # SQL over, so one column that every engine holds carries the count of the rows.
-            keep.update([c for c, d in schema.items() if not d.is_nested()][:1])
+            schema = ibis_schema(self.con.schema(t))
+            keep = set([c for c, d in schema.items() if not d.is_nested()][:1])
         return frozenset(keep) if 0 < len(keep) < len(names) else None
+
+    def _needed(
+        self,
+        t: str,
+        names: Sequence[str],
+        views: Iterable[IncrementalView],
+        conditions: Iterable[Condition],
+    ) -> set[str]:
+        """The columns of source `t` (named `names`) that `views` and `conditions` read: a
+        view's by the checker (`_reads`), and a condition's by the columns it reads bound over
+        the table's schema, as `contracts._mentioned_names` reads them (#4641, F1); all where
+        a condition's can't be read."""
+        found: set[str] = set()
+        for v in views:
+            for c in v.checked:
+                if isinstance(c, References) and c.table == t:
+                    found.update(c.others)
+            if t in v.tables:
+                found.update(_reads(v, t, names))
+        schema = dict(ibis_schema(self.con.schema(t)).items())
+        for c in conditions:
+            if (ws := _condition_reads(c, schema)) is None:
+                return set(names)
+            found.update(ws)
+        return found
 
     def _pruned(self, t: str, rows: pa.Table) -> pa.Table:
         """`rows` of source `t` as its store holds them, the columns it does
@@ -5366,13 +5375,12 @@ class Pipeline:
         return store.widen(rows, masked_schema(self.stated[t], keep))
 
     def _covers(self, view: IncrementalView) -> None:
-        """Refuse a view that reads a column a sealed source no longer keeps:
-        its store holds only what the views before it read (`seal`)."""
+        """Refuse a view that reads a column a sealed source no longer keeps, its
+        conditions and checks included: the store holds only what the views before it
+        read (`seal`), and a check would judge the others on NULLs."""
         for t, keep in self.kept.items():
-            if t not in view.tables:
-                continue
-            names = self.con.schema(t).names
-            if missing := sorted(set(_reads(view, t, names)) - keep):
+            needed = self._needed(t, self.con.schema(t).names, [view], view.requires.get(t, []))
+            if missing := sorted(needed - keep):
                 raise ValueError(
                     f"view {view.name!r} reads {', '.join(missing)} of {t!r}, which the "
                     "pipeline's store no longer keeps: add every view before the first refresh"
@@ -6674,12 +6682,16 @@ class Pipeline:
         if q is not None and aside:
             aside_rows = self._pruned(t, negated(q.weighted()))
             diff = merge(diff, store.kept(to_schema(aside_rows, merge.schema)))
-        if t not in self.kept:
-            return diff
-        # Every column of the table, those the store does not keep as NULL
-        # (`Rel.pruneRead`), as the batch checks and the views read a change.
-        rows, schema = arrow_of(diff), self.con.schema(t)
-        kept = self.kept[t]
+        return diff if t not in self.kept else self._masked(t, arrow_of(diff))
+
+    def _masked(self, t: str, rows: pa.Table) -> pa.Table:
+        """The weighted `rows` of source `t` as its views read them: every column of the table,
+        those that its store doesn't keep NULL, as they are in the rows from the store
+        (`_expanded`, `Rel.pruneRead`). So a rule reads one masked table, whether it reads the
+        copy or the batch (`Rel.allowedI_mask`)."""
+        if (kept := self.kept.get(t)) is None:
+            return rows
+        schema = self.con.schema(t)
         cols = [
             rows.column(f.name) if f.name in kept else pa.nulls(len(rows), f.type) for f in schema
         ]
@@ -6890,7 +6902,9 @@ class Pipeline:
                 new_tables[t] = given
         store = self.store
         deltas: dict[str, pa.Table] = {
-            t: ch if t in summed else store.consolidated(ch) for t, ch in changes.items()
+            # Two rows that differ in a column no view reads are one row once it is masked.
+            t: ch if t in summed and t not in self.kept else store.consolidated(self._masked(t, ch))
+            for t, ch in changes.items()
         }
         stale = set(recompute or ())
         checked: list[Discharged] = []
@@ -7168,17 +7182,40 @@ class Pipeline:
 
 
 def _reads(view: IncrementalView, t: str, names: Sequence[str]) -> list[str]:
-    """The columns of table `t` (named `names`) the view reads, by the checker
-    (`substrait-check --reads`, `Rel.colsOf`); for a plan outside the incremental
-    fragment, those its reads of `t` name, which leave out a struct that the query
-    doesn't mention (#6568)."""
+    """The columns of table `t` (named `names`) the view reads: its plan, and each check
+    that a refresh or a build runs on the view's inputs (`_checks`). A check over a column
+    that the store left out would see NULL and pass (#6969)."""
+    own = _plan_reads(view.plan, t)
+    found = list(names) if own is None else own
+    found += [c for plan in _checks(view) for c in _plan_reads(plan, t) or ()]
+    return list(dict.fromkeys(found))
+
+
+def _checks(view: IncrementalView) -> list[str]:
+    """The plans of the view's checks of its assumed preconditions (`_check_assumed`) and of
+    its margins (`_check_margins`), reading each table under its name here."""
+    plans = [
+        (a.report._assumed_check[0], a.renamed)
+        for a in (*view.assumed, *view._build_only)
+        if a.report._assumed_check
+    ]
+    plans += [(c["plan"], renamed) for r, renamed in view.margins for c in r._margin_checks]
+    return [json.dumps(_renamed(plan, renamed)) for plan, renamed in plans]
+
+
+def _plan_reads(plan: str, t: str) -> list[str] | None:
+    """The columns of table `t` that `plan` reads, by the checker
+    (`substrait-check --reads`, `Rel.colsOf`); for a plan with a limit, a window, a
+    left join or an `UNNEST` (`Rel.prunable`), those its reads of `t` name, which leave
+    out a struct that the query doesn't mention (#6568). None where it doesn't read `t`."""
     # The checker's indices are positions in the plan's reads of `t` (ruling
     # 483, B2). The writer may leave out a column no plan mentions (a struct,
-    # an opaque type), so the plan's reads name them, not `names`; where reads
-    # name them differently, a position names no column.
-    reads = _read_names(view.plan, t) or [list(names)]
+    # an opaque type), so the plan's reads name them; where reads name them
+    # differently, a position names no column.
+    if not (reads := _read_names(plan, t)):
+        return None
     if all(r == reads[0] for r in reads):
-        code, out, _ = run_checker(("--reads",), view.plan)
+        code, out, _ = run_checker(("--reads",), plan)
         cols = json.loads(out).get(t) if code == 0 else "all"
         if isinstance(cols, list):
             return [reads[0][i] for i in cols]
