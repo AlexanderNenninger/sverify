@@ -195,9 +195,9 @@ def Profile.snowflake.obs : ObsTable := [
   -- The writer passes `SUBSTR` a start of at least 1, and `LIKE` its escape (`Lowering.substring`,
   -- `Dialect.like`), as on the other engines.
   (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
-  (none, "zero_start", (ObsRow.shimmed "substr_from_one"
-      "a substring taken from position 1 where its start is before it"
-    ["sf-ev-040"]).proved "Shim.substr_from_one"),
+  (none, "zero_start", ((ObsRow.shimmed "substr_from_one"
+    "a substring taken from position 1 where its start is before it" ["sf-ev-040"]).valueBy
+    "Shim.substr_from_one").tracking 3854),
   (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
   (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
   -- The lowering refuses the casts of a double to an integer (`Snowflake.trueWhereReached`),
