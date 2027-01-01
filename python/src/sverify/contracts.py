@@ -4249,7 +4249,7 @@ class ContractedTransform:
         queries = {
             name: op
             for name, op in abstraction.names.items()
-            if is_bound(query := op.to_expr()) and _callers_tables(query)  # type: ignore[attr-defined]
+            if is_bound(query := op.to_expr()) and connection_of(query) is None  # type: ignore[attr-defined]
         }
         if not queries:
             return
@@ -4856,7 +4856,12 @@ def _callers_tables(expr: ir.Table) -> list[ir.Table]:
     from sverify.ibis_substrait._base import leaves
 
     tables = [op.to_expr() for op in leaves(expr.op()).values()]
-    return [t for t in tables if is_bound(t) and connection_of(t) is None]
+    tables = [t for t in tables if is_bound(t)]
+    if all(connection_of(t) is None for t in tables):
+        # Ibis runs an `ibis.memtable` on the backend of the tables beside it, or its default.
+        held = expr.op().find(ops.InMemoryTable)
+        tables += [op.to_expr() for op in held]  # type: ignore[attr-defined]
+    return [t for t in tables if connection_of(t) is None]
 
 
 def _check_options(

@@ -6,7 +6,7 @@ import ibis
 import pytest
 
 import sverify as sv
-from sverify.errors import UnsupportedError
+from sverify.errors import SverifyWarning, UnsupportedError
 
 DATES, TIMES, DIGITS = "holds dates outside", "holds timestamps outside", "of more than 38 digits"
 
@@ -399,6 +399,34 @@ def test_a_computed_value_is_one_of_the_proofs_type(value, kind, found):
     else:
         with pytest.raises(UnsupportedError, match=found):
             sv.engine.check_values_there(t, ["x"], types)
+
+
+def in_memory(rows=2):
+    return ibis.memtable({"id": [1] * rows, "x": [9223372036854775807] * rows})
+
+
+def test_a_sum_over_an_in_memory_table_is_counted():
+    """Ibis runs an `ibis.memtable` on its default backend, or that of a table beside it."""
+    summed = ibis._.x.sum()
+    con = ibis.duckdb.connect()
+    con.raw_sql("CREATE TABLE t AS SELECT 1::BIGINT AS id")
+    for m in (in_memory(), con.table("t").join(in_memory(), "id")):
+        with pytest.raises(UnsupportedError, match="e.g. 18446744073709551614"):
+            only_s(m.group_by("id").aggregate(s=summed))
+    alone = only_s(in_memory(1).group_by("id").aggregate(s=summed))
+    assert alone.execute()["s"].tolist() == [9223372036854775807]
+
+
+def test_a_sum_over_an_in_memory_table_warns_of_its_assumption():
+    with pytest.warns(SverifyWarning, match="SUM"):
+        total(in_memory(1))
+
+
+def test_an_in_memory_table_beside_sverifys_own_is_left_to_its_run():
+    con = sv.connect()
+    con.put("t", ibis.memtable({"id": [1]}).to_pyarrow())
+    joined = con.table("t").join(in_memory(), "id")
+    assert sv.contracts._callers_tables(joined) == []
 
 
 def test_sqlites_dates_are_text_and_its_decimals_doubles():
