@@ -28,6 +28,7 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
+from sverify._dialect import DialectDifference
 from sverify._enums import ZonedTime, holds, holds_enum, plain
 from sverify._lean_tables import own_verdicts
 from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD, RANGE_GUARD
@@ -419,10 +420,12 @@ def interval_json(months: int, micros: int) -> Json:
 
 
 class Compiler:
-    """Holds the function anchors of one plan."""
+    """Holds the function anchors of one plan, and the differences from DuckDB of the SQL in it
+    (`Report.dialect_differences`)."""
 
     def __init__(self) -> None:
         self.functions: dict[str, int] = {}
+        self.differences: list[DialectDifference] = []
 
     def anchor(self, name: str) -> int:
         return self.functions.setdefault(name, len(self.functions) + 1)
@@ -453,6 +456,11 @@ _COMPILER: contextvars.ContextVar[Compiler] = contextvars.ContextVar("_COMPILER"
 def anchor(name: str) -> int:
     """The anchor of the function `name` in the plan being built."""
     return _COMPILER.get().anchor(name)
+
+
+def sql_differences() -> list[DialectDifference]:
+    """The differences from DuckDB of the SQL in the plan being built."""
+    return _COMPILER.get().differences
 
 
 def called(function: Json) -> str | None:

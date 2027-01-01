@@ -23,11 +23,11 @@ import threading
 import time
 import warnings
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from sverify import (
     _lean_tables,
@@ -811,6 +811,18 @@ def observations() -> dict[str, list[dict]]:
     return found if isinstance(found, dict) else {}
 
 
+class RefusedFunction(NamedTuple):
+    """A function an engine refuses (Lean's `RefusedFunction`). Refused for good where
+    nothing tracks it: no fact and no issue."""
+
+    name: str
+    reason: str
+    ids: tuple[str, ...] = ()
+    """The engine's facts that show it."""
+    issue: int | None = None
+    """The issue of sverify's that tracks it."""
+
+
 @dataclass(frozen=True)
 class EngineEntry:
     """What the checker states of an engine beside its choices (`--options`,
@@ -821,8 +833,8 @@ class EngineEntry:
     `_support.EXTRAS` runs only on the engines that list it."""
     window_functions: frozenset[str] = frozenset()
     """The same over a window (`_support.WINDOW_EXTRAS`)."""
-    refused: tuple[tuple[str, str], ...] = ()
-    """The functions it refuses, by plan name, each with why. Its plugin's record may refuse
+    refused: Mapping[str, RefusedFunction] = field(default_factory=dict)
+    """The functions it refuses, by plan name. Its plugin's record may refuse
     more (`EnginePlugin.refuses`)."""
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs, by the start of their
@@ -926,10 +938,13 @@ def _entry(engine: str, at: Hashable) -> EngineEntry:
 def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     context = profile.get("context") or {}
     extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
-    refused = tuple((name, why) for name, why in functions.get("refused", ()))
+    refused = {
+        r["name"]: RefusedFunction(r["name"], r["reason"], tuple(r["ids"] or ()), r["issue"])
+        for r in functions.get("refused", ())
+    }
     guards = tuple(functions.get("guards", ()))
     known = black_box.standard_names() | black_box.NAMES
-    named = extra | window | {n for n, _ in refused}
+    named = extra | window | set(refused)
     unknown = [f"the function {n!r}" for n in sorted(named - known)]
     unknown += [f"the guard {g!r}" for g in guards if not any(m.startswith(g) for m in GUARDS)]
     if unknown:

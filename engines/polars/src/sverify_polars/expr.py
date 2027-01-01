@@ -1458,7 +1458,7 @@ class Exprs:
         for v in items:
             elem = unify(elem, v.dtype, "list elements")
         elem = materialize(elem)
-        parts = [v.expr.cast(elem) if v.dtype != elem else v.expr for v in items]
+        parts = [relabel(v.expr, v.dtype, elem).cast(elem) for v in items]
         return Val(pl.list(parts), pl.List(elem), issues(*items))
 
     @staticmethod

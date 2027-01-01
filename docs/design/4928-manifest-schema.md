@@ -477,3 +477,20 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   of the model, and the engine's writer renders each call in it by the engine's own entry. A writer without a form of
   it raises `WriterUnsupported`: sverify's SQL writers do.
 - `lowering.decisions` keeps its shape, and `PLUGIN_API` stays 20.
+
+## Amendment, 2027-01-01: schema 2 (#6904, ruling 688)
+
+- The schema is 2. A file of schema 1 is refused with both versions named, and is printed or sealed again.
+- A row of `functions.refused` is an object: `name`, `reason`, `ids` (facts) and `issue` (sverify's). Every
+  key is there, null where nothing is given. With neither `ids` nor `issue` the function is refused for good.
+- `functions.refused` names every function that the engine refuses, and the rows of `table` may refuse more.
+  `lowering` states what is proved of a function. An engine may run one that its lowering refuses:
+  Polars runs `%` of doubles and `LIKE`. `sverify manifest seal` names the functions that only the lowering
+  refuses, and seals the file. Its author adds each one to `functions.refused` if the engine can't run it, or
+  takes its entry out of `lowering` if it can. A function in `functions.extra` isn't named. This replaces what the sections above say of a refused entry of `lowering` in
+  an engine without a profile.
+- `black_boxes` is a new section, absent in an engine without functions of its own: `scalars` and
+  `aggregates`. A scalar row has `name`, `sql`, `args`, `result`, `strict`, `raises` (`never` or `sometimes`),
+  `laws`, `sample` and `evidence`. An aggregate has `arg` in place of `args`, `empty`, and no `strict`. The
+  evidence shows that the row is a function of its arguments (ruling 682).
+- No checker reads a row yet. A manifest that states one is refused, and the message names the function.

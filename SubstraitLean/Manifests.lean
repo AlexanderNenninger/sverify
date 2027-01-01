@@ -187,6 +187,14 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     starts (why ({ m with rows := none }.print)) "rows: missing" &&
     starts (why ({ m with settings := none }.print)) "settings: missing"
 
+private def anAggregate : Manifest.BlackBoxAggregate :=
+  { name := "mydb_hll", sql := "HLL({0})", arg := "any", result := "int", raises := "never", empty := 0
+    laws := [], sample := 1, evidence := .tested ["a-fact"] none }
+
+-- What a lowering refuses and the engine's functions don't: Polars runs `%` of doubles in another way.
+#guard (builtinManifests noBuild).map (·.unrefused) ==
+  [[], ["sverify_fmod"], ["sverify_split_first"]]
+
 -- What a manifest says of its functions, settings, versions and asks is refused where it doesn't fit.
 #guard
   let whyNot (m : Manifest) (own : List Manifest) : String :=
@@ -206,9 +214,16 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
       wrong (asks "Substrait.UnFn.fround" "rounding" "UP") "lowering.asks[0]: UP: a behaviour" &&
       wrong silent "lowering.un[0]: " &&
       wrong (functions ({ · with extra := ["md5", "md5"] })) "functions.extra: md5: stated twice" &&
-      wrong (functions ({ · with extra := ["md5"], refused := [("md5", "why")] }))
+      wrong (functions ({ · with extra := ["md5"], refused := [{ name := "md5", reason := "why" }] }))
         "functions.refused: md5: a function the engine runs" &&
-      wrong (functions fun _ => { refused := [("md5", "")] }) "functions.refused: md5: no reason" &&
+      wrong (functions fun _ => { refused := [{ name := "md5", reason := "" }] })
+        "functions.refused: md5: no reason" &&
+      wrong (functions fun _ => { refused := [{ name := "md5", reason := "why", ids := some [] }] })
+        "functions.refused: md5: ids names no fact" &&
+      wrong { m with black_boxes := some { scalars := [], aggregates := [anAggregate] } }
+        "black_boxes: mydb_hll: this sverify reads no function" &&
+      whyNot { m with black_boxes := some { scalars := [], aggregates := [] } }
+        [{ m with black_boxes := some { scalars := [], aggregates := [] } }] == "" &&
       wrong { m with profile := m.profile.map ({ · with sameLibm := some [] }) } "profile.sameLibm"
 
 -- Each function a lowering refuses has a reason, and a verdict that stands for the engine's own run is

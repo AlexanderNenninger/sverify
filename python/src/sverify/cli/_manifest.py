@@ -42,8 +42,8 @@ def cmd_manifest(args: argparse.Namespace) -> int:
     done = subprocess.run(
         [str(bundled_checker()), *args.ask(args)], capture_output=True, text=True, encoding="utf-8"
     )
+    sys.stderr.write(done.stderr)
     if done.returncode != 0:
-        sys.stderr.write(done.stderr)
         return ExitCode.USAGE
     if args.output is None:
         sys.stdout.write(done.stdout)
