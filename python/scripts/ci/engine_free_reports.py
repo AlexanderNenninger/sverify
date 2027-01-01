@@ -141,7 +141,7 @@ def write(path: Path, engines: str) -> None:
 
 def without_evidence(report: dict[str, Any]) -> dict[str, Any]:
     """`report` without the lines of `details` that say how well an engine's own
-    evidence covers the plan: they speak of the installed engines."""
+    evidence covers the plan: they are about the installed engines."""
     if "details" not in report:
         return report
     lines = report["details"].splitlines()
