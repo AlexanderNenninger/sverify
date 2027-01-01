@@ -18,7 +18,7 @@ import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify._store import holds_tables, running_on
+from sverify._store import holds_tables, running_on, store_for
 from sverify._weighted import arrow_of, expanded
 from sverify.engine import connect, run_plan
 from sverify.incremental import (
@@ -117,6 +117,10 @@ PIPELINES: dict[str, Callable[..., ir.Table]] = {
 
 NAN = float("nan")
 
+#: Among the rows are some that an engine can take for one another: texts that differ in
+#: case, the empty text and NULL, and integers that are one number as doubles (`BIG`).
+BIG = 2**53
+
 START: dict[str, Rows] = {
     "orders": [
         (1, "ada", 30),
@@ -125,8 +129,17 @@ START: dict[str, Rows] = {
         (3, None, 12),
         (4, "cy", None),
         (9, "bob", 21),
+        (10, "", BIG),
+        (11, "Ada", 30),
     ],
-    "customers": [("ada", "Paris"), ("bob", None), (None, "Rome"), ("cy", "Rome")],
+    "customers": [
+        ("ada", "Paris"),
+        ("bob", None),
+        (None, "Rome"),
+        ("cy", "Rome"),
+        ("", "Oslo"),
+        ("Ada", "Lima"),
+    ],
     "readings": [(0.0, 1), (NAN, 2), (None, 3), (1.5, 4), (1.5, 4)],
 }
 
@@ -139,11 +152,11 @@ RESTARTED = "a row with a NULL updated after a restart"
 STEPS: dict[str, dict[str, tuple[Rows, Rows]]] = {
     FIRST: {},
     "rows added": {
-        "orders": ([(5, "ada", 25), (6, "dee", 40)], []),
+        "orders": ([(5, "ada", 25), (6, "dee", 40), (10, None, BIG + 1), (11, "ada", 30)], []),
         "readings": ([(-0.0, 5), (-NAN, 6), (None, 7)], []),
     },
     "rows deleted": {
-        "orders": ([], [(2, "bob", 5), (6, "dee", 40)]),
+        "orders": ([], [(2, "bob", 5), (6, "dee", 40), (10, "", BIG), (11, "Ada", 30)]),
         "readings": ([], [(0.0, 5), (NAN, 2)]),
     },
     "one of two equal rows deleted": {
@@ -181,6 +194,8 @@ STEPS: dict[str, dict[str, tuple[Rows, Rows]]] = {
                 (5, "cy", 25),
                 (8, "ada", 60),
                 (9, "bob", 22),
+                (10, None, BIG + 1),
+                (11, "ada", 30),
             ],
         ),
         "readings": ([], [(NAN, 2), (NAN, 6), (-0.0, 8), (1.5, 4), (1.5, 7), (None, 9)]),
@@ -270,4 +285,6 @@ def _refreshed(engine: Any, name: str) -> Iterator[str]:
 
 def problems(engine: Any) -> list[str]:
     """One line for each pipeline that goes wrong on `engine`, naming the step."""
+    with running_on(engine):  # one that is missing or keeps no state raises its own error
+        store_for(engine)
     return [p for name in PIPELINES for p in _refreshed(engine, name)]

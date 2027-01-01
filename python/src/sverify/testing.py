@@ -850,13 +850,15 @@ def assert_refresh(engine: Any) -> None:
 
     Args:
         engine: The engine, as `Node.refresh` takes it: its name, or a session
-            of it. Its plugin is installed, or registered for a block with
-            `sverify.engines.installed`.
+            of it, such as a `SparkSession`. Its plugin is installed, or registered
+            for a block with `sverify.engines.installed`.
 
     Raises:
         AssertionError: A refresh fails or gives other rows. The message names
             each such pipeline, the first change that went wrong, and the rows
             that the refresh lacks or has too many.
+        sverify.errors.EngineMissingError: No installed package registers the engine.
+        ValueError: The engine's plugin has no store.
 
     Examples:
         ```python

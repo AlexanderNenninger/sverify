@@ -20,6 +20,7 @@ from sverify import _plugins, _refresh_checks, _store_checks
 from sverify._keys import value_key
 from sverify._weighted import WEIGHT, arrow_of
 from sverify.engines import PLUGIN_API, EnginePlugin, Store, installed
+from sverify.errors import EngineMissingError
 from sverify.incremental import arrow_rows
 from sverify.testing import assert_refresh, assert_store, installed_engines
 
@@ -259,6 +260,52 @@ class LosesUpdates(ArrowStore):
         return super().merge(plan, schema, a, b.slice(0, 0) if len(signs) == 2 else b, keep=keep)
 
 
+class Takes(ArrowStore):
+    """Its merge compares the rows after `as_one`, as a database that takes different
+    values for one does."""
+
+    as_one: Callable[[Any], Any]
+
+    def merge(self, plan, schema, a, b, *, keep):
+        def blurred(t: pa.Table) -> pa.Table:
+            rows = [
+                {c: v if c == WEIGHT else type(self).as_one(v) for c, v in row.items()}
+                for row in t.to_pylist()
+            ]
+            return pa.Table.from_pylist(rows, schema)
+
+        a, b = (blurred(arrow_of(t).cast(schema)) for t in (a, b))
+        return super().merge(plan, schema, a, b, keep=keep)
+
+
+class IgnoresCase(Takes):
+    as_one = staticmethod(lambda v: v.lower() if isinstance(v, str) else v)
+
+
+class EmptyIsNull(Takes):
+    as_one = staticmethod(lambda v: None if v == "" else v)
+
+
+class ThroughDoubles(Takes):
+    as_one = staticmethod(lambda v: int(float(v)) if isinstance(v, int) else v)
+
+
+@pytest.mark.parametrize("store", [IgnoresCase, EmptyIsNull, ThroughDoubles])
+def test_a_merge_that_takes_different_values_for_one_is_named(store):
+    with pytest.raises(AssertionError, match="refreshes on mydb differ"):
+        refresh_with(store)
+
+
+def test_an_engine_that_refreshes_nothing_raises_its_own_error():
+    with pytest.raises(EngineMissingError, match="'nope'"):
+        assert_refresh("nope")
+    with (
+        installed(EnginePlugin(engine="nostore", built_for=PLUGIN_API)),
+        pytest.raises(ValueError, match="'nostore' keeps no pipeline state"),
+    ):
+        assert_refresh("nostore")
+
+
 def refresh_with(store: type[Store[Any]]) -> None:
     """`assert_refresh` on an engine from outside without a manifest, which runs on DuckDB and
     keeps its state in `store`."""
@@ -274,7 +321,7 @@ def test_a_store_that_adds_changes_up_passes():
 @pytest.mark.parametrize(
     ("store", "change", "rows"),
     [
-        (DropsDeletions, "rows deleted", r"lacks \{\} and has \{\(6, 80\): 1\}"),
+        (DropsDeletions, "rows deleted", r"lacks \{\} and has \{.*\(6, 80\): 1.*\}"),
         (LosesUpdates, "an old row updated", r"lacks \{\(9, 44\): 1\} and has \{\(9, 42\): 1\}"),
     ],
 )
