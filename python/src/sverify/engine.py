@@ -934,19 +934,24 @@ def _ask_runner(
     return _ask((refuse, types), engine, plan_json, lambda plan: refuse(plan, tables))
 
 
+class RefusedAtRun(UnsupportedError):
+    """`Runner.refuse_plan` refused the plan at its run, where the types were known first."""
+
+    def __init__(self, why: str):
+        hint = "verify the plan for another engine, or rewrite the step it refuses"
+        super().__init__(f"{why}; {hint}", hint=hint, why=why)
+
+
 def _refused_at_run(con: Connection, runner: _plugins.Runner, engine: str, plan_json: str) -> None:
     """Ask `Runner.refuse_plan` with the types of the run's own tables, before the engine
     runs anything, where the plan doesn't give them all: its route knew only the schema
     the plan was verified for (ruling 688, D-3)."""
     from sverify._run_schema import empty_inputs
-    from sverify.sql.core._base import WriterUnsupported
 
     if runner.refuse_plan is None or empty_inputs(json.loads(plan_json)) is not None:
         return
     if reason := _ask_runner(runner, engine, plan_json, con.schema):
-        raise WriterUnsupported(
-            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
-        )
+        raise RefusedAtRun(reason)
 
 
 def _ask_dialect(dialect: Any, plan_json: str) -> str | None:

@@ -46,6 +46,7 @@ _OWN_EXIT = {
     "SqlUnsupported",
     "WriterUnsupported",
     "ProducerUnsupported",
+    "RefusedAtRun",
     "refused",
 }
 

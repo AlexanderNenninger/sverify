@@ -301,7 +301,7 @@ def test_a_runner_sees_the_types_a_plan_does_not_give(monkeypatch: pytest.Monkey
     assert "this runner reads no binary" in report.route("duckdb").why
     con = sv.connect("duckdb")
     con.put("t", pa.table({"x": [1], "s": [b"a"]}))
-    with pytest.raises(Unsupported, match="this runner reads no binary"):
+    with pytest.raises(sv.errors.UnsupportedError, match="this runner reads no binary"):
         run_plan(con, report.internal_plan, "duckdb")
     assert ran == []
 
@@ -339,3 +339,56 @@ def test_a_refused_refresh_leaves_sink_and_state_as_they_were(
     assert files() == before and ran == []
     refresh()
     assert deltalake.DeltaTable(str(tmp_path / "out")).to_pyarrow_table().num_rows == 4
+
+
+def test_a_later_node_refused_at_its_run_resumes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Ruling 688, H-3: the route asks with the schema the plan was verified for. The table `u`
+    then changes inside its map, so only the run of `second` sees it, when `first` is written."""
+    deltalake = pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink, DeltaSource
+
+    def write(nullable: bool) -> None:
+        kind = pa.map_(pa.string(), pa.field("value", pa.int64(), nullable=nullable))
+        rows = pa.table({"x": [1, 2], "m": pa.array([[("a", 1)], [("b", 2)]], kind)})
+        deltalake.write_deltalake(
+            str(tmp_path / "u"), rows, mode="overwrite", schema_mode="overwrite"
+        )
+
+    @sv.transform()
+    def first(t):
+        return t.filter(t.x > 0)
+
+    @sv.transform()
+    def second(f, u):
+        return f.join(u, "x").select("x", "m")
+
+    def job(at: str) -> Any:
+        t, u = (DeltaSource(str(tmp_path / n), name=n) for n in "tu")
+        stored = first(t).write(DeltaSink(str(tmp_path / at / "first")))
+        return second(stored, u).write(DeltaSink(str(tmp_path / at / "second")))
+
+    def rows(at: str, node: str) -> list[dict[str, Any]]:
+        table = deltalake.DeltaTable(str(tmp_path / at / node)).to_pyarrow_table()
+        return sorted(table.to_pylist(), key=lambda r: r["x"])
+
+    def no_null_values(plan: dict, tables: dict[str, pa.Table]) -> None:
+        kinds = [f.type for t in tables.values() for f in t.schema if pa.types.is_map(f.type)]
+        if any(k.item_field.nullable for k in kinds):
+            raise ValueError("this runner reads no map with NULLs")
+
+    deltalake.write_deltalake(str(tmp_path / "t"), pa.table({"x": [1, 2]}))
+    write(nullable=False)
+    node, ran = job("one"), []
+    write(nullable=True)
+    with monkeypatch.context() as m:
+        _asks_the_runner(m, no_null_values, ran)
+        with pytest.raises(sv.errors.UnsupportedError, match="second: this runner") as refused:
+            node.refresh(engine="duckdb")
+    assert "Written before it in this refresh: first" in str(refused.value)
+    assert [r["x"] for r in rows("one", "first")] == [1, 2]
+    assert not (tmp_path / "one" / "second").exists()
+    job("one").refresh(engine="duckdb")
+    job("fresh").refresh(engine="duckdb")
+    assert rows("one", "second") == rows("fresh", "second") != []

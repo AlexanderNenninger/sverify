@@ -362,7 +362,9 @@ class Runner:
     asks it, after `Dialect.refuse_plan` where the engine has a dialect, and the first
     refusal is the one shown. Where the plan doesn't give a column's type (a struct, a
     binary, a map), the table has the type of the schema the plan was verified for, and
-    the run asks again with the types of its own tables, before it runs anything.
+    the run asks again with the types of its own tables, before it runs anything. So
+    in a refresh of several nodes an earlier one may be written already when the run
+    of a later one is refused, which writes nothing of that node.
 
     It must refuse only what the runner refuses at the run anyway: a path
     without a route (`sverify.engines.run`, a sharded run) then loses no refusal."""
