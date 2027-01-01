@@ -374,6 +374,27 @@ def argSig : String → ArgSig
   | "any" | "any1" | "any2" => .any
   | t => .unknown t
 
+/-- Does the kind leave a value, or the elements of a list, without a type? -/
+def _root_.Substrait.Kind.isOpen : Kind → Bool
+  | .other => true
+  | .list k => k.isOpen
+  | _ => false
+
+/-- How many lists deep a kind is. -/
+def _root_.Substrait.Kind.depth : Kind → Nat
+  | .list k => k.depth + 1
+  | _ => 0
+
+/-- Does `b` say more of a value than `a` does? `a` says no type, and `b` says one or is a deeper
+list. -/
+def _root_.Substrait.Kind.saysLess (a b : Kind) : Bool :=
+  a.isOpen && (!b.isOpen || a.depth < b.depth)
+
+/-- The kind of a value that is one of two: `a`'s, or `b`'s where `a` says
+nothing, as a NULL and a `CASE` of NULLs do (#5262). -/
+def orKind (a b : Kind) : Kind := if a.saysLess b then b else a
+
+/-- A constant's kind. A list's is of the element that says most: `[NULL, 'x']` holds text. -/
 def litKind : Value → Kind
   | .int _ => .int
   | .float _ => .float
@@ -384,13 +405,8 @@ def litKind : Value → Kind
   | .str _ => .str
   | .bool _ => .bool
   | .null => .other
-  | .list [] => .list .other
-  | .list (v :: _) => .list (litKind v)
+  | .list vs => .list (vs.attach.foldl (fun k ⟨v, _⟩ => orKind k (litKind v)) .other)
   | .struct vs => .struct (vs.attach.map fun ⟨v, _⟩ => litKind v)
-
-/-- The kind of a value that is one of two: `a`'s, or `b`'s where `a` says
-nothing, as a NULL and a `CASE` of NULLs do (#5262). -/
-def orKind (a b : Kind) : Kind := if a == .other then b else a
 
 /-- The kind of a value that is one of two, neither a literal (#5685). Decimals of
 one scale may have other integer digits, since the Ibis producer brings each to the
@@ -485,12 +501,8 @@ def _root_.Substrait.Expr.kind (cols : List Kind) : Expr → Kind
   | .bin .pair _ _ => .other
   | .bin (.bbox2 n) _ _ => bbScalarKind n
   -- An empty or `NULL` list says nothing of its elements' kind.
-  | .bin (.listFn .prepend) x l => match l.kind cols with
-    | .list .other | .other => .list (x.kind cols)
-    | k => k
-  | .bin (.listFn .concat) a b => match a.kind cols with
-    | .list .other | .other => b.kind cols
-    | k => k
+  | .bin (.listFn .prepend) x l => orKind (l.kind cols) (.list (x.kind cols))
+  | .bin (.listFn .concat) a b => orKind (a.kind cols) (b.kind cols)
   | .bin (.listFn .position) _ _ => .int
   -- One of the two values; a literal (`GREATEST(x, 0)`'s `0`) says less than
   -- the other one, unless that has no kind (`orKind`).
@@ -1080,7 +1092,7 @@ def _root_.Substrait.Rel.outBits (tables : Tables) (r : Rel) : List Nat :=
 
 /-- Does a black box take the argument `e`, of kind `k`, for one of type `t`? A constant is
 checked as a column is (#4441 W39), and a constant list by each of its elements: its kind
-(`litKind`) is its first element's, which may be NULL or differ from the others'. -/
+(`litKind`) is one element's, which the others' may differ from. -/
 def bbTakes (t : BlackBox.Ty) (k : Kind) (e : Expr) : Bool :=
   match e, t with
   | .lit (.list vs), .doubles | .lit (.list vs), .ints | .lit (.list vs), .strs =>
@@ -1919,7 +1931,10 @@ def checkArgKinds (name : String) (cols : List Kind) (args : List Expr) : J Unit
       if let some s := known.find? Kind.isStrictTime then
         if known.any (· != s) then
           throw (strictRefusal s s!"{name}: compares {s.timeName} with another kind")
-      if rest.any (·.numeric != k.numeric) then throw s!"{name}: compares values of different types"
+      -- A list of `NULL`s alone compares with a list of any type.
+      if rest.any fun k' => k'.numeric != k.numeric &&
+          !((k.isOpen || k'.isOpen) && Kind.comparable k k') then
+        throw s!"{name}: compares values of different types"
   -- `Rel.eval` gives `NULL` for a string or boolean function of anything
   -- else; DataFusion would cast the argument (`1 || 'a'` is `'1a'`).
   let want (k : Nat) : Option Kind :=
@@ -2433,11 +2448,11 @@ def mkCall (name : String) (args : List Expr) : J Expr :=
   | some e => e
   | none => throw s!"unsupported function {name}/{args.length}"
 
-/-- Does the kind leave a value, or the elements of a list, without a type? -/
-def _root_.Substrait.Kind.isOpen : Kind → Bool
-  | .other => true
-  | .list k => k.isOpen
-  | _ => false
+/-- The kind as it is written: an integer where it says no type. -/
+def _root_.Substrait.Kind.orInt : Kind → Kind
+  | .other => .int
+  | .list k => .list k.orInt
+  | k => k
 
 /-- The kind that the reference segments `seg` read out of a value of kind `k` (`segments`). -/
 partial def segmentKind (k : Kind) (seg : Json) : Kind :=
@@ -2478,7 +2493,7 @@ partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
     | .other =>
       let name := (fns.lookup ((natD f "functionReference").toOption.getD 0)).elim "" baseName
       let picks := ["coalesce", "nullif", "greatest", "least", "greatest_skip_null",
-        "least_skip_null", "list_concat", "list_prepend"].contains name
+        "least_skip_null", "list_concat", "list_prepend", "flatten"].contains name
       if !picks && !(arithmeticFns ++ ["nanvl", "round", "floor", "ceil"]).contains name then
         .other else
       let given : List Json :=
@@ -2486,6 +2501,7 @@ partial def declaredKind (fns : List (Nat × String)) (j : Json) : Kind :=
       let args : List Kind := given.map fun a => declaredKind fns ((field? a "value").getD .null)
       let args : List Kind := match name, args with
         | "list_prepend", k :: ks => Kind.list k :: ks
+        | "flatten", [.list k] => [k]
         | _, ks => ks
       if args.contains .float then .float else
       -- The writer states no type for these: one of `NULL`s has its arguments' (#6709).
@@ -2826,8 +2842,21 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
         | .list k => pure k
         | .other => pure .other
         | k => throw s!"{name} of a value of kind {repr k}"
-      let body ← parseExpr fns (elem :: cols) (l.paramBits cols bits elem :: bits) (← openBody 0 (← field lam "body"))
-      return .hof hf l body
+      let bodyJ ← openBody 0 (← field lam "body")
+      let body ← parseExpr fns (elem :: cols) (l.paramBits cols bits elem :: bits) bodyJ
+      let e := Expr.hof hf l body
+      -- The writer has no place for the type of a list of `NULL`s that a lambda gives, and
+      -- writes integers (#6775).
+      let k := match e.kind cols with | .list k => k | k => k
+      if k.isOpen then
+        let given := if hf matches .transform then declaredKind fns bodyJ else .other
+        -- What the plan states, and what is known of it: of the result, else of an element.
+        let (stated, known) :=
+          if given.isOpen then ((ps.head?.map typeKind).getD .other, elem) else (given, k)
+        if known.isOpen && !stated.isOpen && stated != known.orInt then
+          throw s!"the checker doesn't know the type of {name}'s list: it would read it from a \
+            NULL, or from a list of NULLs"
+      return e
     -- A black box (#325): its row's arguments, written as itself.
     if let some bb := Boxes.Ambient.boxes.scalar? (baseName name) then
       let parsed ← argJs.mapM (parseExpr fns cols bits)
@@ -4220,8 +4249,7 @@ partial def declaredIntBits? (j : Json) : Option Nat :=
     if n == 0 then none else some n
   else none
 
-/-- Does the literal's value have no type, as `litKind` has it: a `NULL`, or a list whose first
-element is one? -/
+/-- Is the literal a `NULL`, or a list that begins with one? -/
 partial def isOpenLit (l : Json) : Bool :=
   (field? l "null").isSome ||
     match (field? l "list").bind (field? · "values") with
@@ -4248,7 +4276,7 @@ partial def segmentTypes? (seg ty : Json) : Option (List Json) := do
   | some c => return (← tys.mapM (segmentTypes? c)).flatten
   | none => some tys
 
-/-- The types that the plan states for `j` where its value has none (`isOpenLit`), else none: those
+/-- The types that the plan states for `j` where it's an `isOpenLit`, else none: those
 of a `NULL`, of a `CASE` of them, and of what is read out of one or out of a list that begins with
 one (`(NULL::INTEGER[])[1]`, `[NULL, 7][2]`, #6591). -/
 partial def openTypes? (j : Json) : Option (List Json) :=
