@@ -1497,7 +1497,7 @@ def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
     except Exception as e:  # each backend raises its own driver's errors
         raise UnsupportedError(
             f"sverify could not check on {backend.name} how it compares "
-            f"{', '.join(texts) or 'text'} ({e}). {_ELSEWHERE}"
+            f"{', '.join(texts) or 'text'} ({str(e).strip().partition(chr(10))[0]}). {_ELSEWHERE}"
         ) from e
     if any(found["c"].to_pylist()):
         raise UnsupportedError(
