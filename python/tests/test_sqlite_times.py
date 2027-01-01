@@ -276,12 +276,14 @@ def test_a_day_added_to_a_date_in_an_argument_runs(rows):
 
 
 @needs_shift
+@pytest.mark.filterwarnings("ignore")
 def test_the_bound_it_infers_is_checked_on_sqlite():
     """SQLite gives NULL for the day after 9999-12-31, where the proof has an overflow."""
     go = transform(
         lambda t: t.select(z=t.y + ibis.interval(days=1)),
         [lambda t: t.z.notnull()],
         [lambda t: t.y.notnull()],
+        on_inferred="warn",
     )
     with pytest.raises(sv.errors.PreconditionError, match="9999"):
         go(sqlite("DATE", "9999-12-31"))
