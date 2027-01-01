@@ -2075,22 +2075,40 @@ def _get(ks: list, i: int) -> Any:
 
 def _lean_lit_kind(e: Lit) -> LeanKind:
     """`litKind`: a constant's kind is its value's. An interval is an integer of
-    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    microseconds, a NULL says nothing, and a list is of the element's kind that says most."""
     if e.value is None:
         return "other"
     if isinstance(e.value, tuple):
         elem = e.kind.elem if isinstance(e.kind, Lst) else None
-        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+        k: LeanKind = "other"
+        for v in e.value:
+            k = _more(k, functools.partial(_lean_lit_kind, Lit(v, elem)))
+        return Lst(k) if e.value else "other"
     if e.kind in (None, "interval"):
         return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
+def _open_depth(k: LeanKind) -> int | None:
+    """How many lists deep a kind is that says no type (`Kind.isOpen`), else None."""
+    depth = 0
+    while isinstance(k, Lst):
+        k, depth = k.elem, depth + 1
+    return depth if k == "other" else None
+
+
+def _more(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
+    """`orKind`: the kind of a value that is one of two, `k`, or the second's where that says
+    more, as beside a NULL, a `CASE` of NULLs (#5262) and a list of them (#6775)."""
+    depth = _open_depth(k)
+    if depth is None:
+        return k
+    second = _open_depth(o := other())
+    return o if second is None or depth < second else k
+
+
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
-    """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
-    `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = lean_expr_kind(a, cols)
-    return lean_expr_kind(b, cols) if k == "other" else k
+    return _more(lean_expr_kind(a, cols), lambda: lean_expr_kind(b, cols))
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
@@ -2137,13 +2155,9 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             k = lean_expr_kind(a, cols)
             return k.elem if isinstance(k, Lst) else "other"
         case Bin(op="list_prepend", left=x, right=lst):
-            k = lean_expr_kind(lst, cols)
-            known = isinstance(k, Lst) and k.elem != "other"
-            return k if known else Lst(lean_expr_kind(x, cols))
+            return _more(lean_expr_kind(lst, cols), lambda: Lst(lean_expr_kind(x, cols)))
         case Bin(op="list_concat", left=a, right=b):
-            k = lean_expr_kind(a, cols)
-            known = isinstance(k, Lst) and k.elem != "other"
-            return k if known else lean_expr_kind(b, cols)
+            return _or_kind(a, b, cols)
         case Un(op="add_months", param=k):
             return "time" if k == "time" else "date"
         case Un(op="black_box", param=n) | Bin(op="black_box", param=n):
@@ -2167,10 +2181,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=Un(op="raise"), orelse=o):
             return lean_expr_kind(o, cols)
         case If(then=t, orelse=o):
-            k = lean_expr_kind(t, cols)
-            if k == "other":
-                return lean_expr_kind(o, cols)
-            return _widest(k, lambda: lean_expr_kind(o, cols))
+            return _wider(lean_expr_kind(t, cols), lambda: lean_expr_kind(o, cols))
 
 
 def _widest(k: Any, other: Callable[[], Any]) -> Any:
@@ -2227,8 +2238,8 @@ def _typed(e: Expr, k: Kind) -> Expr:
 
 
 def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
-    """`widerKind`: `_widest`, or the second's where `k` says nothing, as a NULL does (#6190)."""
-    return other() if k == "other" else _widest(k, other)
+    """`widerKind`: the wider of two decimals, else `_more`."""
+    return _widest(k, other) if isinstance(k, Dec) else _more(k, other)
 
 
 def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:

@@ -259,11 +259,13 @@ def isConst : Expr → Bool
 /-- A literal's kind, by its constructor (#923). -/
 def litWKind (v : Value) : WKind := .ofKind (Parse.litKind v)
 
+/-- `Parse.orKind`, telling intervals from times. -/
+def WKind.orMore (a b : WKind) : WKind := if a.toKind.saysLess b.toKind then b else a
+
 /-- `Parse.widerKind`, telling intervals from times. -/
 def widerWKind (a b : WKind) : WKind := match a.toKind, b.toKind with
   | .dec _ _, _ | _, .dec _ _ => .ofKind (Parse.widerKind a.toKind b.toKind)
-  | .other, _ => b
-  | _, _ => a
+  | _, _ => a.orMore b
 
 /-- `Expr.kind`, telling intervals from times: `ts - ts` and an interval
 column `± x` are intervals, `ts ± x` is a time. -/
@@ -279,11 +281,14 @@ def wkind (cols : List WKind) : Expr → WKind
       | ka, _, _ => ka
   | .ifThen _ (.lit v) e => match e with
     | .lit w => .ofKind (Parse.orKind (Parse.litKind v) (Parse.litKind w))
-    | _ => match wkind cols e with
-      | .other => litWKind v
-      | k => k
+    | _ => (wkind cols e).orMore (litWKind v)
   | .ifThen _ t e => widerWKind (wkind cols t) (wkind cols e)
   | e => .ofKind (e.kind (cols.map WKind.toKind))
+
+/-- The kind to write a list of kind `k` with, in a context of kind `ctx`. A list of `NULL`s
+alone says no type for its elements, or not even that it's a list, so it takes the context's. -/
+def listWKind (k ctx : WKind) : WKind :=
+  k.orMore (match ctx with | .list _ => ctx | _ => .list .other)
 
 /-- How to write the operands of `a ± b`, in a context of kind `ctx`: a
 constant operand takes its kind from the other operand, or, if both are
@@ -774,11 +779,11 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
   -- A reference into the value of `a` (#94).
   | .un (.structField i) a => reference (obj [("structField", obj [("field", toJson i)])])
       (writeExpr cols (wkind cols a) a)
-  -- A list of `NULL`s alone (`NULL::BIGINT[]`) has its elements' kind from the context (#6591).
   | .un (.listElement off) a =>
-    let ka := wkind cols a
-    let ka := if ka.toKind.isOpen && ctx != .other then .list ctx else ka
-    reference (obj [("listElement", obj [("offset", toJson off)])]) (writeExpr cols ka a)
+    reference (obj [("listElement", obj [("offset", toJson off)])])
+      (writeExpr cols (listWKind (wkind cols a) (.list ctx)) a)
+  | .un .cardinality a => call (UnFn.anchor .cardinality) [writeExpr cols (listWKind (wkind cols a) .other) a]
+  | .un .flatten a => call (UnFn.anchor .flatten) [writeExpr cols (listWKind (wkind cols a) (.list (listWKind .other ctx))) a]
   | .un f a => call (UnFn.anchor f) [writeExpr cols (wkind cols a) a]
   | .bin f a b =>
     let ka := if isConst a then wkind cols b else wkind cols a
@@ -816,12 +821,10 @@ def writeExpr [w : Widths] (cols : List WKind) (ctx : WKind) (e : Expr) (narrow 
     -- DuckDB's list functions (#812): a constant list or element takes its
     -- kind from the other operand.
     | .listFn .prepend | .listFn .concat =>
-      let kl := match wkind cols (.bin f a b), ctx with
-        | .list .other, .list k => .list k
-        | k, _ => k
+      let kl := listWKind (wkind cols (.bin f a b)) ctx
       let ke := match f, kl with
         | .listFn .prepend, .list k =>
-          if isConst a then k else match wkind cols a with | .other => k | ka => ka
+          if isConst a && !k.toKind.isOpen then k else (wkind cols a).orMore k
         | .listFn .prepend, _ => wkind cols a
         | _, _ => kl
       call (BinFn.anchor f) [writeExpr cols ke a, writeExpr cols kl b]
