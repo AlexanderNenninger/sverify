@@ -109,11 +109,11 @@ theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
     ∀ r : Rel, r.nonEmptyAbsorbsA c A F T = r.nonEmptyAbsorbsA cat A F T
   | .read _ | .values _ _ => rfl
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .window r _ _ _ => by simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r]
+  | .unnest r _ => by simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r]
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => by
       simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T a,
         nonEmptyAbsorbsA_congr h A F T b]
-  | .aggregate r _ _ => by
+  | .window r _ _ _ | .aggregate r _ _ => by
       simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r,
         (Rel.aeval_congrA h A F T false true _ r).1, Rel.facts_congr h F T r]
 

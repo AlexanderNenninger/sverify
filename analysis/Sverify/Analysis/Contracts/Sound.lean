@@ -918,8 +918,8 @@ theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x 
   | .cumeDist _ => ⟨_, rfl, Bound.mem_top _, rfl⟩
   | .agg m sort fr => by
       simp only [WinFn.abs, WinFn.value, WinFn.valueIn]
-      exact Measure.abs_sound (fun y hy => ⟨EnvMem.frame hall hy, by simp [FactsHold]⟩) m false
-        (by simp) rows fun n h => Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n h)
+      exact Measure.abs_sound (fun y hy => ⟨EnvMem.frame hall hy, by simp [FactsHold]⟩) m fr.holdsSelf
+        (fun h => Frame.rows_ne_nil h) rows fun n h => Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n h)
   | .firstValue _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_head? h)
   | .lastValue _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_getLast? h)
   | .nthValue _ _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_getElem? h)
