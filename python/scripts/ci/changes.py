@@ -82,7 +82,7 @@ AREAS: dict[str, str] = {
     # can read. Not Snowflake's packaging, which the shared environment installs.
     "snowflake": (
         rf"^(engines/snowflake/(?!pyproject\.toml$|hatch_build\.py$)"
-        rf"|\.github/actions/snowflake-checker/|{_TESTS}/test_sql_snowflake\.py$)"
+        rf"|\.github/actions/snowflake-manifest/|{_TESTS}/test_sql_snowflake\.py$)"
     ),
     # What `test (snowflake)` tests beside its own area and Lean: the SQL
     # writer, the shared lift its front-end is built on, and sverify-dbt and the
@@ -116,7 +116,7 @@ AREAS: dict[str, str] = {
     # How `lean` sets Lean up: the action and the packages it reads.
     "lean-setup": _LEAN_SETUP,
     # What names and keys the Lean caches: a change here starts them afresh.
-    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/(build|snowflake)-checker/",
+    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/(build-checker|snowflake-manifest)/",
     # The axioms' table and its checker, which `lean` runs (#1088).
     "trust": (
         r"^(docs/(trusted-base|review-guide)\.md|python/tools/sverify_dev/trusted_base\.py)$"
@@ -416,7 +416,7 @@ def lean_inputs(root: Path = ROOT) -> list[str]:
 def lean_hash(extra: Iterable[str] = (), root: Path = ROOT) -> str:
     """A hash of the Lean inputs and the files `extra` names, path and bytes:
     the key of the Lean caches (`setup-lean`, `build-checker`,
-    `snowflake-checker`)."""
+    `snowflake-manifest`)."""
     h = hashlib.sha256()
     for f in sorted({*lean_inputs(root), *extra}):
         if (root / f).is_file():
