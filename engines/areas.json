@@ -46,7 +46,8 @@
         {"id": "non_ascii_text", "kind": "option", "question": "`ilike`, `reverse`, `ascii`, `levenshtein` and regex classes on non-ASCII text, or on a vertical tab: the engine's value against Rust's."},
         {"id": "case_mapping", "kind": "option", "question": "`upper` and `lower` on each Unicode scalar value: the engine's mapping against the others' (D51)."},
         {"id": "substring_range", "kind": "option", "question": "`substring` offsets and lengths outside 32 bits."},
-        {"id": "negative_start", "kind": "option", "question": "`substring` with a negative or zero start; its indexing (characters or bytes, 0- or 1-based)."},
+        {"id": "negative_start", "kind": "option", "question": "`substring` with a negative start; its indexing (characters or bytes, 0- or 1-based)."},
+        {"id": "zero_start", "kind": "option", "question": "`substring` with a start of 0: before the first character, or the first."},
         {"id": "string_positions", "kind": "option", "question": "What `substring` and `strpos` positions count: characters or bytes, from 0 or 1; `strpos` without a match."},
         {"id": "regex_dialect", "kind": "extra", "question": "The regex engine and syntax, classes on non-ASCII text, a match that fails, replacement references."},
         {"id": "digests", "kind": "extra", "question": "`md5`, `sha256` and other digests: present, and on which bytes."}

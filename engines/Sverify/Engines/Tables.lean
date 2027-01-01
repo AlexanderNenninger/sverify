@@ -30,7 +30,7 @@ def prototypeSlice : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
    "rounding", "nan_creation", "zero_sign", "round_zero_sign", "pow_one_inf", "nan_kind", "nan_order",
    "nan_equality", "sum_order", "avg_int_result", "empty_group_aggregates", "null_order", "clustered",
-   "tie_order", "tie_pick", "negative_start", "case_sensitivity", "string_positions",
+   "tie_order", "tie_pick", "negative_start", "zero_start", "case_sensitivity", "string_positions",
    "float_overflow", "stat_algo", "quantile_interp", "decimal_rescale",
    "window_sum_algo", "list_null_order", "float_to_int", "null_handling", "agg_nulls", "date_range",
    "substring_range", "distribution", "stat_degenerate", "non_ascii_text"]
@@ -146,7 +146,7 @@ way, so one of the two may raise: on DuckDB, the sum of 1.7e308, 1.7e308 and -in
 and stores nothing. -/
 def rerunExact : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
-   "rounding", "nan_creation", "float_overflow", "negative_start", "case_sensitivity",
+   "rounding", "nan_creation", "float_overflow", "negative_start", "zero_start", "case_sensitivity",
    "string_positions", "avg_int_result", "empty_group_aggregates", "null_order",
    "quantile_interp", "decimal_rescale",
    -- Functions of each row's values, or a total order with the NaNs one class (ruling 291).

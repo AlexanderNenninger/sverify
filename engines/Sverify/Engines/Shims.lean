@@ -22,6 +22,8 @@ where its shim is one of them.
 * `quant_diff_guard`: the correction of `LINEAR_DIFF`'s continuous quantile
   (Spark's and Polars's `lo + (hi − lo)·w`, #2540), and `quant_diff_nan_of`,
   `quant_diff_posInf_of`: what it detects comes from those cases only.
+* `substr_from_one`: a `substring` whose start is before position 1, taken from 1 (Spark's
+  `substr_from_one`, D83).
 
 **Trusted**, per engine: that its function is the model here, from its facts.
 -/
@@ -341,5 +343,25 @@ theorem quant_diff_posInf_of {l h w : Int}
     rcases hq with ⟨hr, _, _⟩ | ⟨_, hd⟩
     · exact absurd hr hpn
     · exact hd
+
+/-! ## Strings: `zero_start` -/
+
+omit [Boxes.Ambient] in
+/-- **`Shim.substr_from_one`**: the reference's substring, a start below 1 left of the first
+character (D83), is one from position 1 that ends where it ends. The writer calls the engine's
+function with the start and length on the right, so its own reading of a start of 0 never
+counts. -/
+theorem substr_from_one (s : String) (a : Int) (n : Option Nat) :
+    Text.substr s a n =
+      if 1 ≤ a then Text.substr s a n else Text.substr s 1 (n.map fun n => (a + n - 1).toNat) := by
+  split
+  · rfl
+  · next h =>
+    have h0 : (a - 1).toNat = 0 := by omega
+    cases n with
+    | none => simp [Text.substr, h0]
+    | some n =>
+      have h1 : (a - 1 + (n : Int)).toNat = (a + n - 1).toNat := by omega
+      simp [Text.substr, h0, h1]
 
 end Substrait.Shim

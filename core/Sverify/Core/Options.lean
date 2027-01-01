@@ -100,6 +100,9 @@ def options : List OptionSpec := [
   { id := "negative_start", substrait := some "negative_start",
     core := ["WRAP_FROM_END", "LEFT_OF_BEGINNING", "ERROR"],
     yaml := ["WRAP_FROM_END", "LEFT_OF_BEGINNING", "ERROR"] },
+  -- Position 0 is left of the first character, or the first (D83).
+  { id := "zero_start", substrait := none, core := ["LEFT_OF_BEGINNING", "AS_FIRST"],
+    extra := [("LEFT_OF_BEGINNING", "duckdb-R13"), ("AS_FIRST", "spark-substring")] },
   { id := "substring_range", substrait := none, core := ["ERROR", "COMPUTE"],
     extra := [("ERROR", "duckdb-substring-range"), ("COMPUTE", "polars-substring-range")] },
   -- Text outside ASCII where an engine's answer is its own (D43, #1506).
@@ -524,6 +527,8 @@ def Profile.reference.table : ProfileTable where
     (none, "nan_kind", .oneOf ["ONE_NAN"]),
     -- `Text.substrWrap` and `Text.substr`; `ERROR` is not modelled (#209).
     (none, "negative_start", .asked ["WRAP_FROM_END", "LEFT_OF_BEGINNING"] ["WRAP_FROM_END"]),
+    -- `Text.substr` counts a start below 1 as left of the first character (D83).
+    (none, "zero_start", .oneOf ["LEFT_OF_BEGINNING"]),
     (none, "substring_range", .oneOf ["ERROR"]),
     (none, "non_ascii_text", .oneOf ["ERROR"]),
     (none, "case_mapping", .oneOf ["ERROR"]),
