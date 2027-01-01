@@ -116,7 +116,7 @@ AREAS: dict[str, str] = {
     # How `lean` sets Lean up: the action and the packages it reads.
     "lean-setup": _LEAN_SETUP,
     # What names and keys the Lean caches: a change here starts them afresh.
-    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/(build|snowflake)-checker/",
+    "lean-cache": rf"{_LEAN_SETUP}|^\.github/actions/(build-checker|snowflake-manifest)/",
     # The axioms' table and its checker, which `lean` runs (#1088).
     "trust": (
         r"^(docs/(trusted-base|review-guide)\.md|python/tools/sverify_dev/trusted_base\.py)$"

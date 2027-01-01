@@ -4,7 +4,7 @@ routes to Snowflake, and the settings and version a run checks.
 
 Lean proves `Engine.snowflake_sound` over the generated lowering and
 `Profile.snowflake`. These tests need no account. They need the package's
-checker: the wheel's, or a lake build of `engines/snowflake`.
+manifest (`poe snowflake-manifest`).
 """
 
 from __future__ import annotations

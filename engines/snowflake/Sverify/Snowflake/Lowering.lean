@@ -33,8 +33,8 @@ def Lowering.snowflakeByHand : List Functions.Ctor :=
   [.un .ftoi, .bin .idiv, .bin .ipow, .bin .dateAdd, .bin (.bit .and), .bin (.bit .or),
     .bin (.bit .xor)]
 
-/-- The functions that the writer never writes (#4932), some because the engine's plugin refuses
-them (`EnginePlugin.refuses`, `EnginePlugin.functions`). -/
+/-- The functions that the writer never writes (#4932), some because the engine refuses
+them (`functions.refused` of its manifest). -/
 def Lowering.snowflakeUnwritten : List Functions.Ctor :=
   FMath.all.map (fun f => .un (.fmath f)) ++
     ([.silent, .saturate] : List OverflowMode).flatMap (fun m =>

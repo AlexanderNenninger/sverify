@@ -407,7 +407,8 @@ that not every engine runs, in a row and over a window. Sverify takes every othe
 portable plan as one that the engine runs, unless `refused` names it with the reason a user reads.
 The names are those a plan uses (`sverify.engines.plan.function_names`). `ids` are the facts that show
 the refusal and `issue` is the number of sverify's issue that tracks it. Both are null for a function
-that is refused for good, and then sverify tells the user to rewrite the step. `lowering` states how
+that is refused for good, and then sverify says that your package refuses it and tells the user to
+rewrite the step. A link to your own tracker can go in `reason`, which is shown as you wrote it. `lowering` states how
 each function is written for the engine and which of them it computes exactly. Left empty, it claims
 neither. Refusing a function there says only that nothing is proved of it. A plan that calls it is
 refused only if `refused` names it as well. Every key is required, also where its list is empty. Seal
@@ -1019,7 +1020,7 @@ the entry with `#check_engine_profiles`.
 `#check_engine_profiles` fails the build unless every theorem the entry's
 rows name exists and the rows are well-formed, within the core, consistent
 and evidenced. The package then builds
-a checker of its own,
+a program of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`, which prints the engine's [manifest](#an-engines-manifest)
 (`lake run manifest ENGINE`). The package ships that file, its `Profile` names
@@ -1274,7 +1275,7 @@ Sverify itself holds no Snowflake writer or profile. The
 `sverify-snowflake` package in
 [`engines/snowflake/`](../engines/snowflake/README.md) (`sverify[snowflake]`)
 brings the SQL writer, the profile (`semantics="snowflake"`), its Lean proofs,
-built into a checker of its own,
+shipped as a [manifest](#an-engines-manifest) that sverify's checker loads,
 and a runner on a Snowflake connection. Its evidence is private. The checks
 in this section run the package's writer on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).

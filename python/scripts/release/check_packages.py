@@ -13,7 +13,7 @@ with EXTRA one of:
     polars       sverify[polars] (brings DuckDB)
     spark        sverify[spark] (brings DuckDB)
     spark-light  sverify[duckdb] and sverify-spark, no PySpark
-    snowflake    sverify[snowflake]: its checker and its SQL writer
+    snowflake    sverify[snowflake]: its manifest and its SQL writer
     dbt          sverify and sverify-dbt
     delta        sverify[delta], and each other extra in EXTRAS alone (#183)
 

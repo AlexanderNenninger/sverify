@@ -1148,7 +1148,7 @@ def test_a_misspelt_name_in_a_profile_is_refused(
 def test_a_value_sverify_does_not_know_is_refused_by_name() -> None:
     """Ruling 688, D10: neither a `KeyError` nor read as one it knows."""
     setting = {"name": "mode", "expected": ["x"], "action": "log", "affects": "", "options": []}
-    with pytest.raises(PluginConflictError, match="'mode' the action 'log'.*'refuse' or 'warn'"):
+    with pytest.raises(PluginConflictError, match="'mode' the action 'log'.*as `refuse` or `warn`"):
         _checker._read_entry("acme", {}, {"settings": [setting]})
     with pytest.raises(ValueError, match="a reason sverify doesn't know: by_luck"):
         routes._tested_because({"tested_because": ["by_luck"]})

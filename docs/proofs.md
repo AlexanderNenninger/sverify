@@ -511,8 +511,8 @@ build as the guard.
 
 ### Snowflake: `engines/snowflake/Sverify/Snowflake/`
 
-Snowflake's Lean half, in the Lake package `sverify-snowflake`, which builds a
-checker of its own. Its writer's SQL is tested, so none of its observation rows
+Snowflake's Lean half, in the Lake package `sverify-snowflake`, which prints
+the manifest that sverify's checker loads. Its writer's SQL is tested, so none of its observation rows
 is proved ([trusted base](trusted-base.md#what-a-proved-engine-run-covers)).
 
 | Module | Job |

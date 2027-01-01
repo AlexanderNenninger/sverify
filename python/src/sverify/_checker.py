@@ -825,7 +825,7 @@ class EngineEntry:
     """The same over a window (`_support.WINDOW_EXTRAS`)."""
     refused: Mapping[str, RefusedFunction] = field(default_factory=dict)
     """The functions it refuses, by plan name. Its plugin's record may refuse
-    more (`EnginePlugin.refuses`)."""
+    others over some window frames (`EnginePlugin.refuses`)."""
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs, by the start of their
     message, beside the ones it runs as functions."""
@@ -958,7 +958,7 @@ def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
         if s["action"] not in ("refuse", "warn"):
             raise PluginConflictError(
                 f"the profile of the engine {engine!r} gives the setting {s['name']!r} the action "
-                f"{s['action']!r}, which sverify doesn't know: 'refuse' or 'warn'"
+                f"{s['action']!r}, which sverify doesn't know; state it as `refuse` or `warn`"
             )
     settings = tuple(
         Setting(

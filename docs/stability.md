@@ -282,8 +282,17 @@ parts:
   `sverify-snowflake` builds on out of tree), `Runner` and `Store`, all imported from
   `sverify.engines`, with `sverify_duckdb.WeightedSQL`, which implements the
   operations of a `Store` that group rows;
-- the checker's engine list (`EngineEntry`, `builtinEntries`,
-  [engine profiles from outside](engine-profiles.md#engine-profiles-from-outside)).
+- the engine's [manifest](engine-profiles.md#an-engines-manifest), a file of one schema, which
+  the package's profile names. An engine from outside reaches the checker through it alone.
+
+Some fields of both take one of a fixed list of values, and sverify refuses any other by name:
+
+- in the manifest, a setting's `action` (`refuse`, `warn`), an evidence (`proved`, `tested`), a shim's cost
+  (`argument`, `expression`, `sort`), the clock (`perStatement`, `refused`), and the names of the
+  functions, guards, options, behaviours, lenses and axioms;
+- in the plugin record, the window frames of `EnginePlugin.refuses` (`ROWS`, `RANGE`, `ROWS offset`, `RANGE offset`).
+
+A new value is a change with notice, as a changed field is, since a package has to handle it.
 
 The proposer extension point, `sverify.proposers`, is documented and outside
 the promise as well ([#2245](https://github.com/AlexanderNenninger/sverify/issues/2245),
