@@ -817,6 +817,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(f)} over a window is not supported yet",
                 construct=_function(f),
+                sql=_shown(f),
             )
 
         def arg(n: sge.Expression) -> E:
@@ -901,6 +902,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(f)} over a window is not supported yet",
                 construct=_function(f),
+                sql=_shown(f),
             )
         elif type(f) in _AGGREGATES:
             # Each measure over the window, with its type (DuckDB's AVG of a
@@ -926,6 +928,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"window function {_shown(f)} is not supported yet",
                 construct=_category(f),
+                sql=_shown(f),
             )
         fn = self.window_json(w, name, args, scope, bound, column)
         return [(fn, out)], lambda refs: E(refs[0], out)
@@ -1764,6 +1767,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(node)} is not supported yet",
                 construct=_category(node),
+                sql=_shown(node),
             )
         operands: list[Any] = []
 
@@ -1826,6 +1830,7 @@ class _Lift:
                 + f", which is not read in {self.surface.title} SQL yet",
                 issue=self.surface.issue,
                 construct=_category(node),
+                sql=_shown(node),
             )
         return e
 

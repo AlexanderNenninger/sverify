@@ -369,7 +369,8 @@ def _check_windows(tree: Any) -> Any:
             name = f.sql(dialect="spark")
             if not isinstance(f, WINDOW_FUNCTIONS) and type(f).__name__ not in WINDOW_AGGREGATES:
                 raise SqlUnsupported(
-                    f"{name} over a window is not read in Spark SQL yet; compute it in Ibis",
+                    f"{name} over a window is not read in Spark SQL yet",
+                    "compute it in Ibis",
                     issue=ISSUE,
                     construct="WINDOW",
                 )

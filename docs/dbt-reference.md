@@ -231,7 +231,7 @@ The `unique` test of a hash, such as a key from `dbt_utils.generate_surrogate_ke
   - it reads a table that is no `ref` or `source`;
   - its inputs have no column types.
 
-  The report lists the reasons it finds. To look for the next one, sverify-dbt reads the SQL again with a `NULL` in place of what it couldn't read. That ends at a refusal of a join or another part that is no expression, so there may be more.
+  The report lists the reasons it finds. To look for the next one, sverify-dbt reads the SQL again with a `NULL` in place of what it couldn't read. It leaves out a reason that only its own `NULL`s may cause, and it stops where it can't go on without them, at a refusal of a join, say. So there may be more.
 - Sverify tracks a column's strings while they are few (up to 64). It learns them from constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`, and proves `accepted_values` from them. Sverify does not track what is inside a string (`LIKE`, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through ([the contracts guide](how-to-contracts.md#contracts)).
 - Sverify reads no regex flags, so a regex test with `flags` is not checked.
 
