@@ -20,7 +20,8 @@
   "description": [
     "`mode` returns all the values tied for most frequent, as several rows (a list per group); with `maintain_order=True` in order of first occurrence, otherwise in an unspecified order. NULL counts as a value (`[None, None, True].mode()` is `[None]`), on both engines. `mode().first()` picks one.",
     "The docs are silent on the default order and on NULL counting as a value: a docs gap.",
-    "No upstream test pins the streaming engine's tie order; it may change between versions."
+    "No upstream test pins the streaming engine's tie order; it may change between versions.",
+    "A mode over doubles is a row's value, its sign of zero included. Over a list or a struct that holds a double, the streaming engine gives the canonical value of the class for a whole frame (`[0.0]` for rows of `[-0.0]`), and a row's value per group; the in-memory engine gives a row's value in both."
   ],
   "reference": "`MODE` returns one value, any of the tie (`tie_pick`). A writer takes one element of Polars's list.",
   "status": "open",
@@ -147,6 +148,18 @@
         }
       ],
       "notes": "Each probe and observation the fact cites gives on 2.2.0 what it gives on 2.1.0 (`engines/polars/probes/py-2.2.0/`, against Lean's outcomes; streaming against in-memory), but for the runs that vary from run to run on both versions."
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583)",
+      "evidence": [
+        {
+          "sql": "df = pl.DataFrame({'x': [-0.0] * 200_000, 'a': [[-0.0]] * 200_000, 's': [{'d': -0.0}] * 200_000}).with_row_index('i').with_columns(g=pl.col('i') % 3); f = [pl.col(c).mode().first() for c in 'xas']; df.lazy().select(f).collect(engine=e); df.lazy().group_by('g').agg(f).collect(engine=e)",
+          "observed": "(-0.0, [-0.0], {'d': -0.0}) for the whole frame and each group in memory, and for each group streaming; (-0.0, [0.0], {'d': 0.0}) for the whole frame streaming"
+        }
+      ],
+      "notes": "Polars 2.2.0 (Python), macOS arm64."
     }
   ]
 }

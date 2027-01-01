@@ -181,7 +181,7 @@ def options : List OptionSpec := [
   -- A NULL among the values `first`, `last` or `collect` aggregates (D78):
   -- skipped, as `Measure.inputs` drops it, or kept, as DuckDB's `list`,
   -- `first` and `last` keep it. Read at the measure, before the NULL drop
-  -- (`MeasureExtra`).
+  -- (`Measure.KeptP`).
   { id := "agg_nulls", substrait := none, core := ["SKIP", "KEEP"],
     extra := [("KEEP", "duckdb-agg-keeps-nulls")] },
   -- A finite double operation whose result overflows to `±∞` (#575): the

@@ -42,7 +42,7 @@ def Measure.detIn (cat : Catalog) (A : String → List AVal) (F : String → Lis
   m.orderFree || (m.fn.sorts && m.tiesFixed cat A F K r gs)
 
 /-- Does the measure `m` over `r` pick one value: not a function that picks
-any member of a class (`AggFn.classPick`: `MIN`, `MAX`, `QUANTILE_DISC`; D31,
+any member of a class (`AggFn.classPick`: `MIN`, `MAX`, `MODE`, `QUANTILE_DISC`; D31,
 D45), or over an argument without doubles? -/
 def Measure.pickFixed (cat : Catalog) (A : String → List AVal) (F : String → List Fact) (r : Rel)
     (m : Measure) : Bool :=
@@ -322,12 +322,11 @@ theorem Rel.allowed_perm_eval {cat : Catalog} (hcat : cat.WF) {A : String → Li
       refine Row.lone_of_forall fun v hv => ?_
       obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hv
       exact AVal.lone_of_noDoubles (hgs g hg) (Expr.abs_sound (henv x hx) g)
-    have ha : ∀ m ∈ ms, (m.fn = .min ∨ m.fn = .max) → ∀ x ∈ i,
+    have ha : ∀ m ∈ ms, m.fn.classPick = true → ∀ x ∈ i,
         (m.arg.eval x).Lone := fun m hm hf x hx => by
       have := hmm m hm
-      rcases hf with hf | hf <;>
-        simp only [Measure.pickFixed, hf, AggFn.classPick, Bool.not_true, Bool.false_or] at this <;>
-        exact AVal.lone_of_noDoubles this (Expr.abs_sound (henv x hx) m.arg)
+      simp only [Measure.pickFixed, hf, Bool.not_true, Bool.false_or] at this
+      exact AVal.lone_of_noDoubles this (Expr.abs_sound (henv x hx) m.arg)
     exact h.trans ((aggAllowed_eq (hms hp) hk ha ho).trans (aggregateEval_perm_of (hms .rfl) hp))
   | .unnest r _, hwf, hd, _, ⟨i, hi, h⟩ =>
     h.trans ((allowed_perm_eval hcat hA hF hK (r := r) hwf.1 hd hi).flatMap_right _)
@@ -339,7 +338,7 @@ termination_by r _ _ _ _ => sizeOf r
 `Rel.eval`'s up to row order. `Rel.detClass` is the class level: up to row
 order and the member of each class of D31 (`Row.canon`). A place that only
 picks a member of a class (a `GROUP BY` or `DISTINCT` key over doubles, `MIN`,
-`MAX`, `QUANTILE_DISC`, D45's windows) leaves a plan determined at the class
+`MAX`, `MODE`, `QUANTILE_DISC`, D45's windows) leaves a plan determined at the class
 level. An operator above a pick must read its input up to the class; stage 1
 admits only those with a congruence lemma: `emit`, `ORDER BY`, `DISTINCT`,
 `UNION ALL`, a filter whose condition is `Expr.canonSafe`, and a projection of
@@ -518,7 +517,7 @@ theorem Measure.allowed_canon {m : Measure} {grp : Relation}
   rcases hm with hof | ⟨hs, ht⟩
   · rw [Measure.eval_eq (AggFn.ne_collect_of_orderFree hof)]
     exact (Measure.allowed_picks hof h).canon
-  · rw [Measure.allowed_eq_of_ties hs ht h]
+  · exact (Measure.allowed_picks_of_ties hs ht h).canon
 
 /-- **An aggregate allows its rows up to the classes**: `aggAllowed_eq`
 without its `Lone` hypotheses, the keys and the measures' values up to their
