@@ -1397,7 +1397,13 @@ class Translator:
         lf = pl.LazyFrame(data).with_columns(
             [pl.col(col(i)).cast(dt) for i, dt in enumerate(dtypes)]
         )
-        return lf, dtypes
+        # The literals have no field names; the read's schema has them (#7039).
+        named = [
+            d if positional_type(d) == t else t for t, d in zip(dtypes, declared, strict=True)
+        ]
+        return lf.select(
+            [relabel(pl.col(c), t, n) for c, t, n in zip(data, dtypes, named, strict=True)]
+        ), named
 
     def filter(self, r: dict) -> Frame:
         lf, dtypes = self.rel(r["input"])
