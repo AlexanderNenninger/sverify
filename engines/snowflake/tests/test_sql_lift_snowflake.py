@@ -1135,27 +1135,14 @@ def test_arithmetic_past_38_digits_raises(item: str) -> None:
 
 @pytest.mark.parametrize("divisor", ["NUMBER(9,0)", "NUMBER(9,2)"])
 def test_a_quotient_is_null_only_where_an_operand_is(divisor: str) -> None:
-    """`a / k` wasn't proved not NULL for a `k >= 1` (#6873). A zero divisor still raises, in
-    the model and on an engine, in columns without a NULL too."""
+    """A zero divisor raises, in the model and on an engine, in a column without a NULL too
+    (#6873). `test_snowflake_profile.py` has the proof."""
     types = {
         "a": SnowflakeType.from_string("NUMBER(12,2)"),
         "k": SnowflakeType.from_string(divisor),
     }
     tables = {"t": ibis.schema(types)}
     query = "SELECT a / k AS v FROM t"
-
-    def proved(*requires: str) -> bool:
-        report = sv.verify(
-            query, tables=tables, requires={"t": list(requires)}, ensures=["v is not null"],
-            dialect="snowflake", semantics="snowflake", on_inferred="ignore",
-        )  # fmt: skip
-        return report.verdict == sv.Verdict.PROVED
-
-    given = ["a is not null", "k is not null"]
-    assert proved(*given, "k >= 1")
-    assert proved("a is not null", "k >= 1")  # a `k >= 1` that holds has a `k`
-    assert not proved("k is not null", "k >= 1")
-    assert not proved(*given)
 
     plan = json.dumps(lift_snowflake(query, tables, "portable").plan)
     for ks, want in {
