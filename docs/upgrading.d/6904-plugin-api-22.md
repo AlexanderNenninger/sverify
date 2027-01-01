@@ -59,6 +59,6 @@ Now the route asks it with the types the plan was verified for, and the run asks
 before the engine runs the plan. In a refresh of several nodes, earlier nodes may be written by then. The error names
 them. A plan that ran before is refused if your hook refuses it.
 
-Sverify now refuses a value it doesn't know and names it: a setting's `action`, for example, is `refuse` or `warn`.
-[Stability](stability.md) lists these values. Sverify also no longer looks for packages under the entry-point group
-`sverify.profiles`, which it stopped loading in 0.13.
+Sverify now refuses a value it doesn't know: a setting's `action`, for example, is `refuse` or `warn`.
+[Stability](stability.md) lists these values. For a manifest, the error names the field that holds the value.
+Sverify also no longer looks for packages under the entry-point group `sverify.profiles`, which it stopped loading in 0.13.

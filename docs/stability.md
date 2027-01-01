@@ -286,7 +286,8 @@ parts:
   the package's profile names. An engine from outside reaches the checker through it alone.
 
 Some fields of the manifest and of the plugin record take one of a fixed list of values. Sverify refuses
-any other value and names it:
+any other value. For one in a manifest, the error names the field, and not yet the value
+([#7074](https://github.com/AlexanderNenninger/sverify/issues/7074)):
 
 - in the manifest, a setting's `action` (`refuse`, `warn`), a row's evidence (`proved`, `tested`, `probed`, `none`), a shim's cost
   (`argument`, `expression`, `sort`), the clock (`perStatement`, `refused`), and the names of the
