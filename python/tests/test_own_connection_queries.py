@@ -33,10 +33,6 @@ def duckdb():
     return connect(ibis.duckdb.connect)
 
 
-def no_null(x):
-    return x.notnull()
-
-
 @sv.transform(requires=[lambda t: t.z.notnull()], ensures=[lambda t: ~t.g])
 def visible(t):
     return t.select("k", g=t.z.isnull())
@@ -129,7 +125,7 @@ def test_another_transforms_result_is_checked_on_the_data_too():
     )
     for t, how in ((sqlite(), "checked on the data"), (duckdb(), None)):
         assert then(first(t)).count().execute() == 2
-        found = [d.source for d in then.report.preconditions]
+        found = [d.source for d in (then.report and then.report.preconditions) or ()]
         assert found == ([how] if how else [])
 
 
