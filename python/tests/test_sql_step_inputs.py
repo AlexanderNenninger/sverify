@@ -1,6 +1,7 @@
 """What a backend of the caller's runs for `sv.sql(query, tables=…)`: each name reads its own
 input. An input was a CTE of the name the query gives it, after the query's own CTEs, so a CTE
-could read the database's table of that name instead (#6987)."""
+could read the database's table of that name instead (#6987), and on SQLite a nested CTE of
+another's name (#7006)."""
 
 import ibis
 import pytest
@@ -67,7 +68,7 @@ CASES = {
         [1, 10, None],
     ),
     "a CTE of the name sverify takes": (
-        "WITH sverify_input AS (SELECT k FROM s) SELECT k FROM sverify_input",
+        "WITH sverify_cte AS (SELECT k FROM s) SELECT k FROM sverify_cte",
         {"s": lambda con: con.table("u")},
         [2, 20, None],
     ),
@@ -75,6 +76,23 @@ CASES = {
         "SELECT k FROM (WITH s AS (SELECT k FROM s WHERE k < 5) SELECT k FROM s) z",
         {"s": lambda con: con.table("u")},
         [2],
+    ),
+    "a nested CTE of an outer one's name": (
+        "WITH c AS (SELECT k FROM s WHERE k < 5) SELECT k FROM "
+        "(WITH x AS (SELECT k FROM c), c AS (SELECT 99 AS k) SELECT k FROM x) z",
+        {"s": lambda con: con.table("s")},
+        [1],
+    ),
+    "a nested CTE that reads an outer one of its name": (
+        "WITH c AS (SELECT k FROM s) SELECT k FROM "
+        "(WITH c AS (SELECT k FROM c WHERE k < 5) SELECT k FROM c) z",
+        {"s": lambda con: con.table("s")},
+        [1],
+    ),
+    "a CTE that names its columns": (
+        "WITH c(a) AS (SELECT k FROM s) SELECT c.a AS k FROM c",
+        {"s": lambda con: con.table("u")},
+        [2, 20, None],
     ),
     "twice": (
         "SELECT a.k FROM s a JOIN s b ON a.k = b.k",
@@ -124,9 +142,9 @@ def test_a_step_over_a_step():
 
 #: Ways to read a table of the name that a step's first input gets.
 TAKEN = {
-    "a table": lambda con: con.table("sverify_input"),
-    "a table in another case": lambda con: con.table("SVERIFY_INPUT"),
-    "a step": lambda con: sv.sql("SELECT k FROM s", tables={"s": con.table("sverify_input")}),
+    "a table": lambda con: con.table("sverify_cte"),
+    "a table in another case": lambda con: con.table("SVERIFY_CTE"),
+    "a step": lambda con: sv.sql("SELECT k FROM s", tables={"s": con.table("sverify_cte")}),
 }
 
 
@@ -135,8 +153,8 @@ TAKEN = {
 def test_a_table_of_the_name_sverify_takes(case, backend):
     """Read twice, it is a CTE of Ibis's own beside the step's, which SQLite lets read those."""
     con = connect(backend)
-    con.raw_sql("CREATE TABLE sverify_input (k INTEGER)")
-    con.raw_sql("INSERT INTO sverify_input VALUES (50), (NULL)")
+    con.raw_sql("CREATE TABLE sverify_cte (k INTEGER)")
+    con.raw_sql("INSERT INTO sverify_cte VALUES (50), (NULL)")
     some = TAKEN[case](con).filter(_.k > 5)
     out = sv.sql("SELECT k FROM o", tables={"z": con.table("u"), "o": some.union(some)})
     assert out.to_pyarrow()["k"].to_pylist() == [50, 50]

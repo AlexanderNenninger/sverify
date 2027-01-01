@@ -1,0 +1,3 @@
+### Tables named `t0`, `t1`, … may be refused on your own connection
+
+If a transform uses a relation twice, such as in a self-join or a union, and reads a table named `t` and a number from your own Ibis connection, the call may now raise `UnsupportedError` ([#7005](https://github.com/AlexanderNenninger/sverify/issues/7005)). Earlier releases could return another relation's rows for that table. Read the table with its schema, as in `con.table("t3", database="main")`, or rename it. On `sverify.connect()`, only reading the result through Ibis is refused; use `Report.run` or put the table under another name. Compare results that you stored from such a query.

@@ -150,8 +150,10 @@ from sverify.engine import (
     Connection,
     Engine,
     checker_failed,
+    connection_of,
     ibis_schema,
     plan_and_differences,
+    refuse_hidden_tables,
     run_checker,
     tables_read_of,
 )
@@ -4553,6 +4555,8 @@ class ContractedTransform:
             # An input, or another transform's result, returned as it is: a
             # result of its own, so this proof keys no other's (#4498).
             result = result.select(*result.columns)
+        if isinstance(result, ir.Table) and is_bound(result) and connection_of(result) is None:
+            refuse_hidden_tables(result, later=True)
         # Each function condition is read once, here, over its table's schema
         # (#4325): the cached proof's key, the proof, the checks on the data and
         # the guarantees a consumer assumes all state that one value.

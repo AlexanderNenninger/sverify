@@ -1110,28 +1110,26 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
         table(node)
 
 
-def tables_read(
+def names_read(
     tree: sge.Expr, normalized: Callable[[str], str] = _normalized
-) -> Iterator[sge.Table]:
-    """The tables `tree` reads, each time it names one, in the order of the
-    text: not a name of a CTE in scope. A CTE's body sees the CTEs before it,
+) -> Iterator[tuple[sge.Table, sge.CTE | None]]:
+    """The tables and CTEs `tree` reads, each time it names one, in the order of the text:
+    the name, and the CTE it is, or None for a table. A CTE's body sees the CTEs before it,
     as `_Lift.query` scopes them (#2166), and under `WITH RECURSIVE` itself;
     a CTE's name read in its own body otherwise is the table (#4351, L49).
     `normalized` folds a name as the dialect resolves it."""
+    Scope = dict[str, sge.CTE]
 
-    def walk(node: sge.Expr, scope: frozenset[str]) -> Iterator[sge.Table]:
+    def walk(node: sge.Expr, scope: Scope) -> Iterator[tuple[sge.Table, sge.CTE | None]]:
         with_ = node.args.get("with_")
         if with_ is not None:
-            inner = scope
             for cte in with_.expressions:
-                name = normalized(cte.alias)
-                yield from walk(cte.this, inner | {name} if with_.args.get("recursive") else inner)
-                inner = inner | {name}
-            scope = inner
+                inner = {**scope, normalized(cte.alias): cte}
+                yield from walk(cte.this, inner if with_.args.get("recursive") else scope)
+                scope = inner
         if isinstance(node, sge.Table) and isinstance(node.this, sge.Identifier):
             qualified = node.args.get("db") or node.args.get("catalog")
-            if qualified or normalized(node.name) not in scope:
-                yield node
+            yield node, None if qualified else scope.get(normalized(node.name))
         for key, value in list(node.args.items()):
             if key == "with_":
                 continue
@@ -1139,7 +1137,15 @@ def tables_read(
                 if isinstance(child, sge.Expr):
                     yield from walk(child, scope)
 
-    yield from walk(tree, frozenset())
+    yield from walk(tree, {})
+
+
+def tables_read(
+    tree: sge.Expr, normalized: Callable[[str], str] = _normalized
+) -> Iterator[sge.Table]:
+    """The tables `tree` reads, each time it names one: not a name of a CTE in scope
+    (`names_read`)."""
+    return (table for table, cte in names_read(tree, normalized) if cte is None)
 
 
 def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:

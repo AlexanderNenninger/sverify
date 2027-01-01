@@ -1,0 +1,31 @@
+{
+  "id": "IB-33",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on Ibis 12.0.0, the latest release; main names the CTEs the same way. Not reported.",
+  "title": "A table named like a generated CTE (`t3`) is read as the CTE",
+  "summary": "Ibis writes a relation that is used twice as a CTE named `t0`, `t1` and so on, and doesn't check whether the query also reads a database table of that name. The CTE hides the table, so the query returns the CTE's rows. `t.alias(name)` has the same clash with a table called `name`. A table read with its schema (`database=`) isn't hidden.",
+  "repro": "```python\nimport ibis\n\ncon = ibis.duckdb.connect()\ncon.raw_sql(\"CREATE TABLE u AS SELECT unnest([2, 20]) AS k\")\ncon.raw_sql(\"CREATE TABLE t2 AS SELECT 80 AS k\")\nu = con.table(\"u\")\nr = u.filter(u.k > 1)\nr.union(r).union(con.table(\"t2\")).to_pyarrow()  # [2, 20, 2, 20, 2, 20]; 80 is missing\n```",
+  "handling": "`sverify.engine.refuse_hidden_tables` refuses the clash: when a transform is called over a backend of the caller's, in the checks on the data there, and when a table of `sverify.connect()` is read through Ibis. `Report.run` and `to_sql` don't use Ibis's SQL.",
+  "found_by": "the review of #7004 (2027-01-01)",
+  "issues": [
+    7005
+  ],
+  "files": [
+    "python/src/sverify/engine.py",
+    "python/tests/test_ibis_cte_names.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-01",
+      "against": {
+        "ibis-framework": "12.0.0",
+        "duckdb": "2.0.1",
+        "ibis main": "8de89ca7"
+      },
+      "note": "Run on the release. On main, read in `ibis/backends/sql/compilers/base.py`: the names still come from a counter. No issue found for it."
+    }
+  ]
+}

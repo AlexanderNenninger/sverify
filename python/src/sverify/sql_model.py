@@ -296,10 +296,11 @@ def _check(expr: ir.Table, semantics: str) -> None:
 def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semantics):  # noqa: ANN001, ANN202, ARG001
     """The query with each input as a CTE: what Ibis runs on a backend of the caller's.
 
-    The CTEs get names of their own, and each table that the query reads becomes
-    `sverify_input AS orders`. Under the input's own name, a CTE of the query or of
-    another input read the database's table of that name instead (#6987)."""
-    from sverify.sql_lift.parse import tables_read
+    Each CTE, an input's and the query's own, gets a name that nothing else has, and is read as
+    `sverify_cte AS orders`. Under an input's own name, a CTE of the query or of another input
+    read the database's table of that name instead (#6987), and SQLite lets a CTE read the later
+    ones too, so a name that a nested `WITH` used again was read there (#7006)."""
+    from sverify.sql_lift.parse import names_read
     from sverify.sql_lift.surface import _normalized_in, keyed_table
 
     read = dialect or SQL_DIALECT
@@ -319,21 +320,26 @@ def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semanti
     # Ibis moves a relation that is read twice into a CTE beside these, out of `selects`. SQLite
     # lets it read them, so the names of its tables count too.
     taken |= {t.name.lower() for t in op.find(ops.PhysicalTable)}
-    given: dict[str, str] = {}
-    for name in names:
-        new = fresh("sverify_input", taken)
-        taken.add(new)
-        given[folded(keyed_table(name, read).name)] = new
-    for table in list(tables_read(out, folded)):
-        if (new := given.get(folded(table.name))) is None:
+
+    def unique() -> str:
+        taken.add(name := fresh("sverify_cte", taken))
+        return name
+
+    given = {folded(keyed_table(name, read).name): unique() for name in names}
+    own = {id(cte): unique() for cte in out.find_all(sg.exp.CTE)}
+    for table, cte in list(names_read(out, folded)):
+        new = given.get(folded(table.name)) if cte is None else own[id(cte)]
+        if new is None:
             continue
         if not table.alias:
             table.set("alias", sg.exp.TableAlias(this=table.this.copy()))
         table.set("this", sg.to_identifier(new))
         table.set("db", None)
         table.set("catalog", None)
+    for cte in list(out.find_all(sg.exp.CTE)):
+        cte.args["alias"].set("this", sg.to_identifier(own[id(cte)]))
     if out.ctes:
-        # In a WITH of its own, whose names no input sees: SQLite's CTEs see the later ones too.
+        # Below the inputs' CTEs, which its own read.
         out = sg.select("*").from_(out.subquery("sverify_query"))
     for new, rel in zip(given.values(), selects, strict=True):
         out = out.with_(new, as_=rel)
