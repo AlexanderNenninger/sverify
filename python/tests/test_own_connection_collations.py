@@ -142,6 +142,44 @@ def test_text_that_a_condition_computes_has_the_default_collation(condition, sid
         keep(duckdb("", "SET default_collation = 'nocase'").table("t"))
 
 
+NESTED = {
+    "struct": ("{'a': y}", lambda t: t.x.a, "x.a"),
+    "list": ("[y]", lambda t: t.x[0], "x"),
+    "list of structs": ("[{'a': y}]", lambda t: t.x[0].a, "x.a"),
+    "map key": ("MAP([y], [1])", lambda t: t.x.keys()[0], "x"),
+    "map value": ("MAP([1], [y])", lambda t: t.x.values()[0], "x"),
+}
+
+
+@pytest.mark.parametrize("kind", NESTED)
+def test_text_in_a_nested_value_keeps_its_collation(kind):
+    """A field that is `a` was proved, and the rows had `A`."""
+    made, text, name = NESTED[kind]
+    for collation in ("COLLATE NOCASE", ""):
+        con = duckdb(collation)
+        con.raw_sql(f"CREATE TABLE d AS SELECT {made} AS x FROM t WHERE n <> 4")
+        d = con.table("d")
+        assert d.filter(text(d) == "a").count().execute() == (1 if collation else 0)
+        if not collation:
+            check_collations(d, ["x"])
+            continue
+        with pytest.raises(UnsupportedError, match=f"in {name}. A proof"):
+            check_collations(d, ["x"])
+
+
+def test_a_field_with_a_collation_is_refused():
+    @sv.transform(ensures=[lambda t: t.z == "a"])
+    def keep(t):
+        return t.select(z=t.x.a).filter(lambda t: t.z == "a")
+
+    con = duckdb("COLLATE NOCASE")
+    con.raw_sql("CREATE TABLE d AS SELECT {'a': y} AS x, {'a': z} AS p FROM t")
+    with pytest.raises(UnsupportedError, match="in x.a. A proof"):
+        keep(con.table("d"))
+    plain = con.table("d").select(x="p")
+    assert keep(plain).execute()["z"].tolist() == ["a"]
+
+
 def test_a_reference_to_such_a_column_is_refused():
     """Its check is a join on the connection, where `A` has the row `a`."""
 
@@ -300,6 +338,9 @@ def test_polars_has_no_collation():
     pl = pytest.importorskip("polars")
     con = ibis.polars.connect({"t": pl.DataFrame({"y": ["A", "a"]})})
     assert is_a(con.table("t")).to_pyarrow().to_pylist() == [{"y": "a"}]
+    nested = pl.DataFrame({"s": [{"a": "A"}], "l": [["a"]], "b": [[{"a": "a"}]]})
+    con.create_table("d", nested)
+    check_collations(con.table("d"), ["s", "l", "b"])
 
 
 def test_a_backend_that_cannot_answer_is_refused(monkeypatch):

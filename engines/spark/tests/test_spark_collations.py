@@ -36,3 +36,23 @@ def test_plain_and_passed_on_columns_run(table):
     )
     assert go(table).count().execute() == 1
     assert go.report and go.report.verdict == "proved"
+
+
+@pytest.mark.parametrize("collation", ["COLLATE UTF8_LCASE", ""])
+def test_a_field_and_an_element_with_a_collation_are_refused(spark, collation):
+    """`s.a = 'a'` was proved, and returned `A`."""
+    text = f"STRING {collation}"
+    spark.sql("DROP TABLE IF EXISTS nested")
+    spark.sql(f"CREATE TABLE nested (s STRUCT<a: {text}>, l ARRAY<{text}>, n INT) USING parquet")
+    spark.sql("INSERT INTO nested VALUES (struct('A'), array('A'), 1)")
+    table = ibis.pyspark.connect(spark.newSession()).table("nested")
+    for name, read in {"s.a": lambda t: t.s.a, "l": lambda t: t.l[0]}.items():
+        go = sv.transform(ensures=[lambda t: t.z == "a"])(
+            lambda t, read=read: t.select(z=read(t)).filter(lambda t: t.z == "a")
+        )
+        if collation:
+            with pytest.raises(UnsupportedError, match=f"how it compares {name} "):
+                go(table)
+        else:
+            assert go(table).count().execute() == 0
+    spark.sql("DROP TABLE nested")

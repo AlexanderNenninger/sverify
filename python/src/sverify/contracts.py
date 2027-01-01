@@ -1469,9 +1469,9 @@ def _makes_text(cond: Condition, columns: Mapping[str, Any]) -> bool:
     such as a constant; True where that is not known."""
     if isinstance(cond, _Approx):
         return _makes_text(cond.cond, columns)
-    if isinstance(cond, _Unique | _RowsPer | _NonOverlapping | _References | _ArrivesWithin):
+    if isinstance(cond, _Unique | _RowsPer | _NonOverlapping | _References):
         return False
-    if isinstance(cond, _MaxRows):
+    if isinstance(cond, _ArrivesWithin | _MaxRows):
         return False
     if isinstance(cond, str):
         import sqlglot
