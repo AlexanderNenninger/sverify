@@ -119,21 +119,21 @@ def both(first, second):
 
 
 def test_one_list_of_values_at_two_types():
-    """The model holds the rows of a VALUES list once, so its column has one type."""
+    """Two VALUES lists with the same rows keep their own types (#7076)."""
     micros, zoned = [
         values({kind: {"precision": 6}}, {kind: {"precision": 6, "value": "86400000000"}})
         for kind in ("precisionTimestamp", "precisionTimestampTz")
     ]
-    written_plan(both(micros, micros))
-    with pytest.raises(UnsupportedError, match="VALUES column 0 is a timestamp with a time zone"):
-        written_plan(both(micros, zoned))
+    plan = written_plan(both(micros, zoned))
+    assert "precisionTimestampTz" in plan and '"precisionTimestamp"' in plan
     raw = base64.b64encode((150).to_bytes(16, "little")).decode()
     narrow, wide = [
         values(TYPES[ty], {"decimal": {"value": raw, "scale": 2, "precision": p}})
         for ty, p in [("decimal(9, 2)", 9), ("decimal(18, 2)", 18)]
     ]
     for plan in (both(narrow, wide), both(wide, narrow)):
-        assert '"precision":18' in written_plan(plan).replace(" ", "")
+        written = written_plan(plan).replace(" ", "")
+        assert '"precision":9' in written and '"precision":18' in written
 
 
 # Ibis types the remainder of a product with three decimal places, where it has five.
