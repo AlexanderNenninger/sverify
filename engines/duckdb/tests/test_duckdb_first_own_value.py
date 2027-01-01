@@ -57,7 +57,7 @@ def check(report: sv.Report, query: str) -> None:
     engine = connect("duckdb")
     engine.put("t", con.sql("SELECT * FROM t").to_arrow_table())
     for lens in LENSES:
-        out = report.run(engine, **({} if lens is None else {"reproducible": lens}))
+        out = report.run(engine, reproducible=lens)
         assert bits([tuple(r.values()) for r in out.to_pylist()]) == own, lens
 
 
