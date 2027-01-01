@@ -125,8 +125,8 @@ class Engine:
     creates_contract = False
     """dbt creates a table that has an enforced contract with the declared column types and
     without a NULL in a `not_null` or `primary_key` column, or fails the build. False where no
-    dbt run has shown it, and on Spark, where dbt-spark creates the table from the SELECT alone
-    (#6490)."""
+    dbt run has shown it, and on Spark, where the build of a Parquet table passes with a NULL
+    in such a column (dbt-spark 1.11.1, #6490)."""
 
     recreates_seeds = False
     """dbt creates the table of a seed with `full_refresh: true` anew in each build, with the

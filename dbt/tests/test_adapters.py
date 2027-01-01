@@ -185,7 +185,7 @@ CONSTRAINTS: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {
 def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
     tmp_path: Path, stated: str, tested: bool
 ) -> None:
-    """dbt-spark creates the table from the SELECT alone, so it may hold a NULL, or several, which
+    """With dbt-spark 1.11.1 a Parquet table takes a NULL under each of these, or several, which
     dbt's `unique` passes by. Two fail a reader's `unique_combination_of_columns`, which is
     proved only where the SELECT is proved to give no NULL (#6490)."""
     src, held, last = "source.shop.raw.orders", "model.shop.held", "model.shop.last"
