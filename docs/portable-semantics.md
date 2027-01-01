@@ -985,17 +985,22 @@ case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in low
 stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
 `"Id"`.
 
-A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
+A table may have columns of types sverify doesn't read, such as `GEOGRAPHY`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A
-query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and
-the message names the column.
+query that uses it or gives it as an output is refused, and the message names the column.
+Such a `NUMBER` needs its digits first: `NUMBER(12,2)`.
 
-A timestamp with the local time zone (`TIMESTAMP_LTZ`), the type of a load stamp, may also
-be an output of the query, by its name or a `*`. List it by Snowflake's type name,
+A column of type `TIMESTAMP_TZ`, `TIMESTAMP_LTZ`, `TIME`, `VARIANT`, `OBJECT`, `ARRAY` or
+`BINARY` may also be an output of the query, by its name or a `*`, and the query may test it
+with `IS NULL` or `IS NOT NULL`. An `ARRAY` or `OBJECT` with the types of its elements,
+such as `ARRAY(NUMBER)`, may not. List the column by Snowflake's type name,
 `{"loaded_at": "TIMESTAMP_LTZ"}`. The report says that sverify doesn't read its value. The
 one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses a query
-with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
-give it as an output: `NUMBER(12,2)`.
+with such an output, and `to_sql` writes it.
+
+`COUNT(v)` of such a column is read, but not of a `VARIANT`, `OBJECT` or `ARRAY`:
+Snowflake's `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. Write
+`COUNT(CASE WHEN v IS NOT NULL THEN 1 END)` to count the JSON nulls as well.
 
 `+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so
 `NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of

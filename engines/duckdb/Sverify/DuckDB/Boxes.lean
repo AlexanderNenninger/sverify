@@ -131,32 +131,39 @@ def varcharRow? (name : String) : Option ((String → VarcharCasts.Parsed) × Bo
   else if name.startsWith "varchar_" then (varcharCast? (name.drop 8).toString).map (·, false)
   else none
 
-/-- The scalar black boxes Lean evaluates. -/
-def evalScalar : String → List Value → Value
-  | "base64", [.str s] => .str (base64 s)
-  | "octet_length", [.str s] | "strlen", [.str s] => .int s.utf8ByteSize
+/-- The scalar black boxes Lean evaluates; an error names the call it does not. -/
+def scalarValue : String → List Value → Except String Value
+  | "base64", [.str s] => .ok (.str (base64 s))
+  | "octet_length", [.str s] | "strlen", [.str s] => .ok (.int s.utf8ByteSize)
   -- The sign of a zero is in its code (D31: `+0.0` is `0`, `-0.0` is
   -- `FloatCode.negZero`); NaN has one code, and its sign stays open.
   | "signbit", [.float c] =>
-    if c == FloatCode.nan then unevaluated "signbit at NaN" else .bool (c < 0)
-  | "yearweek", [.date d] => yearweek d
-  | "bit_count", [.int i] => .int (bitCount i)
-  | "list_sum", [.list vs] => match listSum vs with
+    if c == FloatCode.nan then .error "signbit at NaN" else .ok (.bool (c < 0))
+  | "yearweek", [.date d] => .ok (yearweek d)
+  | "bit_count", [.int i] => .ok (.int (bitCount i))
+  | "list_sum", [.list vs] => .ok (match listSum vs with
     | some n => .int n
-    | none => .null
+    | none => .null)
   -- `string_split('', '')` is `['']` at 2.0.0 and `[]` at 2.0.1 (`duckdb-string-split-edges`).
-  | "string_split", [.str "", .str ""] => unevaluated "string_split of '' by '' (2.0.0 and 2.0.1 differ)"
-  | "string_split", [.str s, .str sep] => .list ((stringSplit s sep).map .str)
-  | "string_split", [.str s, .null] => .list [.str s]
-  | "string_split", [.null, _] => .null
+  | "string_split", [.str "", .str ""] => .error "string_split of '' by '' (2.0.0 and 2.0.1 differ)"
+  | "string_split", [.str s, .str sep] => .ok (.list ((stringSplit s sep).map .str))
+  | "string_split", [.str s, .null] => .ok (.list [.str s])
+  | "string_split", [.null, _] => .ok .null
   | name, [.str s] => match varcharRow? name with
     | some (parse, _) => match parse s with
-      | .val v => v
+      | .val v => .ok v
       -- NULL for `TRY_CAST`; `CAST` raises there (`evalRaises`).
-      | .bad => .null
-      | .unknown => unevaluated s!"{name} of {s.quote}"
-    | none => unevaluated name
-  | name, _ => unevaluated name
+      | .bad => .ok .null
+      | .unknown => .error s!"{name} of {s.quote}"
+    | none => .error name
+  | name, _ => .error name
+
+def evalScalar (name : String) (vs : List Value) : Value :=
+  match scalarValue name vs with
+  | .ok v => v
+  | .error call => unevaluated call
+
+def evaluatesScalar (name : String) (vs : List Value) : Bool := (scalarValue name vs).toBool
 
 def evalAgg (name : String) (_ : List Value) : Value := unevaluated name
 
@@ -190,8 +197,12 @@ least one)? -/
 /-- Does the scalar black box `name` raise on these (non-NULL) arguments? -/
 @[implemented_by evalRaises] opaque rawRaises : String → List Value → Bool
 
-/-- A row with its function and its raising, by its name. -/
-def fn (f : Scalar) : Scalar := { f with eval := rawScalar f.name, raises? := rawRaises f.name }
+/-- Does Lean evaluate the scalar black box `name` on these arguments? -/
+@[implemented_by evaluatesScalar] opaque rawEvaluates : String → List Value → Bool
+
+/-- A row with its function, its raising and where Lean evaluates it, by its name. -/
+def fn (f : Scalar) : Scalar :=
+  { f with eval := rawScalar f.name, raises? := rawRaises f.name, evaluates := rawEvaluates f.name }
 
 def agg (f : Aggregate) : Aggregate :=
   { f with eval := rawAgg f.name, raises? := rawAggRaises f.name }
