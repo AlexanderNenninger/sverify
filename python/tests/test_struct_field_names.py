@@ -481,3 +481,48 @@ def test_names_list_the_fields_of_structs_in_lists_and_maps() -> None:
         }
     )
     assert struct_names(schema) == ["l", "w", "v", "m", "k", "s", "x", "y", "z", "b"]
+
+
+PRICED = pa.struct(
+    [("p", pa.decimal128(6, 2)), ("l", pa.list_(pa.struct([("q", pa.decimal128(4, 1))])))]
+)
+PRICES = [
+    {"a": 1, "s": {"p": Decimal("1.25"), "l": [{"q": Decimal("3.5")}, None, {"q": None}]}},
+    {"a": 2, "s": None},
+    {"a": 3, "s": {"p": None, "l": None}},
+    {"a": 4, "s": {"p": Decimal("-9999.99"), "l": []}},
+]
+#: More digits than the table's fields hold.
+LONG = {"p": Decimal("12345678901234567.89"), "l": [{"q": Decimal("-123456789.5")}]}
+
+
+@pytest.mark.parametrize("built", [LONG, {"p": None, "l": None}], ids=["long", "NULLs"])
+def test_a_built_structs_decimals_may_have_more_digits_than_the_tables(built: Any) -> None:
+    """The plan writes a built decimal with 38 digits. Beside a table's struct of fewer, the run
+    stopped, under a route that said `translated` (#7051). Each value is kept as it is."""
+    pytest.importorskip("sverify_polars")
+    con = sv.connect(engine="polars")
+    con.put("t", pa.Table.from_pylist(PRICES, pa.schema([("a", pa.int64()), ("s", PRICED)])))
+    t = con.table("t")
+    made = ibis.literal(built, type=t.s.type())
+    rows = {r["a"]: r["s"] for r in PRICES}
+    queries: dict[str, tuple[Any, dict[int, Any]]] = {
+        "list": (ibis.array([t.s, made]), {a: [s, built] for a, s in rows.items()}),
+        "built first": (ibis.array([made, t.s]), {a: [built, s] for a, s in rows.items()}),
+        "coalesce": (ibis.coalesce(t.s, made), rows | {2: built}),
+        "case": (ibis.cases((t.a < 3, made), else_=t.s), rows | {1: built, 2: built}),
+    }
+    for name, (value, want) in queries.items():
+        report = sv.verify(t.select("a", v=value))
+        assert report.verdict == sv.Verdict.PROVED, name
+        got = {r["a"]: r["v"] for r in report.run(con, "polars").to_pylist()}
+        assert got == want, name
+
+
+def test_structs_of_other_scales_are_refused() -> None:
+    unify = pytest.importorskip("sverify_polars.expr").unify
+    import polars as pl
+
+    two, three = (pl.Struct([pl.Field("x", pl.Decimal(6, s))]) for s in (2, 3))
+    with pytest.raises(UnsupportedError, match="scale=2.*scale=3"):
+        unify(two, three, "list elements")
