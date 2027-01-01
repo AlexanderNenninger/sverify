@@ -310,8 +310,8 @@ def test_the_snowflake_job_fails_without_its_checker():
 
 
 def test_no_lean_cache_overwrites_the_runs_checker():
-    """`test (snowflake)` downloads the run's checker, then may restore main's lake cache, which holds
-    main's: a merge batch tested with that one (#7078)."""
+    """`test (snowflake)` downloads the run's checker, then may restore main's lake cache,
+    which holds main's: a merge batch tested with that one (#7078)."""
     action = (ROOT / ".github/actions/checker/action.yml").read_text("utf-8")
     assert "path: ${{ runner.temp }}/run-checker" in action
     assert 'bin="$RUNNER_TEMP/run-checker/substrait-check"' in action

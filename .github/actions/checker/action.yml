@@ -1,7 +1,8 @@
 name: Use the run's substrait-check
 description: >-
-  Download the substrait-check the `checker` job built, and have sverify use it: the editable install links it (SVERIFY_PREBUILT_CHECKER,
-  python/hatch_build.py) without running lake, and SVERIFY_CHECKER names it.
+  Download the substrait-check the `checker` job built, and have sverify use it:
+  the editable install links it (SVERIFY_PREBUILT_CHECKER, python/hatch_build.py)
+  without running lake, and SVERIFY_CHECKER names it.
 runs:
   using: composite
   steps:
