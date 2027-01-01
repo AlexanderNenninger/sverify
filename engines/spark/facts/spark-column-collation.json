@@ -32,6 +32,10 @@
       "checked_by": "session sql-lane (#6984), pyspark 4.3.0 on a GitHub runner",
       "evidence": [
         {
+          "file": "engines/spark/tests/test_spark_collations.py",
+          "note": "`UTF8_LCASE`, `UNICODE` and `UTF8_BINARY_RTRIM` columns are refused, and a plain one beside them runs."
+        },
+        {
           "url": "https://github.com/AlexanderNenninger/sverify/actions/runs/53093068329",
           "note": "The statements and their rows, in the log of shard 1."
         },
