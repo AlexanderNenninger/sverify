@@ -358,6 +358,10 @@ probed there; an engine with versions of its own probes its facts at them and do
 `sverify manifest seal FILE -o FILE` checks a manifest that you wrote by hand and writes it with its seal.
 No build speaks for such a file, so its rows are tested at most: a row that names a theorem is refused.
 
+A report names the seal of each manifest it was made with. Once an engine's manifest has changed, a
+report made before no longer runs on that engine, and `Report.route` says so with both seals: verify the
+plan again. The portable verdict and the other engines' routes stand.
+
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
 

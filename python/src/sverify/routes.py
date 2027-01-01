@@ -970,6 +970,25 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     return (report._engines or {}).get(engine)
 
 
+def outdated(report: Report, engine: str) -> str | None:
+    """Why the report's answers on `engine` no longer count (ruling 689), or None: they
+    come from the manifest the report names by its seal, and another one is loaded now,
+    or one where there was none, or none where there was one. The portable verdict and the
+    other engines' answers stand."""
+    from sverify import _checker, _plugins
+
+    made: Mapping[str, Any] = (report._checker.get("manifests") or {}).get(engine) or {}
+    if not made and engine not in _plugins.manifests():
+        return None  # an engine the checker holds itself
+    was = made.get("seal")
+    now = _checker._loaded_manifests().get(engine, {}).get("seal")
+    if was == now:
+        return None
+    then = f"the manifest of {engine} with seal {was}" if was else f"no manifest of {engine}"
+    loaded = f"the one loaded now has seal {now}" if now else "none is loaded now"
+    return f"the report was made with {then}, and {loaded}: run `sv.verify` on the plan again"
+
+
 def epsilon_on(report: Report, engine: str) -> Mapping[str, Mapping[str, Any]]:
     """The bounds on the plan's doubles on `engine`: its own entry's, else the
     report's (`Report._epsilon`), which speak for sverify's own engines.
@@ -1924,6 +1943,8 @@ def choose(
                 suggested=cap.suggested if cap else {},
             )
         return refuse(not_verified(report))
+    if (changed := outdated(report, e)) is not None:
+        return refuse(changed)
     rerun_evidence: Evidence | None = None
     if reproducible is not None:
         problems, rerun_evidence = reproducibility(report, e, reproducible)
