@@ -532,15 +532,16 @@ def test_a_join_on_a_built_struct(key: str, rows: list[Any]) -> None:
     right = [{"b": i, "k": k} for i, k in enumerate([{"p": 1}, {"p": 3}][: len(rows) - 1])]
     con.put("u", pa.Table.from_pylist(right, pa.schema([("b", pa.int64()), ("k", of)])))
     t, u = con.table("t"), con.table("u")
-    one = ibis.literal({"p": Decimal(1) if wide else 1}, type=t.k.type())
     if wide:
+        one = ibis.literal({"p": Decimal(1)}, type=t.k.type())
         w = u.select("b", k=ibis.coalesce(u.k, one))
         joined = t.join(w, t.k == w.k).select(t.a, w.b)
         want = {(i, r["b"]) for i, k in enumerate(rows) for r in right if k == r["k"]}
     else:
-        joined = t.join(u, ibis.cases((t.a < 1, one), else_=t.k) == u.k).select(t.a, u.b)
-        keys = [{"p": 1}, *rows[1:]]
-        want = {(i, r["b"]) for i, k in enumerate(keys) for r in right if k == r["k"]}
+        # It panicked where the `CASE` is NULL on every row.
+        none = ibis.null().cast(t.k.type())
+        joined = t.join(u, ibis.cases((t.a < 9, none), else_=t.k) == u.k).select(t.a, u.b)
+        want = set()
     report = sv.verify(joined)
     assert report.verdict == sv.Verdict.PROVED
     assert {(r["a"], r["b"]) for r in report.run(con, "polars").to_pylist()} == want
