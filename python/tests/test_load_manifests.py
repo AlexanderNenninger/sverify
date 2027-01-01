@@ -29,11 +29,17 @@ import pytest
 
 import sverify as sv
 import sverify.engines
-from sverify import _checker, _lean_tables, _manifests, _plugins, routes
+from sverify import _checker, _lean_tables, _manifests, _plugins, _support, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
-from sverify._plugins import PLUGIN_API, EnginePlugin, Profile
+from sverify._plugins import PLUGIN_API, EnginePlugin, Profile, Runner
 from sverify.engine import engine_plan, written_plan
-from sverify.errors import PluginConflictError, UnsupportedError
+from sverify.errors import (
+    EngineVersionError,
+    EngineVersionWarning,
+    PluginConflictError,
+    UnsupportedError,
+)
+from sverify.ibis_substrait import to_substrait_json
 from sverify.sql.core import to_sql
 
 T = ibis.table({"id": "int64", "x": "int64"}, name="t")
@@ -107,6 +113,67 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert _plugins.plugins()["sparky"].engine == "sparky"
     # sverify's own engines answer as before.
     assert sv.verify(T.select("id")).verdict == "proved"
+
+
+def test_a_function_the_manifest_refuses_is_refused(install_plugins, tmp_path: Path) -> None:
+    """#6842: with the manifest's reason, for a scalar function and an aggregate."""
+    manifest = _copy("duckdb", "mydb")
+    manifest["functions"]["refused"] = [["add", "it adds in decimals"], ["sum", "it rounds"]]
+    _write(path := tmp_path / "mydb.json", _sealed(manifest))
+    install_plugins(("mydb", _run_as("mydb", "duckdb", path)[0]))
+    for query, why in ((T.mutate(y=T.x + 1), "in decimals"), (T.agg(s=T.x.sum()), "it rounds")):
+        with pytest.raises(UnsupportedError, match=why):
+            plan = json.loads(written_plan(to_substrait_json(query)))
+            _support.check(plan, "mydb", UnsupportedError)
+    assert _support.supported("multiply", "mydb") and not _support.supported("add", "mydb")
+
+
+def test_a_refused_function_sverify_does_not_know_is_named(engines) -> None:
+    manifest = _copy("polars", "mydb")
+    manifest["functions"]["refused"] = [["ad", "misspelt"]]
+    engines(mydb=_sealed(manifest))
+    with pytest.raises(PluginConflictError, match="lists the function 'ad', which sverify"):
+        _checker.engine_entry(_plugins.plugins()["mydb"])
+
+
+@pytest.mark.parametrize(
+    ("version", "outcome"), [("1.2.3", None), ("1.2.9", "warns"), ("1.3", "refused")]
+)
+def test_the_manifests_version_range_decides_which_versions_run(engines, version, outcome) -> None:
+    """#6842: 1.3 is another minor, and the range ends there."""
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"versions": ["1.2.3"], "version_range": ["1.0", "1.3"]}
+    engines(mydb=_sealed(manifest))
+    if outcome == "refused":
+        with pytest.raises(EngineVersionError, match=r">=1\.0,<1\.3"):
+            routes.check_version("mydb", version)
+    elif outcome == "warns":
+        with pytest.warns(EngineVersionWarning, match="1.2.9"):
+            assert routes.check_version("mydb", version)
+    else:
+        assert routes.check_version("mydb", version) is None
+    if outcome is None:  # below the probed minor, and inside the range
+        with pytest.warns(EngineVersionWarning):
+            routes.check_version("mydb", "1.1")
+
+
+def test_a_refused_manifest_stops_no_plan_of_another_engine(tmp_path, install_plugins) -> None:
+    """#6843: `verify` asked for a verdict on every engine a portable plan can run on."""
+    edited = _copy("polars", "mydb")
+    edited["header"]["generated_proofs"] = not edited["header"]["generated_proofs"]
+    records = []
+    for engine, manifest in {"mydb": edited, "sparky": _copy("spark", "sparky")}.items():
+        _write(tmp_path / engine, manifest)
+        record = _record(engine, tmp_path / engine)
+        assert record.profile is not None
+        profile = replace(record.profile, translation="its lowering")
+        records.append((engine, replace(record, profile=profile)))
+    install_plugins(*records)
+    report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100])
+    assert report.verdict == "proved"
+    assert report.route("sparky").taken == "translated"
+    with pytest.raises(PluginConflictError, match=r"engine 'mydb' .* refused: header\.seal: "):
+        report.route("mydb")
 
 
 def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
@@ -190,6 +257,24 @@ def test_a_bound_is_proved_only_from_what_the_manifest_states(engines) -> None:
             bounds = (routes.verdict(report, engine) or {})["epsilon"]["a"]["bounds"]
             proved = bool(bounds) and all(b["proved"] for b in bounds.values())
             assert proved == (engine != option), (option, engine, bounds)
+
+
+def test_what_a_table_leaves_out_is_not_exact(engines) -> None:
+    """Ruling 456, A4: a table that doesn't say how the engine divides, or in what order it adds
+    up doubles, refuses the plan whose rows depend on it. The whole table runs the plan."""
+    m = ibis.table({"g": "int64", "v": "float64"}, name="m")
+    queries = {
+        "rounding": m.filter(m.v / 49 >= 1),
+        "sum_order": m.group_by("g").agg(s=m.v.sum()).filter(ibis._.s < 1e9),
+    }
+    engines(whole=_copy("spark", "whole"), **{o: _without(o, o) for o in queries})
+    for option, query in queries.items():
+        report = sv.verify(query, requires=[ibis._.v.between(1, 100), sv.max_rows(1000)])
+        refused = {
+            e: (routes.verdict(report, e) or {})["class"] == "refused"
+            for e in ("spark", "whole", option)
+        }
+        assert refused == {"spark": False, "whole": False, option: True}
 
 
 def test_a_manifest_states_how_close_its_exp_is(engines) -> None:
@@ -332,6 +417,25 @@ def test_a_runner_that_takes_no_marks_runs_with_every_check(
     con.put("t", pa.table({"k": [0, 1], "x": [1.0, -2.5], "y": [1.0, 2.0]}))
     assert report.run(con, "mydb").to_pylist() == [{"k": 0, "v": 2.0}, {"k": 1, "v": -6.25}]
     assert ran
+
+
+@pytest.mark.parametrize("proofs", [True, False])
+def test_a_loaded_engines_exact_run_names_its_theorems(
+    install_plugins, tmp_path: Path, proofs: bool
+) -> None:
+    """#6849: as the same run on Polars does, and only where the build checked the
+    manifest's proofs."""
+    _write(path := tmp_path / "mydb.json", _checked(_copy("polars", "mydb"), proofs=proofs))
+    record, _ = _run_as("mydb", "polars", path)
+    install_plugins(("mydb", record))
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
+    report = sv.verify(T.select("id", "x"), requires=["id IS NOT NULL"], ensures=["id IS NOT NULL"])
+    for engine in ("polars", "mydb"):
+        assert report.run(con, engine, optimize=False).num_rows == 2
+    polars, mydb = (report.routes[e].exact_run for e in ("polars", "mydb"))
+    assert polars
+    assert mydb == (polars if proofs else ())
 
 
 @pytest.mark.parametrize("proofs", [True, False])
@@ -779,3 +883,73 @@ def test_an_answer_in_another_shape_is_a_fault(tmp_path: Path, answer: str) -> N
     handed = _manifests.Handed("mydb", "0", str(tmp_path))
     with pytest.raises(RuntimeError, match="--load-manifests gave"):
         _manifests.answers([handed], 0, answer, "")
+
+
+SETTINGS = {"settings": [{"name": "mydb_mode"}]}
+
+
+@pytest.mark.parametrize(
+    ("runner", "manifest", "refused"),
+    [
+        (Runner(run=print), SETTINGS, True),
+        (Runner(run=print, read_settings=lambda names, session: {}), SETTINGS, False),
+        (Runner(run=print), {}, False),
+        (None, SETTINGS, False),
+    ],
+    ids=["no reader", "a reader", "no settings", "no runner"],
+)
+def test_an_engine_with_settings_and_no_reader_is_refused(
+    log: Path, install_plugins, tmp_path: Path, runner: Any, manifest: Any, refused: bool
+) -> None:
+    """Ruling 687, R4: nobody would read the settings its facts hold under."""
+    _write(path := tmp_path / "mydb.json", _named("mydb", **manifest))
+    record = replace(_record("mydb", path), runner=runner)
+    install_plugins(("mydb", record))
+    if refused:
+        with pytest.raises(PluginConflictError, match=r"'mydb'.*mydb_mode.*Runner\.read_settings"):
+            _plugins.plugins()["mydb"]
+    else:
+        assert _plugins.plugins()["mydb"] is record
+
+
+class _Session:
+    version = "2.2.0"
+
+
+@pytest.mark.parametrize("hook", [True, False], ids=["run_tables", "no run_tables"])
+def test_a_run_on_the_callers_session_goes_there(install_plugins, tmp_path: Path, hook) -> None:
+    """#6847: a guard-free plan ran by `Runner.run_tables`, which takes no session, so the
+    settings checked on the caller's session were not those of the run."""
+    polars = _plugins.plugins()["polars"]
+    own, profile = polars.runner, polars.profile
+    assert own is not None and own.run_tables is not None and profile is not None
+    own_tables = own.run_tables
+    _write(path := tmp_path / "lazy.json", _copy("polars", "lazy"))
+    ran: list[tuple[str, Any]] = []
+
+    def run(con: Any, plan: str, session: Any, **how: Any) -> Any:
+        ran.append(("run", session))
+        return own.run(con, plan, None, **how)
+
+    def run_tables(plan: str, tables: Any, **how: Any) -> Any:
+        ran.append(("run_tables", None))
+        return own_tables(plan, tables, **how)
+
+    runner = replace(
+        own,
+        run=run,
+        run_tables=run_tables if hook else None,
+        session=lambda obj: isinstance(obj, _Session),
+    )
+    profile = replace(profile, checker=None, manifest=path)
+    install_plugins(("lazy", replace(polars, engine="lazy", runner=runner, profile=profile)))
+    con = sv.connect("duckdb")
+    con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
+    report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x.between(-100, 100)])
+    # The check of `requires` runs first, by `run` on the same session.
+    assert report.run(con, "lazy").column("y").to_pylist() == [4, 5]
+    assert ran == [("run", None), ("run_tables" if hook else "run", None)]
+    ran.clear()
+    session = _Session()
+    assert report.run(con, session).column("y").to_pylist() == [4, 5]
+    assert ran == [("run", session)] * 2

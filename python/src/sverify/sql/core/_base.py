@@ -217,6 +217,10 @@ class Dialect:
     """The engine orders lists as `Value.le` does, a NULL element greatest
     (#209). Without it the writer refuses a sort key that holds a list (#3004)."""
 
+    binds_in_arms: ClassVar[bool] = False
+    """A `CASE` in a subquery computes each arm only on the rows that take it, wherever
+    the engine moves it, so the writer may compute an arm's operand once below (F681)."""
+
     name: str
     guards: bool = True
     """Write the run-time checks of `analysis/Sverify/Analysis/Safety.lean`'s issues:
@@ -2406,8 +2410,8 @@ def _reads_all(e: Expr) -> bool:
     """Does `e` compute every operand on each row it is computed on? Double, integer
     and date arithmetic does, a function's guard included, which raises or reads its
     operand. `AND`, `OR` and `COALESCE` may leave an operand uncomputed, and its error
-    must stay unraised; of a `CASE` the writer binds only what the
-    first condition reads."""
+    must stay unraised; in an arm of a `CASE` the writer binds under the arm's
+    conditions (`_Writer.arm`)."""
     match e:
         case Field() | Lit() | If():
             return True
@@ -3491,14 +3495,19 @@ class _Parser:
                             )
                         return Un("regex_match", self.expr(gargs[0], cols), param=pat.value)
                 out_kind = _lean_type_kind(_field(v, "outputType"))
-                if (t := self.temporal_arith(name, arg_js, cols, out_kind)) is not None:
-                    return t
+                parsed: list[Expr] = []
+                if name in ("add", "subtract") and len(arg_js) == 2:
+                    parsed = [self.expr(arg_js[0], cols)]
+                    t = self.temporal_arith(name == "subtract", parsed[0], arg_js, cols, out_kind)
+                    if t is not None:
+                        return t
                 if name in _COMPARISONS and any(_calendar_interval(a) for a in arg_js):
                     raise Unsupported(
                         f"{name} with an interval of days or months is not modelled yet "
                         "(their length varies, #342); write it in hours or seconds"
                     )
-                parsed = [self.expr(a, cols) for a in arg_js]
+                # Each operand is parsed once, or a sum takes twice as long per term (#6901).
+                parsed += [self.expr(a, cols) for a in arg_js[len(parsed) :]]
                 if name == "date_diff" and any(
                     _arg_kind(cols.lean, a, e) != "date"
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -3808,14 +3817,12 @@ class _Parser:
             hint=MALFORMED_PLAN,
         )
 
-    def temporal_arith(self, name: str, arg_js: list, cols: _Cols, out: LeanKind) -> Expr | None:
+    def temporal_arith(
+        self, sub: bool, a: Expr, arg_js: list, cols: _Cols, out: LeanKind
+    ) -> Expr | None:
         """`temporalArith`: `x ± interval` of a DATE, or of a timestamp and an
-        interval with months."""
-        if name not in ("add", "subtract") or len(arg_js) != 2:
-            return None
-        sub = name == "subtract"
+        interval with months, where `a` is the first operand, parsed."""
         aj, bj = arg_js
-        a = self.expr(aj, cols)
         ka = _arg_kind(cols.lean, aj, a)
         if ka == "tod":
             # Lean's `timeOfDay (a + c)`, `c` brought into one day.
@@ -3833,6 +3840,8 @@ class _Parser:
         if ka == "date" and out == "time":
             raise WriterUnsupported("a date plus an interval typed as a timestamp is not supported")
         iv = _interval_lit(bj)
+        if ka == "time" and (iv is None or iv[0] == 0):
+            return None
         b = Lit(iv[1], "interval") if iv is not None else self.expr(bj, cols)
         if ka == "date" and _arg_kind(cols.lean, bj, b) == "date":
             raise Unsupported(
@@ -3844,8 +3853,6 @@ class _Parser:
         else:
             months, rest = 0, b
         if ka == "time":
-            if months == 0:
-                return None
             x = Un("add_months", a, digits=months, param="time")
             return x if rest is None else Bin("sub" if sub else "add", x, rest)
         x = a if months == 0 else Un("add_months", a, digits=months, param="date")
@@ -5817,34 +5824,61 @@ class _Writer:
     SQL); None elsewhere."""
     bind_alias: str = ""
     bind_on: bool = False
-    """Binding is sound for the operand being written: no branch above it (`If`,
-    `coalesce`, `AND`) may leave it unevaluated, so it is evaluated on every row in the
-    original too (`_reads_all`)."""
+    """Binding is sound for the operand being written: it is evaluated on every row that
+    takes the arms of `path`, and nothing else above it (`AND`, `OR`) may leave it
+    unevaluated (`_reads_all`)."""
+    path: tuple[tuple[str, bool], ...] = ()
+    """The arms of `CASE` around the operand being written, from the outside: the condition
+    of each, and whether it is the `THEN` (or the `ELSE`)."""
 
     def bind(self, sql: str) -> str:
         """`sql` as a column of the layer below the expressions being written,
         where a guard repeats it (#1608); `sql` itself where there is no such
         layer or binding it could change its meaning (an earlier binding
-        in it, a lambda)."""
-        if self.binds is None or not self.bind_on or len(sql) < 120 or "->" in sql:
+        in it, a lambda).
+
+        In an arm of a `CASE` the column is that `CASE` cut down to the arm, so the engine
+        computes it on the rows that take the arm, as in the original (F681). An operand
+        shorter than its conditions stays: the column would cost more than it saves."""
+        if self.binds is None or not self.bind_on or "->" in sql:
             return sql
-        name = next((n for n, text in self.binds if text == sql), None)
+        if len(sql) < max(120, sum(len(c) for c, _ in self.path)):
+            return sql
+        # A column that more rows compute already, outside of some arms, serves as well.
+        texts = [self.in_arms(sql, self.path[:n]) for n in range(len(self.path) + 1)]
+        name = next((n for n, text in self.binds if text in texts), None)
         if name is None:
             name = f"b{len(self.binds)}"
-            self.binds.append((name, sql))
+            self.binds.append((name, texts[-1]))
         return self.ref(self.bind_alias, self.d.quote(name))
+
+    def in_arms(self, sql: str, path: tuple[tuple[str, bool], ...]) -> str:
+        """`sql` on the rows that take the arms of `path`, and NULL on the others."""
+        for cond, then in reversed(path):
+            sql = self.d.case_when(cond, *((sql, "NULL") if then else ("NULL", sql)))
+        return sql
+
+    @contextmanager
+    def arm(self, cond: str, then: bool) -> Iterator[None]:
+        """Write the `THEN` or the `ELSE` of a `CASE` with the condition `cond`."""
+        old = self.path, self.bind_on
+        self.path, self.bind_on = (*old[0], (cond, then)), old[1] and self.d.binds_in_arms
+        try:
+            yield
+        finally:
+            self.path, self.bind_on = old
 
     @contextmanager
     def layer(self, alias: str, on: bool = True) -> Iterator[list[tuple[str, str]]]:
         """Write the expressions over the relation `alias` and collect what they bind
         (`bind`) where `on`; `over` writes it below them."""
-        old = self.binds, self.bind_alias, self.bind_on
+        old = self.binds, self.bind_alias, self.bind_on, self.path
         binds: list[tuple[str, str]] = []
-        self.binds, self.bind_alias, self.bind_on = binds, alias, on
+        self.binds, self.bind_alias, self.bind_on, self.path = binds, alias, on, ()
         try:
             yield binds
         finally:
-            self.binds, self.bind_alias, self.bind_on = old
+            self.binds, self.bind_alias, self.bind_on, self.path = old
 
     def over(
         self, binds: list[tuple[str, str]], i: Rel, sql: str, alias: str, ordered: bool
@@ -7534,8 +7568,10 @@ class _Writer:
                         return sql
                 k = kind(e) or ctx
                 cond = go(c, "bool")
-                with self.binding(False):
-                    return d.case_when(cond, go(t, k), go(o, k))
+                with self.arm(cond, True):
+                    then = go(t, k)
+                with self.arm(cond, False):
+                    return d.case_when(cond, then, go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
                 return sql

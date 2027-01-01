@@ -84,7 +84,7 @@ file; touch the shared `_base.py` only for what the area files say lives there.
   the black boxes' URN; the parser, the lift (`sql_lift/blackbox.py`), the
   writers and the refusals of other engines read the table.
   Add a lift rule only where SQLGlot reads the call as a node of its own
-  (`to_base64`), and a Lean evaluator in `BlackBox.evalScalar` where Lean can
+  (`to_base64`), and a Lean evaluator in `BlackBox.DuckDB.scalarValue` where Lean can
   compute it exactly. Test it in `tests/test_black_box.py`: the round-trip check, the
   laws on random data, a contract they prove. A new law kind needs its case
   in `BlackBox.Law.holds` and `Law.bound` (`Contracts.lean`).

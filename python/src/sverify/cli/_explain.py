@@ -30,7 +30,9 @@ CODES: dict[str, str] = {
     "not_a_key": (
         "A `unique(...)` postcondition: the preconditions do not make those columns a key "
         "of the output. Declare a key of the inputs (`sv.unique(...)` in `requires`) that "
-        "the transform keeps, or deduplicate."
+        "the transform keeps, or deduplicate. A hash (`md5`, `sha256`) isn't proved "
+        "unique by a key of the columns it is computed from, since two values can have the same "
+        "one. Grouping by the hash makes it a key."
     ),
     "open_measure": (
         "The plan has an aggregate whose result the portable semantics leaves open: "

@@ -550,7 +550,7 @@
       }
     },
     "black_boxes": {
-      "description": "The black boxes the transformation calls, in the order of first call, each with the laws its row declares: what the proofs trust of them (substrait-check --contract's \"black_boxes\", #1484). Report.black_boxes maps each name to its laws.",
+      "description": "The black boxes that the transformation, the postconditions and the preconditions call, in the order of first call, each with the laws its row declares: what the proofs trust of them (substrait-check --contract's \"black_boxes\", #1484). Report.black_boxes maps each name to its laws.",
       "type": "array",
       "items": {
         "type": "object",
@@ -573,6 +573,15 @@
   },
   "additionalProperties": true,
   "$defs": {
+    "condition_meaning": {
+      "type": "object",
+      "required": ["proved"],
+      "properties": {
+        "proved": {"description": "It holds in every result the profile allows.", "type": "boolean"},
+        "tainted_by": {"description": "The open options that reach it, where the portable semantics proves it and the profile does not.", "type": "array", "items": {"type": "string"}},
+        "without_assumed": {"description": "It holds whatever happens at the report's assumed issues. Absent: false.", "type": "boolean"}
+      }
+    },
     "labels": {
       "type": "object",
       "additionalProperties": {
@@ -626,6 +635,13 @@
                     "null"
                   ]
                 },
+                "hash_of": {
+                  "description": "With ruleId not_a_key, for a unique of one column that is a hash: the result's columns the hash is computed from, and an empty list where the result leaves one out. Absent: the column is not known to be a hash.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "open_measure": {
                   "description": "With ruleId open_measure: why the proof covers one result of the plan's open measures (QUANTILE_CONT, a black box) and not every result the portable semantics allows, one clause per measure.",
                   "type": "string"
@@ -637,6 +653,10 @@
                 "without_assumed": {
                   "description": "It holds whatever happens at the report's assumed issues, under the engine's own semantics (Postcondition.without_assumed). Absent: false.",
                   "type": "boolean"
+                },
+                "meaning": {
+                  "description": "The verdict on this condition under the engine's own profile (Postcondition.meaning). Absent: the report has none for it.",
+                  "$ref": "#/$defs/condition_meaning"
                 },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",

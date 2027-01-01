@@ -52,8 +52,8 @@ can compute with.
 
 - A mean that lands outside `[lo, hi]` by more than the tolerance, for values
   in `[lo, hi]`.
-- A postcondition on the mean above `hi`: not proved, and one at `hi`, with
-  the tolerance stated, is proved.
+- A postcondition that puts the mean above `hi`, such as `mean >= X` for an `X`
+  above `hi`, is not proved. `mean <= hi`, with the tolerance stated, is.
 
 ## What it does not cover
 

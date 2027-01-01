@@ -72,6 +72,7 @@ from sverify._lean_eval import (
     inline_tables,
     lean_assumed,
     lean_may_raise,
+    lean_raises,
     lean_values,
 )
 from sverify._lean_tables import export, issue_name
@@ -91,7 +92,7 @@ from sverify.errors import PreconditionError, UnsupportedError
 from sverify.report import Report, _finite
 from sverify.routes import RouteError, UnverifiedRunWarning
 from sverify.testing import duckdb_sql
-from sverify_dev.checked import _kinds, _named, checked, lean_raises, tag_of
+from sverify_dev.checked import _kinds, _named, checked, tag_of
 
 INT, DOUBLE, STRING, BOOL, TS = "int", "double", "string", "bool", "ts"
 DEC, DATE = "decimal", "date"
@@ -343,7 +344,7 @@ def source(draw: st.DrawFn) -> tuple[str, Scope]:
 
 
 #: The constants of a step's columns. A sum of these doubles is exact in any order, so the
-#: oracles need no slack for it (`sum_slack` knows the tables' doubles alone).
+#: oracles need no slack for it (`sum_slack` reads the tables' doubles alone).
 CONSTANTS = LITERALS | {
     DOUBLE: st.sampled_from([f"{x}::DOUBLE" for x in ("0.25", "1.5", "-2.0", "4.0", "NULL")])
 }

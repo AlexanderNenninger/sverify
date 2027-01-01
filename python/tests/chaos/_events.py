@@ -47,7 +47,7 @@ import sverify as sv
 from _columns import Alter, Append, ColumnSetting, Run
 from _faults import COMMON, DELTA_SINK, Faults, Interrupt, caused_by_crash
 from _ledger import Violation, bag_outcome
-from sverify.errors import ConcurrentWriteError, PreconditionError, UnsupportedError
+from sverify.errors import ConcurrentWriteError, PreconditionError
 from sverify.io import (
     DeltaSink,
     DeltaSource,
@@ -954,15 +954,14 @@ OPEN = {
             and _two_jobs(script)
         ),
     ),
-    6041: Known(
-        "delta-polars",
-        (Change("spoil"), Change("add_column"), Restart(), Refresh(node="hourly")),
-        lambda script, e: isinstance(e, UnsupportedError) and Change("add_column") in script,
-    ),
 }
 
 #: Issues that are fixed: their scripts pass.
 FIXED = {
+    6041: Known(
+        "delta-polars",
+        (Change("spoil"), Change("add_column"), Restart(), Refresh(node="hourly")),
+    ),
     # The new table's rows are before the old one's watermark (ruling 649).
     5917: Known("delta", (Change("arrive", 2), Refresh(), Change("create_again"), Refresh())),
     # Another writer's delete is recorded, with a warning (ruling 621).

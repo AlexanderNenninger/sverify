@@ -113,6 +113,41 @@ def test_a_surrogate_key_is_never_null(result: sverify_dbt.CheckResult) -> None:
         "not_null(item_key)": "proved",
         "unique(item_key)": "not_proved",
     }
+    [key] = [t for t in result["stg_order_items"].tests if t.label == "unique(item_key)"]
+    assert key.reason == "not_a_key" and key.why is not None
+    assert key.why.startswith("it is a hash: two values can have the same one")
+    assert "unique_combination_of_columns test of order_id, product_id may" in key.why
+    assert "Keep this one too" in key.why
+
+
+@pytest.mark.parametrize(
+    ("columns", "says"),
+    [("id, kind", "A unique test of id may"), ("kind", "proves it unique")],
+)
+def test_a_hash_names_a_column_only_where_the_model_has_it(
+    make_project, columns: str, says: str
+) -> None:
+    """The key's own name in the SQL doesn't matter: the plan shows the hash."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/p.sql": (
+                "with a as (select *, md5(cast(id as varchar)) as h"
+                " from {{ source('raw', 'payments') }})\n"
+                f"select h as pay_key, {columns} from a\n"
+            ),
+            "models/_models.yml": """\
+            version: 2
+            models:
+              - name: p
+                columns:
+                  - {name: pay_key, data_tests: [unique]}
+            """,
+        }
+    )
+    [t] = sverify_dbt.check(root)["p"].tests
+    assert t.why is not None and says in t.why
+    assert ("A unique test of" in t.why) == ("id" in columns.split(", "))
 
 
 def test_revenue_of_non_negative_products_is_non_negative(
@@ -1672,6 +1707,8 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     from types import SimpleNamespace
     from typing import Any, cast
 
+    from sverify.types import ConditionMeaning
+
     from sverify_dbt.check import _Checker
 
     me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
@@ -1680,19 +1717,25 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     def report(meaning: Any) -> Any:
         return SimpleNamespace(semantics="portable", meaning=meaning)
 
+    def why(meaning: Any, row: Any = None) -> str | None:
+        return _Checker._engine_open(me, report(meaning), [SimpleNamespace(meaning=row)])
+
     spark = SimpleNamespace(semantics="spark", open=())
-    assert _Checker._engine_open(me, report(spark)) is None
+    opened = SimpleNamespace(semantics="spark", open=("sum_order", "zero_sign"))
+    assert why(spark) is None
     for meaning in (None, SimpleNamespace(semantics="polars", open=())):
-        assert "no verdict under Spark's own profile" in (
-            _Checker._engine_open(me, report(meaning)) or ""
-        )
-    opened = SimpleNamespace(semantics="spark", open=("sum_order",))
-    assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
+        assert "no verdict under Spark's own profile" in (why(meaning) or "")
+    # With an option open, the condition's own verdict decides (F685); without one, none is proved.
+    assert why(opened, ConditionMeaning(True)) is None
+    assert "(zero_sign)" in (why(opened, ConditionMeaning(False, ("zero_sign",))) or "")
+    for row in (ConditionMeaning(False), None):
+        assert "(sum_order, zero_sign)" in (why(opened, row) or "")
     # What `deterministic` asks too: only a verdict under this profile with nothing open (#5203).
     opens = [_Checker._profile_open(me, report(m)) for m in (spark, None, opened)]
-    assert opens == [(), None, ("sum_order",)]
+    assert opens == [(), None, ("sum_order", "zero_sign")]
     me.engine.semantics = "duckdb"
-    assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
+    duckdb = SimpleNamespace(semantics="duckdb", meaning=None)
+    assert _Checker._engine_open(me, duckdb, [SimpleNamespace(meaning=None)]) is None
 
 
 def test_a_model_is_deterministic_only_by_a_verdict_under_its_engines_profile() -> None:
@@ -1761,10 +1804,11 @@ def test_a_python_model_is_refused_and_its_tests_left_to_dbt(make_project) -> No
         "a python model: sverify reads SQL models only; dbt still runs its tests"
     )
     assert statuses(res["scores"]) == {"not_null(id)": "not_checked"}
-    assert res["after"].refused == (
+    assert (res["after"].refused or "").startswith(
         "ref('scores') could not be read (a python model: sverify reads SQL models only; "
-        "dbt still runs its tests)"
+        "dbt still runs its tests), and the project does not state its column types."
     )
+    assert res["after"].cause == res["scores"].unique_id
     assert statuses(res["after"]) == {"not_null(id)": "not_checked"}
 
 

@@ -5,8 +5,8 @@ record names.
 
 Lean: `Substrait.Refresh.record_describes_table`, in
 [`analysis/Sverify/Analysis/Refresh.lean`](../../analysis/Sverify/Analysis/Refresh.lean).
-Layer: the refresh protocol of one stored node as a transition system: the
-theorem speaks of `Reachable` states, and of no plan. Axioms: `propext`,
+Layer: the refresh protocol of one stored node as a transition system. The
+theorem is about `Reachable` states, and about no plan. Axioms: `propext`,
 `Quot.sound` ([the trusted base](../trusted-base.md)).
 
 ## What it says

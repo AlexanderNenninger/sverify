@@ -192,9 +192,9 @@ from sverify.engine import (
     Connection,
     Engine,
     NotIncrementalError,
-    _check_calendar,
     _run_plan,
     arrow_rows,
+    check_values,
     connect,
     connection_of,
     delta_plans,
@@ -837,6 +837,7 @@ MEANING_CHANGES: tuple[str, ...] = (
     "#6578",  # and #6595: both of its tests ship in one release, else each needs an entry
     "#6605",
     "#6612",
+    "#6816",
 )
 """The changes that make an unchanged plan compute another result than before,
 one entry per change, in the order they landed: `"D53"` for a decision that
@@ -1310,6 +1311,15 @@ MEANING_TESTS: dict[str, Callable[[Any], bool]] = {
         if isinstance(r := n.get("read"), dict)
     ),
     "#6612": lambda plan: False,  # the same as #5677: what a source's `where` names
+    # Polars read a `TIME` constant in a constant list or struct as a thousandth of it. Such a
+    # constant names the type inside the list's, and no other plan was written with one.
+    "#6816": lambda plan: any(
+        "precisionTime" in part
+        for n in objects(plan)
+        for key in ("list", "struct")
+        if key in (n.get("literal") or {})
+        for part in objects(n["literal"][key])
+    ),
 }
 """For an entry of `MEANING_CHANGES`, whether it can move the result of a plan,
 given in its canonical form (`_canonical`): False only where it cannot. It
@@ -1322,7 +1332,11 @@ prefix of its changes has. A correction is a new entry with its own test
 part of a test, since it is hashed into the plan's digest: the engines whose
 results a fix changed are in `MEANING_ENGINES`."""
 
-MEANING_ENGINES: dict[str, tuple[str, ...]] = {"#5996": ("polars",), "#6605": ("polars",)}
+MEANING_ENGINES: dict[str, tuple[str, ...]] = {
+    "#5996": ("polars",),
+    "#6605": ("polars",),
+    "#6816": ("polars",),
+}
 """For an entry of `MEANING_CHANGES`, the engines whose results its fix changed;
 one that isn't listed changed every engine's. A view that runs on another
 engine now resumes across the entry (`IncrementalView._as_now`, ruling 574,
@@ -1694,6 +1708,9 @@ class Stored:
     _commit_id: str | None = field(default=None, repr=False, compare=False)
     """The id of the commit that wrote the rows (`Sink._drawn`), or None where
     it has none."""
+    _fields: dict[str, dict[str, list[int]]] = field(default_factory=dict, repr=False)
+    """By source, the field ids its column names stood for, where the table may forget
+    them (`_TableSink._beside`)."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -7032,9 +7049,9 @@ class Pipeline:
                 raise ValueError(f"changes delete rows that are not in the inputs of {v.name}")
             if updated:
                 # The view's rows were published before the update, so the
-                # rows it inserts get the read's calendar check here (D32,
+                # rows it inserts get the read's check of values here (D32,
                 # #4131), before anything is applied.
-                _check_calendar(rows_of(positive(delta)))
+                check_values(rows_of(positive(delta)))
                 checked += v._check_change(delta, None)
                 in_place[v.name] = arrow_of(merged)
                 continue

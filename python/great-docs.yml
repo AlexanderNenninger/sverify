@@ -121,6 +121,7 @@ reference:
       - types.Discharged
       - types.Counterexample
       - types.ColumnFacts
+      - types.ConditionMeaning
       - types.Lenses
       - types.Within
       - types.Route

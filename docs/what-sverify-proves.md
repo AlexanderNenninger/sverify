@@ -9,11 +9,12 @@ every possible input, or says why it can't
 
 - Contracts are proved before the job runs. `not_null`, `unique`, ranges and
   relations between columns hold on every input that meets the
-  preconditions. Division by zero, overflow and bad casts are ruled out; the
+  preconditions. Division by zero, overflow and bad casts are ruled out, except
+  the issues the plan assumes (an integer `SUM` that may leave 64 bits, an
+  operation on finite doubles that may overflow). The
   [runtime-error theorems](proved-theorems.md#runtime-errors) list what is
-  ruled out, except the issues the plan assumes (an integer `SUM` that may
-  leave 64 bits, an operation on finite doubles that may overflow): the verdict
-  is then `proved_with_checks`, and each run checks `Report.assumed` on the
+  ruled out. Where the plan assumes such an issue, the verdict is
+  `proved_with_checks`, and each run checks `Report.assumed` on the
   data ([verdicts](report.md)). Sverify checks the preconditions you state, and those it
   infers, on each batch before the run, or proves them from Delta and
   Iceberg metadata. It refuses a batch that breaks one before anything runs.
@@ -24,7 +25,7 @@ every possible input, or says why it can't
   - `translated`: through the portable profile's translation.
   - `transfer`: a check that the engine's choices are within the proof's.
 
-  A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
+  A theorem covers a run on Polars end to end when the plan is on its exact route and runs as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail). The route names the theorem ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)). A request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 
   The route names the plan's class on that engine: exact, equal under
   lenses the postcondition states (a float tolerance is one such lens), or
@@ -67,7 +68,7 @@ to `±∞`, `power(-inf, 0.5)`, a `MEDIAN` between `-inf` and `+inf`, and a
 constant subexpression that raises. The SQL and Ibis frontends read `p AND q` so that `q` runs only where `p` is not
 FALSE (`OR`: not TRUE), and `semantics="duckdb"` evaluates both operands
 ([errors under `AND` and `OR`](portable-semantics.md#null)). A plan proved under the portable semantics creates no NaN
-and no `±∞` its inputs did not hold. The verdict `proved` speaks of the portable
+and no `±∞` its inputs did not hold. The verdict `proved` is about the portable
 semantics. A run may still stop at a limit of its engine, on a check that the
 route to that engine lists ([float bounds](float-bounds.md)).
 

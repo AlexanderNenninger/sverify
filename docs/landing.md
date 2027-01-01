@@ -96,7 +96,7 @@ refused the transform. A test checks it against the checker.
 ## Three ways in {.svl-h}
 
 ::: {.svl-intro}
-One proof behind each: in Python while you write a pipeline, on the command
+Each uses the same proof: in Python while you write a pipeline, on the command
 line in CI, or over a dbt project's tests.
 :::
 
@@ -247,7 +247,7 @@ A proved promise holds on every input that meets the requires. It rests on a
 machine-checked theorem about the plan, under the profile of the engine that
 runs it.
 
-The trusted base follows each hop from `verify()` to that theorem and says what
+The trusted base lists each step from `verify()` to that theorem and says what
 checks it: the proof kernel, a test, or nothing yet. Where an engine differs
 from the model, the ledgers record what it does and how that is known.
 :::
@@ -263,7 +263,7 @@ Contracts, composition, runtime errors, incremental views and table formats.
 ::: {.svl-row}
 [The trusted base](trusted-base.md){.svl-row-name .svl-arrow}
 
-Each hop from `verify()` to the theorem, and what checks it.
+Each step from `verify()` to the theorem, and what checks it.
 :::
 
 ::: {.svl-row}

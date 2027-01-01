@@ -223,10 +223,10 @@ def test_an_engine_s_label_reads_its_own_bound(monkeypatch, case: str) -> None:
     bounds = {e: v["epsilon"]["y"]["bounds"]["abs"] for e, v in engines.items()}
     assert sorted(e for e, b in bounds.items() if b["proved"]) == expected
     assert portable["bounds"]["abs"]["proved"] == (len(expected) == len(engines))
-    # One bound for every engine, the largest; an engine without a profile has none but a zero.
-    values = {b["value"] for b in [*bounds.values(), portable["bounds"]["abs"]]}
-    assert len(values) == 1
-    assert outside["unbounded"] == (values != {0})
+    # One bound for every engine, the largest; an engine without a profile has none for a double
+    # that the plan computes, not even a zero (#6888).
+    assert len({b["value"] for b in [*bounds.values(), portable["bounds"]["abs"]]}) == 1
+    assert outside["unbounded"]
 
 
 @pytest.mark.parametrize("semantics", sv.contracts.semantics_names())

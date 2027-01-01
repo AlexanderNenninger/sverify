@@ -22,7 +22,7 @@ import pytest
 from ibis import _
 
 import sverify as sv
-from sverify import _proof_cache, _stages
+from sverify import _checker, _proof_cache, _stages
 from sverify import engine as E
 from sverify.ibis_substrait import to_substrait_json
 
@@ -111,7 +111,7 @@ def test_another_version_misses(cache: Path, monkeypatch: pytest.MonkeyPatch) ->
 def test_another_checker_build_misses(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _verify(_query())
     _new_process()
-    monkeypatch.setattr(_proof_cache, "binary_hash", lambda path: "0" * 64)
+    monkeypatch.setattr(_proof_cache, "binary_hash", lambda binary: "0" * 64)
     _, t = _verify(_query())
     assert t.calls["checker"] >= 1
     # Each build keeps its entries apart.
@@ -122,14 +122,47 @@ def test_another_checker_build_misses(cache: Path, monkeypatch: pytest.MonkeyPat
 def test_the_binary_hash_follows_its_content(tmp_path: Path) -> None:
     f = tmp_path / "substrait-check"
     f.write_bytes(b"one build")
-    a = _proof_cache.binary_hash(str(f))
+    a = _proof_cache.binary_hash(_proof_cache.build(str(f)))
     f.write_bytes(b"another build")
     os.utime(f, ns=(1, 1))
-    assert _proof_cache.binary_hash(str(f)) != a
+    assert _proof_cache.binary_hash(_proof_cache.build(str(f))) != a
+
+
+@pytest.mark.parametrize("when", ["before the hash", "while it answers", "in place"])
+def test_an_answer_is_never_kept_under_another_build(
+    cache: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, when: str
+) -> None:
+    """The checker's file is replaced while it is in use, as by an upgrade (#6854)."""
+    checker = tmp_path / "substrait-check"
+    checker.write_bytes(b"one build")
+    path, request = str(checker), (("--contract",), "{}")
+
+    def replace() -> None:
+        new = checker if when == "in place" else tmp_path / "new"
+        new.write_bytes(b"another build")
+        os.utime(new, ns=(1, 1))
+        os.replace(new, checker)
+
+    def ask(*_: Any) -> tuple[int, str, str]:
+        if when != "before the hash":
+            replace()
+        return 0, "the old build's", ""
+
+    build = _proof_cache.build(path)
+    if when == "before the hash":
+        replace()
+    monkeypatch.setattr(_checker._CHECKER, "ask", ask)
+    assert _checker._run_checker(path, build, *request, ()) == (0, "the old build's", "")
+    assert _proof_cache.build(path) != build and not _entries(cache)
+    # The new build's own answer is kept.
+    monkeypatch.setattr(_checker._CHECKER, "ask", lambda *_: (0, "the new build's", ""))
+    build = _proof_cache.build(path)
+    _checker._run_checker(path, build, *request, ())
+    assert _proof_cache.get(build, *request) == (0, "the new build's", "")
 
 
 def test_one_request_never_answers_another() -> None:
-    path = str(E.checker_path())
+    path = _proof_cache.build(str(E.checker_path()))
     _proof_cache.put(path, ("--contract",), '{"a": 1}', (0, "A", ""))
     assert _proof_cache.get(path, ("--contract",), '{"a": 1}') == (0, "A", "")
     assert _proof_cache.get(path, ("--contract",), '{"a": 2}') is None
@@ -147,7 +180,7 @@ def test_a_damaged_entry_is_a_miss(cache: Path) -> None:
 
 
 def test_evaluation_requests_are_not_kept() -> None:
-    path = str(E.checker_path())
+    path = _proof_cache.build(str(E.checker_path()))
     _proof_cache.put(path, ("--eval-spec",), "{}", (0, "rows", ""))
     assert _proof_cache.get(path, ("--eval-spec",), "{}") is None
 
@@ -180,7 +213,7 @@ def test_an_unwritable_cache_is_skipped(cache: Path) -> None:
 
 def test_an_entry_answers_only_its_own_request() -> None:
     """An entry copied to another request's name is a miss (#3689)."""
-    path = str(E.checker_path())
+    path = _proof_cache.build(str(E.checker_path()))
     _proof_cache.put(path, ("--contract",), '{"a": 1}', (0, "proved", ""))
     _proof_cache.put(path, ("--contract",), '{"a": 2}', (0, "unproved", ""))
     proved = _proof_cache._entry(path, ("--contract",), '{"a": 1}')

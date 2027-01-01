@@ -9,7 +9,7 @@ A step is a contracted transform (`sverify.transform`), a SQL step
 (`sverify.sql(query)`) or a plain function from Ibis tables to an Ibis
 table, which is lifted to a transform with no contract. The chained node
 fills the step's first table parameter, and the other inputs come by
-keyword. `Pipeable`, `Step` and `bind` live in `sverify._pipe`, below the
+keyword. `Pipeable`, `Step` and `bind` are in `sverify._pipe`, below the
 sources that inherit `Pipeable` (#730).
 """
 

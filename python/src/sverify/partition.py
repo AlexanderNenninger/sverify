@@ -65,7 +65,7 @@ from sverify._scan import _is_binary, _is_text
 from sverify._threads import in_threads
 from sverify._unsupported import SverifyError
 from sverify._weighted import _call, _indices, _is_in
-from sverify.engine import checker_failed, run_checker, sorts_stated, writer_plan
+from sverify.engine import check_values, checker_failed, run_checker, sorts_stated, writer_plan
 from sverify.observation import Lenses, Within, rounded_up
 
 #: The table the combining plan reads the shards' results from.
@@ -656,6 +656,8 @@ def run_sharded(
     for shard in shards:
         if bad := table_problems(parsed, {**(broadcast or {}), **shard}):
             raise ValueError("; ".join(bad) + ": refused before the run")
+    for table in (*(broadcast or {}).values(), *(t for shard in shards for t in shard.values())):
+        check_values(table)
     order: FloatOrder = "exact" if floats == "exact" else "any"
     s = split(plan, sharded, keys=keys, unique=unique, float_order=order)
     if (s.float_bounds or {}).get("filters_read_doubles") and (

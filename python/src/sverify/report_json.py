@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from sverify._proposal import Proposal
     from sverify.conditions import Postcondition
     from sverify.observation import Lenses, Within
-    from sverify.report import ColumnFacts, Issue, Meaning, Needed, Report
+    from sverify.report import ColumnFacts, ConditionMeaning, Issue, Meaning, Needed, Report
     from sverify.routes import Route
 
 #: The version of the report's JSON format (`format` in the document).
@@ -351,12 +351,14 @@ def checked_json(c: Postcondition) -> Json:
             "label": c.label,
             "value": c.value,
             "detail": c.detail,
+            **({} if c.hash_of is None else {"hash_of": list(c.hash_of)}),
             **({"profile_open": list(c._profile_open)} if c._profile_open else {}),
             **({"profile_why": c._profile_why} if c._profile_why else {}),
             **({"raises": list(c._raises)} if c._raises else {}),
             **({"open_measure": c._open_measure} if c._open_measure is not None else {}),
             **({"allowed": True} if c.allowed else {}),
             **({"without_assumed": True} if c.without_assumed else {}),
+            **({} if c.meaning is None else {"meaning": _condition_meaning_json(c.meaning)}),
             "checked": c.checked,
             **({"robust": True, "robust_on": list(c.robust_on)} if c.robust else {}),
             "ignores": list(c.ignores),
@@ -381,8 +383,10 @@ def checked_json(c: Postcondition) -> Json:
 def checked(d: Mapping[str, Any]) -> Postcondition:
     from sverify.conditions import Postcondition
     from sverify.counterexample import Counterexample
+    from sverify.report import ConditionMeaning
 
     p = d.get("properties") or {}
+    [own] = ConditionMeaning._rows({"rows": [m]}, "rows") if (m := p.get("meaning")) else [None]
     cx = p.get("counterexample")
     return Postcondition(
         p["label"],
@@ -407,12 +411,14 @@ def checked(d: Mapping[str, Any]) -> Postcondition:
         depends=None if p.get("depends") is None else tuple(p["depends"]),
         ties=p.get("ties", False),
         detail=p.get("detail"),
+        hash_of=None if p.get("hash_of") is None else tuple(p["hash_of"]),
         _profile_open=tuple(p.get("profile_open", ())),
         _profile_why=p.get("profile_why"),
         _raises=tuple(p.get("raises", ())),
         _open_measure=p.get("open_measure"),
         allowed=p.get("allowed", False),
         without_assumed=p.get("without_assumed", False),
+        meaning=own,
         robust=p.get("robust", False),
         robust_on=tuple(p.get("robust_on", ())),
     )
@@ -433,6 +439,14 @@ def meaning_json(m: Meaning) -> Json:
         "any_value": list(m._any_value),
         "any_value_label": m._any_value_label,
         "portable_proved": m._portable,
+    }
+
+
+def _condition_meaning_json(r: ConditionMeaning) -> Json:
+    return {
+        "proved": r.proved,
+        **({"tainted_by": list(r.tainted_by)} if r.tainted_by else {}),
+        **({"without_assumed": True} if r.without_assumed else {}),
     }
 
 

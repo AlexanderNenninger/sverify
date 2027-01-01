@@ -1,7 +1,7 @@
 # The package `docs/build-an-engine-plugin.md` builds: Toy SQL as an engine of
 # sverify, with a front-end, a runtime and a profile. Never published: CI
 # installs it and runs its tests (`python/tests/test_engine_plugin_tutorial.py`),
-# and the Outside engine workflow runs them against the checker it builds.
+# and the Outside engine workflow runs them with the manifest its Lean build prints.
 [project]
 name = "sverify-toysql"
 version = "0.1.0"
@@ -19,3 +19,5 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sverify_toysql"]
+# Git ignores the manifest here, and hatchling leaves out what Git ignores.
+artifacts = ["src/sverify_toysql/toysql.json"]

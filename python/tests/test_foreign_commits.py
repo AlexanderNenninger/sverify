@@ -277,8 +277,8 @@ def test_a_mapping_switched_on_changes_nothing(tmp_path: Path, engine: str) -> N
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("change", [readded, swapped], ids=lambda f: f.__name__)
 def test_a_column_with_other_values_is_a_change(tmp_path: Path, engine: str, change: Any) -> None:
-    """The names, their order and the types stay, and the values don't. delta-rs
-    can't replace the rows of such a table, so it stays as it is."""
+    """The names, their order and the types stay, and the values don't. sverify
+    refuses to replace the rows of such a table, so it stays as it is."""
     job = Mapped(tmp_path / "out", engine)
     job.metadata()
     job.metadata(change)

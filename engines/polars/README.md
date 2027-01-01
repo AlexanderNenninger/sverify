@@ -10,7 +10,7 @@ engine, with a shim where Polars differs from the portable semantics. Tests cove
 shims ([what a proved run covers](https://github.com/AlexanderNenninger/sverify/blob/main/docs/trusted-base.md#what-a-proved-engine-run-covers)).
 
 Install it with `pip install sverify[polars]`, which brings Polars and NumPy
-(`sverify-polars[run]`). `sverify-polars` alone carries the plugin and the
+(`sverify-polars[run]`). `sverify-polars` alone has the plugin and the
 facts. That is enough to verify under `semantics="polars"` without Polars:
 the report gives the verdict under Polars's profile beside the portable one
 (#2545). Sverify finds the package through its `EnginePlugin` in the

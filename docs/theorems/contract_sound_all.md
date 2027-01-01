@@ -14,7 +14,7 @@ Layer: `OrderAllowed`, every row order the portable semantics allows. Axioms:
 Some plans leave a choice open. A `LIMIT 1` over rows that tie in the
 `ORDER BY` takes any one of them, and a window over tied rows numbers them
 in any order. Two engines, or two runs of one, may pick differently. A
-postcondition proved by this theorem holds whichever way the choice falls.
+postcondition proved by this theorem holds for every such choice.
 
 ## The statement, line by line
 
@@ -32,7 +32,7 @@ theorem contract_sound_all {cat : Catalog} (hcat : cat.WF)
 
 The hypotheses are [`contract_sound`](contract_sound.md)'s, `hT` included:
 `T.SoundAll` says the analysis's window keys are sound on every order the
-portable semantics allows. Only the conclusion changes: it is about any `out` with
+portable semantics allows. Only the conclusion changes. It is about any `out` with
 `Q.OrderAllowed cat out`: every result that differs from the portable profile's
 only in how it breaks ties, takes the rows of a `FETCH`, or orders the rows
 of `FIRST`, `STRING_AGG` or a window. `contract_sound` follows from this
@@ -58,11 +58,10 @@ theorem, since the portable profile's own result is one of them
 
 ## Its side conditions
 
-As for [`contract_sound`](contract_sound.md). The checker's report is the
-statement `check_proved_sound`
-([`ContractCheck.lean`](../../SubstraitLean/ContractCheck.lean)) turns into
-this theorem's hypotheses, so `proved` in the report means the conclusion
-holds on every allowed order.
+As for [`contract_sound`](contract_sound.md). `check_proved_sound`
+([`ContractCheck.lean`](../../SubstraitLean/ContractCheck.lean)) turns the
+checker's report into this theorem's hypotheses, so `proved` in the report
+means the conclusion holds on every allowed order.
 
 ## Example
 

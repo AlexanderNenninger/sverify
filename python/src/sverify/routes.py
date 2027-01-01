@@ -556,12 +556,14 @@ def check_settings(
 
     Returns:
         A warning per setting that differs where the plan relies on nothing
-        it changes, also issued as an `EngineSettingsWarning`.
+        it changes, also issued as an `EngineSettingsWarning`. A setting the
+        runner reported no value for counts as one that differs.
 
     Raises:
         EngineSettingsError: A setting differs that a choice-table row the
             plan depends on reads, or that every run needs; the message says
             how to restore it.
+        PluginConflictError: The engine's runner reads no settings.
     """
     from sverify import _engine_settings as es
 
@@ -573,7 +575,7 @@ def check_settings(
             "; ".join(
                 f"{es.describe(engine, s, v)}, "
                 + ("which this plan relies on" if s.options else "and sverify refuses every run")
-                + f": restore it with `{es.restore(engine, s)}`"
+                + f": {es.fix(engine, s, v)}"
                 for s, v in refused
             )
         )
@@ -614,8 +616,11 @@ def profiles() -> dict[str, EngineProfile]:
     # `_checker._options` refused an engine profile without versions (#4993).
     for name, p in (_options_json().get("profiles") or {}).items():
         if p.get("engine"):
-            # A package's own checker lists its profile too; the range is the record's.
-            stated = out[name].version_range if name in out else None
+            # A package's own checker lists its profile too, and there the record states the
+            # range; a manifest states its own (#6842).
+            stated = tuple(p["version_range"]) if p.get("version_range") else None
+            if stated is None and name in out:
+                stated = out[name].version_range
             out[name] = EngineProfile(p["engine"], tuple(p["versions"]), stated)
     return out
 
@@ -1095,6 +1100,13 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
                 f"{lead}: the postcondition {label} reads {p['column']}, which the plan "
                 f"computes; write it as sv.approx({label}), or run on an engine with a profile"
             )
+        if p.get("reason") == "stated":
+            stated = seen_by(report)
+            asks = stated.floats if isinstance(stated.floats, Within) else "exact doubles"
+            return (
+                f"{lead}: the postcondition asks {asks} of {p['column']}, which the plan "
+                'computes; state sv.equivalent(floats="plan"), or run on an engine with a profile'
+            )
         return (
             f"{lead}: the plan's rows depend on a double it computes (a filter, grouping key "
             "or sort on it, or a projection that rounds, casts or compares it); run it on an "
@@ -1309,6 +1321,16 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
+def _exact_runs(engine: str) -> tuple[str, str | None] | None:
+    """The theorems that cover `engine`'s run on its exact route end to end, as its entry
+    in the checker in use names them, a loaded manifest's included (#6849): the
+    postconditions' and the reported keys', which may be missing (`EngineProfile.exactRuns`
+    and `exactKeys`; ruling 478 amendment H, R2). None where no theorem covers it, or where
+    a manifest's proofs count as tests."""
+    got = (_options_json()["profiles"].get(engine) or {}).get("exact_runs")
+    return (got["posts"], got["keys"]) if got else None
+
+
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1368,11 +1390,10 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     plan as written. Nothing else about the route changes: its kind, the plan
     it runs, its class and its evidence word."""
     from sverify import _engine_settings
-    from sverify._lean_tables import exact_runs
     from sverify.engine import written_plan
 
     e = route.engine
-    theorems = exact_runs(e)
+    theorems = _exact_runs(e)
     if route.taken != "translated" or theorems is None:
         return route
     if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
@@ -1879,9 +1900,16 @@ def choose(
     from sverify import _engine_settings
 
     # Read once, on a caller's session (Spark's) or the one the run uses, and
-    # recorded on the route (#1130).
-    values = _engine_settings.current(e, None if isinstance(engine, str) else engine)
-    notes += check_settings(e, values, depends=depends)
+    # recorded on the route (#1130). An engine named without a version has no session to
+    # read: it isn't installed, or nothing has connected to it. A run connects and has the
+    # version before it asks (`run_version`).
+    p = _plugins.find(e)
+    values: dict[str, Any] = {}
+    session = None if isinstance(engine, str) else engine
+    connected = session is not None or version is not None or probed_version(e) is None
+    if p is not None and p.runner and connected:
+        values = _engine_settings.current(e, session)
+        notes += check_settings(e, values, depends=depends)
     read = tuple(sorted(values.items()))
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only

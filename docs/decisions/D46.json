@@ -4,5 +4,9 @@
   "decided_by": "fable",
   "scope": "reference-semantics",
   "status": "in-force",
-  "summary": "An integer column's values lie in its declared width; a source value outside fails the read."
+  "summary": "An integer column's values lie in its declared width; a source value outside fails the read.",
+  "issues": [
+    6872
+  ],
+  "note": "A DuckDB HUGEINT is read as DECIMAL(38, 0): the read holds it to 38 digits, where D32's check of dates is made (#6872; ruling 686, amendment A)."
 }
