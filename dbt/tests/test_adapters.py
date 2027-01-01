@@ -172,6 +172,83 @@ def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     ]
 
 
+TABLES = [("raw", "orders"), ("analytics", "held"), ("analytics", "last")]
+CONSTRAINTS: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {
+    "column not_null": ({"constraints": [{"type": "not_null"}]}, []),
+    "column primary_key": ({"constraints": [{"type": "primary_key"}]}, []),
+    "model not_null": ({}, [{"type": "not_null", "columns": ["id"]}]),
+    "model primary_key": ({}, [{"type": "primary_key", "columns": ["id"]}]),
+}
+
+
+@pytest.mark.parametrize("adapter", ["spark", "duckdb"])
+@pytest.mark.parametrize("stated", CONSTRAINTS)
+@pytest.mark.parametrize("tested", [False, True], ids=["id may be NULL", "id is tested"])
+def test_a_contract_is_trusted_only_where_dbt_stops_on_a_null(
+    tmp_path: Path, adapter: str, stated: str, tested: bool
+) -> None:
+    """dbt builds the table with a NULL, or several, under each of these on Spark (dbt-spark
+    1.11.1, a Parquet table), and on DuckDB under the model's `not_null`. dbt's `unique` passes
+    them by. Two fail a reader's `unique_combination_of_columns`, which is proved there only
+    where the SELECT is proved to give no NULL (#6490)."""
+    if adapter == "duckdb":
+        pytest.importorskip("sverify_duckdb")
+    q = "`" if adapter == "spark" else '"'
+    orders, built, read = (f"{q}{s}{q}.{q}{t}{q}" for s, t in TABLES)
+    src, held, last = "source.shop.raw.orders", "model.shop.held", "model.shop.last"
+    column, constraints = CONSTRAINTS[stated]
+    nodes = {
+        held: _node(
+            "model",
+            "held",
+            relation_name=built,
+            compiled_code=f"select id from {orders}",
+            depends_on={"nodes": [src]},
+            config={"materialized": "table", "contract": {"enforced": True}},
+            columns={"id": {"data_type": "bigint", **column}},
+            constraints=constraints,
+        ),
+        last: _node(
+            "model",
+            "last",
+            relation_name=read,
+            compiled_code=f"select id from {built}",
+            depends_on={"nodes": [held]},
+            config={"materialized": "view"},
+        ),
+        "test.shop.held_id": _test("held_id", held, "unique", "id"),
+        "test.shop.last_key": _test(
+            "last_key",
+            last,
+            "dbt_utils.unique_combination_of_columns",
+            None,
+            combination_of_columns=["id"],
+        ),
+    }
+    if tested:
+        nodes["test.shop.src_id"] = _test("src_id", src, "not_null", "id")
+        nodes["test.shop.src_key"] = _test("src_key", src, "unique", "id")
+    source = _node(
+        "source",
+        "orders",
+        source_name="raw",
+        relation_name=orders,
+        columns={"id": {"data_type": "bigint"}},
+    )
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": adapter, "project_name": "shop"},
+        "nodes": nodes,
+        "sources": {src: source},
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    proved = tested or (adapter == "duckdb" and stated != "model not_null")
+    result = sverify_dbt.check(tmp_path, counterexamples=0)
+    [reader] = [m for m in result.models if m.name == "last"]
+    assert [t.status for t in reader.tests] == ["proved" if proved else "not_proved"]
+    assert [t.name for t in result.skippable if t.name == "last_key"] == ["last_key"] * proved
+
+
 def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     """A test is proved only from the verdict on its adapter's engine (F375).
     The portable route proves both tests of a sum over doubles in [0, 1];
