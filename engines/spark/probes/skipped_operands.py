@@ -1,8 +1,8 @@
 """Which operators skip an operand that raises, on a row where the other operand decides (#6944)?
 
 `g` is `CAST(x AS BIGINT)` on a row where `x` is 1e300, so it raises wherever the engine computes
-it. Each query runs as sverify writes it, beside an operand that is NULL (or FALSE, TRUE, or the
-first argument of a `COALESCE`). The reference evaluates both sides, except in the operand of an
+it. Each query runs as sverify writes it, beside an operand that is NULL in the row (or FALSE,
+TRUE, or the first argument of a `COALESCE`), or beside a constant. The reference evaluates both sides, except in the operand of an
 `AND` or `OR` that stands after the one that decides, and in the arm of a `CASE` no row takes.
 
 `python skipped_operands.py duckdb`, or `polars` or `spark`, prints what each query gives: a raise,
@@ -20,9 +20,12 @@ T = ibis.table(
     {"id": "int64", "k": "int64", "b": "boolean", "s": "string", "x": "float64"}, name="t"
 )
 G = T.x.cast("int64")
+NULL = ibis.null("int64")
 COLUMNS = {  # by name: the expression, then `k` and `b` on the row
     "k + g": (T.k + G, None, None),
     "g + k": (G + T.k, None, None),
+    "g * k": (G * T.k, None, None),
+    "g < k": (G < T.k, None, None),
     "k - g": (T.k - G, None, None),
     "k * g": (T.k * G, None, None),
     "k // g": (T.k // G, None, None),
@@ -48,12 +51,24 @@ COLUMNS = {  # by name: the expression, then `k` and `b` on the row
     "b XOR g > 0": (T.b ^ (G > 0), None, None),
     "CASE WHEN b THEN g ELSE 0 END": (ibis.ifelse(T.b, G, 0), None, False),
     "g": (G, None, None),
+    "NULL + g": (NULL + G, 1, None),
+    "g * NULL": (G * NULL, 1, None),
+    "NULL < g": (NULL < G, 1, None),
+    "nullif(NULL, g)": (NULL.nullif(G), 1, None),
+    "NULL IN (g, 1)": (NULL.isin([G, 1]), 1, None),
+    "greatest(NULL, g)": (ibis.greatest(NULL, G), 1, None),
+    "g > 0 AND FALSE": ((G > 0) & ibis.literal(False), 1, None),
+    "g > 0 OR TRUE": ((G > 0) | ibis.literal(True), 1, None),
 }
 QUERIES = {name: (T.select(q=e), k, b) for name, (e, k, b) in COLUMNS.items()} | {
     "g, not read": (T.select("id", q=G).select("id"), None, None),
     "g below a filter on k": (T.select("k", q=G).filter(ibis._.k > 0), -1, None),
     "WHERE k + g > 0": (T.filter(T.k + G > 0).select("id"), None, None),
+    "WHERE k < g": (T.filter(T.k < G).select("id"), None, None),
+    "WHERE k IN (g, 2)": (T.filter(T.k.isin([G, 2])).select("id"), None, None),
     "sum(k + g)": (T.aggregate(q=(T.k + G).sum()), None, None),
+    "sum(k * g)": (T.aggregate(q=(T.k * G).sum()), None, None),
+    "sum(nullif(k, g))": (T.aggregate(q=T.k.nullif(G).sum()), None, None),
 }
 
 
