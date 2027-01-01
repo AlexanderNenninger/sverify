@@ -1,6 +1,7 @@
 """SQLite keeps a timestamp or a time of day as text and compares the text, so on the caller's own
 SQLite connection a transform that has one is refused (#6982, ruling 686, amendment K)."""
 
+import sqlite3
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -17,6 +18,10 @@ NOON = ibis.timestamp("2024-01-01 12:00:00")
 MIDNIGHT = ibis.timestamp("2024-01-01 00:00:00")
 NOON_UTC = ibis.timestamp("2024-01-01 12:00:00+00:00")
 HOUR = ibis.interval(hours=1)
+#: Ibis adds an interval on SQLite 3.46 and later.
+needs_shift = pytest.mark.skipif(
+    sqlite3.sqlite_version_info < (3, 46), reason="Ibis needs SQLite 3.46 to add an interval"
+)
 REFUSED = "sqlite keeps a timestamp or a time of day as text"
 
 
@@ -227,6 +232,7 @@ def test_an_unused_time_and_other_types_run_as_before():
     assert go.report and go.report.verdict == "proved"
 
 
+@needs_shift
 @pytest.mark.parametrize("rows", [[], [None], ["2024-01-01"]])
 def test_a_day_added_to_a_date_in_an_argument_runs(rows):
     """sverify infers a bound on `y` for it, and SQLite has no `DATE '9999-01-01'`."""
@@ -237,6 +243,7 @@ def test_a_day_added_to_a_date_in_an_argument_runs(rows):
     assert found == [date(2024, 1, 2) for y in rows if y]
 
 
+@needs_shift
 def test_the_bound_it_infers_is_checked_on_sqlite():
     go = transform(lambda t: t.filter(t.z.notnull()), [])
     t = sqlite("DATE", "9999-12-31")
