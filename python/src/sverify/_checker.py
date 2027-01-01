@@ -318,11 +318,16 @@ def _checker_source() -> tuple[Path, str]:
     # A profile from outside ships a checker over the built-in profiles and its own.
     if plugged := _plugins.checker():
         return plugged
+    return bundled_checker(), "bundled"
+
+
+def bundled_checker() -> Path:
+    """The checker that sverify ships, whichever is in use."""
     name = "substrait-check.exe" if os.name == "nt" else "substrait-check"
     path = Path(__file__).parent / "_bin" / name
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing; reinstall sverify or set SVERIFY_CHECKER")
-    return path, "bundled"
+    return path
 
 
 class CheckerMemoryError(MemoryLimitError):
@@ -873,7 +878,9 @@ def _no_profile(engine: str) -> EngineMissingError:
     return EngineMissingError(
         f"the checker in use has no profile of the engine {engine!r}, so nothing states "
         "which functions it runs and which settings it needs; install its package with its "
-        "checker or manifest, build it, or set SVERIFY_CHECKER to a checker built with it"
+        "checker or manifest, or set SVERIFY_CHECKER to a checker built with it. If you write the "
+        "package and its engine runs on duckdb, polars or spark, write its manifest with `sverify "
+        f"manifest derive BASE {engine}` and name the file in the plugin's `Profile.manifest`"
     )
 
 

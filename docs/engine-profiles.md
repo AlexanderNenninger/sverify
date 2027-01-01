@@ -343,6 +343,21 @@ that printed the file left generated proofs unchecked, where an axiom they rest 
 [trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says
 `tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
+An engine that runs its plans on DuckDB, Polars or Spark gets its manifest from the installed sverify,
+without a Lean build:
+
+```bash
+sverify manifest derive duckdb mydb -o src/sverify_mydb/mydb.json
+```
+
+The file is DuckDB's manifest under the name `mydb`: DuckDB's versions, table, rows, functions and
+lowering. It leaves out what sverify claims of DuckDB alone, such as exact runs and a run with fewer
+checks. An engine that runs on another states and reports that engine's versions, since the facts were
+probed there; an engine with versions of its own probes its facts at them and doesn't derive.
+
+`sverify manifest seal FILE -o FILE` checks a manifest that you wrote by hand and writes it with its seal.
+No build speaks for such a file, so its rows are tested at most: a row that names a theorem is refused.
+
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
 

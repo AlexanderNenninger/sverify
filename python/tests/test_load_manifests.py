@@ -64,6 +64,12 @@ def generated_proofs() -> bool:
     return done.stdout == "generated proofs checked\n"
 
 
+def _derived(engine: str, name: str) -> dict[str, Any]:
+    """The manifest the checker derives for `name`, which runs on `engine`."""
+    args = [str(_checker.checker_path()), "--derive-manifest", engine, name]
+    return json.loads(subprocess.run(args, capture_output=True, check=True).stdout)
+
+
 def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
     header = {k: v for k, v in manifest["header"].items() if k != "seal"}
     text = json.dumps(
@@ -236,11 +242,13 @@ def test_a_refused_manifest_stops_no_plan_of_another_engine(tmp_path, install_pl
         report.route("mydb")
 
 
-def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
-    """#5018: each loaded engine's package and seal, which a report read back keeps."""
+@pytest.mark.parametrize("manifest", [_copy, _derived])
+def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch, manifest) -> None:
+    """#5018: each loaded engine's package and seal, which a report read back keeps, also for a
+    manifest derived from another engine's (#6885)."""
     query = T.mutate(y=T.x + 1)
     assert "manifests" not in json.loads(sv.verify(query).to_json())["checker"]
-    mydb = _copy("polars", "mydb")
+    mydb = manifest("polars", "mydb")
     engines(mydb=mydb, broken="{")
     monkeypatch.setitem(_plugins._registry().packages, "mydb", "acme-mydb==1.2")
     report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")

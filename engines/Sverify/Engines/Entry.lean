@@ -210,4 +210,19 @@ def EngineEntry.runsOn (e base : EngineEntry)
     guardFree := none
     marks := none }
 
+/-- **The entry of an engine from outside that runs on `base` under its own `name`** (ruling 683), sound for
+every name (`Engine.renamed_sound`). It keeps what `EngineEntry.runsOn` keeps, and no verdict of its own,
+since nobody compared its SQL. -/
+def EngineEntry.renamed (base : EngineEntry) (name : String) : EngineEntry :=
+  EngineEntry.runsOn { base with
+    engine := base.engine.renamed name
+    sound := Engine.renamed_sound base.sound name
+    soundName := ``Engine.renamed_sound
+    modelled := base.modelled
+    ownVerdict := false
+    lowered := none
+    lowers := trivial
+    guardFree := none
+    marks := none } base fun _ => rfl
+
 end Substrait
