@@ -448,11 +448,15 @@ def test_a_leaf_is_its_own_columns(tmp_path):
     assert (stats["minValues"], stats["maxValues"]) == ({"a.b": 1}, {"a.b": 2})
 
 
+@pytest.mark.parametrize("native", [True, False], ids=["native", "arrow"])
 @pytest.mark.parametrize("later", [False, True], ids=["at first", "by an insert"])
 @pytest.mark.parametrize("kind", ["plain", "list", "map"])
-def test_a_null_that_breaks_the_sources_word_is_refused(tmp_path, kind, later):
+def test_a_null_that_breaks_the_sources_word_is_refused(tmp_path, monkeypatch, kind, later, native):
     """The source says that `v` has no NULL, and a file of it has one: no row is committed,
-    of a nested column as of a plain one."""
+    of a nested column as of a plain one, nor where delta-rs writes the rows."""
+    if not native:
+        monkeypatch.setattr(DeltaSink, "_write_native", lambda *a: None)
+        monkeypatch.setattr(DeltaSink, "_replace_native", lambda *a: None)
     t, values = (INT, [1]) if kind == "plain" else (NESTED[kind][0], NESTED[kind][2])
     source, out = tmp_path / "t", tmp_path / "out"
     # Or the source refuses the NULL that they count.

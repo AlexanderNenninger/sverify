@@ -41,7 +41,7 @@ check.
   [`python/tests/sql_snapshots/`](../python/tests/sql_snapshots). CI runs them on every pull
   request that can change them.
 - The upstream ledger. Each entry in [upstream/](upstream/REPORT.md)
-  names the version it reproduces on and carries the repro.
+  names the version it reproduces on and has the repro.
 
 ## Where a person's judgement enters
 
@@ -49,7 +49,7 @@ check.
   chooses and the log says why ([the decision log](decisions.md)).
 - The engine facts' provenance. A fact says whether it was probed, read
   from documentation or inferred. When two pieces of evidence disagree, a
-  person decides which wins.
+  person decides which one holds.
 - What sverify refuses. Sverify refuses a construct the proof can't cover,
   and names its exit. A person decides which refusals stay short and
   enumerable ([the raise set](rejections.md)).
@@ -57,7 +57,7 @@ check.
 ## How a change lands
 
 1. An issue states the change and its acceptance.
-2. A pull request carries the change, the measured improvement to the area
+2. A pull request holds the change, the measured improvement to the area
    it touches, and an answer to "how do we teach this"
    ([the template](../.github/pull_request_template.md)).
 3. CI builds the proofs with warnings as errors, and runs the tests, the

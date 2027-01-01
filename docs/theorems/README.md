@@ -1,8 +1,9 @@
 # Theorem cards
 
 Each top-level theorem has a card: what it says in plain language, what it
-assumes, what it does not say, how the Lean statement reads line by line,
-and an example you can run. Each card names the layer the theorem is stated
+assumes, what it does not say and how the Lean statement reads line by line.
+All but `Refresh.monotone`, `Refresh.quiet` and `Refresh.read_is_head` also
+have an example you can run. Each card names the layer the theorem is stated
 over (`eval`, `OrderAllowed`, `Allowed`, `AllowedP`, `Near`) and its axioms.
 [The map of the proofs](../proofs.md) links every guarantee to its theorem.
 

@@ -1,0 +1,19 @@
+{
+  "id": "F683",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "An engine from outside always names a manifest, which holds its versions. `substrait-check` gets a mode that derives the manifest of an engine that runs on another, with no Lean build, and one that seals a manifest written by hand; one documented command reaches both. `Profile.checker`, `Profile.versions` and `Profile.version_range` are removed before 1.0, in one break, once Toy SQL and Snowflake name manifests. The base of a dialect reads its engine's lowering before 1.0 (#2979).",
+  "issues": [
+    4928,
+    2979,
+    6844
+  ],
+  "prs": [
+    6865,
+    6876
+  ],
+  "source": "fable-ruling-683-4928-the-checker-derives-and-seals-manifests-and-profile-checker-and-its-versions-go-before-1-0.md",
+  "note": "Applies F447, F494, F416, F552, F554 and the maintainer's decision of 2026-12-22 on the seal. A sealed manifest cites no theorem, and its rows are at most tested. Amendment A: an engine that runs on another states and reports that engine's versions, so Toy SQL's are DuckDB's. It replaces the clause of F447 that gave Toy SQL a version of its own. Amendment B: until `Profile.checker` goes, a package's own checker built over sverify's sources may state sverify's model, and a test shows that both checkers print the same hash (#6844). If a package gets a black-box catalogue of its own before that field goes, the question comes back to the architect before it merges, since the hash covers sverify's sources alone."
+}

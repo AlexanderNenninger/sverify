@@ -194,12 +194,12 @@ through refreshes.
 ### View state
 
 An incremental view's state is a weighted table: its rows, each once, with
-their number of copies (`sverify._weighted`). Where the state lives depends
+their number of copies (`sverify._weighted`). Where the state is kept depends
 on the engine:
 
 - On DuckDB, DuckDB holds the state between refreshes, and the view's rows
   are a DuckDB view of it. The state is a `Resident` table in DuckDB's table
-  store. That table lives in the process's one DuckDB database, which the
+  store. That table is in the process's one DuckDB database, which the
   engine and every connection's Ibis backend share.
 - On Polars and Spark, the state is a list of Parquet parts that the engine
   writes and reads (`sverify._parts`).
@@ -261,7 +261,7 @@ The first read of the table after four inserts takes 0.2 s and 0.5 s
 ([#1712](https://github.com/AlexanderNenninger/sverify/pull/1712)).
 
 On Spark each change is a Spark job that writes Parquet. A refresh therefore
-costs more than it did while the state sat in the driver. On a local
+costs more than it did while the driver held the state. On a local
 session, four inserts of a quarter of the rows each into a filter view take
 about 2.9 times as long (17.3 s against 6.0 s for 2 million rows). The
 driver peaks at 525 MB where it peaked at 708 MB, and for 8 million rows at
@@ -274,7 +274,7 @@ read of the table after four inserts takes 2.9 s and 10.1 s. On both
 engines, a read after every refresh and a refresh that deletes a row each
 pay the merge over the whole state.
 
-`SVERIFY_STATE_LOCATION` names where the parts live: a directory, or a URI
+`SVERIFY_STATE_LOCATION` names where the parts are kept: a directory, or a URI
 that the driver and every executor read and write
 ([Environment variables](how-to-command-line.md#environment-variables)).
 sverify doesn't write into that location directly. Each process keeps its
@@ -298,9 +298,10 @@ Three exceptions:
 ### Sinks
 
 A sink's first write, and every write that replaces its rows, commits
-Parquet files the node's engine writes: DuckDB, Polars and Spark each write
-the state, cast to the sink's schema with its NOT NULL columns and Iceberg's
-field ids, in a new directory of the table's (the runtime's `write_files`).
+Parquet files that the node's engine writes (the runtime's `write_files`).
+DuckDB, Polars and Spark each write the state in a new directory of the
+table's, cast to the sink's schema with its NOT NULL columns and Iceberg's
+field ids.
 The state never comes back to the Python process. Before the commit, the
 engine checks the rows against each constraint the sink adds, by the
 guarantee's plan, and the footers' NULL counts give the NOT NULL columns. A
@@ -326,8 +327,9 @@ The statistics come from the files' footers: row and NULL counts always, and
 a column's bounds only where the engine's Parquet writer fact says its
 footers bound the values (`<engine>-parquet-writer`). Spark's footers give
 NaN as a double's maximum, so a Spark-written sink has no double bounds.
-DuckDB's take -0.0 and 0.0 as one value, which readers that skip files
-order apart, so a DuckDB-written sink has none either.
+DuckDB's footers take -0.0 and 0.0 as one value, while readers that skip
+files order the two apart, so a DuckDB-written sink has no double bounds
+either.
 
 Readers of the sink's change feed see the rewritten files as deleted and
 added, which nets to the change. `python/tests/test_io_engine_sinks.py`
@@ -419,11 +421,11 @@ and sverify refuses it.
 
 A correlated `[NOT] EXISTS` subquery in a filter becomes a semi (anti) join
 on the subquery's condition. A correlated scalar subquery can reduce with
-`count`, `sum`, `mean`, `min` and `max`, its table filtered by equalities of
-its columns with the outer table's, as in
+`count`, `sum`, `mean`, `min` and `max`. Its table is filtered by equalities
+of its columns with the outer table's, as in
 `t.filter(t.amount > p.filter(p.name == t.name).amount.mean().as_scalar())`.
-It becomes a left join with those aggregates grouped by its keys, as the SQL
-lift's does. That gives one row per key, so each outer row is kept once. A
+The subquery becomes a left join with those aggregates grouped by its keys, as
+the SQL lift's does. That gives one row per key, so each outer row is kept once. A
 key with no rows reads NULL, or 0 for `count`, as the subquery does
 ([#3119](https://github.com/AlexanderNenninger/sverify/issues/3119),
 [#813](https://github.com/AlexanderNenninger/sverify/issues/813)). Other
