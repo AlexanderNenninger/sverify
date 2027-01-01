@@ -456,21 +456,13 @@ def unify(a: Any, b: Any, what: str) -> DType:
         return b
     if b == pl.Null or a == b:
         return a
-    if positional_type(a) == positional_type(b):
-        # Structs of one shape: a table's field names win over those by position.
-        return b if a == positional_type(a) else a
     if isinstance(a, pl.List) and isinstance(b, pl.List):
         return pl.List(unify(a.inner, b.inner, what))
     if isinstance(a, pl.Struct) and isinstance(b, pl.Struct) and len(a.fields) == len(b.fields):
-        named = (
-            b if [f.name for f in a.fields] == [*map(positional_name, range(len(a.fields)))] else a
-        )
-        return pl.Struct(
-            [
-                pl.Field(n.name, unify(x.dtype, y.dtype, what))
-                for n, x, y in zip(named.fields, a.fields, b.fields, strict=True)
-            ]
-        )
+        # A table's field names win over those by position.
+        built = all(f.name == positional_name(i) for i, f in enumerate(a.fields))
+        fields = zip(b.fields if built else a.fields, a.fields, b.fields, strict=True)
+        return pl.Struct([pl.Field(n.name, unify(x.dtype, y.dtype, what)) for n, x, y in fields])
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
         # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
