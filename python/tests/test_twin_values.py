@@ -95,12 +95,18 @@ def test_a_sink_stores_the_types_and_refreshes(engine, kind, held, sink, tmp_pat
         )
         catalog.create_namespace("n")
         node = view.write(IcebergSink(catalog, "n.v"))
+    # As stored: `to_arrow` reads an INTEGER column as a BIGINT one.
+    stored = (
+        (lambda: deltalake.DeltaTable(str(tmp_path / "v")).to_pyarrow_table())
+        if sink == "delta"
+        else (lambda: catalog.load_table("n.v").scan().to_arrow())
+    )
     node.refresh(engine=engine)
-    check(node.to_arrow(), x.slice(0, 1), y.slice(0, 1))
+    check(stored(), x.slice(0, 1), y.slice(0, 1))
     deltalake.write_deltalake(tmp_path / "t", IDS.slice(1, 1), mode="append")
     report = node.refresh(engine=engine).nodes[0].report
     assert report is not None and [s.mode for s in report.sources] == ["change_feed"]
-    check(node.to_arrow(), x, y)
+    check(stored(), x, y)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
