@@ -30,12 +30,14 @@ import pytest
 import sverify as sv
 import sverify.engines
 from _pipelines import doubled, make_orders, paid
+from _repo import ROOT, needs_repo
 from _snowflake import needs_snowflake
-from sverify import _checker, _lean_tables, _manifests, _plugins, _support, routes
+from sverify import _checker, _lean_tables, _manifests, _plugins, _support, cli, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile, Runner
 from sverify.engine import engine_plan, written_plan
 from sverify.errors import (
+    EngineMissingError,
     EngineVersionError,
     EngineVersionWarning,
     PluginConflictError,
@@ -43,6 +45,7 @@ from sverify.errors import (
 )
 from sverify.ibis_substrait import to_substrait_json
 from sverify.sql.core import to_sql
+from test_readme import _blocks
 
 T = ibis.table({"id": "int64", "x": "int64"}, name="t")
 
@@ -1015,6 +1018,35 @@ def test_an_engine_without_a_manifest_has_no_route(install_plugins, profile) -> 
     assert "mydb" not in sv.contracts.semantics_names()
     with pytest.raises(ValueError, match="semantics must be one of"):
         sv.verify(T.select("id"), semantics="mydb")
+
+
+@needs_repo
+def test_the_manifest_that_the_docs_write_by_hand(install_plugins, tmp_path: Path) -> None:
+    """The one of `docs/engine-profiles.md`: sealed as it stands, it routes verified plans and
+    refuses the two functions it names with their reasons."""
+    (shown,) = _blocks("json", (ROOT / "docs/engine-profiles.md").read_text(encoding="utf-8"))
+    path = tmp_path / "mydb.json"
+    path.write_text(shown[1], encoding="utf-8")
+    assert cli.main(["manifest", "seal", str(path), "-o", str(path)]) == 0
+    install_plugins(("mydb", _outside(Profile(manifest=path))))
+    t = ibis.table({"id": "int64", "s": "string"}, name="t")
+    route = sv.verify(t.select(m=t.s.hashbytes("md5"))).route("mydb")
+    assert (route.taken, route.evidence) == ("translated", "tested"), route.why
+    for query, why in (
+        (t.select(r=t.s.reverse()), "MyDB has no REVERSE"),
+        (t.aggregate(m=t.id.median()), "MyDB has no MEDIAN"),
+    ):
+        refused = sv.verify(query).route("mydb")
+        assert refused.refused and why in refused.why, refused.why
+
+
+def test_a_profile_without_a_manifest_names_the_command(install_plugins, monkeypatch) -> None:
+    """Ruling 683, C2: what to do where the checker in use doesn't know the engine."""
+    record = _outside(Profile(checker="/no/such/checker"))
+    install_plugins(("mydb", record))
+    monkeypatch.setattr(_checker, "knows", lambda engine: False)
+    with pytest.raises(EngineMissingError, match="sverify manifest derive BASE mydb`"):
+        _checker.need_profile("mydb")
 
 
 @pytest.mark.parametrize("profile", [None, Profile()], ids=["none", "empty"])
