@@ -14,7 +14,7 @@
   "results": {
     "test_agg_function_of_filter_10565": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: WindowFunction is not supported yet (see #60, ",
+      "construct": "ProducerUnsupported: window aggregates with where= or DISTINCT are not supported; rewrite it with a supported operation or column type",
       "collects": 3
     },
     "test_binary_simplification_5971": {

@@ -274,8 +274,8 @@ read of the table after four inserts takes 2.9 s and 10.1 s. On both
 engines, a read after every refresh and a refresh that deletes a row each
 pay the merge over the whole state.
 
-`SVERIFY_STATE_LOCATION` names where the parts are kept: a directory, or a URI
-that the driver and every executor read and write
+`SVERIFY_STATE_LOCATION` names where the parts are kept: a directory, or on Spark
+a URI that the driver and every executor read and write. Polars refuses a URI
 ([Environment variables](how-to-command-line.md#environment-variables)).
 sverify doesn't write into that location directly. Each process keeps its
 parts in a run directory of its own inside it, `run-<host>-<pid>-<id>`, and
@@ -288,7 +288,8 @@ Three exceptions:
 
 - Under a URI there is no lock. Delete the run directories of processes
   that have ended yourself, for example with a lifecycle rule on the
-  bucket.
+  bucket. A Spark Connect session can't delete files, so there a process
+  that ended normally leaves its parts too.
 - Windows has no `flock`, so nothing is swept there. The run directory is named
   `unlocked-run-<host>-<pid>-<id>`.
 - Where the lock fails, as it can on a network drive that has run out of

@@ -931,11 +931,15 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   `ORDER BY` take the rows up to the current one and its peers, and `FIRST_VALUE` and
   `LAST_VALUE` the whole partition. `MIN` and `MAX` with an `ORDER BY` need the frame
   written;
-- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
+- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `IS [NOT] DISTINCT FROM` and
+  `EQUAL_NULL` of anything but a `FLOAT`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
   leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
+- `TO_DATE(x)` and `DATE(x)` of a date, a timestamp without a time zone or a constant
+  `YYYY-MM-DD`, and `NULL` or a constant of at most `n` characters as `VARCHAR(n)` or
+  `CHAR(n)`;
 - `||` and `CONCAT` with a text on one side at least, and numbers and booleans beside it as
   their text, and `CONCAT_WS` with a constant separator: NULL where a value is. Arithmetic
   beside `||` needs parentheses, `'n' || (id + 1)`;
@@ -952,6 +956,8 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   a time zone, and `QUARTER`, `HOUR`, `MINUTE` and `SECOND` of such a timestamp;
 - `DAYOFWEEK`, `WEEK` and `WEEKISO` of a date, under the defaults of `WEEK_START` and
   `WEEK_OF_YEAR_POLICY`: Sunday is day 0, and `WEEK` is the ISO week;
+- `DATE_PART('month', d)` and `EXTRACT(month FROM d)`, for each part with a function above,
+  under every name Snowflake has for it;
 - `DATE_TRUNC` of a date to a month or to a week, which starts on Monday under these
   defaults. Both are dates. `DATE_TRUNC` of a timestamp without a time zone to a second, a
   minute, an hour, a day, a month, a quarter or a year;
@@ -961,7 +967,7 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   passed on, compared with another one, grouped by and counted. Store it as a `DATE` or a
   `TIMESTAMP_NTZ(6)` where a query needs more;
 - `ROUND` of an integer or a decimal to a constant number of places, from 0 to the ones the
-  number has, half away from zero;
+  number has, half away from zero, and `ABS` of either;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes

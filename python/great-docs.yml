@@ -266,6 +266,7 @@ reference:
     contents:
       - testing.assert_contract
       - testing.assert_engines_agree
+      - testing.assert_refresh
       - testing.assert_store
       - testing.cases
       - testing.source

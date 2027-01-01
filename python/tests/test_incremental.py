@@ -21,6 +21,7 @@ from hypothesis import strategies as st
 import sverify as sv
 from _engines import DUCKDB_POLARS, PROFILED
 from _pipelines import connect_with, doubled, paid, random_batch
+from sverify._refresh_checks import unequal
 from sverify.engine import connect
 from sverify.engines import ENGINES
 from sverify.errors import NotIncrementalError
@@ -42,14 +43,14 @@ def run_differential(data, make_view):
         data.draw(st.lists(orders_row, max_size=6)), data.draw(st.lists(customers_row, max_size=4))
     )
     view = make_view(con)
-    assert view.rows() == view.recompute()
+    assert unequal(view.rows(), view.recompute()) == ({}, {})
     for _ in range(data.draw(st.integers(1, 4))):
         changes = {
             t: data.draw(random_batch(con, t, orders_row if t == "orders" else customers_row))
             for t in view.tables
         }
         view.apply(changes)
-        assert view.rows() == view.recompute()
+        assert unequal(view.rows(), view.recompute()) == ({}, {})
 
 
 SETTINGS = settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.too_slow])

@@ -6,4 +6,4 @@ sverify reads these date functions in Snowflake SQL ([#3262](https://github.com/
 - `DATEDIFF` in days of two dates.
 - `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO`, and of a timestamp also `QUARTER`, `HOUR`, `MINUTE` and `SECOND`.
 
-`DATEDIFF` in months or years, `EXTRACT` and `DATE_PART` are still refused by name. So is each function of a `TIMESTAMP_NTZ` column without a precision, `YEAR` and a cast to `DATE` included, because such a column has nanoseconds. The message now says so, and that a `DATE` or a `TIMESTAMP_NTZ(6)` column is read.
+`DATEDIFF` in months or years is still refused by name. So is each function of a `TIMESTAMP_NTZ` column without a precision, `YEAR` and a cast to `DATE` included, because such a column has nanoseconds. The message now says so, and that a `DATE` or a `TIMESTAMP_NTZ(6)` column is read.

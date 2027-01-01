@@ -146,7 +146,7 @@ def compare(before: Mapping[Any, str], after: Mapping[Any, str]) -> tuple[list[s
         name = q if isinstance(q, str) else f"{q[0]}:{q[1]}"
         if replay_ledger.fails(b, a) or a == "eval":
             worse.append(f"{name}: {b} -> {a}")
-        elif a == "agree":
+        elif replay_ledger.gained(b, a):
             better.append(f"{name}: {b} -> {a}")
     return worse, better
 
@@ -255,8 +255,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if not args.write:
         w, b = check_replay(args.files, args.jobs, args.shard)
         worse, better = worse + w, better + b
-    for line in better:
-        print(f"better: {line}")
+    replay_ledger.warn_unstored(better, replay_ledger.regen("duckdb-ledgers"))
     for line in worse:
         print(f"WORSE: {line}")
     if worse:

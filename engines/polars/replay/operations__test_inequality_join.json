@@ -2357,92 +2357,92 @@
     },
     "test_range_join_dtypes[s16-<->=]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s16-<->]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s16-<-None]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s16-<=->=]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s16-<=->]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s16-<=-None]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s17-<->=]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s17-<->]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s17-<-None]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s17-<=->=]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s17-<=->]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s17-<=-None]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s18-<->=]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s18-<->]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s18-<-None]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s18-<=->=]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s18-<=->]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s18-<=-None]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, lo, is not supported unless it is the time between two timestamps; select a number of one unit in ",
       "collects": 6
     },
     "test_range_join_dtypes[s19-<->=]": {

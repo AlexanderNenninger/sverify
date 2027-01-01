@@ -1200,7 +1200,7 @@ def summary_lines(ledger_set: dict[str, dict[str, Any]], readme: Path = README) 
     return lines
 
 
-def changes(fresh: dict[str, dict[str, Any]]) -> tuple[list[str], list[str]]:
+def changes(fresh: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
     """How a fresh replay differs from the stored ledgers (`replay_ledger.changes`),
     and an `unattributed` collect nobody triaged fails whatever it was."""
     return replay_ledger.changes(
@@ -1222,6 +1222,7 @@ SUITE = replay_ledger.Suite(
     kinds=OUTCOMES,
     replay=replay,
     judge=ledgers,
+    store=replay_ledger.regen("polars-ledgers"),
     changes=changes,
     stored=stored_ledgers,
     write_summary=write_summary,
