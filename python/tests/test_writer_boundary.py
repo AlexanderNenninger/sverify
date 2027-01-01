@@ -95,6 +95,7 @@ _ALLOWED = {
     "runtime.run": {("sverify/engine.py", "_run_plan")},
     "run_tables": {
         ("sverify/engine.py", "run_guard_free"),
+        ("sverify/engine.py", "runs_guard_free"),  # asks whether the hook is there, runs nothing
         ("sverify/partition.py", "run_sharded"),
         ("sverify/testing.py", "duckdb_rows"),
     },

@@ -235,7 +235,7 @@ def attach_secret(
     """A temporary, in-memory DuckDB secret `name` in `db` for the S3 prefix of
     the scan's files, from the scan's `storage` as it is now, or None where its
     files are local. The values are bound, never written into SQL text. The
-    secret lives as long as the view `attach_scan` makes, which drops it."""
+    secret exists as long as the view `attach_scan` makes, which drops it."""
     assert scan.storage is not None
     files = (*scan.files, *(e.file for e in scan.equality))
     schemes = {_store_scheme(f) for f in files} - {"", "file"}

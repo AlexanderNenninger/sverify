@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 179 entries ([README](README.md)). 44 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 181 entries ([README](README.md)). 46 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -31,6 +31,8 @@ Sverify's upstream ledger holds 179 entries ([README](README.md)). 44 are bugs t
 | [SG-12](bugs/SG-12.json) | SQLGlot | Spark: a unary plus is dropped, so `+ '1'` reads as the string `'1'` | sqlglot 30.35.0, sqlglot main cce8bd3bf7, sqlglot (pinned) 30.22.0 (2026-11-30) |
 | [SG-17](bugs/SG-17.json) | SQLGlot | Spark: `parse_json(s)` is written back as plain `s` | sqlglot 30.35.0, sqlglot main cce8bd3bf7, sqlglot (pinned) 30.22.0 (2026-11-30) |
 | [SG-19](bugs/SG-19.json) | SQLGlot | Spark, BigQuery: pipe syntax folds its steps into one SELECT, so `|> LIMIT 1 |> WHERE …` filters before the limit | sqlglot 30.41.0 (2026-12-23) |
+| [SG-21](bugs/SG-21.json) | SQLGlot | `NOT b IS NULL || 'x'` parses as `(NOT b IS NULL) || 'x'` | sqlglot 30.41.0, duckdb 2.0.1 (2026-12-31) |
+| [SG-22](bugs/SG-22.json) | SQLGlot | DuckDB, T-SQL: two strings on one line, `'a' 'b'`, are joined | sqlglot 30.41.0, duckdb 2.0.1 (2026-12-31) |
 | [IB-2](bugs/IB-2.json) | Ibis | DuckDB: `time.truncate()` compiles to `DATE_TRUNC` of a `TIME`, which fails to bind | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
 | [IB-3](bugs/IB-3.json) | Ibis | DuckDB: `argmin` and `argmax` of a group whose keys are all NULL return a value | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
 | [IB-4](bugs/IB-4.json) | Ibis | A negative `following` or `preceding` writes `-1 following`, which DuckDB refuses | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
@@ -144,14 +146,14 @@ What was reported upstream and where it stands, with how sverify handles each.
 | DuckDB | 6 | 6 | 10 | 2 | 2 | 0 | 3 | 29 |
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 9 | 25 |
 | Spark | 8 | 2 | 0 | 1 | 0 | 0 | 4 | 15 |
-| SQLGlot | 4 | 5 | 9 | 1 | 1 | 0 | 0 | 20 |
+| SQLGlot | 6 | 5 | 9 | 1 | 1 | 0 | 0 | 22 |
 | Ibis | 15 | 0 | 0 | 8 | 0 | 0 | 9 | 32 |
 | delta-rs | 3 | 0 | 2 | 2 | 0 | 0 | 1 | 8 |
 | pyiceberg | 0 | 1 | 2 | 0 | 0 | 0 | 1 | 4 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 16 | 0 | 20 |
-| total | 44 | 22 | 32 | 25 | 12 | 16 | 28 | 179 |
+| total | 46 | 22 | 32 | 25 | 12 | 16 | 28 | 181 |
 
 The classes:
 

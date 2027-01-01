@@ -31,7 +31,7 @@ the fixtures `sv_engine`, which runs a test once per installed engine, and
 raises. The other functions here (`duckdb_rows`, `duckdb_sql`, `canonical`,
 …) are internal, for sverify's own differential tests against DuckDB, and may
 change in any release: `duckdb_rows` runs a plan as SQL on DuckDB. The Lean
-oracle itself (`inline_tables`, `lean_rows`, `lean_values`) lives in
+oracle itself (`inline_tables`, `lean_rows`, `lean_values`) is in
 `sverify._lean_eval`.
 """
 
@@ -261,7 +261,7 @@ class _Target:
     def lenses_on(self, engine: str) -> observation.Lenses | None:
         """`lenses` for a run on `engine`: where the doubles are the plan's,
         with that engine's own bound on them (`routes.epsilon_on`). The report's
-        speaks for sverify's own engines (ruling 547)."""
+        is for sverify's own engines (ruling 547)."""
         if self.lenses is None or self.report is None or self.lenses.floats != "plan":
             return self.lenses
         eps = routes.epsilon_on(self.report, engine)
@@ -626,7 +626,7 @@ def assert_contract(
     (`sv.equivalent(...)` in `ensures`), they are compared under it, with
     doubles within the plan's bound where the observation's doubles are the
     plan's (`Report.lenses`), and in order where it observes a sequence.
-    The bound is the contract's own plan's: an error its inputs carry from
+    The bound is the contract's own plan's: an error its inputs have from
     earlier transforms is not in it. Where the report has none, as for a
     double `SUM` of any number of rows, doubles are compared exactly. An
     expected value the output's type does not hold is a difference, and an

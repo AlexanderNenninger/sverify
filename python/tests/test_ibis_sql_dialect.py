@@ -177,3 +177,10 @@ def test_the_ibis_functions_are_labelled_as_the_user_calls_them() -> None:
     expr = T.select(r=ibis.random())
     with pytest.raises(ProducerUnsupported, match=r"^ibis\.random\(\) is not supported"):
         to_substrait(expr)
+
+
+@pytest.mark.parametrize("name", ["duckdb", "pyspark"])
+def test_strings_side_by_side_are_refused(name: str) -> None:
+    """#6937: SQLGlot joins them in every dialect, DuckDB only across a line break."""
+    with pytest.raises(UnsupportedError, match="side by side"):
+        _view(_bound("t", _Backend(name)), "SELECT a FROM v WHERE 'ab' = 'a' 'b'")

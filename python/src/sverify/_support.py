@@ -136,7 +136,10 @@ def _runs(name: str, engine: str, field: Literal["functions", "window_functions"
         return True
     if name in p.refuses:
         return False
-    if name in getattr(_checker.engine_entry(p), field):
+    entry = _checker.engine_entry(p)
+    if any(name == n for n, _ in entry.refused):
+        return False
+    if name in getattr(entry, field):
         return True
     if field == "window_functions":
         return name not in WINDOW_EXTRAS
@@ -217,9 +220,13 @@ _REWRITE = "rewrite this step"
 
 def reason(name: str, engine: str) -> tuple[str, str] | None:
     """Why `engine` refuses the function `name` and what tracks it, as its
-    plugin says (`EnginePlugin.refuses`), or None."""
+    plugin says (`EnginePlugin.refuses`), or its manifest, which names nothing that tracks it
+    (`EngineEntry.refused`); else None."""
     p = _engines().get(engine.lower())
-    return None if p is None else p.refuses.get(name)
+    if p is None or name in p.refuses:
+        return None if p is None else p.refuses[name]
+    stated = dict(_checker.engine_entry(p).refused).get(name)
+    return None if stated is None else (stated, "")
 
 
 def supported(name: str, engine: str) -> bool:

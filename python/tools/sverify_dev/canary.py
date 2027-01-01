@@ -292,8 +292,8 @@ def drift(old: Any, new: Any) -> list[Json]:
 
 def ledger(engine: str, version: str, root: Path = REPO) -> list[Json]:
     """The bugs of the engine whose fix is named for this release (`fixed_in`): a patch release
-    exists to fix bugs, so a fixed `DD-n` is the likeliest drift, and the ledger wants the
-    release the fix landed in."""
+    exists to fix bugs, so a fixed `DD-n` is the likeliest drift, and the ledger needs the
+    release that first has the fix."""
     out = []
     for path in sorted((root / "docs" / "upstream" / "bugs").glob("*.json")):
         bug = json.loads(path.read_text())

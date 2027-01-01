@@ -311,6 +311,34 @@ def test_a_computed_timestamp_is_not_taken_to_lie_in_the_calendar():
     assert prov is not None and prov.unproved_links == []
 
 
+_NS = ibis.table({"k": "int64", "x": "timestamp(9)", "y": "timestamp(6)"}, name="t")
+
+
+@pytest.mark.parametrize("ensures", [[], [_.k > 0]])
+@pytest.mark.parametrize("x", [_NS.x, _NS.x.coalesce(_NS.x), ibis.ifelse(_NS.k > 1, _NS.x, _NS.x)])
+def test_a_transform_reads_anothers_nanosecond_column(x, ensures):
+    """#6925: no condition compares nanoseconds with the calendar's ends. The values
+    are ones that were read, which lie in it."""
+    first = sv.transform(ensures=ensures)(lambda t: t.filter(t.k > 0).select("k", x=x))
+    second = sv.transform(ensures=[_.k > 1])(lambda rows: rows.filter(rows.k > 1))
+    prov = provenance(second(first(_NS)))
+    assert prov is not None and prov.unproved_links == []
+
+
+@pytest.mark.parametrize(
+    "x", [_NS.y.cast("timestamp(9)"), _NS.x + ibis.interval(days=9)], ids=["cast", "add"]
+)
+def test_a_computed_nanosecond_timestamp_is_still_refused(x):
+    """The producer's plan is read though it guarantees nothing: an operation that makes
+    a new timestamp in nanoseconds could leave the calendar (#6925, #2318)."""
+    first = sv.transform()(lambda t: t.select("k", x=x))
+    second = sv.transform()(lambda rows: rows.filter(rows.k > 1))
+    with pytest.raises(
+        sv.errors.UnsupportedError, match="timestamp in nanoseconds is not supported"
+    ):
+        second(first(_NS))
+
+
 @pytest.mark.parametrize("ts", ["timestamp", "date", "string"])
 @pytest.mark.parametrize("mode", ["error", "warn", "check"])
 def test_a_missing_guarantee_is_named_beside_a_timestamp(mode, ts):

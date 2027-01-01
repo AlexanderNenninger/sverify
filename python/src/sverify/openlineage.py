@@ -29,7 +29,7 @@ Emitting is off unless a refresh gets `lineage=` (or the command line
   `sverify_contract` (`FACET_SCHEMA_URL`, format `FACET_FORMAT`): the contract, each
   postcondition's status, the route and class, quarantined rows, and the
   verified plan exported to Substrait, from which a downstream job proves
-  the contract again. The run carries the standard `test` facet as well, one
+  the contract again. The run has the standard `test` facet as well, one
   test per postcondition: proved passes, checked follows the run, and
   neither is skipped.
 * `read` reads events from a JSON lines file (the file transport's), a
@@ -231,7 +231,7 @@ def column_lineage(expr: Any, datasets: Mapping[str, tuple[str, str]]) -> dict[s
 
 def contract_facet(node: Node, *, plan: bool = True) -> dict[str, Any] | None:
     """The `sverify_contract` facet of a node with a contract, without a
-    refresh's fields; None for a node without one. With `plan`, it carries
+    refresh's fields; None for a node without one. With `plan`, it contains
     the verified plan exported to Substrait, so a downstream job can prove
     the contract again."""
     from sverify.conditions import MaxRows, Unique
@@ -424,10 +424,10 @@ class Lineage:
             `SVERIFY_ALLOW_CLEARTEXT=1` says the network is private. Default:
             `OPENLINEAGE_API_KEY`.
         timeout: Seconds an HTTP target may take per event. Default 5.
-        plan: Whether the `sverify_contract` facet carries the verified plan
+        plan: Whether the `sverify_contract` facet contains the verified plan
             exported to Substrait, which a downstream job needs to prove the
             contract again. Default True.
-        trace: Whether the FAIL event of a refresh that raised carries the
+        trace: Whether the FAIL event of a refresh that raised contains the
             Python stack trace, with the paths and source lines of your
             machine. Default False: the message names the exception's type,
             and gives its text only for sverify's own errors, since another
@@ -787,7 +787,7 @@ class Upstream:
     @property
     def verified(self) -> bool:
         """Whether sverify proved the `sverify_contract` facet's contract
-        again: the facet carries its plan exported to Substrait, and the
+        again: the facet contains its plan exported to Substrait, and the
         checker proves the plan's postconditions (`sv.Report.from_substrait`).
         The facet's `plan` digest names the plan as the sink's contract record
         has it, which the export does not reproduce, so `requires` proves each
@@ -1020,7 +1020,7 @@ class Query:
         job: The job that owns the datasets, as `namespace/name`: a dbt model,
             or an Airflow task.
         run: Its run id.
-        sql: The statement the `sql` facet carries.
+        sql: The statement the `sql` facet contains.
         select: The query in it: the statement itself, or the select a
             `create table as` or `create view as` wraps.
         dialect: The facet's `dialect`, else the scheme of its input
