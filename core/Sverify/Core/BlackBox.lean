@@ -157,13 +157,18 @@ inductive Raises where
 def ok (result : Ty) (laws : List Law) (set : Bool) (v : Value) : Bool :=
   result.has v && laws.all fun l => l.holds set v
 
-/-- A refusal: a call of the black box `name` that Lean does not evaluate. The compiled checker
-panics, so it refuses the answer (`runOn`, #70); the kernel sees only some value of the type.
-`@[never_extract]`, as Lean's own `panicCore`: the compiler must not hoist a call with a constant
-name into a value computed once per process, which panics once and is `default` after (#2154). -/
+/-- What the compiled checker runs for `unevaluated`: a panic, so it refuses the answer (`runOn`,
+#70). `@[never_extract]`, as Lean's own `panicCore`: the compiler must not hoist a call with a
+constant name into a value computed once per process, which panics once and is `default` after
+(#2154). -/
 @[never_extract]
-def unevaluated {α : Type} [Inhabited α] (name : String) : α :=
+def refuseUnevaluated {α : Type} [Inhabited α] (name : String) : α :=
   panic! s!"{name} is a black box Lean does not evaluate"
+
+/-- A refusal: a call of the black box `name` that Lean does not evaluate. A constant without a
+definition, so no proof knows its value: what is proved holds for every function the row may have. -/
+@[never_extract, implemented_by refuseUnevaluated]
+opaque unevaluated {α : Type} [Inhabited α] (name : String) : α
 
 /-- A scalar black box: its row, and its function, which the engine package
 supplies. A row without one is refused where its value is asked for (#6895). -/

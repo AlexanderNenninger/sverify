@@ -33,6 +33,16 @@ def clash : Boxes where
   scalars := [{ name := "negate", sql := "(7 + 0 * {0})", args := [.int], result := .int
                 laws := [.nonNull, .atLeast 0], sample := .int 7, eval := fun _ => .int 7 }]
 
+/-- A row without an evaluator. -/
+def bare : Scalar := { name := "bare", sql := "", args := [], result := .int, sample := .int 7 }
+
+-- No proof knows what it computes, or that it never raises. With an evaluator one does.
+example : ({ bare with eval := fun _ => .null } : Scalar).eval [] = .null := rfl
+example : True := by
+  fail_if_success have : bare.eval [] = .null := rfl
+  fail_if_success have : bare.raises? [] = false := rfl
+  trivial
+
 #guard acme.names == ["plus7", "sevens", "total"]
 #guard match Boxes.combine Parse.knowsName [Boxes.duckdb, acme] with
   | .ok B => B.names.length == Boxes.duckdb.names.length + 3
