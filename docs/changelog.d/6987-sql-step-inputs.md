@@ -1,3 +1,10 @@
-### A SQL step reads the tables it is given
+### Wrong rows from a `proved` SQL step read through Ibis
 
-`sv.sql(query, tables=…)` could read another table than the one given, where you read its result through Ibis, on your own connection or on `sv.connect()`. A transform with `WITH x AS (SELECT k FROM orders) SELECT k FROM x` over a filtered `orders` was `proved` with `k < 5` and returned the unfiltered rows of the database's own `orders`. Two inputs with each other's names, `tables={"u": s, "s": u}`, gave the rows of one of them for both. Each name now reads its own input ([#6987](https://github.com/AlexanderNenninger/sverify/issues/6987)). This also lets a query name a CTE after one of its inputs, and on SQLite a step may name an input after its table, which failed with "circular reference". The plan that sverify runs itself, in `Report.run` and in pipelines, was right.
+A transform that uses `sv.sql(query, tables=…)` could be `proved` and return wrong rows, on your own connection and on `sv.connect()`, since 0.2.0 ([#6987](https://github.com/AlexanderNenninger/sverify/issues/6987)). It happened where you read its result as an Ibis table, such as with `.to_pyarrow()` or `.execute()`:
+
+- The query has a CTE that reads an input, and the database has a table of that input's name. `WITH x AS (SELECT k FROM orders) SELECT k FROM x` over a filtered `orders` returned the rows of the unfiltered table.
+- An input has the name of another input's table, as in `tables={"u": s, "s": u}`. Both names read the same table.
+
+Each name now reads its own input. `Report.run`, `to_sql` and the nodes of a pipeline run the proved plan and returned the right rows. A source whose function reads such a result through Ibis took in the wrong ones.
+
+Some steps that failed now run: a CTE named after an input, an input whose name needs quotes or has a schema, and, on SQLite, an input named after its own table.

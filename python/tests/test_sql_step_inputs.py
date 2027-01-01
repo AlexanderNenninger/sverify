@@ -78,6 +78,21 @@ CASES = {
     ),
     "in another case": ("SELECT S.k FROM S", {"s": lambda con: con.table("u")}, [2, 20, None]),
     "quoted": ('SELECT "s".k FROM "s"', {"s": lambda con: con.table("u")}, [2, 20, None]),
+    "a name that needs quotes": (
+        'SELECT "my orders".k FROM "my orders"',
+        {"my orders": lambda con: con.table("u")},
+        [2, 20, None],
+    ),
+    "a name with a schema": (
+        "WITH x AS (SELECT k FROM main.orders) SELECT k FROM x",
+        {"main.orders": lambda con: con.table("u")},
+        [2, 20, None],
+    ),
+    "a CTE of its name in another case": (
+        "WITH Orders AS (SELECT k FROM orders WHERE k < 5) SELECT k FROM ORDERS",
+        {"orders": lambda con: con.table("orders")},
+        [3],
+    ),
     "empty": (
         "WITH x AS (SELECT k FROM s) SELECT k FROM x",
         {"s": lambda con: con.table("none")},
