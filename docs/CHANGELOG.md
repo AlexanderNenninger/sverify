@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.13.3 (2027-01-01)
+
+0.13.3 fixes wrong results of 0.13.2 and adds no feature. A `DeltaSink` on DuckDB could store `NULL` in a column, bring deleted rows back or store rows twice, if another tool had changed the table in one of two ways. Two Snowflake runs at once could read each other's rows, and a Snowflake condition such as `a = b IS NULL` was read one way without a warning. Upgrade if Spark, Databricks or another tool also writes to a sink's Delta table, or if you use sverify with Snowflake. [Upgrading](upgrading.md#from-0132-to-0133) says what to do about wrong rows that are already stored.
+
+The sinks of 0.13.0 to 0.13.2 resume without being computed again. The [release page](https://github.com/AlexanderNenninger/sverify/releases/tag/v0.13.3) lists the known issues.
+
+### Column-mapped Delta tables with deltalake 1.8.0
+
+A `DeltaSink` refuses to replace the rows of a table for which another tool has switched on column mapping, for example after a change of the query. The check was delta-rs's own until deltalake 1.8.0, which replaces them. A refresh on DuckDB then stored `NULL` in a renamed or added column of such a table ([#6906](https://github.com/AlexanderNenninger/sverify/issues/6906)). sverify now checks this itself, also for a quarantine table, and leaves the files of a mapped table to delta-rs on every engine.
+
+### Deletion vectors on Delta tables
+
+Another tool may delete rows of a `DeltaSink`'s table with a deletion vector, as Spark and Databricks do, while the job goes on. The next refresh on DuckDB then stored the other rows of that file twice and brought the deleted ones back ([#6909](https://github.com/AlexanderNenninger/sverify/issues/6909)). delta-rs now writes the changes of such a table, as it did on Polars and Spark.
+
+A `DeltaSource` whose table gets such rows back, for example by a `RESTORE`, no longer reports the batch as one of 0 rows.
+
+### Snowflake: a run's temporary tables are its own
+
+Two runs at once on one Snowflake connection could read each other's rows, under a report that says "proved": both loaded their inputs as temporary tables of the plan's names, in one session. A run without a connection of its own was affected too, since all of those share one ([#6832](https://github.com/AlexanderNenninger/sverify/issues/6832)). Each run now loads its inputs under names that no other run uses, and drops them when it ends.
+
+A run on a connection you pass also no longer replaces your own temporary table of the same name.
+
+### Snowflake SQL: IS beside a comparison
+
+With `dialect="snowflake"`, a condition such as `a = b IS NULL`, without parentheses, is now refused ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)). It was read as `a = (b IS NULL)`. Standard SQL reads `(a = b) IS NULL`, and Snowflake's documentation doesn't say which it is, so a proof over such a condition could be wrong. The same goes for `IS NOT NULL`, `IS TRUE` and `IS DISTINCT FROM`. A dbt test on Snowflake or Spark whose argument or `where` has comparisons beside each other without parentheses, such as `a = b not in (true, false)` or `a = b = c`, now stays with dbt. On Snowflake, so does one with `a = b is null`. Write the parentheses that you mean.
+
 ## 0.13.2 (2026-12-30)
 
 0.13.2 fixes wrong results of 0.13.1 and adds no feature. Under `semantics="duckdb"`, and for a sum in a list or a group key under every semantics, a stated tolerance on doubles was reported as proved without a check. A stored table could lose a final time bucket, keep a deleted row or hold a count of 0. Upgrade if you state `floats="exact"` or a tolerance for doubles, change `arrives_within` on a node with a quarantine, have a struct or map column named `s` on DuckDB, or count tables on Polars that have only struct, map or binary columns. [Upgrading](upgrading.md#from-0131-to-0132) says what to expect.
