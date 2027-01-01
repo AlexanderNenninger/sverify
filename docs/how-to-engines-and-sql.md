@@ -45,11 +45,13 @@ run(con, c.internal_plan, "polars")            # a node's plan; a report runs by
 ```
 
 `Node.to_sql` and `Report.to_sql` write the plan a proof checked as DuckDB,
-Snowflake or Spark SQL, with its run-time checks. They refuse a plan that
-is not proved, as `refresh` and `run` refuse it. Where `run` checks a
-threshold on a sum of doubles on the data
-([Float error bounds](float-bounds.md)), the SQL starts with a comment that names
-the condition, since nothing checks the data you run it on.
+Snowflake or Spark SQL. They refuse a plan that is not proved, as `refresh` and
+`run` refuse it. Before a query, `run` checks on the data each threshold on a sum
+of doubles ([Float error bounds](float-bounds.md)) and each assumption in
+`report.assumed`. Nothing checks the data you run the SQL on, so it starts with a
+comment that names each of these conditions, and for an assumption its tables. The
+query itself also stops where it computes a value that breaks an assumption, but an
+engine may skip a value that the result doesn't need.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.
@@ -72,6 +74,8 @@ and `translated` from the default `semantics="portable"`.
 `run(con, node.internal_plan, session)` runs it on one you pass (the `spark` extra). The
 generated SQL assumes the following about the warehouse:
 
+* DuckDB: text columns have no collation such as `NOCASE`, and the settings of
+  [DuckDB's page](engine-duckdb.md#settings) have their defaults.
 * Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no
   collation, and tables and columns have quoted lower-case names. Snowflake
   has no interval type, so interval-valued expressions are refused there.
@@ -292,7 +296,7 @@ is also what `sv.equivalent()` means without arguments, whether it stands in
 refuses to run these on an engine that leaves the member open:
 
 - a result that is one of its input doubles, from `MIN`, `MAX`,
-  `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
+  `MODE`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
 - a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's
   order of additions
   ([#3683](https://github.com/AlexanderNenninger/sverify/issues/3683));
@@ -333,7 +337,7 @@ The `CASE` goes into an outer query, as here. In the same `SELECT` as the
 `MIN` or the addition it doesn't fix the member, and neither does it for a
 `GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum
 or a difference; a product stays open on Polars. Beside a `LIMIT` it
-still fixes a sum or a difference, but not a `MIN`, a `MAX` or a
+still fixes a sum or a difference, but not a `MIN`, a `MAX`, a `MODE` or a
 `QUANTILE_DISC`, wherever the `CASE` stands: there only `zeros="canon"` helps.
 
 The `CASE` needs both its tests: without the NaN test the NaN stays open, and the

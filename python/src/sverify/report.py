@@ -46,7 +46,7 @@ from sverify import (
     _store,
 )
 from sverify import observation as _observation
-from sverify._checker import decode_double, need_profile, run_checker
+from sverify._checker import decode_double, has_profile, need_profile, run_checker
 from sverify._dialect import DialectDifference
 from sverify._enums import listed, refuse_unread
 from sverify._lean_tables import issue_name
@@ -67,6 +67,7 @@ from sverify.engine import (
     raw_rows,
     read_raw,
     read_tables,
+    refuse_hidden_tables,
     run_guard_free,
     run_plan,
     runs_guard_free,
@@ -452,10 +453,9 @@ class InferredWarning(SverifyWarning):
         self.report = report
 
 
-#: How a report explains a `SUM` it assumes fits (`Report.assumed`).
-SUM_ASSUMED = (
-    "fits {} in every group (checked at run time: the job raises if it does not; "
-    'on_inferred="off" makes it an error)'
+#: What a run does about a `SUM` that the report assumes fits (`Report.assumed`).
+SUM_CHECKED = (
+    ' (checked at run time: the job raises if it does not; on_inferred="off" makes it an error)'
 )
 
 
@@ -468,9 +468,10 @@ WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
 
-#: How a report explains an operation it assumes stays finite (#575).
+#: What a report assumes of an operation (#575), and how it explains what a run does about it.
+STAYS_FINITE = "stays finite on finite inputs"
 FINITE_ASSUMED = (
-    "stays finite on finite inputs (checked at run time: the plan raises and "
+    f"{STAYS_FINITE} (checked at run time: the plan raises and "
     'commits nothing if it overflows to ±inf; on_inferred="off" makes it an error)'
 )
 
@@ -578,12 +579,13 @@ def _margin_label(check: Mapping[str, Any]) -> str:
     return " ".join(check["label"].split())
 
 
-def _assumption(issue: Issue) -> str:
-    """How a report names an assumed issue."""
+def _assumption(issue: Issue, run: bool = True) -> str:
+    """How a report names an assumed issue, with what a run does about it; without `run`, the
+    condition alone."""
     if _sum(issue):
         of = issue.shown if issue.shown and not issue.column else f"SUM of {issue.what}"
-        return f"{of} {_sum_assumed(issue)}"
-    return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
+        return f"{of} {_sum_fits(issue)}{SUM_CHECKED if run else ''}"
+    return f"{issue.shown or issue.expr} {_finite_assumed(issue) if run else STAYS_FINITE}"
 
 
 def _cause(issue: Issue) -> str:
@@ -625,16 +627,16 @@ def _operator(expr: str) -> str | None:
     return m and m[1]
 
 
-def _sum_assumed(issue: Issue) -> str:
-    """`SUM_ASSUMED` for `issue`: 64 bits for an integer `SUM`, the result's
+def _sum_fits(issue: Issue) -> str:
+    """What the report assumes of the `SUM` of `issue`: 64 bits for an integer `SUM`, the result's
     `DECIMAL(min(38, p + 10), s)` for a decimal one (`Measure.sumOk`, #316)."""
     if m := _DECIMAL_ARG.match(issue.expr):
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
-        return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+        return f"fits DECIMAL({sp}, {ss}) in every group"
     if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
-        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
-    return SUM_ASSUMED.format("64 bits")
+        return f"fits {WINDOW_DECIMAL_SUM} in every group"
+    return "fits 64 bits in every group"
 
 
 #: The fields of an `Issue` that a proof confirms (`Confirmation`): the advice, which no
@@ -959,8 +961,8 @@ class Report:
     """True when every result the portable semantics allows is one up to row order
     and up to the member of each class of doubles (`-0.0` and `0.0`; every
     NaN; D31, D48): `check_class_determined_sound`. A `DISTINCT` or a group
-    key over doubles, `MIN`, `MAX` and `QUANTILE_DISC` only pick a member of
-    a class, which leaves the result determined (up to the class: two runs
+    key over doubles, `MIN`, `MAX`, `MODE` and `QUANTILE_DISC` only pick a
+    member of a class, which leaves the result determined (up to the class: two runs
     may give `-0.0` for `0.0`, or another NaN). False when rows may tie in
     the ORDER BY of a window or of an ordered aggregate (`first`, `last`,
     `group_concat`; without an `order_by` every row ties), when a `LIMIT`
@@ -1521,10 +1523,13 @@ class Report:
             One SQL query, reading the plan's tables by the names it was
             verified with. It keeps the checks written into the query, such
             as integers at their declared width. It leaves to you the
-            preconditions, for which it writes no comment, and the margin
-            checks, each with a comment at its start: a `HAVING` on a `SUM`
-            or `AVG` of doubles keeps the proved rows only where no group
-            lies within its bound of the threshold (`docs/float-bounds.md`).
+            preconditions, for which it writes no comment, and two kinds of
+            check, each with a comment at its start. One is the margin check:
+            a `HAVING` on a `SUM` or `AVG` of doubles keeps the proved rows only
+            where no group lies within its bound of the threshold
+            (`docs/float-bounds.md`). The other is the check of each assumption
+            in `assumed`: the query raises where the engine computes a value that
+            breaks one, and an engine may skip a value that the result doesn't need.
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -1565,7 +1570,9 @@ class Report:
         plan = self._plan_to_run(kind, checked=optimize, engine="to_sql", runs_on=d.name)
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
-        sql = self._write(plan, d, finite, stated=True, checks=self._margin_checks)
+        sql = self._write(
+            plan, d, finite, stated=True, checks=self._margin_checks, assumed=self._assumptions()
+        )
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1574,8 +1581,21 @@ class Report:
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
+    def _assumptions(self, called: Callable[[str], str] = str) -> list[str]:
+        """What the report assumes, in words, each with the tables its check reads; `called`:
+        what such a table is called outside the report."""
+        reads = read_tables(self._assumed_check[0]) if self._assumed_check else []
+        over = f" (over {', '.join(map(called, reads))})" if reads else ""
+        return [f"{_assumption(i, run=False)}{over}" for i in self.assumed]
+
     def _written(
-        self, plan: str, dialect: Any, *, stated: bool, checks: Sequence[Mapping[str, Any]]
+        self,
+        plan: str,
+        dialect: Any,
+        *,
+        stated: bool,
+        checks: Sequence[Mapping[str, Any]],
+        assumed: Sequence[str],
     ) -> str:
         """`plan`, this report's plan or one that runs it (a node's), as SQL
         in `dialect` by the report's route: the engine's own doubles where
@@ -1583,9 +1603,9 @@ class Report:
         tiebreak where the report is tie-free, and the context bound where
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
-        its sorts; `checks`: the margin checks of `plan`."""
+        its sorts; `checks` and `assumed`: the margin checks of `plan` and what it assumes."""
         d, finite, _ = self._sql_route(dialect)
-        return self._write(plan, d, finite, stated=stated, checks=checks)
+        return self._write(plan, d, finite, stated=stated, checks=checks, assumed=assumed)
 
     def _write(
         self,
@@ -1595,6 +1615,7 @@ class Report:
         *,
         stated: bool,
         checks: Sequence[Mapping[str, Any]],
+        assumed: Sequence[str],
     ) -> str:
         """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
@@ -1616,6 +1637,13 @@ class Report:
             notes.append(
                 f"-- the proof holds where {_margin_label(c)}; this query doesn't check it "
                 f"(report.run and node.refresh do, on {on})"
+            )
+        # The query's own check stops only where the engine computes the value (#6944).
+        # Each on one line, whatever a column or table is called.
+        for what in dict.fromkeys(" ".join(a.split()) for a in assumed):
+            notes.append(
+                f"-- the proof holds where {what}; this query may return rows where it doesn't "
+                "(report.run and node.refresh check it first)"
             )
         return "\n".join([*notes, sql])
 
@@ -2066,6 +2094,8 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif (changed := routes.outdated(self, d.name)) is not None:
+                reason = changed
             elif self.internal_plan:
                 # The writer's own refusals, which a route checks where there is
                 # one (`routes.choose`, #4277).
@@ -2618,7 +2648,7 @@ class Report:
         run_engine = routes.engine_name(target)
         need_profile(run_engine)
         chosen = None
-        if unverified and not routes.verified(self):
+        if unverified and (not routes.verified(self) or routes.no_route(self, run_engine)):
             routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
@@ -3775,7 +3805,7 @@ class Report:
             f"`{label(c)}` on {t}" for t, cs in self._inferred.items() for c in cs if not self.needs
         ]
         inferred += [
-            f"SUM of `{i.what}` {_sum_assumed(i)}"
+            f"SUM of `{i.what}` {_sum_fits(i)}{SUM_CHECKED}"
             if _sum(i)
             else f"`{i.shown or i.expr}` {_finite_assumed(i)}"
             for i in self._assumed()
@@ -4250,7 +4280,7 @@ def _profile_requests() -> frozenset[str]:
     from sverify import _plugins
 
     return frozenset(
-        e for e, p in _plugins.plugins().items() if p.profile is not None and e not in _LIFTED
+        e for e, p in _plugins.plugins().items() if has_profile(e, p) and e not in _LIFTED
     )
 
 
@@ -4346,6 +4376,7 @@ def _raw_source(table: ir.Table) -> tuple[Any, str]:
     The hook is Ibis's own, which every run of its goes through. If a later Ibis drops it,
     `table.limit(0).to_pyarrow()` registers the same, at the cost of planning the query."""
     backend: Any = ibis.get_backend(table)
+    refuse_hidden_tables(table)
     backend._run_pre_execute_hooks(table)
     return backend, str(ibis.to_sql(table, dialect=backend.name))
 
@@ -4385,7 +4416,9 @@ def violations(
         # `raw_sql` returns the connection itself, which stays open.
         return read_raw(backend, query, lambda cur: int(cur.fetchall()[0][0]))
     holds = exact_decimals(resolve(cond, table))
-    count: Any = table.filter(~holds.fill_null(ibis.literal(False))).count()
+    broken = table.filter(~holds.fill_null(ibis.literal(False)))
+    refuse_hidden_tables(broken)
+    count: Any = broken.count()
     return _count(count)
 
 
@@ -4421,9 +4454,12 @@ def _table_counts(
         if engine is not None:
             raise ValueError("checking a condition on an engine needs a table of sverify.connect()")
         backend = ibis.get_backend(table)
+        counts = [c._count_query(table, backend.table) for c in conds]
+        for count in counts:
+            refuse_hidden_tables(count)
         return [
-            c._settle(c._count_query(table, backend.table).to_pyarrow().column(0)[0].as_py())
-            for c in conds
+            c._settle(q.to_pyarrow().column(0)[0].as_py())
+            for c, q in zip(conds, counts, strict=True)
         ]
     on = con.engine if engine is None else engine
     queries = [c._count_query(table, con.table) for c in conds]
@@ -4847,7 +4883,9 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             dup = keys.filter(keys[n] > 1).select(cols)
             # NULLs are one key, so the rows match their keys NULL-safely (#4475).
             same = [table[c].identical_to(dup[c]) for c in cols]
-            return table.semi_join(dup, same).limit(limit).to_pyarrow()
+            rows = table.semi_join(dup, same).limit(limit)
+            refuse_hidden_tables(rows)
+            return rows.to_pyarrow()
         if isinstance(cond, TableCondition):
             return None
         if isinstance(cond, str):

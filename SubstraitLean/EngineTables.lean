@@ -227,6 +227,13 @@ def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 -- None states a range of versions: Python derives each one's from its probed versions (D70).
 #guard builtinEngines.all (·.versionRange.isNone)
 
+-- `FIRST` and `LAST` may give another member of the picked value's class where an engine's table
+-- opens it: DuckDB's canonical lists and structs, and Polars's table, which allows more than the
+-- probes found (`Measure.AllowedP`, ruling 655). No table opens it for another function.
+#guard builtinEngines.map (fun e => [.pick false, .pick true, .mode, .min].map
+  (AggFn.tieOpenB e.table)) ==
+  [[true, true, false, false], [true, true, false, false], [false, false, false, false]]
+
 -- A function that only a window's aggregate calls counts among those an engine lacks (#5597).
 #guard
   let r : Rel := .window (.read "t") [] [] [.agg { fn := .min, arg := .un .md5 (.field 0) } [] .all]

@@ -37,9 +37,11 @@ import sys
 from collections.abc import Mapping
 from typing import Any, overload
 
+import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import sqlglot as sg
 
+from sverify._meta import fresh
 from sverify._plugins import SQL_DIALECT
 from sverify.contracts import ContractedTransform, _sql_over, _sql_semantics
 from sverify.engine import checker_failed, plan_json_over, run_checker
@@ -291,16 +293,80 @@ def _check(expr: ir.Table, semantics: str) -> None:
         raise checker_failed("--check", err or out)
 
 
+def _input_read(table: tuple[str, ...], given: Mapping[tuple[str, ...], str]) -> str | None:
+    """What the input that a query reads as `table` is called in `given`, both by catalog,
+    schema and name; None for a table that is no input. The lift has read the query, so a part
+    that one side leaves out is the default, as in `main.orders` for the input `orders`."""
+    if table in given:
+        return given[table]
+    found = [
+        new
+        for key, new in given.items()
+        if all(a == b or not (a and b) for a, b in zip(key, table, strict=True))
+    ]
+    if len(found) > 1:
+        from sverify.sql import Unsupported
+
+        raise Unsupported(
+            f"{'.'.join(filter(None, table))} may be either of two inputs in the SQL that Ibis "
+            "runs: write its schema in the query as in the input's name"
+        )
+    return found[0] if found else None
+
+
 def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semantics):  # noqa: ANN001, ANN202, ARG001
-    # The query with each input as a CTE of its name: Ibis's SQL for the
-    # expression, which contracts use to tell expressions apart.
-    out: Any = sg.parse_one(query, read=dialect or SQL_DIALECT)
-    for name, rel in zip(names, inputs, strict=True):
+    """The query with each input as a CTE: what Ibis runs on a backend of the caller's.
+
+    Each CTE, an input's and the query's own, gets a name that nothing else has, and is read as
+    `sverify_cte AS orders`. Under an input's own name, a CTE of the query or of another input
+    read the database's table of that name instead (#6987), and SQLite lets a CTE read the later
+    ones too, so a name that a nested `WITH` used again was read there (#7006)."""
+    from sverify.sql_lift.parse import names_read
+    from sverify.sql_lift.surface import _normalized_in, keyed_table
+
+    read = dialect or SQL_DIALECT
+    out: Any = sg.parse_one(query, read=read)
+
+    def folded(name: str) -> str:
+        return _normalized_in(name, read)
+
+    selects = []
+    for rel in inputs:
         if isinstance(rel, sg.exp.Subquery):
-            rel = rel.this
+            rel = rel.this  # noqa: PLW2901
         elif isinstance(rel, sg.exp.Table):
-            rel = sg.select("*").from_(rel)
-        out = out.with_(name, as_=rel)
+            rel = sg.select("*").from_(rel)  # noqa: PLW2901
+        selects.append(rel)
+    taken = {i.name.lower() for e in (out, *selects) for i in e.find_all(sg.exp.Identifier)}
+    # Ibis moves a relation that is read twice into a CTE beside these, out of `selects`. SQLite
+    # lets it read them, so the names of its tables count too.
+    taken |= {t.name.lower() for t in op.find(ops.PhysicalTable)}
+
+    def unique() -> str:
+        taken.add(name := fresh("sverify_cte", taken))
+        return name
+
+    def path(table: sg.exp.Table) -> tuple[str, ...]:
+        return tuple(p and folded(p) for p in (table.catalog, table.db, table.name))
+
+    given = {path(keyed_table(name, read)): unique() for name in names}
+    own = {id(cte): unique() for cte in out.find_all(sg.exp.CTE)}
+    for table, cte in list(names_read(out, folded)):
+        new = own[id(cte)] if cte is not None else _input_read(path(table), given)
+        if new is None:
+            continue
+        if not table.alias:
+            table.set("alias", sg.exp.TableAlias(this=table.this.copy()))
+        table.set("this", sg.to_identifier(new))
+        table.set("db", None)
+        table.set("catalog", None)
+    for cte in list(out.find_all(sg.exp.CTE)):
+        cte.args["alias"].set("this", sg.to_identifier(own[id(cte)]))
+    if out.ctes:
+        # Below the inputs' CTEs, which its own read.
+        out = sg.select("*").from_(out.subquery("sverify_query"))
+    for new, rel in zip(given.values(), selects, strict=True):
+        out = out.with_(new, as_=rel)
     return out.subquery(copy=False)
 
 

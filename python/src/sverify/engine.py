@@ -17,8 +17,17 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import re
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -259,6 +268,23 @@ class Connection:
         if tables is None:
             return _Refusal(self.engine)()  # raises
         backend = tables.backend
+        if not hasattr(backend, "_sverify_connection"):
+            # The connection's own instance: what reads a table through Ibis compiles it here.
+            compile_ = backend.compile
+
+            def compile(expr: Any, *args: Any, **kwargs: Any) -> Any:
+                refuse_hidden_tables(expr)
+                return compile_(expr, *args, **kwargs)
+
+            backend.compile = compile
+            # `create_table` and `cache` write their SQL without `compile`, after these hooks.
+            hooks = backend._run_pre_execute_hooks
+
+            def run_hooks(expr: Any) -> None:
+                refuse_hidden_tables(expr)
+                hooks(expr)
+
+            backend._run_pre_execute_hooks = run_hooks
         backend._sverify_connection = self
         return backend
 
@@ -396,6 +422,53 @@ def connect(engine: Engine | None = None) -> Connection:
         ValueError: `engine` is unknown.
     """
     return Connection(engine)
+
+
+_NUMBERED = re.compile(r"t\d+", re.IGNORECASE)
+
+
+def refuse_hidden_tables(expr: Any, later: bool = False) -> None:
+    """Refuse `expr` where Ibis's SQL for it reads a CTE in place of a table (IB-35, #7005).
+
+    Ibis names the CTE of a relation that is read twice `t0`, `t1` and so on, and that of
+    `alias(name)` as the user does, and doesn't look whether the query reads a table of that
+    name. With `later`, any table named `t<number>` beside such a CTE counts: a step added to
+    `expr` gives the CTEs other numbers."""
+    from sverify._unsupported import UnsupportedError
+
+    op = expr.op()
+    tables = {t.name.lower(): t.name for t in op.find(ops.PhysicalTable) if not _schema_of(t)}
+    texts = op.find((ops.SQLQueryResult, ops.SQLStringView))
+    for text in texts:
+        own = getattr(text.parent, "name", None) if isinstance(text, ops.SQLStringView) else None
+        named = sg.parse_one(text.query, read=ibis.get_backend(expr).dialect).find_all(sge.Table)
+        tables.update((t.name.lower(), t.name) for t in named if not t.db and t.name != own)
+    if not (any(map(_NUMBERED.fullmatch, tables)) or (tables and op.find(ops.AliasedRelation))):
+        return  # no compilation, for nearly every query
+    backend = ibis.get_backend(expr)
+    compiler = getattr(backend, "compiler", None)
+    if not hasattr(compiler, "to_sqlglot"):
+        return  # a backend without SQL, such as Polars's
+    ctes = {c.alias.lower() for c in compiler.to_sqlglot(expr).ctes}
+    numbered = later and any(map(_NUMBERED.fullmatch, ctes))
+    for key, name in tables.items():
+        if key in ctes or (numbered and _NUMBERED.fullmatch(key)):
+            own = hasattr(backend, "_sverify_connection")
+            raise UnsupportedError(
+                f"the table {name!r} has the name of a CTE that Ibis writes into the SQL of this "
+                "query, or may write once a step is added, and would be read as that CTE: "
+                + (
+                    "put it under another name, or run the plan with Report.run"
+                    if own
+                    else f"read it with its schema, as con.table({name!r}, database=...), "
+                    "or rename it"
+                )
+            )
+
+
+def _schema_of(table: Any) -> str | None:
+    """The schema a table is read from, where its name says one: no CTE hides that table."""
+    return getattr(getattr(table, "namespace", None), "database", None)
 
 
 def connection_of(table: ir.Table) -> Connection | None:
@@ -1309,13 +1382,20 @@ def _check_calendar(table: pa.Table) -> None:
         raise _calendar_error(name, what, count, example)
 
 
+def _digits_error(column: str, count: int, example: object) -> Exception:
+    from sverify.plan_json import Unsupported
+
+    return Unsupported(
+        f"{column} holds integers of more than 38 digits ({count}, e.g. {example}); sverify "
+        "reads a HUGEINT as DECIMAL(38, 0). Filter them, or read the column as text or DOUBLE."
+    )
+
+
 def _check_digits(table: pa.Table) -> None:
     """Refuse a `DECIMAL(38, 0)` column with a value of more than 38 digits, as
     `_check_calendar` does a date: the checker takes a column read to have its type's
     digits. DuckDB's `HUGEINT` comes as this Arrow type and holds more (#6872); nothing in
     the Arrow schema tells the two apart, so a real decimal is looked at too."""
-    from sverify.plan_json import Unsupported
-
     for name, column in _leaves(table):
         if column.type != _WHOLE:
             continue
@@ -1328,11 +1408,388 @@ def _check_digits(table: pa.Table) -> None:
             [pc.call_function("less", [column, lo]), pc.call_function("greater", [column, hi])],
         )
         count = pc.call_function("sum", [bad]).as_py()
-        raise Unsupported(
-            f"{name} holds integers of more than 38 digits ({count}, e.g. "
-            f"{column.filter(bad)[0].as_py()}); sverify reads a HUGEINT as DECIMAL(38, 0). "
-            "Filter them, or read the column as text or DOUBLE."
+        raise _digits_error(name, count, column.filter(bad)[0].as_py())
+
+
+def check_values_there(
+    table: ir.Table, columns: Collection[str], computed: Mapping[str, dt.DataType] | None = None
+) -> None:
+    """`check_values` for the `columns` of a table on an Ibis backend of the
+    caller's, counted there: one query for the table, and one for each list
+    in it, whose elements are read as rows of their own. A map is a leaf, and a
+    time-zoned timestamp gets no range (`typeEnv`).
+
+    With `computed`, each column's type in the proof, the `table` is a query, and Ibis's type
+    needn't be the engine's. So each value has to be one of the proof's type: DuckDB computes
+    the `SUM` of a `BIGINT` as a `HUGEINT`, an average of decimals as a double, and a date plus
+    an interval as a timestamp.
+
+    SQLite takes any value into a column of any type, so there a table's own columns are held
+    to their types too. It has no decimals: a stored one is a double with the type's digits.
+
+    Raises:
+        UnsupportedError: A value lies outside, or the backend has no form
+            for the check.
+    """
+    backend = ibis.get_backend(table)
+    text = backend.name == "sqlite"
+    schema = None if computed is None else _own_schema(backend, table)
+    stored = text and computed is None
+    told = _decimals_name(backend) if stored or (computed is not None and schema is None) else None
+    typed = told is not None
+    # Whether the engine's name for a type tells a whole number from one with a scale.
+    named = typed and not re.fullmatch(r"(big)?(decimal|num\w+)", told or "", re.IGNORECASE)
+
+    def kinds(t: dt.DataType) -> str:
+        return "^(integer|real)$" if stored and t.is_decimal() else _kinds(t, text)
+
+    own = {} if schema is None else dict(schema.items())
+    # Each value with its type in the proof, and the engine's own where its schema tells that.
+    todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType, dt.DataType | None]]]] = [
+        (
+            table,
+            [(c, table[c], (computed or {}).get(c, table[c].type()), own.get(c)) for c in columns],
         )
+    ]
+    while todo:
+        rows, values = todo.pop(0)
+        asked: list[tuple[str, str | None, Any]] = []
+        measures: dict[str, Any] = {}
+        while values:
+            name, x, t, theirs = values.pop(0)
+            if theirs is not None and not _same_kind(t, theirs, text):
+                raise _kind_error(name, t, str(theirs), backend.name)
+            if t.is_struct():
+                values += [
+                    (f"{name}.{f}", x[f], t[f], theirs and theirs[f])  # type: ignore[attr-defined]
+                    for f in t.names  # type: ignore[attr-defined]
+                ]
+                continue
+            if t.is_array():
+                if computed is not None or _ranged_type(t):
+                    items = rows.select(x=x.unnest())
+                    of = t.value_type  # type: ignore[attr-defined]
+                    theirs = theirs and theirs.value_type  # type: ignore[attr-defined]
+                    todo.append((items, [(f"{name}[]", items.x, of, theirs)]))
+                continue
+            what = _ranged_type(t, computed is not None or stored)
+            if stored and t.is_boolean():
+                what = "numbers"  # SQLite's are integers, and it keeps a 7 too
+            if computed is not None and not typed and theirs is None:
+                raise UnsupportedError(
+                    f"{name} is computed and has the type {t} in the proof, and {backend.name} "
+                    f"can't state which type it computes. {_ELSEWHERE}"
+                )
+            if what is None and not (typed and kinds(t)):
+                continue
+            i = len(asked)
+            if typed and kinds(t):
+                kind = x.typeof()
+                measures[f"k{i}"] = kind.min(where=x.notnull())
+                measures[f"l{i}"] = kind.max(where=x.notnull())
+            if what is not None:
+                if stored and t.is_boolean():
+                    shown = x.cast("int64")
+                    bad = (shown != 0) & (shown != 1)
+                elif what == "numbers" and stored and t.is_decimal():
+                    bad, shown = _outside_digits(x, t)
+                elif what == "numbers":
+                    bad, shown = _outside_type(x, t, named=named)
+                else:
+                    bad, shown = _outside_there(x, what, text=text)
+                measures[f"n{i}"] = rows.count(where=bad)
+                measures[f"x{i}"] = shown.min(where=bad)
+            asked.append((name, what, t))
+        if not asked:
+            continue
+        try:
+            found = rows.aggregate(**measures).to_pyarrow()
+        except Exception as e:  # each backend raises its own driver's errors
+            raise UnsupportedError(
+                f"sverify could not check on {backend.name} that "
+                f"{', '.join(f'{name} ({kind})' for name, _, kind in asked)} "
+                "lies in the range its proof takes from the type: "
+                "dates and timestamps in 0001–9999, whole numbers of at most 38 digits"
+                f"{', a computed number within its type' if computed is not None else ''} "
+                f"({e}). Leave the column out, or read the table into sverify.connect()"
+            ) from e
+        for i, (name, what, kind) in enumerate(asked):
+            for k in (f"k{i}", f"l{i}"):
+                called = found[k][0].as_py() if k in measures else None
+                if called and not re.search(kinds(kind), called, re.IGNORECASE):
+                    if stored:
+                        raise _stored_error(name, kind, f"values that SQLite keeps as {called}")
+                    raise _kind_error(name, kind, called, backend.name)
+            if what is not None and (count := found[f"n{i}"][0].as_py()):
+                example = found[f"x{i}"][0].as_py()
+                if what == "numbers" and stored:
+                    raise _stored_error(name, kind, f"{count} values outside it, e.g. {example}")
+                if what == "numbers":
+                    raise UnsupportedError(
+                        f"{name} is computed and has the type {kind} in the proof, and "
+                        f"{count} of its values are none of that type, e.g. {example}: "
+                        f"{backend.name} computes in a wider one. If {name} is a "
+                        "SUM, it probably passes its type: bound the values it adds up, or cast "
+                        "them to a double"
+                    )
+                if what == "integers":
+                    raise _digits_error(name, count, example)
+                raise _calendar_error(name, what, count, example)
+
+
+#: Texts of which none meets a comparison of `_same_text` or `_between` where texts are compared
+#: by their code points, as in the proof. Each meets one under a collation that ignores case,
+#: accents, spaces at the end or the form of Unicode, or that sorts as a language does.
+_WORDS = ("A", "ä", "a ", "e\u0301", "b")
+
+
+def _same_text(x: Any) -> Any:
+    return (x == "a") | (x == "\u00e9")
+
+
+def _between(x: Any) -> Any:
+    return (x > "a") & (x < "B")
+
+
+def _texts(name: str, x: Any) -> Iterator[tuple[str, Any]]:
+    """Each text in the column `x`, called `name`, also in a list, a struct or a map, where it
+    keeps its collation."""
+    kind = x.type()
+    if kind.is_string():
+        yield name, x
+    elif kind.is_array():
+        yield from _texts(name, x[0])
+    elif kind.is_map():
+        yield from _texts(name, x.keys()[0])
+        yield from _texts(name, x.values()[0])
+    elif kind.is_struct():
+        for field in kind.names:
+            yield from _texts(f"{name}.{field}", x[field])
+
+
+def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
+    """Refuse a column among `columns` with a text that the Ibis backend of `table` compares by
+    a collation and not by its code points, as DuckDB does a `COLLATE NOCASE` one, or any text
+    after `SET default_collation` (#6984). No catalogue shows that of a view or a query, so the
+    backend compares `_WORDS`, each as a value of the column. One that a program registers on
+    SQLite can pass, if it treats those as their code points do. It reads no row
+    (duckdb-column-collation, spark-column-collation).
+
+    Raises:
+        UnsupportedError: A column has such a collation, or the backend can't run the query.
+    """
+    backend = ibis.get_backend(table)
+    texts = [t for c in columns for t in _texts(c, table[c])]
+    # A text of no column has the session's collation.
+    names = {"c": "", **{f"c{i}": c for i, (c, _) in enumerate(texts)}}
+    never: Any = ibis.literal(False)
+    rows = table.filter(never).select(
+        c=ibis.literal(""), **{f"c{i}": x for i, (_, x) in enumerate(texts)}
+    )
+    for word in _WORDS:
+        one = ibis.literal(word).name("c").as_table()
+        rows = rows.union(one.select(**{n: ibis.literal(word, rows[n].type()) for n in names}))
+    tests = {"same": _same_text, "between": _between}
+    asked = rows.aggregate(
+        **{f"{k}_{n}": f(rows[n]).any() for k, f in tests.items() for n in names}
+    )
+    try:
+        [found] = asked.to_pyarrow().to_pylist()
+    except Exception as e:  # each backend raises its own driver's errors
+        asked_of = ", ".join(dict.fromkeys(c for c, _ in texts)) or "text"
+        raise UnsupportedError(
+            f"sverify could not check on {backend.name} how it compares {asked_of} "
+            f"({str(e).strip().partition(chr(10))[0]}). {_ELSEWHERE}"
+        ) from e
+    for key, shown in (
+        ("same", "takes two different texts, such as 'a' and 'A' or 'a' and 'ä', as equal"),
+        ("between", "sorts texts in another order, such as 'b' before 'B'"),
+    ):
+        wrong = list(dict.fromkeys(c for n, c in names.items() if found[f"{key}_{n}"]))
+        if not wrong:
+            continue
+        # The first is no column's, and is of the session.
+        session = not wrong[0]
+        raise UnsupportedError(
+            f"{backend.name} {shown}, "
+            + ("in this session" if session else f"in {', '.join(wrong)}")
+            + ". A proof compares text by its code points. Give the "
+            + ("session" if session else "column")
+            + " a collation that does so too, or read the table into sverify.connect()"
+        )
+
+
+_ELSEWHERE = "Leave the column out, or read the tables into sverify.connect()"
+
+
+def _own_schema(backend: Any, query: ir.Table) -> ibis.Schema | None:
+    """The types that the engine gives the columns of `query`, where Ibis compiles it to a
+    frame that has them: Polars's `LazyFrame`, which runs nothing for them. `to_polars` won't
+    do, since Ibis casts its result to its own types."""
+    if _writes_sql(backend):
+        return None
+    return ibis.Schema.from_polars(backend.compile(query).collect_schema())
+
+
+def _same_kind(t: dt.DataType, theirs: dt.DataType, text: bool) -> bool:
+    """Whether the engine's type `theirs` is of the kind of the proof's `t` (`_kinds`)."""
+    if t.is_array() or t.is_struct():
+        same = t.is_array() == theirs.is_array() and t.is_struct() == theirs.is_struct()
+        return same and (t.is_array() or t.names == theirs.names)  # type: ignore[attr-defined]
+    return re.search(_kinds(t, text), str(theirs), re.IGNORECASE) is not None
+
+
+def _kind_error(name: str, t: dt.DataType, theirs: str, engine: str) -> UnsupportedError:
+    """A computed column that the `engine` gives another kind of type than the proof's `t`."""
+    return UnsupportedError(
+        f"{name} is computed and has the type {t} in the proof, and {engine} computes it as "
+        f"{theirs}. {_cast(t, theirs)}{_ELSEWHERE}"
+    )
+
+
+def _stored_error(name: str, t: dt.DataType, held: str) -> UnsupportedError:
+    """A column of a SQLite table that holds something else than its type `t`."""
+    return UnsupportedError(
+        f"{name} has the type {t} and holds {held}: SQLite doesn't hold a column to its type. "
+        "Filter these rows out, or declare the column with a type that has them"
+    )
+
+
+def _writes_sql(backend: Any) -> bool:
+    """Whether Ibis writes SQL for `backend`, and not a frame of its library."""
+    from ibis.backends.sql import SQLBackend
+
+    return isinstance(backend, SQLBackend)
+
+
+def _decimals_name(backend: Any) -> str | None:
+    """What `backend`'s `typeof` calls a `DECIMAL(4, 2)`: with its scale on DuckDB, `numeric`
+    alone on Postgres, and `real` on SQLite, which has none. None where it doesn't run one."""
+    try:
+        return str(backend.execute(ibis.literal(Decimal("1.25"), "decimal(4, 2)").typeof()))
+    except Exception:  # each backend raises its own driver's errors
+        return None
+
+
+def _cast(t: dt.DataType, theirs: str) -> str:
+    """How to get a value of the proof's type `t` where the engine computes `theirs`."""
+    if t.is_date() and theirs.lower().startswith(("timestamp", "datetime")):
+        return 'Write `.cast("timestamp").cast("date")` after it. '
+    if t.is_decimal() and theirs.lower().startswith(("double", "float", "real")):
+        return 'Compute it from doubles, with `.cast("float64")` on its inputs. '
+    return ""
+
+
+def _kinds(t: dt.DataType, text: bool) -> str:
+    """The names, as a pattern, that an engine's `typeof` may give a computed value whose type
+    in the proof is `t`; empty for a type without a check. With `text`, SQLite's, which keeps
+    dates as text and booleans as integers."""
+    # Numbers of any width: `_outside_type` decides by the values.
+    if t.is_integer():
+        whole = r"u?(tiny|small|medium|big|huge)?int(eger|\d+)?\b"
+        return rf"^(nullable\()?({whole}|(big)?(decimal|num\w+)(\(\d+, ?0\)|$))"
+    if t.is_decimal():
+        return r"^(nullable\()?((big)?(decimal|num)|u?\w*int)"
+    if t.is_float32():
+        return r"^(nullable\()?(float(4|32)?\b|real)"
+    if t.is_floating():
+        return r"^(nullable\()?(float|double|real)"
+    if t.is_boolean():
+        return "^integer$" if text else r"^(nullable\()?bool"
+    if t.is_string():
+        return r"^(nullable\()?(text|string|(var)?char|character)"
+    if t.is_date():
+        return "^text$" if text else r"^(nullable\()?date(32)?\b"
+    if isinstance(t, dt.Timestamp) and t.timezone is not None:
+        return "^text$" if text else r"^(nullable\()?timestamp.*(with time zone|tz|\(')"
+    if isinstance(t, dt.Timestamp):
+        return (
+            "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz|\(')"
+        )
+    return ""
+
+
+def _ranged_type(t: dt.DataType, computed: bool = False) -> str | None:
+    """`_ranged` for an Ibis type; of a list or a struct, whether it holds such a type. Where
+    the value is `computed`, "numbers" for every integer and decimal."""
+    if t.is_array():
+        return _ranged_type(t.value_type, computed)  # type: ignore[attr-defined]
+    if t.is_struct():
+        found = (_ranged_type(f, computed) for f in t.types)  # type: ignore[attr-defined]
+        return next(filter(None, found), None)
+    if computed and (t.is_integer() or t.is_decimal() and t.precision):  # type: ignore[attr-defined]
+        return "numbers"
+    if t.is_date():
+        return "dates"
+    if isinstance(t, dt.Timestamp):
+        return "timestamps" if t.timezone is None else None
+    return "integers" if t.is_decimal() and (t.precision, t.scale) == (38, 0) else None  # type: ignore[attr-defined]
+
+
+@ibis.udf.scalar.builtin(name="date")
+def _sqlite_date(text: str) -> str:  # type: ignore[empty-body]
+    """SQLite's `date(text)`."""
+
+
+def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
+    """Whether the Ibis value `x` lies outside the range of `_ranged_type`'s `what`, and `x` as
+    a value that Ibis can fetch. With `text`, the backend keeps dates as text and compares them
+    as text, where `10000-01-01` comes before `9999-12-31`: their form decides, and whether
+    SQLite gives the day back, which is NULL of a 13th month and March 2 of February 30."""
+    if what == "integers":
+        # DuckDB casts a HUGEINT to compare it with a DECIMAL, which fails on just the values
+        # looked for. So a double decides, and the digits do where 38 and 39 of them round to
+        # the same one. As text only there: DuckDB fails to write -2^127 of a DECIMAL.
+        size, most = x.cast("float64").abs(), float(_MOST)
+        digits = x.cast("string").replace("-", "").length()
+        return (size > most) | ibis.ifelse(size == most, digits > 38, False), x.cast("float64")
+    # As text, since Arrow has none for an infinite date.
+    shown = x.cast("string")
+    if text:
+        # SQLite reads the hour 24 too, and `hour()` gives it.
+        clock = r"[ T]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?"
+        # `\Z`, since `$` matches before a line break at the end too.
+        form = r"^\d{4}-\d\d-\d\d" + (rf"({clock})?\Z" if what == "timestamps" else r"\Z")
+        day = shown.substr(0, 10)
+        is_day = (_sqlite_date(day) == day).fill_null(False)
+        ok = shown.re_search(form) & is_day & (shown >= "0001")
+        return shown.notnull() & ~ok, shown
+    if what == "dates":
+        return (x < ibis.date("0001-01-01")) | (x > ibis.date("9999-12-31")), shown
+    if not _writes_sql(ibis.get_backend(x)):
+        # Ibis gives Polars a timestamp in nanoseconds, which don't reach the year 1.
+        return (x.year() < 1) | (x.year() > 9999), shown
+    first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
+    x = x.cast("timestamp(6)")
+    return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown
+
+
+def _outside_type(x: Any, t: dt.DataType, *, named: bool) -> tuple[Any, Any]:
+    """`_outside_there` for a computed number and its type `t` in the proof: an integer's
+    bounds, or a decimal's digits before the point, and the digits after it. Where the engine's
+    name for the type gives its scale (`named`), `_kinds` keeps an integer whole."""
+    shown = x.cast("string")
+    scale = 0 if t.is_integer() else t.scale or 0  # type: ignore[attr-defined]
+    finer = shown.re_search(rf"\.\d{{{scale}}}\d*[1-9]")
+    if t.is_integer():
+        outside = (x < t.bounds.lower) | (x > t.bounds.upper)  # type: ignore[attr-defined]
+        return (outside if named else outside | finer), shown
+    whole = t.precision - scale  # type: ignore[attr-defined]
+    # As in `_outside_there`: a double decides, and the digits where it is the limit itself.
+    size, limit = x.cast("float64").abs(), float(10**whole)
+    digits = shown.replace("-", "").re_replace(r"\..*$", "").length()
+    outside = (size > limit) | ibis.ifelse(size == limit, digits > whole, False)
+    return outside | finer, x.cast("float64").cast("string")
+
+
+def _outside_digits(x: Any, t: dt.DataType) -> tuple[Any, Any]:
+    """Whether the number `x` that SQLite keeps, an integer or a double, has more digits than
+    the decimal type `t`, before the point or after it, and `x` as text."""
+    d = x.cast("float64")
+    limit = float(10 ** (t.precision - t.scale))  # type: ignore[attr-defined]
+    # A double from 2^53 on is whole, and Ibis rounds through an INTEGER of 64 bits.
+    finer = ibis.ifelse(d.abs() < 2.0**53, d.round(t.scale) != d, False)  # type: ignore[attr-defined]
+    return (d.abs() >= limit) | finer, x.cast("string")
 
 
 def _field(i: int) -> Any:

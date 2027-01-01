@@ -79,11 +79,9 @@ theorem Measure.abs_sound_allowed {env : List AVal} {fs : List Fact} {grp : Rela
     (fun hg h0 => hne hg (List.eq_nil_of_length_eq_zero (by rw [← hp.length_eq, h0]; rfl))) rows
     (fun n hn => hp.length_eq ▸ hrows n hn)
   by_cases hso : m.fn.sorts = true
-  · have key : ∀ f : AggFn, f.sorts = true → ∀ vs v, f.Allowed vs v → v = f.apply vs := by
-      intro f hf vs v h; cases f <;> simp_all [AggFn.sorts, AggFn.Allowed, AggFn.Picks, AggFn.classPick]
-    have he : v = m.eval s := by
-      rw [Measure.eval_sorts hso, mergeSort_eq_of_sorted (hsort hso)]; exact key _ hso _ _ hf
-    rw [he]; exact hs
+  · have hc := (AggFn.picks_of_sorts hso hf).canon
+    rw [← Measure.eval_of_sorted hso (hsort hso)] at hc
+    exact AVal.mem_of_canonV_eq hc hs
   have hsf : m.fn.sorts = false := by simpa using hso
   by_cases hq : ∃ num scale, m.fn = .quantile true num scale
   · -- A double between two inputs, which the argument's bound holds (#53).
@@ -395,8 +393,7 @@ theorem Rel.ratioPart_sound_allowedSzWith {cat : Catalog} (hcat : cat.WF) {A : S
         (fun k m sort fr hk hpick => ?_) fun y hy => ?_
       · rcases hvs.getElem? k with ⟨f, v, hf, hv, hfv⟩ | ⟨hf, -⟩
         · rw [hk] at hf; cases hf
-          simp only [WinFn.Allowed, hpick, Bool.false_eq_true, ite_false] at hfv
-          rw [hv, hfv]
+          rw [hv, (Measure.picks_of_not_classPick hpick).mp hfv]
         · rw [hk] at hf; cases hf
       · have hy' := hp.mem_iff.mp (hin y (mem_frame_sides hy))
         exact ⟨aeval_sound_allowedSzWith hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi y hy',

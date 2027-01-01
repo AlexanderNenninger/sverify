@@ -88,6 +88,32 @@ def fails(was: str | None, now: str) -> bool:
     )
 
 
+def gained(was: str | None, now: str) -> bool:
+    """Whether `now` is an agreement, or a better one, that the stored `was` isn't."""
+    return now in AGREEMENTS and was != now and not fails(was, now)
+
+
+def warn_unstored(found: Sequence[str], store: str) -> None:
+    """Say that the agreements `found` aren't in the stored ledgers: the gate compares with
+    those, so it stays green if one is lost again (#6949). `store` is the command that
+    rewrites the ledgers. On GitHub it is a warning on the run, which blocks nothing."""
+    if not found:
+        return
+    n = len(found)
+    text = (
+        f"{n} agreement{'s are' if n > 1 else ' is'} not in the stored ledgers, so nothing "
+        f"notices if {'they are' if n > 1 else 'it is'} lost. Store with: {store}"
+    )
+    title = "::warning title=Replay ledgers are behind::"
+    print(f"{title if os.environ.get('GITHUB_ACTIONS') else 'warning: '}{text}")
+    print("\n".join(f"  {line}" for line in found[:20]))
+
+
+def regen(task: str) -> str:
+    """The command that rewrites the ledgers on a GitHub runner (`regen.yml`)."""
+    return f"gh workflow run regen.yml -f branch=<your branch> -f task={task}"
+
+
 def changes[K: Hashable](
     fresh: Mapping[str, dict[str, Any]],
     ledgers: Path,
@@ -96,13 +122,13 @@ def changes[K: Hashable](
     name: Callable[[str, K], str],
     field: str = "outcome",
     finding: Callable[[Mapping[str, Any]], str | None] | None = None,
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], list[str]]:
     """How the `fresh` ledgers (by area) differ from those stored in `ledgers`:
-    what fails the gate and what only drifted. `entries` keys a ledger's
-    results, `name` names one in a line, `field` holds its outcome, and
+    what fails the gate, what only drifted, and of that the agreements gained.
+    `entries` keys a ledger's results, `name` names one in a line, `field` holds its outcome, and
     `finding` says why an entry fails whatever it was before. A stored entry
     the fresh ledger lacks is `GONE`: a lost agreement fails."""
-    failed, notes = [], []
+    failed, notes, better = [], [], []
     for area, led in fresh.items():
         path = ledgers / f"{area}.json"
         old = entries(json.loads(path.read_text())) if path.exists() else {}
@@ -119,7 +145,9 @@ def changes[K: Hashable](
                 failed.append(f"{line} [{f}]")
             elif was != now:
                 (failed if fails(was, now) else notes).append(line)
-    return failed, notes
+                if gained(was, now):
+                    better.append(line)
+    return failed, notes, better
 
 
 def counts(
@@ -276,8 +304,10 @@ class Suite:
     kinds: Sequence[str]
     replay: Callable[[Sequence[str], int, Path | None], list[dict[str, Any]]]
     judge: Callable[[Iterable[dict[str, Any]]], dict[str, dict[str, Any]]]
-    changes: Callable[[dict[str, dict[str, Any]]], tuple[list[str], list[str]]]
+    changes: Callable[[dict[str, dict[str, Any]]], tuple[list[str], list[str], list[str]]]
     stored: Callable[[], dict[str, dict[str, Any]]]
+    #: The command that rewrites the ledgers.
+    store: str
     write_summary: Callable[[dict[str, dict[str, Any]]], None] | None = None
 
     def write(self, fresh: Mapping[str, Mapping[str, Any]]) -> None:
@@ -319,7 +349,7 @@ class Suite:
         print(json.dumps(summary(fresh, self.kinds)))
         for module, led in fresh.items():
             print(f"{module}: {json.dumps(led['summary'])}")
-        failed, notes = self.changes(fresh)
+        failed, notes, better = self.changes(fresh)
         if args.write:
             self.write(fresh)
             if self.write_summary is not None:
@@ -327,6 +357,8 @@ class Suite:
         if notes:
             print(f"{len(notes)} change(s) the ledgers take when rewritten:")
             print("\n".join(f"  {n}" for n in notes[:20]))
+        if args.check:
+            warn_unstored(better, self.store)
         if failed:
             print(f"{len(failed)} finding(s):", file=sys.stderr)
             print("\n".join(failed[:50]), file=sys.stderr)

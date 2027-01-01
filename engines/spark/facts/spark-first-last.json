@@ -63,7 +63,8 @@
   "description": [
     "`first(x)` and `last(x)` take the first and last row in the order the rows reach the aggregate, NULL included unless `ignoreNulls` is true (`first(x, true)`). Over one partition that is input order; after a shuffle it is the order of the partitions' rows, which Spark documents as non-deterministic (over a 3-partition `range(0, 1000)` they gave 279 and 635). `min_by(v, k)` and `max_by(v, k)` take the row with the least or greatest `k`, among ties the last one seen in the probes (`b` and `d`); they skip NULL keys.",
     "`mode(x)` returns one of the most frequent values, any of a tie (`maxBy` over a hash map); `mode(x, true)` the lowest; `mode() WITHIN GROUP (ORDER BY x DESC)` the highest. NULLs are skipped.",
-    "`collect_list`, `array_agg`, `string_agg` and `listagg` keep the order the rows arrive in, NULLs skipped (3, 1, 2 in input order; a different order after a shuffle); `listagg(...) WITHIN GROUP (ORDER BY ...)` sorts. `collect_set` has no stated order."
+    "`collect_list`, `array_agg`, `string_agg` and `listagg` keep the order the rows arrive in, NULLs skipped (3, 1, 2 in input order; a different order after a shuffle); `listagg(...) WITHIN GROUP (ORDER BY ...)` sorts. `collect_set` has no stated order.",
+    "The result of `first`, `last`, `any_value`, `min_by` and `max_by`, also with a `FILTER`, and of `first`, `last` and `first_value` over a window, is one row's value bit for bit: the sign of a zero or a NaN and a NaN's payload are that row's, inside a list or a struct too. So Spark's `tie_pick` opens nothing the reference doesn't allow."
   ],
   "reference": "`tie_pick`: any row of the group (each measure may take its own); `tie_order`: any order for `string_agg` and `array_agg`. Every Spark choice is allowed.",
   "status": "no-finding",
@@ -152,6 +153,22 @@
         }
       ],
       "notes": "Spark's SQL query tests at tag v4.3.0: the golden files under results/ run with ANSI on, those under results/nonansi/ with it off."
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583), homelab job 0101-071855-782694",
+      "evidence": [
+        {
+          "sql": "SELECT first(x), last(x), first(x, true), any_value(x), min_by(x, k), max_by(x, k), first(x) FILTER (WHERE k % 5 <> 0) FROM t, and the same with GROUP BY g",
+          "observed": "only bits that a row of x has, in every case"
+        },
+        {
+          "sql": "SELECT first(x) OVER (PARTITION BY g ORDER BY k), last(x) OVER (PARTITION BY g ORDER BY k ROWS BETWEEN 2 PRECEDING AND 2 FOLLOWING), first_value(x) OVER (PARTITION BY g) FROM t",
+          "observed": "only bits that a row of x has, in every case"
+        }
+      ],
+      "notes": "Spark 4.3.0. t: 20,000 rows repartitioned over 4 partitions by k, x a double, a float, a list and a struct of a double, holding -0.0, a negative NaN, a NaN with another payload, or NaNs of both signs; the results read as bits through `toArrow()`."
     }
   ]
 }

@@ -180,7 +180,7 @@ def test_the_released_snapshot_writes_sql_and_reaches_no_verdict_and_no_run() ->
     (`_checker._released_entry`) is enough to write SQL; its semantics and a run
     need that package's checker."""
     pytest.importorskip("sverify_snowflake")
-    if _checker._knows("snowflake"):
+    if _checker.knows("snowflake"):
         pytest.skip("the checker in use is Snowflake's")
     assert _checker._released_entry("snowflake") is not None
     con = sv.connect()
@@ -226,7 +226,10 @@ def test_duckdb_reads_sql_through_the_same_registry_entry() -> None:
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
-def test_a_dialect_from_outside_is_lifted_through_the_seam(sql_dialects: None) -> None:
+def test_a_dialect_from_outside_is_lifted_through_the_seam(
+    install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_plugins(("toy", _with_checker(TOY, monkeypatch)))
     t = ibis.table({"a": "int64"}, name="t")
     via_toy = sv.sql("SELECT a + 1 AS b FROM t", dialect="toy", semantics="toy", tables={"t": t})  # type: ignore[call-overload]
     via_duckdb = sv.sql("SELECT a + 1 AS b FROM t", tables={"t": t})
@@ -238,6 +241,14 @@ def test_a_dialect_from_outside_is_lifted_through_the_seam(sql_dialects: None) -
     )
     op: Any = via_toy.op()
     assert op.dialect == "toy"
+
+
+def _with_checker(plugin: EnginePlugin, monkeypatch: pytest.MonkeyPatch) -> EnginePlugin:
+    """`plugin` with a profile that names the checker in use, which makes its engine a
+    semantics (#6846)."""
+    assert plugin.profile is not None
+    monkeypatch.setenv("SVERIFY_CHECKER", str(own := _checker.checker_path()))
+    return replace(plugin, profile=replace(plugin.profile, checker=own))
 
 
 class NearDuck(DuckDB):
@@ -615,7 +626,7 @@ def test_the_core_refuses_another_engine_s_semantics(dialect: str) -> None:
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_the_lift_is_not_called_for_another_engine_s_semantics(
-    install_plugins: Callable[..., None], tmp_path: Path
+    install_plugins: Callable[..., None], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ruling 427 (Q2): a front-end that forgot to refuse another engine's
     semantics is never asked to lift under it, here or from the CLI."""
@@ -627,14 +638,10 @@ def test_the_lift_is_not_called_for_another_engine_s_semantics(
         calls.append(semantics)
         return _toy_lift(query, schemas, semantics)
 
-    install_plugins(
-        (
-            "lax",
-            EnginePlugin(
-                engine="lax", profile=Profile(), sql=SQLFrontEnd("lax", lift), built_for=PLUGIN_API
-            ),
-        )
+    lax = EnginePlugin(
+        engine="lax", profile=Profile(), sql=SQLFrontEnd("lax", lift), built_for=PLUGIN_API
     )
+    install_plugins(("lax", _with_checker(lax, monkeypatch)))
     with pytest.raises(ValueError, match="read under semantics 'lax' or 'portable', not 'duckdb'"):
         _plugins.lift_sql("lax", "SELECT 1 AS a", {}, "duckdb")
     t = ibis.table({"a": "int64"}, name="t")
@@ -1280,16 +1287,16 @@ def test_a_misspelt_name_in_a_profile_is_refused(
 
 
 def test_an_engine_whose_checker_is_missing_answers_nothing(
-    install_plugins: Callable[..., None],
+    monkeypatch: pytest.MonkeyPatch, install_plugins: Callable[..., None]
 ) -> None:
-    """A record with a profile the checker in use doesn't know (#5011): each question the
-    checker answers for that engine raises the same error. Listing the record, and a refusal
-    on another engine, work."""
+    """A record that names a checker, where the one in use doesn't know its engine (#5011):
+    each question the checker answers for that engine raises the same error. Listing the
+    record, and a refusal on another engine, work."""
     from sverify import _context, _support
     from sverify.sql import dialect_of
 
     bare = EnginePlugin(engine="bare", dialect=lambda: dialect_of("duckdb"), built_for=PLUGIN_API)
-    install_plugins(("dummy", DUMMY), ("bare", bare))
+    install_plugins(("dummy", _with_checker(DUMMY, monkeypatch)), ("bare", bare))
     said = "the checker in use has no profile of the engine 'dummy'"
     for ask in (
         lambda: _engine_settings.settings_of("dummy"),

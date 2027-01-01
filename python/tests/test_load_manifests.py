@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import ibis
@@ -28,6 +29,7 @@ import pytest
 
 import sverify as sv
 import sverify.engines
+from _pipelines import doubled, make_orders, paid
 from _snowflake import needs_snowflake
 from sverify import _checker, _lean_tables, _manifests, _plugins, _support, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
@@ -62,6 +64,12 @@ def generated_proofs() -> bool:
     path = str(_checker.checker_path())
     done = subprocess.run([path, "--build"], capture_output=True, text=True, check=True)
     return done.stdout == "generated proofs checked\n"
+
+
+def _derived(engine: str, name: str) -> dict[str, Any]:
+    """The manifest the checker derives for `name`, which runs on `engine`."""
+    args = [str(_checker.checker_path()), "--derive-manifest", engine, name]
+    return json.loads(subprocess.run(args, capture_output=True, check=True).stdout)
 
 
 def _sealed(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -236,11 +244,13 @@ def test_a_refused_manifest_stops_no_plan_of_another_engine(tmp_path, install_pl
         report.route("mydb")
 
 
-def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch) -> None:
-    """#5018: each loaded engine's package and seal, which a report read back keeps."""
+@pytest.mark.parametrize("manifest", [_copy, _derived])
+def test_a_report_names_the_manifests_it_rests_on(engines, monkeypatch, manifest) -> None:
+    """#5018: each loaded engine's package and seal, which a report read back keeps, also for a
+    manifest derived from another engine's (#6885)."""
     query = T.mutate(y=T.x + 1)
     assert "manifests" not in json.loads(sv.verify(query).to_json())["checker"]
-    mydb = _copy("polars", "mydb")
+    mydb = manifest("polars", "mydb")
     engines(mydb=mydb, broken="{")
     monkeypatch.setitem(_plugins._registry().packages, "mydb", "acme-mydb==1.2")
     report = sv.verify(query, requires=[ibis._.x < 100], semantics="mydb")
@@ -541,6 +551,60 @@ def test_a_guard_free_run_needs_the_theorem_of_manifest_and_record(
     assert ran[-1].get("guard_free", False) is bool(named)
 
 
+def test_a_report_runs_on_an_engine_only_under_the_manifest_it_was_made_with(
+    install_plugins, tmp_path: Path
+) -> None:
+    """Ruling 689 (#6836): a report said "proved" and ran without guards after the file's proofs
+    stopped counting, and it ran where the file no longer says what the plan needs."""
+    first = _checked(_copy("polars", "lazy"))
+    unproved = _checked(first, proofs=False)
+    silent = json.loads(json.dumps(unproved))
+    silent["table"]["choices"] = [c for c in silent["table"]["choices"] if c[1][0] != "overflow"]
+    silent["rows"] = [r for r in silent["rows"] if r[1][0] != "overflow"]
+    other = _checked(_copy("polars", "other"))
+    records = []
+    paths = {"lazy": tmp_path / "lazy.json", "other": tmp_path / "other.json"}
+    for engine, manifest in (("lazy", first), ("other", other)):
+        _write(paths[engine], manifest)
+        record, _ = _run_as(engine, "polars", paths[engine])
+        records.append((engine, record))
+    install_plugins(*records)
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": pa.array([7, None], pa.int64())}))
+    query = T.mutate(y=T.x // 2).select("id", "y")
+    rows = [{"id": 1, "y": 3}, {"id": 2, "y": None}]
+
+    def verify() -> sv.Report:
+        return sv.verify(query, requires={"t": [ibis._.x.isnull() | ibis._.x.between(0, 100)]})
+
+    old = verify()
+    read_back = sv.Report.from_json(old.to_json())
+    assert old.run(con, "lazy").to_pylist() == rows
+    for changed in (unproved, _sealed(silent)):
+        _write(paths["lazy"], changed)
+        for report in (old, read_back):
+            route = report.route("lazy")
+            assert route.refused
+            assert first["header"]["seal"] in route.why
+            assert changed["header"]["seal"] in route.why
+            assert not report.route("polars").refused
+            assert report.verdict == sv.Verdict.PROVED
+        # A report read back keeps no plan, so it runs nowhere.
+        with pytest.raises(routes.RouteError, match=r"manifest of lazy .*`sv\.verify`"):
+            old.run(con, "lazy")
+        with pytest.raises(routes.RouteError, match="manifest of lazy"):
+            old.run(con, "lazy", check_requires=False)
+        for engine in ("polars", "duckdb", "other"):
+            assert old.run(con, engine).to_pylist() == rows
+        if changed is unproved:
+            assert verify().run(con, "lazy").to_pylist() == rows
+        else:  # what a new report refuses, for its own reason
+            with pytest.raises(routes.RouteError, match="overflow"):
+                verify().run(con, "lazy")
+    _write(paths["lazy"], first)
+    assert old.run(con, "lazy").to_pylist() == rows
+
+
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
 #: `refused` for one it refuses and `dies` for one that ends the process. Its
 #: other answers name the seals it loaded. It logs the flag of each request.
@@ -587,7 +651,8 @@ while line := sys.stdin.buffer.readline():
         else:
             out = load(json.loads(text))
     elif flag == "--options":
-        out = json.dumps({{k: {{}} for k in ("choices", "observations", "options", "profiles")}}
+        keys = ("choices", "functions", "observations", "options", "profiles")
+        out = json.dumps({{k: {{}} for k in keys}}
                          | {{"loaded": loaded}})
     else:
         out = json.dumps(loaded)
@@ -824,6 +889,25 @@ def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:
 GUARD_FREE = {"theorems": {"guardFree": "Rel.mydb_sound"}}
 
 
+def test_a_changed_manifest_is_one_of_another_seal(log: Path, engines) -> None:
+    """Ruling 689: compared by the seal, and to have none counts (R6)."""
+
+    def changed(engine: str, **made: str) -> str | None:
+        manifests = {e: {"package": None, "seal": seal} for e, seal in made.items()}
+        report: Any = SimpleNamespace(_checker={"manifests": manifests} if made else {})
+        return routes.outdated(report, engine)
+
+    engines(mydb=_named("mydb"), broken=_named("broken", refused="no"))
+    assert changed("mydb", mydb="seal-mydb") is None
+    assert changed("mydb", mydb="seal-mydb", other="gone") is None
+    assert changed("duckdb", mydb="gone") is None
+    another = changed("mydb", mydb="gone")
+    assert another is not None and "seal gone" in another and "seal seal-mydb" in another
+    assert "made with no manifest of mydb" in (changed("mydb") or "")
+    assert "none is loaded now" in (changed("duckdb", duckdb="gone") or "")
+    assert "none is loaded now" in (changed("broken", broken="gone") or "")
+
+
 @pytest.mark.parametrize(
     ("named", "manifest", "stated"),
     [
@@ -870,6 +954,131 @@ def test_an_answer_in_another_shape_is_a_fault(tmp_path: Path, answer: str) -> N
     handed = _manifests.Handed("mydb", "0", str(tmp_path))
     with pytest.raises(RuntimeError, match="--load-manifests gave"):
         _manifests.answers([handed], 0, answer, "")
+
+
+@pytest.mark.usefixtures("install_plugins")  # which loads the records again at the end
+def test_sverifys_own_records_ask_the_checker_nothing(monkeypatch) -> None:
+    """`semantics_names` runs before each `verify`: where no engine from outside is installed, a
+    checker that can't answer `--options` stops nothing there (#6846)."""
+
+    def asked() -> dict:
+        raise AssertionError("the checker was asked")
+
+    own = ("duckdb", "polars", "spark", "substrait")
+    found = [e for e in _plugins.entry_points(group=_plugins.GROUP) if e.name in own]
+    monkeypatch.setattr(
+        _plugins, "entry_points", lambda group: found if group == _plugins.GROUP else []
+    )
+    _plugins.plugins.cache_clear()
+    monkeypatch.setattr(_checker, "_options", asked)
+    names = sv.contracts.semantics_names()
+    assert "substrait" in names and names == ("portable", *sorted(e.name for e in found))
+
+
+def _small(engine: str, name: str) -> dict[str, Any]:
+    """The manifest of an engine without a profile: which functions it runs, and no table."""
+    m = _copy(engine, name)
+    lowering = {
+        k: [e for e in v if "refused" in json.dumps(e)] if isinstance(v, list) else v
+        for k, v in m["lowering"].items()
+    }
+    kept = {k: v for k, v in m.items() if k in ("header", "functions", "schema")}
+    return _sealed(kept | {"lowering": lowering})
+
+
+def _outside(profile: Profile | None) -> EnginePlugin:
+    """The engine `mydb`, which runs a plan as Polars does."""
+    polars = _plugins.plugins()["polars"].runner
+    assert polars is not None
+    runner = replace(polars, session=None)
+    return EnginePlugin(engine="mydb", profile=profile, runner=runner, built_for=PLUGIN_API)
+
+
+@pytest.mark.parametrize(
+    "profile", [None, Profile(), Profile(translation="its own SQL")], ids=["none", "empty", "words"]
+)
+def test_an_engine_without_a_manifest_has_no_route(install_plugins, profile) -> None:
+    """Ruling 688 A (#6846): the refusal says what its package leaves out, and an unverified
+    run still runs the plan, proved as it is."""
+    install_plugins(("mydb", _outside(profile)))
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))
+    report = sv.verify(T.select("id"))
+    assert report.verdict == "proved"
+    route = report.route("mydb")
+    assert route.refused and "its package names no manifest" in route.why
+    with pytest.raises(routes.RouteError, match="names no manifest"):
+        report.run(con, "mydb")
+    with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
+        assert report.run(con, "mydb", unverified=True).num_rows == 2
+    assert report.routes["mydb"].taken == "unverified"
+    assert "mydb" not in sv.contracts.semantics_names()
+    with pytest.raises(ValueError, match="semantics must be one of"):
+        sv.verify(T.select("id"), semantics="mydb")
+
+
+@pytest.mark.parametrize("profile", [None, Profile()], ids=["none", "empty"])
+def test_a_refresh_runs_unverified_on_an_engine_without_a_manifest(
+    install_plugins, tmp_path: Path, profile
+) -> None:
+    """As a report's run does; the refusal names what a refresh takes."""
+    store = _plugins.plugins()["polars"].store
+    install_plugins(("mydb", replace(_outside(profile), store=store)))
+    node = doubled(paid(make_orders(tmp_path / "orders", [(1, "ada", 5)])))
+    with pytest.raises(routes.RouteError, match=r"refresh\(unverified=True\)"):
+        node.refresh(engine="mydb")
+    with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
+        out = node.refresh(engine="mydb", unverified=True)
+    assert {r.route.taken for r in out.nodes if r.route} == {"unverified"}
+
+
+def test_warn_runs_no_proved_plan_that_has_no_route(install_plugins, tmp_path: Path) -> None:
+    """`on_unproved="warn"` accepts a contract that isn't proved. An engine that no route
+    reaches takes `refresh(unverified=True)`, and the refusal names only that."""
+
+    @sv.transform(
+        requires={"orders": [ibis._.id.notnull()]},
+        ensures=[ibis._.id.notnull()],
+        on_unproved="warn",
+    )
+    def ids(orders):
+        return orders.select("id")
+
+    store = _plugins.plugins()["polars"].store
+    install_plugins(("mydb", replace(_outside(None), store=store)))
+    node = ids(make_orders(tmp_path / "orders", [(1, "ada", 5)]))
+    assert node.report.verdict == "proved"
+    with pytest.raises(routes.RouteError, match=r"refresh\(unverified=True\) runs") as refused:
+        node.refresh(engine="mydb")
+    assert "on_unproved" not in str(refused.value)
+    with pytest.warns(routes.UnverifiedRunWarning, match="names no manifest"):
+        node.refresh(engine="mydb", unverified=True)
+
+
+@pytest.mark.parametrize("words", ["", "its lowering"])
+@pytest.mark.parametrize("small", [False, True], ids=["table", "small"])
+def test_the_manifest_decides_the_route(install_plugins, tmp_path: Path, small, words) -> None:
+    """Ruling 688 A and B: `translation` only supplies the words of the route's line, and only
+    a manifest with a table makes the engine a semantics."""
+    manifest = (_small if small else _copy)("polars", "mydb")
+    _write(path := tmp_path / "mydb.json", manifest)
+    install_plugins(("mydb", _outside(Profile(manifest=path, translation=words))))
+    report = sv.verify(T.select("id"))
+    route = report.route("mydb")
+    assert (route.taken, route.cls) == ("translated", "exact"), route.why
+    shown = words or "its package's own"
+    assert f"the translation to mydb is {shown}" in route.why
+    assert ("mydb" in sv.contracts.semantics_names()) is not small
+    if not small:
+        return
+    assert route.evidence == "tested" and "sverify has no profile of the engine" in route.why
+    # Ruling 456: rows that depend on a computed double, by a key and by a threshold.
+    sums = X.group_by("k").agg(s=X.x.sum())
+    for query in (sums.group_by("s").agg(n=ibis._.count()), sums.filter(ibis._.s > 3.3)):
+        refused = sv.verify(query, requires=BOUNDED).route("mydb")
+        assert refused.refused and "the plan's rows depend" in refused.why
+    with pytest.raises(ValueError, match="mydb"):
+        sv.verify(T.select("id"), semantics="mydb")
 
 
 SETTINGS = {"settings": [{"name": "mydb_mode"}]}

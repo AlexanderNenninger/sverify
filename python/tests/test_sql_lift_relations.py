@@ -50,6 +50,33 @@ QUERIES = [
     "SELECT * FROM orders ANTI JOIN customers ON customers.name = orders.customer",
     "SELECT o.id, c.name FROM orders o RIGHT JOIN customers c ON c.name = o.customer",
     "SELECT o.id, c.name FROM orders o FULL JOIN customers c ON c.name = o.customer",
+    # #6914: a column named with its table in QUALIFY, beside an output alias of its name.
+    "SELECT o.id, coalesce(o.customer, 'z') AS customer FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1",
+    "SELECT nullif(o.id, 2) AS id, o.customer AS amount FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id DESC) = 1 AND o.amount > 1",
+    "SELECT o.id, -o.amount AS amount FROM orders o"
+    " QUALIFY max(o.amount) OVER (PARTITION BY o.customer) > 2",
+    "SELECT coalesce(o.customer, 'z') AS customer, sum(o.amount) AS s FROM orders o"
+    " GROUP BY o.customer QUALIFY rank() OVER (ORDER BY o.customer) < 3",
+    "SELECT DISTINCT coalesce(o.customer, 'z') AS customer FROM orders o"
+    " QUALIFY rank() OVER (ORDER BY o.customer) < 4 ORDER BY customer LIMIT 2",
+    # #6981: the same outside the window, whether the select outputs it or not.
+    "SELECT o.id FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1 AND o.id > 1",
+    "SELECT * FROM orders o QUALIFY rank() OVER (ORDER BY o.id) < o.id + 1 AND O.ID > 1",
+    "SELECT * EXCLUDE (id) FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1 OR o.id IS NULL",
+    "SELECT o.amount, p.amount AS other FROM orders o JOIN orders p ON p.customer = o.customer"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id, p.id) <= 2"
+    " AND (p.id > 1 OR o.id > 2)",
+    "SELECT DISTINCT o.customer FROM orders o"
+    " QUALIFY rank() OVER (ORDER BY o.id) < 6 AND o.amount > 1 ORDER BY customer",
+    "SELECT o.customer, sum(o.amount) AS s FROM orders o GROUP BY o.customer"
+    " QUALIFY rank() OVER (ORDER BY o.customer) < 4 AND o.customer <> 'a'",
+    "SELECT x.id FROM (SELECT o.id, o.amount FROM orders o QUALIFY row_number()"
+    " OVER (PARTITION BY o.customer ORDER BY o.id) = 1 AND o.id > 1) x"
+    " QUALIFY rank() OVER (ORDER BY x.id DESC) = 1 AND x.amount > 1",
     # ORDER BY expressions over output columns.
     "SELECT customer, sum(amount) AS s FROM orders GROUP BY customer"
     " ORDER BY CASE WHEN s > 6 THEN customer END, customer",
@@ -518,8 +545,28 @@ def test_sorts_put_nulls_last_unless_told():
             "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY id) = 1",
             "QUALIFY reads id",
         ),
+        # Named with its table it is the input column (#6914), but these can't carry it.
         (
-            "SELECT -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "SELECT *, -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT o.customer, sum(o.amount) AS amount FROM orders o GROUP BY o.customer"
+            " QUALIFY rank() OVER (ORDER BY sum(o.amount)) < 3",
+            "QUALIFY reads o.amount, .* give the output column another alias",
+        ),
+        (
+            "SELECT o.customer, count(*) AS amount FROM orders o GROUP BY o.customer"
+            " QUALIFY rank() OVER (ORDER BY count(*) FILTER (WHERE o.amount > 1)) < 3",
+            "QUALIFY reads o.amount, .* give the output column another alias",
+        ),
+        (
+            "SELECT -o.id AS id, o.id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT -o.id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY amount) = 1"
+            " AND o.amount IN (SELECT o.id FROM orders o)",
             "QUALIFY reads o.id",
         ),
         (

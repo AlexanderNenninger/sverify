@@ -101,6 +101,7 @@ LAYERS: list[tuple[str, list[str]]] = [
             "_lineage",
             "incremental",
             "_store_checks",
+            "_refresh_checks",
         ],
     ),
     ("io", ["io"]),

@@ -81,7 +81,7 @@ def test_changes_compare_with_the_stored_ledgers(tmp_path: Path) -> None:
             }
         }
     }
-    failed, notes = rl.changes(
+    failed, notes, better = rl.changes(
         fresh,
         tmp_path,
         entries=lambda led: led["results"],
@@ -89,13 +89,13 @@ def test_changes_compare_with_the_stored_ledgers(tmp_path: Path) -> None:
         finding=lambda r: "untriaged" if r["outcome"] == "unattributed" else None,
     )
     assert failed == ["m::a: agree -> refused (x)", "m::c: None -> unattributed (r) [untriaged]"]
-    assert notes == ["m::b: refused -> agree ()"]
+    assert notes == better == ["m::b: refused -> agree ()"]
 
 
 def test_changes_fail_on_a_stored_agreement_the_replay_lost(tmp_path: Path) -> None:
     stored = {"results": {"a": {"outcome": "agree"}, "b": {"outcome": "refused"}}}
     (tmp_path / "m.json").write_text(json.dumps(stored))
-    failed, notes = rl.changes(
+    failed, notes, better = rl.changes(
         {"m": {"results": {}}},
         tmp_path,
         entries=lambda led: led["results"],
@@ -103,6 +103,25 @@ def test_changes_fail_on_a_stored_agreement_the_replay_lost(tmp_path: Path) -> N
     )
     assert failed == ["m::a: agree -> gone"]
     assert notes == ["m::b: refused -> gone"]
+    assert better == []
+
+
+def test_an_agreement_that_is_not_stored_is_a_warning(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Nothing guards it until the ledgers hold it (#6949)."""
+    assert rl.gained("refused", "agree") and rl.gained(None, rl.ENGINE_REFUSED)
+    assert rl.gained(rl.ENGINE_REFUSED, "agree")
+    assert not rl.gained("agree", "agree") and not rl.gained("agree", rl.ENGINE_REFUSED)
+    assert not rl.gained("refused", "unproved")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    rl.warn_unstored([], "x")
+    assert capsys.readouterr().out == ""
+    rl.warn_unstored(["m::b: refused -> agree ()"], rl.regen("polars-ledgers"))
+    first, line = capsys.readouterr().out.splitlines()
+    assert first.startswith("::warning title=Replay ledgers are behind::1 agreement is not")
+    assert first.endswith("-f task=polars-ledgers")
+    assert line == "  m::b: refused -> agree ()"
 
 
 def test_a_pytest_run_that_does_not_exit_0_or_1_ends_the_replay(tmp_path: Path) -> None:

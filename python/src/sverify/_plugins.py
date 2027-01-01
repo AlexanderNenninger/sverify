@@ -38,6 +38,7 @@ import contextlib
 import functools
 import inspect
 import re
+import sys
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -253,8 +254,9 @@ class Profile:
     lies in it."""
     translation: str = ""
     """The translation from the portable profile to the engine, with what makes it
-    sound, as a route line names it. Empty: no translation of its own, so a
-    route takes the portable profile's."""
+    sound, as a route line names it. It is only the words: the `manifest` decides
+    whether a route reaches the engine, and the line of one without words says that
+    the translation is its package's own."""
     guard_free_theorem: str = ""
     """The theorem that covers `Runner.run_tables(..., guard_free=True)`, as
     the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a
@@ -775,14 +777,20 @@ class EnginePlugin:
     title: str = ""
     """The engine's name as prose writes it (`"DuckDB"`); empty: `engine`."""
     profile: Profile | None = None
-    """The checker's profile of the engine, which needs a Lean package
-    (`Profile.checker`). With it, `verify(semantics=engine)` checks under the
-    profile and `sverify.routes.choose` routes plans to the engine with their
-    class. None: the engine only runs plans, reads or writes SQL. Its plans
-    are verified under the portable semantics, and a route to it takes the
-    portable profile's translation with no class claimed. That route is
-    refused where a postcondition holds a double the plan computes, or the
-    plan's rows depend on one, since nothing bounds the engine's doubles."""
+    """What says how a proof reaches the engine. The manifest it names decides
+    (`Profile.manifest`):
+
+    - With a `table`, `verify(semantics=engine)` checks under the engine's profile,
+      and a verified plan has a route to the engine with its class.
+    - Without one, the manifest states which functions the engine runs, and the
+      engine is no semantics. A plan verified under the portable semantics has a
+      route there with the class `exact` and the evidence `tested`, since sverify
+      has no profile of the engine. It is refused where a postcondition holds a
+      double the plan computes, or the plan's rows depend on one, since nothing
+      bounds the engine's doubles.
+
+    None, or a profile that names no manifest: no route. The engine reads SQL,
+    writes it, and runs plans with `run(..., unverified=True)`."""
     dialect: Callable[[], Any] | None = None
     """Makes the `sverify.engines.Dialect` that `Node.to_sql` and
     `Report.to_sql` write for the engine, on first use, with the engine's name:
@@ -803,7 +811,8 @@ class EnginePlugin:
     store: type[Store] | None = None
     """Keeps an incremental pipeline's state on the engine. None: the engine
     keeps none, and a node refreshed on it is an error. A plugin with a store
-    names a runner too. `sverify.testing.assert_store` tests a store."""
+    names a runner too. `sverify.testing.assert_store` and `assert_refresh` test
+    a store."""
     refuses: (
         Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
     ) = field(default_factory=dict)
@@ -1263,6 +1272,7 @@ def _registry() -> _Registry:
     return _Registry(dict(found), {}, set(), {})
 
 
+@functools.cache
 def _engine_extras() -> dict[str, str]:
     """The extras of sverify named for the engine package they install, with
     that package's module (`polars`: `sverify-polars`, so `sverify_polars`),
@@ -1715,6 +1725,23 @@ def runtime(engine: Any) -> dict[str, str | None]:
         except PackageNotFoundError:
             continue
     return out
+
+
+def unstated(plugin: EnginePlugin) -> bool:
+    """Whether the record of an engine from outside names nothing that states what the
+    engine runs: neither a manifest nor a checker of its own (ruling 688 A, #6846). Only a
+    checker that `SVERIFY_CHECKER` names can state it then. Never so for
+    sverify's own records and the engines it has an extra for, so no checker is asked
+    about those."""
+    if (profile := plugin.profile) is None:
+        return True
+    own = sys.modules.get(f"sverify._builtin.{plugin.engine}")
+    return (
+        profile.manifest is None
+        and profile.checker is None
+        and plugin.engine not in _engine_extras()
+        and plugin is not getattr(own, "PLUGIN", None)
+    )
 
 
 def _manifest(plugin: EnginePlugin) -> str | Path | None:

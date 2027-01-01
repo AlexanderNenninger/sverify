@@ -4,10 +4,14 @@
   "decided_by": "fable",
   "scope": "reference-semantics",
   "status": "in-force",
-  "summary": "agg_nulls: what an aggregate does with a NULL among its values (SKIP, KEEP). The reference skips it, as Measure.inputs does, so Rel.eval does not change; first and last read it in a group of their own (agg.first), and Measure.AllowedP reads it before the NULL drop (MeasureExtra). DuckDB's list, first and last keep NULLs.",
+  "summary": "agg_nulls: what an aggregate does with a NULL among its values (SKIP, KEEP). The reference skips it, as Measure.inputs does, so Rel.eval does not change; first and last read it in a group of their own (agg.first), and Measure.AllowedP reads it before the NULL drop: where a table keeps the NULLs, the measure gives what its function gives over them (Measure.KeptP). DuckDB's list, first and last keep NULLs.",
   "issues": [
-    2824
+    2824,
+    6583
   ],
   "source": "docs/decisions.md",
-  "note": "Rulings 329 (N1-N4) and 330 (MeasureExtra, M1-M5)."
+  "note": "Rulings 329 (N1-N4) and 330 (MeasureExtra, M1-M5).",
+  "amended_by": [
+    "F655"
+  ]
 }
