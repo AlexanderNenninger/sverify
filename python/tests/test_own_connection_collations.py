@@ -183,16 +183,16 @@ def test_a_field_with_a_collation_is_refused():
 def test_a_reference_to_such_a_column_is_refused():
     """Its check is a join on the connection, where `A` has the row `a`."""
 
-    @sv.transform(requires={"a": [sv.references("y", to=("b", "y"))]})
+    @sv.transform(requires={"a": [sv.references("y", to=("b", "k"))]})
     def numbers(a, b):
         return a.select("n")
 
     for collation, error, match in (
-        ("COLLATE NOCASE", UnsupportedError, COLUMN),
+        ("COLLATE NOCASE", UnsupportedError, "in k. A proof"),
         ("", PreconditionError, "references"),
     ):
         con = duckdb()
-        con.raw_sql(f"CREATE TABLE b (y TEXT {collation})")
+        con.raw_sql(f"CREATE TABLE b (k TEXT {collation})")
         con.raw_sql("INSERT INTO b VALUES ('ä'), ('a  '), ('a')")
         with pytest.raises(error, match=match):
             numbers(con.table("t"), con.table("b"))
