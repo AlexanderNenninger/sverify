@@ -26,7 +26,7 @@ import tempfile
 import threading
 import uuid
 import weakref
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, Any
 
@@ -357,9 +357,13 @@ class Resident(Native):
         return drop
 
     def to_arrow(self) -> pa.Table:
+        return self._values(self.schema.names)
+
+    def _values(self, columns: Sequence[str]) -> pa.Table:
         db = cursor()
         try:
-            return to_schema(db.sql(f"SELECT * FROM {self.ref}").to_arrow_table(), self.schema)
+            rows = db.sql(f"SELECT {', '.join(map(_q, columns))} FROM {self.ref}").to_arrow_table()
+            return to_schema(rows, pa.schema([self.schema.field(c) for c in columns]))
         finally:
             db.close()
 
