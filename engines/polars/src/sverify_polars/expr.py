@@ -287,15 +287,28 @@ def null_type(t: dict) -> DType:
     return type_of(t)
 
 
+def positional_name(i: int) -> str:
+    """The name of field `i` of a struct the plan builds, whose names the plan doesn't
+    have: one no table uses, so that `unnamed` knows it."""
+    return f"__sverify_f{i}"
+
+
 def struct_type(fields: list[DType]) -> DType:
     """A struct of these field dtypes. The model's structs are positional:
-    a struct the plan builds names its fields `f0`, `f1`, …; a table's
+    a struct the plan builds names its fields by `positional_name`; a table's
     struct keeps the names its read declares (`named_type`)."""
-    return pl.Struct([pl.Field(f"f{i}", t) for i, t in enumerate(fields)])
+    return pl.Struct([pl.Field(positional_name(i), t) for i, t in enumerate(fields)])
+
+
+def unnamed(t: Any) -> bool:
+    """Whether `t` holds a struct whose field names the plan doesn't have (`struct_type`)."""
+    if isinstance(t, pl.Struct):
+        return any(f.name == positional_name(i) or unnamed(f.dtype) for i, f in enumerate(t.fields))
+    return isinstance(t, pl.List) and unnamed(t.inner)
 
 
 def positional_type(t: Any) -> DType:
-    """`t` with every struct's fields named `f0`, `f1`, …, nested ones too:
+    """`t` with every struct's fields named by position, nested ones too:
     its shape, which is all the model sees of a struct."""
     if isinstance(t, pl.Struct):
         return struct_type([positional_type(f.dtype) for f in t.fields])
@@ -361,7 +374,7 @@ def literal(lit: dict) -> tuple[Any, DType]:
         case "struct":
             fields = [literal(e) for e in v]
             dtype = struct_type([materialize(t) for _, t in fields])
-            return {f"f{i}": f for i, (f, _) in enumerate(fields)}, dtype
+            return {positional_name(i): f for i, (f, _) in enumerate(fields)}, dtype
         case "list":
             elems = [literal(e) for e in v]
             t: DType = pl.Null
@@ -438,7 +451,7 @@ def unify(a: DType, b: DType, what: str) -> DType:
     if b == pl.Null or a == b:
         return a
     if positional_type(a) == positional_type(b):
-        # Structs of one shape: a table's field names win over `f0`, `f1`, ….
+        # Structs of one shape: a table's field names win over those by position.
         return b if a == positional_type(a) else a
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
         # One scale: the larger precision holds both (`Parse.returnsOperandFns`).

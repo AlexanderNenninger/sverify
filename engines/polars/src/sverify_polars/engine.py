@@ -138,6 +138,7 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     relabel,
     type_of,
     unify,
+    unnamed,
 )
 from sverify_polars.expr import (
     BadCast as BadCast,
@@ -2268,6 +2269,13 @@ def _translate(
     names = roots[0].get("names") or [col(i) for i in range(len(dtypes))]
     if len(names) != len(dtypes):
         raise Unsupported(f"root names {names} do not match arity {len(dtypes)}")
+    if built := [n for n, t in zip(names, dtypes, strict=True) if unnamed(t)]:
+        # A plan has no names for them, and a name made up here would reach the caller, or a
+        # view whose rows are cast by name, where the values became NULL (#6896).
+        raise Unsupported(
+            f"a struct that the query builds loses its field names on Polars ({', '.join(built)}): "
+            "select its fields as columns of their own"
+        )
     return lf.select([pl.col(col(i)).cast(materialize(t)) for i, t in enumerate(dtypes)]), names
 
 

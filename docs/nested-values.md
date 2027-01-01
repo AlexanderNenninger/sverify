@@ -290,7 +290,9 @@ A plan writes nested literals in three shapes:
 
 A table's `NamedStruct` names its struct columns' fields too, depth first.
 The plan's root keeps one name per output column, since sverify reads them
-as the columns.
+as the columns. So the plan has no field names for a struct that the query
+builds from constants. Polars takes them from a table's struct that it meets,
+as in `t.s.fill_null(...)`, and refuses a result without any.
 
 ## Follow-ups
 
