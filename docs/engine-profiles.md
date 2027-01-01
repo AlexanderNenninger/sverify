@@ -853,7 +853,11 @@ rewrite of the kind it selects (`Engine.LowersAs`). The engine's manifest prints
 entry without one gives a manifest without one. `EngineEntry.runsOn` gives an engine that runs on another
 the other's lowering, for a proof that the two lower alike.
 
-Every theorem an entry names is about its engine. `guardFree` and `marks`, by which the engine's writer
+Every theorem an entry names is about its engine. A row or a claim about reruns is proved only by a theorem
+that sverify lists for its option (`rowTheorems`, `loweringTheorems`). `#check_engine_profiles` and the load of
+a manifest refuse any other, so a row that rests on a theorem of the engine's own counts as tested. The load
+also refuses a theorem about one engine, such as `Rel.spark_sound` or `Spark.partial_sums_fit`, for an engine
+with another lowering. `guardFree` and `marks`, by which the engine's writer
 leaves out checks, hold their proofs: `cited% t` writes the proof `t` and the name of the theorem it applies
 (`Engine.GuardFree`, `Profile.MarksUnchecked`). The claim of `guardFree` is about the entry's lowering, so an entry that states
 `lowered` over `engine_entry%` states `guardFree` too, `none` where its writer keeps every guard. `exactRuns`, `exactKeys` and a decision's theorem are
