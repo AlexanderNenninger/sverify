@@ -11,7 +11,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
-from sverify.errors import RouteError
+from sverify.errors import RouteError, UnsupportedError
 from sverify.io import DeltaSink, StaticSource
 from sverify.plan_json import struct_names
 
@@ -262,10 +262,42 @@ def test_a_table_of_an_older_sverify_gets_no_more_rows(
         node.refresh(engine="polars")
     before = read()
     assert len(before) == len(first) + 1
+    (value,) = [r["s"] for r in before.to_pylist() if r["a"] == 3]
+    fields = value[0] if isinstance(value, list) else value
+    assert set(fields) == {"f0", "f1"} or fields == {"x": None, "y": None}
     again = write(_tagged(query, *first, 3, *more)[0])
     with pytest.raises(RouteError, match="loses its field names on Polars"):
         again.refresh(engine="polars")
     assert read().equals(before)
+
+
+#: The same over a table with a struct column, whose names the result doesn't get.
+BESIDE_A_TABLES = {
+    "distinct": lambda t: t.select(v=ibis.literal(BUILT, type=BUILT_TYPE)).distinct(),
+    "nullif": lambda t: t.select("a", v=ibis.literal(BUILT, type=BUILT_TYPE).nullif(t.s)),
+}
+
+
+@pytest.mark.parametrize("query", BESIDE_A_TABLES)
+def test_a_built_struct_beside_a_tables_is_refused(query: str, stored: tuple[Any, Any]) -> None:
+    """The route isn't asked about a table with a struct column, so the run refuses."""
+    con = sv.connect(engine="polars")
+    con.put("t", T)
+    refused = pytest.raises(
+        (RouteError, UnsupportedError), match=r"loses its field names on Polars \(v\)"
+    )
+    with refused:
+        sv.verify(BESIDE_A_TABLES[query](con.table("t"))).run(con, "polars")
+
+    @sv.transform()
+    def built(t):
+        return BESIDE_A_TABLES[query](t)
+
+    write, read = stored
+    node = write(built(StaticSource(T.slice(0, 0), name="t")))
+    with refused:
+        node.refresh(engine="polars")
+    assert read() is None
 
 
 def test_a_pipeline_stores_a_built_struct_under_a_tables_names() -> None:
