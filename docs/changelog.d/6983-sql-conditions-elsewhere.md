@@ -1,0 +1,3 @@
+### A condition written as SQL is refused on your own backend unless it is DuckDB
+
+A condition such as `requires=["n/2 <= 1"]` is DuckDB's SQL, and a proof reads it that way. On a table of your own SQLite or Postgres connection the text went to that database as written. SQLite divides integers as integers, so the condition passed for `n = 3`, which breaks it. The call now raises `UnsupportedError` and asks for the condition in Ibis, such as `lambda t: t.n / 2 <= 1` ([#6983](https://github.com/AlexanderNenninger/sverify/issues/6983)). It also replaces SQLite's own syntax error for a text with `DATE '2000-01-01'`. An Ibis connection to DuckDB checks the text as before.
