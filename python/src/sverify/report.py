@@ -452,10 +452,9 @@ class InferredWarning(SverifyWarning):
         self.report = report
 
 
-#: How a report explains a `SUM` it assumes fits (`Report.assumed`).
-SUM_ASSUMED = (
-    "fits {} in every group (checked at run time: the job raises if it does not; "
-    'on_inferred="off" makes it an error)'
+#: What a run does about a `SUM` that the report assumes fits (`Report.assumed`).
+SUM_CHECKED = (
+    ' (checked at run time: the job raises if it does not; on_inferred="off" makes it an error)'
 )
 
 
@@ -468,9 +467,10 @@ WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
 
-#: How a report explains an operation it assumes stays finite (#575).
+#: What a report assumes of an operation (#575), and how it explains what a run does about it.
+STAYS_FINITE = "stays finite on finite inputs"
 FINITE_ASSUMED = (
-    "stays finite on finite inputs (checked at run time: the plan raises and "
+    f"{STAYS_FINITE} (checked at run time: the plan raises and "
     'commits nothing if it overflows to ±inf; on_inferred="off" makes it an error)'
 )
 
@@ -578,12 +578,13 @@ def _margin_label(check: Mapping[str, Any]) -> str:
     return " ".join(check["label"].split())
 
 
-def _assumption(issue: Issue) -> str:
-    """How a report names an assumed issue."""
+def _assumption(issue: Issue, run: bool = True) -> str:
+    """How a report names an assumed issue, with what a run does about it; without `run`, the
+    condition alone."""
     if _sum(issue):
         of = issue.shown if issue.shown and not issue.column else f"SUM of {issue.what}"
-        return f"{of} {_sum_assumed(issue)}"
-    return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
+        return f"{of} {_sum_fits(issue)}{SUM_CHECKED if run else ''}"
+    return f"{issue.shown or issue.expr} {_finite_assumed(issue) if run else STAYS_FINITE}"
 
 
 def _cause(issue: Issue) -> str:
@@ -625,16 +626,16 @@ def _operator(expr: str) -> str | None:
     return m and m[1]
 
 
-def _sum_assumed(issue: Issue) -> str:
-    """`SUM_ASSUMED` for `issue`: 64 bits for an integer `SUM`, the result's
+def _sum_fits(issue: Issue) -> str:
+    """What the report assumes of the `SUM` of `issue`: 64 bits for an integer `SUM`, the result's
     `DECIMAL(min(38, p + 10), s)` for a decimal one (`Measure.sumOk`, #316)."""
     if m := _DECIMAL_ARG.match(issue.expr):
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
-        return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+        return f"fits DECIMAL({sp}, {ss}) in every group"
     if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
-        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
-    return SUM_ASSUMED.format("64 bits")
+        return f"fits {WINDOW_DECIMAL_SUM} in every group"
+    return "fits 64 bits in every group"
 
 
 #: The fields of an `Issue` that a proof confirms (`Confirmation`): the advice, which no
@@ -1521,10 +1522,13 @@ class Report:
             One SQL query, reading the plan's tables by the names it was
             verified with. It keeps the checks written into the query, such
             as integers at their declared width. It leaves to you the
-            preconditions, for which it writes no comment, and the margin
-            checks, each with a comment at its start: a `HAVING` on a `SUM`
-            or `AVG` of doubles keeps the proved rows only where no group
-            lies within its bound of the threshold (`docs/float-bounds.md`).
+            preconditions, for which it writes no comment, and two kinds of
+            check, each with a comment at its start. One is the margin check:
+            a `HAVING` on a `SUM` or `AVG` of doubles keeps the proved rows only
+            where no group lies within its bound of the threshold
+            (`docs/float-bounds.md`). The other is the check of each assumption
+            in `assumed`: the query raises where the engine computes a value that
+            breaks one, and an engine may skip a value that the result doesn't need.
 
         Raises:
             ValueError: The report has no plan (it was not made by
@@ -1565,7 +1569,9 @@ class Report:
         plan = self._plan_to_run(kind, checked=optimize, engine="to_sql", runs_on=d.name)
         # The checker wrote the plan with its sorts stated. A dialect that
         # refuses the rewrite refuses this call: it asked for the rewrite.
-        sql = self._write(plan, d, finite, stated=True, checks=self._margin_checks)
+        sql = self._write(
+            plan, d, finite, stated=True, checks=self._margin_checks, assumed=self._assumptions()
+        )
         reads = self._rewrite_reads() if plan != written_plan(internal) else []
         if not reads:
             return sql
@@ -1574,8 +1580,21 @@ class Report:
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
+    def _assumptions(self, called: Callable[[str], str] = str) -> list[str]:
+        """What the report assumes, in words, each with the tables its check reads; `called`:
+        what such a table is called outside the report."""
+        reads = read_tables(self._assumed_check[0]) if self._assumed_check else []
+        over = f" (over {', '.join(map(called, reads))})" if reads else ""
+        return [f"{_assumption(i, run=False)}{over}" for i in self.assumed]
+
     def _written(
-        self, plan: str, dialect: Any, *, stated: bool, checks: Sequence[Mapping[str, Any]]
+        self,
+        plan: str,
+        dialect: Any,
+        *,
+        stated: bool,
+        checks: Sequence[Mapping[str, Any]],
+        assumed: Sequence[str],
     ) -> str:
         """`plan`, this report's plan or one that runs it (a node's), as SQL
         in `dialect` by the report's route: the engine's own doubles where
@@ -1583,9 +1602,9 @@ class Report:
         tiebreak where the report is tie-free, and the context bound where
         the plan reads it. A dialect that takes the engine plan gets the
         shims where its table opens one (#2902); `stated`: the plan states
-        its sorts; `checks`: the margin checks of `plan`."""
+        its sorts; `checks` and `assumed`: the margin checks of `plan` and what it assumes."""
         d, finite, _ = self._sql_route(dialect)
-        return self._write(plan, d, finite, stated=stated, checks=checks)
+        return self._write(plan, d, finite, stated=stated, checks=checks, assumed=assumed)
 
     def _write(
         self,
@@ -1595,6 +1614,7 @@ class Report:
         *,
         stated: bool,
         checks: Sequence[Mapping[str, Any]],
+        assumed: Sequence[str],
     ) -> str:
         """`plan` as SQL in the dialect `d` on a route `_sql_route` chose."""
         from sverify.engine import write_sql
@@ -1616,6 +1636,13 @@ class Report:
             notes.append(
                 f"-- the proof holds where {_margin_label(c)}; this query doesn't check it "
                 f"(report.run and node.refresh do, on {on})"
+            )
+        # The query's own check stops only where the engine computes the value (#6944).
+        # Each on one line, whatever a column or table is called.
+        for what in dict.fromkeys(" ".join(a.split()) for a in assumed):
+            notes.append(
+                f"-- the proof holds where {what}; this query may return rows where it doesn't "
+                "(report.run and node.refresh check it first)"
             )
         return "\n".join([*notes, sql])
 
@@ -2066,6 +2093,8 @@ class Report:
                     f"verified under {self.semantics} semantics; {d.name} SQL is written "
                     "only for plans verified under portable semantics"
                 )
+            elif (changed := routes.outdated(self, d.name)) is not None:
+                reason = changed
             elif self.internal_plan:
                 # The writer's own refusals, which a route checks where there is
                 # one (`routes.choose`, #4277).
@@ -3775,7 +3804,7 @@ class Report:
             f"`{label(c)}` on {t}" for t, cs in self._inferred.items() for c in cs if not self.needs
         ]
         inferred += [
-            f"SUM of `{i.what}` {_sum_assumed(i)}"
+            f"SUM of `{i.what}` {_sum_fits(i)}{SUM_CHECKED}"
             if _sum(i)
             else f"`{i.shown or i.expr}` {_finite_assumed(i)}"
             for i in self._assumed()

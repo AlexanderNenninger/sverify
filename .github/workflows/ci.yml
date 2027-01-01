@@ -257,7 +257,8 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.proofs == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # A change to the core rebuilds every package: 25 to 40 minutes, by the runner's speed.
+    timeout-minutes: 60
     steps:
       - *checkout
       - *merge

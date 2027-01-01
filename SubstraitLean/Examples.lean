@@ -86,6 +86,13 @@ example : (@Write.areas DuckDB.boxes).all fun (fs, lo) =>
     fs.all fun (a, _) => a < 100 || (lo ≤ a && a < lo + 100) := by
   decide +kernel
 
+-- No row has the name of a function that the parser knows; a catalogue with one is refused (#6895).
+#guard match Boxes.combine Parse.knowsName [Boxes.duckdb],
+    Boxes.combine Parse.knowsName [{ aggregates := [
+      { name := "sum", sql := "f({0})", arg := .int, result := .int, sample := .int 0 }] }] with
+  | .ok _, .error why => why == Boxes.nameTaken "sum"
+  | _, _ => false
+
 /-- `orders(id, customer, amount)` -/
 def orders : Table :=
   { arity := 3
