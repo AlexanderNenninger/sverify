@@ -210,6 +210,11 @@ starts no CI, and warns: the checks then run on your next push.
 
 Homelab runs the same jobs (`homelab-run --detach`); pick whichever is free.
 
+A replay's job fails on a new disagreement or on a stored agreement that is lost. An agreement
+that the ledgers don't hold yet only gives a warning on the run, with the command that stores it.
+Until it is stored, the job stays green if it is lost again, so store it in the pull request that
+gains it.
+
 ### Scripts on a GitHub runner
 
 The `Script` workflow ([`script.yml`](../.github/workflows/script.yml)) runs a
