@@ -967,7 +967,7 @@ def replay_collect(plan_text: str, result: Any) -> dict[str, Any]:
             return {"outcome": "unproved", "reason": normalize(why)}
         assert report.internal_plan is not None
         try:
-            rows = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in inputs.items()}
+            rows = {n: t.to_pylist() for n, t in inputs.items()}
             choices = lean_choices(json.dumps(with_tables(json.loads(report.internal_plan), rows)))
         except Exception as e:  # noqa: BLE001 - a value the model lacks, or the checker failing
             return {"outcome": "skipped", "reason": normalize(f"lean: {type(e).__name__}: {e}")}
