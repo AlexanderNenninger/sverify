@@ -35,7 +35,8 @@
     "With `InferFiltersFromConstraints` in `spark.sql.optimizer.excludedRules` nothing is copied and nothing raises in any of the 43, and with `spark.sql.constraintPropagation.enabled` off neither. sverify's session excludes the rule (`sverify_spark.dialect.SPARK_CONF`), and a caller's session is refused unless its list holds it. The exclusion also drops the `IS NOT NULL` filters that Spark adds on join keys.",
     "The other optimizer rules that make a predicate, read at v4.3.0: `InferFiltersFromGenerate` adds `size(x) > 0` and `x IS NOT NULL` over a column, which can't raise; `PushExtraPredicateThroughJoin` takes a side's own parts out of a join condition; `InjectRuntimeFilter` and `PartitionPruning` compare a side's own key with values of the other side; `InferWindowGroupLimit` limits a rank by the query's own window. Each evaluates the query's own expressions on its own input.",
     "A `CASE` in a subquery stays lazy when the engine moves or merges it: `SELECT CASE WHEN g THEN b0 * 2 + b0 ELSE 0 END FROM (SELECT g, CASE WHEN g THEN CAST(s AS INTEGER) ELSE NULL END AS b0 FROM t)` gives what the same query gives with the cast in the arm, and raises on no row that doesn't take the arm. So the writer computes an operand that an arm repeats in such a column (F681). That holds folded on the driver, in generated code and interpreted, and with the optimizer rules that merge, move or fold projections left out. One case differs: a filter of two conditions, or two filters that the optimizer merges, where the first condition is NULL on a row and the second one raises on it. Interpreted (`spark.sql.codegen.factoryMode=NO_CODEGEN`, whole-stage code off) with every rule on, the query with the cast in the arm raises there and the one with the column below gives the rows. The optimized plan holds `CASE WHEN g THEN ... END AND second` for the first, NULL on that row, and `CASE WHEN g THEN ... ELSE false END AND second` for the second. None of these queries raised with the column below and not without it. In the other four configurations the two agree.",
-    "`+` skips its right side on a row whose left side is NULL, so `k + CAST(x + 1.0 AS BIGINT)`, with the cast guarded as sverify writes it, gives NULL for `k` NULL and `x` = 1e300. Where the right side repeats a text, the elimination of common subexpressions computes that text before the `+`, and the row raises: `k + abs(CAST(x AS BIGINT))`, since `abs` repeats its operand in a `CASE`. A column below that holds a part of the operand can make the copies one text, so `k + abs(CAST(x + 1.0 AS BIGINT))` raises on that row with the column and gives NULL without it. With the elimination off, or interpreted, each gives NULL. The reference evaluates both sides and raises on the row in every form (F681, amendment B)."
+    "`+` skips its right side on a row whose left side is NULL, so `k + CAST(x + 1.0 AS BIGINT)`, with the cast guarded as sverify writes it, gives NULL for `k` NULL and `x` = 1e300. Where the right side repeats a text, the elimination of common subexpressions computes that text before the `+`, and the row raises: `k + abs(CAST(x AS BIGINT))`, since `abs` repeats its operand in a `CASE`. A column below that holds a part of the operand can make the copies one text, so `k + abs(CAST(x + 1.0 AS BIGINT))` raises on that row with the column and gives NULL without it. With the elimination off, or interpreted, each gives NULL. The reference evaluates both sides and raises on the row in every form (F681, amendment B).",
+    "Beside a NULL on the left, `+`, `-`, `*`, `%`, `&`, `=`, `<>`, `<`, `NULLIF` and `IN` skip their right side, in a projection, a filter and the argument of a `SUM`, so a check that sverify writes into that side doesn't run there. With the raising operand on the left, `+` raises. `//`, `BETWEEN`, `GREATEST`, `<=>`, `||`, `substr` and `XOR`, as sverify writes them, raise. So the checks inside a query can't show that the data keeps a report's assumptions: `report.run` asks each in a query of its own, and the SQL of `report.to_sql` names them in comments (#6944)."
   ],
   "reference": "The reference evaluates an expression only on the rows its operator sees: a `CASE` branch on the rows that reach it, a filter's condition on the rows below it. Its issue analysis trusts that `CASE` is lazy and `AND`/`OR` are not (ST-12). Spark keeps each guard the reference's analysis relies on; its `AND` is lazier than the model assumes. It evaluates a filter on its own input only, so the copy to a join's other side is outside it; the pinned setting removes the copy.",
   "status": "no-finding",
@@ -196,6 +197,17 @@
         }
       ],
       "notes": "Three queries over a Parquet file, each as sverify writes it with and without `binds_in_arms`, in three configurations. Only `k + abs(CAST(x + 1.0 AS BIGINT))` differs, with Spark's defaults: NULL without, a raise with. The reviewer found it among 295 random plans whose SQL the option changes, each on four small tables, with generated code and interpreted: the one difference."
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "session for #6944, pyspark 4.3.0, on a GitHub runner",
+      "evidence": [
+        {
+          "file": "engines/spark/probes/skipped_operands.py"
+        }
+      ],
+      "notes": "31 queries as sverify writes them, each with a cast that raises beside an operand that decides the result, and each with a row where the cast is in range as a control."
     }
   ]
 }
