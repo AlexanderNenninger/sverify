@@ -518,3 +518,7 @@ Before #4935, sverify-dbt matched a condition with its key in `ConditionError.er
 ### A condition says whether it relies on an assumed issue (#6353)
 
 `Postcondition.without_assumed` is true where a proved condition holds whatever happens at the report's assumed issues (`Report.assumed`), under the engine's own semantics. dbt checks none of those issues, so sverify-dbt leaves a proved test out of the build only where the report assumes nothing or each of the test's conditions is `without_assumed`. The checker decides it, and sverify-dbt derives nothing. sverify added the field for this.
+
+### A condition has its verdict under the engine's own profile (#6507)
+
+`Postcondition.meaning` is a `sverify.types.ConditionMeaning`: whether the condition is proved under the profile of `Report.meaning`, and which open options reach it. Where the profile leaves an option open, sverify-dbt proves a test from these verdicts, one per condition of the test, and names the options in the reason of a test they leave open. Before, one open option left every test of a model unproved. sverify added the field for this.

@@ -1,0 +1,13 @@
+{
+  "id": "F658",
+  "date": "2026-12-29",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#6584: the theorem that a store may leave out the columns a plan doesn't read is stated over the results each profile allows (`Rel.AllowedI`, for any table and functions), in both directions, and the reference's is a corollary. Amendment A: the store hands each rule one masked table, its copy and the batch with the columns left out as NULL, so each maintenance theorem applies as it stands (`Rel.allowedI_mask`, `Rel.masked_change`), with no form per delta rule. `--reads` names columns for aggregates, DISTINCT, semi and anti joins (`Rel.prunable`); a limit, a window, a left join and an UNNEST stay at all. A strategy without a theorem is not pruned. `Rel.zeval_prune` stays beside it, for weights.",
+  "issues": [
+    6584
+  ],
+  "source": "fable-ruling-658-6584-the-pruning-theorem-for-aggregates-is-stated-over-every-profile-and-the-stores-delta-rules-need-their-own-step.md",
+  "note": "Applies F324 (J2, J4) and amends nothing. The columns that a view's checks read are kept too (#6969)."
+}

@@ -1030,7 +1030,7 @@ class _Checker:
         except UnsupportedError:
             return None
         proved = all(c.portable for c in report.ensures) and not report.needs
-        return extra if proved and self._engine_open(report) is None else None
+        return extra if proved and self._engine_open(report, report.ensures) is None else None
 
     def _profile_open(self, report: Any) -> tuple[str, ...] | None:
         """The options the engine's own profile leaves open on the model; None
@@ -1038,16 +1038,17 @@ class _Checker:
         m = report.meaning
         return None if m is None or m.semantics != self.engine.semantics else m.open
 
-    def _engine_open(self, report: Any) -> str | None:
-        """Why the engine's own profile leaves the model's tests unproved,
-        though the portable route proves them; None when it does not. A test
+    def _engine_open(self, report: Any, checked: Sequence[Any]) -> str | None:
+        """Why the engine's own profile leaves a test unproved, whose conditions the
+        report proves as `checked`, some of `report.ensures`; None when it does not. A test
         is proved only from the verdict on its adapter's engine (F375, #3696).
         Under `semantics="duckdb"` the report's verdict is the engine's own,
         per condition. Under Spark's it is the portable route's, and the
         engine's own is `Report.meaning`: where it leaves no option open,
         every option the plan reads has a basis, and the portable verdict of
         each condition is the engine's (the checker's `profileMeaning`).
-        Where it leaves one open, no test is proved."""
+        Where it leaves one open, the checker's verdict on each condition decides
+        (`Postcondition.meaning`, F685), and without one the test is not proved."""
         if report.semantics == self.engine.semantics:
             return None
         opened = self._profile_open(report)
@@ -1058,7 +1059,11 @@ class _Checker:
             )
         if not opened:
             return None
-        opts = f" ({', '.join(opened)})"
+        own = [c.meaning for c in checked]
+        if all(r is not None and r.proved for r in own):
+            return None
+        reached = {o for r in own if r is not None for o in r.tainted_by}
+        opts = f" ({', '.join([o for o in opened if o in reached] or opened)})"
         return (
             f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
             f"leaves options open{opts} that the proof does not cover yet"
@@ -1235,7 +1240,6 @@ class _Checker:
                 "A test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
-        engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -1247,7 +1251,8 @@ class _Checker:
             # model may fail first. One whose proof used an inferred bound
             # says so (#701).
             bad = [c for c in checked if not c.portable]
-            if not bad and engine_open:
+            engine_open = None if bad else self._engine_open(report, checked)
+            if engine_open:
                 tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
             elif not bad and not needed:
                 tr.status = "proved"
@@ -1282,6 +1287,12 @@ class _Checker:
                         continue
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
+        if not own and opened and any(tr.status == "proved" and tr.conditions for tr, _ in ensures):
+            res.notes.append(
+                f"{self.engine.title}'s own profile leaves options open ({', '.join(opened)}). "
+                f"No proved test depends on them. If {self.engine.title} raises an error there, "
+                "the model's build fails"
+            )
         if rest := [t for t in res.tests if t.must_run]:
             self.unchecked.update(t.test for t in rest if t.test)
             res.notes.append(_unchecked([t.label for t in rest], report.assumed))
@@ -1898,8 +1909,7 @@ _CASE_ERROR = "text the engines' case mapping treats differently"
 def _portable_only(found: Any, opened: tuple[str, ...]) -> bool:
     """Whether `found`, an `Issue` or a `Needed`, speaks of the error that the portable
     semantics has at `UPPER` and `LOWER`, where the engine's own profile leaves
-    `case_mapping` open: the report doesn't name it (ruling 641 R5). No test of such a
-    model is proved."""
+    `case_mapping` open: the report doesn't name it (ruling 641 R5)."""
     if "case_mapping" not in opened:
         return False
     if (kind := getattr(found, "kind", None)) is not None:

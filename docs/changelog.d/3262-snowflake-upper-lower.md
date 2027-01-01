@@ -2,7 +2,7 @@
 
 sverify reads `UPPER` and `LOWER` in Snowflake SQL. Until now it refused the query, and in sverify-dbt the whole model and the models that read it ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)).
 
-- sverify's profile of Snowflake doesn't state the character they give for each letter yet. So sverify-dbt proves no test of a model that uses one, and `dbt build` runs them all. The models after it are checked as usual, from its tests.
+- sverify's profile of Snowflake doesn't state the character they give for each letter yet. So sverify-dbt proves no test that depends on one, and `dbt build` runs those. The models after it are checked as usual, from its tests.
 - `Report.to_sql` still refuses to write them for Snowflake, but for a constant.
 
 ### sverify-dbt: no counterexample where the engine's own value is open

@@ -719,7 +719,7 @@ def test_inline_tables_reads_rows_and_structs_by_name():
 
 def test_two_engines_are_compared_within_the_sum_of_their_own_bounds() -> None:
     """Ruling 547: a loaded engine's doubles may lie further from the portable
-    value than the report's bound, which speaks for sverify's engines."""
+    value than the report's bound, which is for sverify's engines."""
 
     def bounded(eps: float | None) -> dict[str, Any]:
         bounds = {} if eps is None else {"abs": {"value": eps, "proved": True}}

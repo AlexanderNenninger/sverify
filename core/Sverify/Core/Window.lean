@@ -129,6 +129,16 @@ theorem Frame.mem_rows {fr : Frame} {sort : List SortKey} {pb pa : List Row} {x 
   · obtain ⟨⟨z, j⟩, hz, rfl⟩ := List.mem_map.mp h
     exact List.fst_mem_of_mem_zipIdx (List.mem_filter.mp hz).1
 
+omit [Boxes.Ambient] in
+/-- A frame has at most the partition's rows. -/
+theorem Frame.length_rows {fr : Frame} {sort : List SortKey} {pb pa : List Row} {x : Row} :
+    (fr.rows sort pb x pa).length ≤ (pb ++ x :: pa).length := by
+  unfold Frame.rows
+  split
+  · exact List.length_filter_le _ _
+  · rw [List.length_map]
+    exact Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq List.length_zipIdx)
+
 /-! ## Window functions -/
 
 inductive WinFn where

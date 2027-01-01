@@ -472,6 +472,15 @@ READ: dict[str, tuple[str, list[tuple]]] = {
         "SELECT id, flag OR TRUE AS a, flag AND TRUE AS b FROM orders WHERE id IN (1, 2)",
         [(1, True, True), (2, True, None)],
     ),
+    "a string with escapes": (
+        r"SELECT 'it\'s' AS a, 'C:\\tmp\\' AS b, 'a\tb\n' AS c, '\d\%' AS d, '\x41\102\u00e9' AS e"
+        " FROM orders WHERE id = 1",
+        [("it's", "C:\\tmp\\", "a\tb\n", "d%", "ABé")],
+    ),
+    "a comparison with an escape": (
+        r"SELECT id FROM orders WHERE status = '\x78' OR id = 2",
+        [(1,), (2,), (4,)],
+    ),
     "exists": (
         "SELECT id FROM orders o WHERE EXISTS (SELECT 1 FROM cust c WHERE c.id = o.cust)",
         [(1,), (2,)],
@@ -874,7 +883,17 @@ REFUSED: dict[str, tuple[str, str]] = {
         "BY NAME",
     ),
     "an exponent": ("SELECT 1e3 AS a FROM orders", "exponent"),
-    "a backslash": (r"SELECT 'a\n' AS a FROM orders", "backslash"),
+    "a NUL": (r"SELECT 'a\0' AS a FROM orders", "one of its escapes"),
+    "an octal code of one digit": (r"SELECT 'a\1' AS a FROM orders", "one of its escapes"),
+    "an octal code of two digits": (r"SELECT 'a\12' AS a FROM orders", "one of its escapes"),
+    "a hexadecimal code of one digit": (r"SELECT '\x4' AS a FROM orders", "one of its escapes"),
+    "a Unicode code of three digits": (r"SELECT '\u00e' AS a FROM orders", "one of its escapes"),
+    "a code past ASCII": (r"SELECT '\xe9' AS a FROM orders", "one of its escapes"),
+    "half of a surrogate pair": (r"SELECT '\ud83d' AS a FROM orders", "one of its escapes"),
+    "LIKE with a backslash": (
+        r"SELECT id FROM orders WHERE status LIKE 'x\\y%'",
+        "backslash in the pattern",
+    ),
     "a unary plus": ("SELECT +id AS a FROM orders", "unary"),
     "a unary plus after a binary one": ("SELECT id + +1 AS a FROM orders", "unary"),
     "a unary plus after a keyword": ("SELECT id FROM orders WHERE id BETWEEN +1 AND 2", "unary"),
@@ -968,10 +987,32 @@ def test_is_beside_a_comparison_is_refused_beside_its_twin_with_parentheses() ->
         ("id = 1 OR status IS NULL", [1, 2]),
         ("amount + 1 IS NULL AND id < 9", [3]),
         ("status = 'x' AND NOT cust IS NULL", [1]),
+        ("(id BETWEEN 1 AND cust) IS NULL", [4]),
+        ("(id NOT BETWEEN 1 AND cust) IS NULL", [4]),
+        ("(status LIKE 'x%') IS NULL", [2]),
+        ("(NOT status LIKE 'x%') IS NULL", [2]),
+        ("status IN ('x', 'y') IS NULL", [2]),
+        ("id BETWEEN 1 AND 2 AND status IS NULL", [2]),
     ],
 )
 def test_is_reads_where_its_operand_is_plain(text: str, want: list[int]) -> None:
     assert rows(f"SELECT id FROM orders WHERE {text}") == [(i,) for i in want]
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("id BETWEEN 1 AND cust IS NULL", "BETWEEN"),
+        ("id NOT BETWEEN 1 AND cust IS NOT NULL", "BETWEEN"),
+        ("id = 1 OR NOT id BETWEEN 1 AND cust ISNULL", "BETWEEN"),
+        ("status LIKE 'x%' IS NULL", "LIKE"),
+        ("status NOT LIKE 'x%' IS NULL", "LIKE"),
+    ],
+)
+def test_is_after_between_or_like_needs_parentheses(text: str, word: str) -> None:
+    """Snowflake gives no precedence for `IS`: it may take the bound or the pattern alone."""
+    with pytest.raises(UnsupportedError, match=f"IS after {word} without parentheses"):
+        rows(f"SELECT id FROM orders WHERE {text}")
 
 
 def test_no_division_reaches_the_shared_lift() -> None:

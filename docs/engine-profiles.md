@@ -343,6 +343,10 @@ that printed the file left generated proofs unchecked, where an axiom they rest 
 [trusted base](trusted-base.md), or where the header lists no axioms. Every route on such an engine says
 `tested`, and the report says why. That the build ran and that the file is what it printed is trusted.
 
+A report names the seal of each manifest it was made with. Once an engine's manifest has changed, a
+report made before no longer runs on that engine, and `Report.route` says so with both seals: verify the
+plan again. The portable verdict and the other engines' routes stand.
+
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's
 profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
 
@@ -505,7 +509,9 @@ of one of two kinds:
   The basis says why:
   - `unreached: issue`: the issue analysis reports no issue, so no call is
     in an issue option's scope (`overflow`, `on_domain_error`,
-    `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
+    `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`).
+    It reads the row caps in `requires` (`sv.max_rows`), so a capped `SUM` of bounded values, grouped or over a window, leaves
+    `overflow` unreached;
   - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or
     `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort
     that reads the option has an operand or a result that may be one
@@ -522,7 +528,8 @@ Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks
 those issues on the data before it uses the result. On data that passes the
 checks, a plan without choices (`Rel.detPlan`) also leaves the issue options
-unreached. The basis then reads `unreached: issue (assumed, checked on the
+unreached, except those of a window's aggregates, since the theorem on windows asks more than the
+job checks (`Rel.windowsApart`). The basis then reads `unreached: issue (assumed, checked on the
 data)`, and `Meaning.verdict` is PROVED_WITH_CHECKS too
 (`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).
@@ -544,6 +551,11 @@ call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
   postcondition reads what it can move;
 - `bases`, the basis of each option where the engine's table allows more;
 - `open`, the options with no basis.
+
+Each condition on a row and each `unique` in `Report.ensures` has its own
+verdict under the profile as `Postcondition.meaning`
+(`sverify.types.ConditionMeaning`): whether it is proved, which open options
+reach it, and whether it holds without what the report assumes.
 
 The report's JSON keeps it as `meaning`, so a report read back routes as the
 live one ([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
@@ -766,10 +778,9 @@ A package can add an engine without changing sverify. It registers an
 `EnginePlugin` under the entry-point group `sverify.engines`, and sverify
 finds engines in that group and nowhere else. Sverify's own engines
 register there too:
-Snowflake's dialect and Substrait's profile from `sverify._builtin`, and
-DuckDB, Polars and Spark from their engine packages in `engines/duckdb/`,
-`engines/polars/` and `engines/spark/`, the distributions `sverify-duckdb`,
-`sverify-polars` and `sverify-spark`. Each is installed by its extra, such
+DuckDB, Polars, Spark and Snowflake from their engine packages in `engines/`,
+the distributions `sverify-duckdb`, `sverify-polars`, `sverify-spark` and
+`sverify-snowflake`, and Substrait's profile from `sverify._builtin`. Each package is installed by its extra, such
 as `sverify[duckdb]`.
 `tests/test_engines_table.py` checks that with the entry points gone,
 sverify names no engine.

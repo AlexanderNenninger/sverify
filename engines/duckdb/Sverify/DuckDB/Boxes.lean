@@ -52,13 +52,6 @@ def base64 (s : String) : String := String.ofList (base64Bytes s.toUTF8.toList)
 #guard base64 "" == "" && base64 "f" == "Zg==" && base64 "fo" == "Zm8=" && base64 "foo" == "Zm9v"
 #guard base64 "foobar" == "Zm9vYmFy" && base64 "é" == "w6k="
 
-/-- A refusal: a call Lean does not evaluate. `@[never_extract]`, as Lean's own
-`panicCore`: the compiler must not hoist a call with a constant name into a
-value computed once per process, which panics once and is `default` after (#2154). -/
-@[never_extract]
-def unevaluated {α : Type} [Inhabited α] (name : String) : α :=
-  panic! s!"{name} is a black box Lean does not evaluate"
-
 /-- The first day DuckDB's `yearweek` takes, 5877641-01-04 BC: before it, the
 start of its ISO year is not a DuckDB date. -/
 def yearweekMin : Int := -2147483453
@@ -426,7 +419,8 @@ def evaluated : List (String × List Value × Value) := [
     (DuckDB.scalarRows.find? (·.name == n)).any fun f => ok f.result f.laws (!args.contains .null) out
 
 -- A catalogue joined with itself is refused: each name once (`Boxes.combine`).
-#guard (Boxes.combine [Boxes.duckdb]).toBool && !(Boxes.combine [Boxes.duckdb, Boxes.duckdb]).toBool
+#guard (Boxes.combine (fun _ => false) [Boxes.duckdb]).toBool &&
+  !(Boxes.combine (fun _ => false) [Boxes.duckdb, Boxes.duckdb]).toBool
 
 /-! ## The examples' laws, as theorems -/
 

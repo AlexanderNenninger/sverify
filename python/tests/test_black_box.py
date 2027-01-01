@@ -969,3 +969,15 @@ def test_string_split_proves_a_contract():
         counterexamples=0,
     )
     assert all(c.proved for c in report.ensures), report
+
+
+def test_a_condition_lean_does_not_evaluate_has_no_counterexample() -> None:
+    """The search asks the checker for rows, which it refuses, so no example is made up (#6895)."""
+    schema = {"t": {"id": "int64"}}
+    for query, found in (
+        ("SELECT id AS p FROM t", True),
+        ("SELECT printf('%d', id) AS p FROM t", False),
+    ):
+        report = sv.verify(query, tables=schema, ensures=["p IS NULL"])
+        assert report.verdict != sv.Verdict.PROVED
+        assert (report.ensures[0].counterexample is not None) == found, query

@@ -268,6 +268,48 @@ def checker_build() -> Hashable:
     return (build, manifests) if manifests else build
 
 
+def installed_at() -> Hashable:
+    """What an answer that sverify derives from the installed engines depends on beside
+    the question, for a memo's key: the records registered now (`_Registry.at`, another
+    object after each change, so also for a record equal to one that left), the
+    checker and the contents of the manifests (`checker_build`)."""
+    return _plugins._registry().at, checker_build()  # noqa: SLF001
+
+
+def per_install[**P, R](maxsize: int) -> Callable[[Callable[P, R]], _PerInstall[P, R]]:
+    """`functools.lru_cache(maxsize)` for a function that reads an engine's record, its
+    SQL front-end, or one of the checker's tables: it is asked again once an engine, a
+    manifest or the checker has changed (`installed_at`). A plain cache there keeps an answer
+    of an engine that is gone, and a lifted plan kept that way was called proved.
+
+    Don't call the function while the engine's own module loads: it looks up the installed
+    engines, which loads that module again. It is for functions, not for methods: `self`
+    isn't bound, and the call raises `TypeError`.
+
+    Args:
+        maxsize: How many calls to keep, as `functools.lru_cache` takes it.
+
+    Returns:
+        A decorator. The function it gives has `cache_clear`.
+    """
+    return lambda f: _PerInstall(f, maxsize)
+
+
+class _PerInstall[**P, R]:
+    def __init__(self, f: Callable[P, R], maxsize: int) -> None:
+        functools.update_wrapper(self, f)
+
+        @functools.lru_cache(maxsize)
+        def kept(at: Hashable, *args: P.args, **kwargs: P.kwargs) -> R:
+            return f(*args, **kwargs)
+
+        self._kept = kept
+        self.cache_clear = kept.cache_clear
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
+        return self._kept(installed_at(), *args, **kwargs)
+
+
 def _checker_source() -> tuple[Path, str]:
     """The checker in use and where it comes from: `"env"`, the engine
     whose profile names it, or `"bundled"`."""

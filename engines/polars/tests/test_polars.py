@@ -937,7 +937,7 @@ def test_a_range_frames_guard_raises_where_duckdb_does(value, bits, preceding, f
 
 @pytest.mark.parametrize("width", [pa.int64(), pa.int32()], ids=str)
 def test_the_lens_remainder_guard_raises_at_min_mod_neg_one(width):
-    """Under `semantics="duckdb"` the lifted `a % b` carries the guard DuckDB's
+    """Under `semantics="duckdb"` the lifted `a % b` has the guard DuckDB's
     raise at `MIN % -1` needs (#2058): Polars runs it, at each width's own MIN;
     `(5, 0)` still raises the division by zero, and the other rows agree with
     Lean."""

@@ -2,9 +2,9 @@
 the entry-point group `sverify.engines`, and sverify finds engines there and
 nowhere else.
 
-An engine is one `EnginePlugin`, under one entry point. sverify's own engines
-register theirs in sverify's metadata (`sverify._builtin`), the same way a
-package from outside does:
+An engine is one `EnginePlugin`, under one entry point. The packages of
+sverify's own engines register theirs the same way as a package from outside,
+and sverify's own metadata registers Substrait's (`sverify._builtin`):
 
 ```toml
 [project.entry-points."sverify.engines"]
@@ -762,13 +762,13 @@ class EnginePlugin:
     `docs/build-an-engine-plugin.md` builds one. A record needs only
     `engine`, but sverify skips one without `built_for`.
 
-    An engine has one plugin. An installed package's plugin replaces a
-    built-in plugin of the same engine whole, so it names every part, its
-    dialect too. Where two installed packages register one engine, or its
-    plugin does not load, sverify warns (`EnginePluginWarning`) when it
-    reads its plugins, and any use of the engine's name raises
-    `PluginConflictError`. The portable semantics and the other engines keep
-    working."""
+    An engine has one plugin. An installed package's plugin replaces the one
+    in sverify's own metadata, Substrait's, whole. DuckDB, Polars, Spark and
+    Snowflake come from packages like any other. Where two installed packages
+    register one engine, or its plugin does not load, sverify warns
+    (`EnginePluginWarning`) when it reads its plugins, and any use of the
+    engine's name raises `PluginConflictError`. The portable semantics and the
+    other engines keep working."""
 
     engine: str
     """The engine's name, the profile's in the checker's tables, in lower case."""
@@ -989,8 +989,8 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
     plugin, or a plugin's own tests.
 
     Inside the block the records count as installed: they are checked and
-    may conflict as an installed package's are, a record replaces a
-    built-in engine of its name, and the engine lists are refreshed, so
+    may conflict as an installed package's are, so a record can't stand in
+    for DuckDB where `sverify-duckdb` is installed. The engine lists are refreshed, so
     `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
     engine while the block runs.
 
@@ -1055,7 +1055,8 @@ class _Registry(dict[str, EnginePlugin]):
     `fronts` are the SQL front-ends by the dialect they read, and
     `blocked_dialects` the dialects two engines claim, refused the same way.
     `packages` names the package (`name==version`) that registered each
-    engine from outside sverify.
+    engine from outside sverify. `at` stands for this registry in a memo's key
+    (`sverify._checker.installed_at`): another set of records has another.
 
     It is read-only: what is derived from it (the front-ends, the engine
     lists) is derived once."""
@@ -1079,6 +1080,7 @@ class _Registry(dict[str, EnginePlugin]):
         super().__init__(sorted(found.items()))
         self.blocked, self.failed, self.packages = blocked, failed, packages
         self.checked: set[str] = set()
+        self.at = object()
         self.fronts: dict[str, tuple[EnginePlugin, SQLFrontEnd]] = {}
         self.blocked_dialects: dict[str, str] = {}
         for e, p in self.items():
@@ -1169,7 +1171,7 @@ def plugins() -> dict[str, EnginePlugin]:
     (#5002). A use by name checks (`plugins()[e]`, `.get`);
     iterating the mapping does not, so a lookup by name comes before a
     record is trusted. The mapping is read-only. An installed
-    package's record replaces a built-in one of the same engine. An engine
+    package's record replaces the one in sverify's metadata, Substrait's. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
     used: neither record is registered (ruling 403, amendment B). So does a
@@ -1274,6 +1276,15 @@ def _engine_extras() -> dict[str, str]:
         return {}
     found = (re.match(r"sverify-([\w-]+).*extra *== *['\"]([\w-]+)['\"]", r) for r in reqs)
     return {m.group(2): f"sverify_{m.group(1)}" for m in found if m and m.group(1) == m.group(2)}
+
+
+def facts_of(engine: str) -> str:
+    """Where the facts of `engine`'s profile are, for a message: this repository holds
+    those of sverify's own engines, and a package from outside keeps its own (#6855)."""
+    if engine in _engine_extras():
+        return f"engines/{engine}/facts"
+    package = getattr(plugins(), "packages", {}).get(engine)
+    return f"the facts of {package}" if package else "its package's facts"
 
 
 def not_installed(name: object) -> EngineMissingError | None:

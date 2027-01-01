@@ -257,6 +257,10 @@ refresh maintains.
   row of the view its weight. The plan reads the pruned table through one
   `emit` that puts NULL in the dropped columns. `Rel.incremental_sound_prune`
   carries the delta rule to that store (#1329).
+- `Rel.allowedI_mask`: setting the columns a plan doesn't read to NULL changes no
+  result it allows, under any engine's table. It covers aggregates, `DISTINCT`,
+  semi and anti joins too (`Rel.prunable`), and `Rel.allowedI_prune` says the same
+  of a store without those columns (#6584).
 
 Equivalence is `List.Perm`, which never cancels `+1` against `-1`. That makes it
 stronger than Z-set equality, so the results also hold under consolidation.

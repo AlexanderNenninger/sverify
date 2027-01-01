@@ -93,7 +93,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
-from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
+from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double, per_install  # noqa: F401
 from sverify._checker import _no_profile as _no_profile
 from sverify._enums import listed
 from sverify._hashes import hash_of
@@ -149,7 +149,9 @@ from sverify.conditions import unique as _unique
 from sverify.engine import (
     Connection,
     Engine,
+    check_values_there,
     checker_failed,
+    connection_of,
     ibis_schema,
     plan_and_differences,
     run_checker,
@@ -192,6 +194,7 @@ from sverify.report import (
     violating_rows,
     violations,
 )
+from sverify.report import ConditionMeaning as _ConditionMeaning
 from sverify.report import InferredWarning as _InferredWarning
 from sverify.report import Issue as _Issue
 from sverify.report import PostconditionError as _PostconditionError
@@ -346,8 +349,8 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         o["option"] for o in unbased if len(o.get(semantics) or ()) == 1 and "open_scope" not in o
     }
 
-    def lost(own: dict) -> dict:
-        reached = own.get("tainted_by") or opened
+    def lost(own: _ConditionMeaning) -> dict:
+        reached = list(own.tainted_by) or opened
         return {
             "profile_open": reached or ["an option"],
             "profile_why": _user_text.profile_options(
@@ -358,17 +361,19 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         }
 
     ensures = []
-    for ref, own in zip(out["ensures"], meaning["ensures"], strict=True):
-        row = {**ref, "proved": bool(own.get("proved"))}
+    for ref, own in zip(out["ensures"], _ConditionMeaning._rows(meaning, "ensures"), strict=True):
+        row = {**ref, "proved": own.proved}
         if ref.get("proved") and not row["proved"]:
             row.update(lost(own))
         ensures.append(row)
     keys = [
         {
             **{k: v for k, v in own.items() if k != "tainted_by"},
-            **(lost(own) if ref.get("proved") and not own.get("proved") else {}),
+            **(lost(row) if ref.get("proved") and not row.proved else {}),
         }
-        for ref, own in zip(out["keys"], meaning["keys"], strict=True)
+        for ref, own, row in zip(
+            out["keys"], meaning["keys"], _ConditionMeaning._rows(meaning, "keys"), strict=True
+        )
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
     # Where the plan orders values as the portable profile does and this one doesn't, its
@@ -2220,10 +2225,7 @@ def _prove_once(
     # Whatever the assumed issues do, the engine's own rows meet these (ruling 631): said only
     # under its own profile, the portable one raises there.
     own = meaning if (meaning or {}).get("profile") == asked else None
-    without_assumed = {
-        k: iter([_reply.is_yes(r, "without_assumed") for r in (own or {}).get(k) or ()])
-        for k in ("ensures", "keys")
-    }
+    own_rows = {k: iter(_ConditionMeaning._rows(own, k)) for k in ("ensures", "keys")}
     result = _result_schema(transform, schemas, semantics)
     typed = _typed_lists(transform, schemas, semantics)
     dtypes = _checker_decimals(dict(result.items()), out.get("outputKinds"), typed)
@@ -2274,7 +2276,7 @@ def _prove_once(
 
     key_open: list[str] = []
     key_allowed = [False]
-    key_without_assumed = [False]
+    key_meaning: list[_ConditionMeaning | None] = [None]
     key_why: list[str] = []
 
     def next_key() -> tuple[bool, Counterexample | None]:
@@ -2282,7 +2284,7 @@ def _prove_once(
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
         key_allowed[0] = row.get("allowed") is True
-        key_without_assumed[0] = next(without_assumed["keys"], False)
+        key_meaning[0] = next(own_rows["keys"], None)
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2293,11 +2295,15 @@ def _prove_once(
     checked = []
     for c in ensures:
         if isinstance(c, TableCondition):
-            key_allowed[0] = key_without_assumed[0] = False
+            key_allowed[0], key_meaning[0] = False, None
             checked.append(c._ensured(out, next_key))
+            if (row := key_meaning[0]) is not None:
+                checked[-1] = replace(checked[-1], meaning=row)
             if key_allowed[0] and checked[-1].proved:
                 checked[-1] = replace(
-                    checked[-1], allowed=True, without_assumed=key_without_assumed[0]
+                    checked[-1],
+                    allowed=True,
+                    without_assumed=row is not None and row.without_assumed,
                 )
             if key_open and not checked[-1].proved:
                 checked[-1] = replace(
@@ -2307,6 +2313,7 @@ def _prove_once(
                 )
         else:
             e = next(rows)
+            row = next(own_rows["ensures"], None)
             p = next(ens_iter)
             rb = next(robust, None) or {}
             holds_on_engines = _reply.is_yes(rb, "robust") or rb is True
@@ -2335,7 +2342,8 @@ def _prove_once(
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
                     allowed=e.get("allowed") is True,
-                    without_assumed=next(without_assumed["ensures"], False),
+                    without_assumed=row is not None and row.without_assumed,
+                    meaning=row,
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
@@ -3220,7 +3228,7 @@ def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | No
             # sum fits, and Lean proves it.
             return None
         return (
-            f"SUM of {what}: it is in [{lo}, {hi}]. The job checks the sum as it runs; "
+            f"SUM of {what}: it is in [{lo}, {hi}]. A run by sverify checks the sum; "
             f"{capped(rows)}, and any group of up to {rows:,} rows fits 64 bits"
         )
     col = origin[1] if origin else "x"
@@ -3232,7 +3240,7 @@ def _sum_hint(op: Node, requires: Mapping[str, Sequence[Condition]]) -> str | No
     largest = max(SUM_BOUND, abs(lo or 0), abs(hi or 0))
     rows = (2**63 - 1) // largest
     return (
-        f"SUM of {what}: the job checks the sum as it runs. To prove it, bound it in {where}, "
+        f"SUM of {what}: a run by sverify checks the sum. To prove it, bound it in {where}, "
         f"for example {' and '.join(proposed)}; then {capped(rows)}, and any group of up to "
         f"{rows:,} rows fits 64 bits"
     )
@@ -3406,11 +3414,12 @@ def table_facts(table: ir.Table) -> list[Fact] | None:
     return None if con is None else con._facts.get(op.name)
 
 
-_proved_from: dict[tuple, tuple[bool, ...]] = {}
-_unread: dict[tuple[str, str], str] = {}
-"""The facts the checker cannot read, by the table's schema and the fact's
-SQL, with why: each is read once per snapshot, and drops alone (ruling 380,
-T5)."""
+@per_install(maxsize=1)
+def _told() -> tuple[dict[tuple, tuple[bool, ...]], dict[tuple[str, str], str]]:
+    """What `_prove_from` was told by the engines installed: what it proved, and the
+    facts the checker cannot read, by the table's schema and the fact's SQL, with why.
+    Each is read once per snapshot, and drops alone (ruling 380, T5)."""
+    return {}, {}
 
 
 def _prove_from(
@@ -3418,9 +3427,10 @@ def _prove_from(
 ) -> tuple[bool, ...]:
     """For each of `conds`, in order, whether Lean proves it about every row
     of `table` from its schema and `facts`. A fact the checker cannot read
-    proves nothing and drops alone, into `_unread`; the others still count.
+    proves nothing and drops alone, into `_told`; the others still count.
     Memoized by what the conditions state (`condition_key`), never by their
     labels (#3087)."""
+    _proved_from, _unread = _told()
     name = table.op().name  # type: ignore[attr-defined]
     schema = str(table.schema())
     keys = tuple(condition_key(c) for c in conds)
@@ -3553,7 +3563,7 @@ def discharge(
         unread = [
             f"{f.condition} ({f.source})"
             for f in facts
-            if f.rows is None and (schema, f.condition) in _unread
+            if f.rows is None and (schema, f.condition) in _told()[1]
         ]
         if unread:
             on_data = f"{on_data}; unread: {', '.join(unread)}"
@@ -3764,7 +3774,9 @@ def _fused(prov: Provenance) -> list[Provenance]:
     view) is data, whatever chose it."""
     chain = [prov]
     for p in chain:
-        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+        for u in p.upstream:
+            if all(u is not c for c in chain):
+                chain.append(u)
     return chain
 
 
@@ -3823,6 +3835,8 @@ class _Abstraction:
     replaced: tuple[Node, ...] = ()
     """The operations replaced by placeholder tables, also one that `body`
     doesn't seem to read: a step in SQL may."""
+    names: dict[str, Node] = field(default_factory=dict)
+    """The operation behind each placeholder table that `body` reads."""
     ranges: dict[str, dict[str, tuple[int, int]]] = field(default_factory=dict)
     """`Provenance.ranges` of the contracted results, by placeholder."""
 
@@ -3893,6 +3907,7 @@ def _abstract(
     body: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
     used = set(leaf_tables(body))
     out = _Abstraction(body, {}, {}, [], replaced=tuple(placeholders))
+    out.names = {name: op for op, (name, _) in placeholders.items() if name in used}
     for op, (name, conds) in placeholders.items():
         if name in used and conds:
             _merge(out.assumptions, {name: conds})
@@ -4216,6 +4231,72 @@ class ContractedTransform:
         )
         return True
 
+    def _check_ranges(
+        self,
+        body: ir.Table,
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition] = (),
+    ) -> None:
+        """Refuse a table that `body` reads on an Ibis backend of the caller's with a value
+        outside the range that the proof takes from its column's type (#6890, ruling 686
+        C5): the read's check of an `sverify.connect()` table (`check_values`), of the
+        columns that the plan or a condition mentions."""
+        if tables := _callers_tables(body):
+            mentioned = _mentioning(body, requires, ensures)
+            for table in tables:
+                check_values_there(table, [c for c in table.columns if mentioned(c)])
+
+    def _check_computed(
+        self,
+        result: ir.Table,
+        abstraction: _Abstraction,
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition],
+    ) -> None:
+        """`_check_ranges` for the inputs of `result` that are queries on such a backend: the
+        columns they compute, against the types that the proof gives their placeholder tables
+        (#6898, ruling 686 F)."""
+        queries = {
+            name: op
+            for name, op in abstraction.names.items()
+            if is_bound(query := op.to_expr()) and connection_of(query) is None  # type: ignore[attr-defined]
+        }
+        if not queries:
+            return
+        # A placeholder gives each of its columns the proof's type, used or not: the names are
+        # read over plain tables in its place.
+        plain: dict[Node, Node] = {
+            op: ops.UnboundTable(name=name, schema=op.schema)  # type: ignore[attr-defined]
+            for name, op in abstraction.names.items()
+        }
+        mentioned = _mentioning(result.op().replace(plain).to_expr(), requires, ensures)
+        types = leaf_tables(abstraction.body)
+        for name, op in queries.items():
+            query = op.to_expr()  # type: ignore[attr-defined]
+            # A table's own column is checked there.
+            computed = [c for c in query.columns if mentioned(c) and _read_type(op, c) is None]
+            if computed:
+                check_values_there(query, computed, {c: types[name][c] for c in computed})
+
+    def _warn_assumed(self, value: ir.Table, report: Report, stacklevel: int) -> None:
+        """Warn where `report` assumes that a sum fits or a double stays finite, and `value`
+        reads a table on an Ibis backend of the caller's: sverify runs no plan there, so nothing
+        checks it (ruling 686 D4)."""
+        if not report.assumed or not (tables := _callers_tables(value)):
+            return
+        named = ", ".join(dict.fromkeys(map(str, report.assumed)))
+        where = ibis.get_backend(tables[0]).name
+        cap = "" if all(i.kind != "SUM overflow" for i in report.assumed) else " and a row cap"
+        warnings.warn(
+            _SverifyWarning(
+                f"{self.name}: the proof assumes that this does not happen: {named}. sverify "
+                f"does not run the query on {where}, your own connection, so nothing checks it "
+                f"there. Bounds on the inputs{cap} in `requires` remove the assumption; so does "
+                "reading the tables into sverify.connect() and running the report there"
+            ),
+            stacklevel=stacklevel + 1,
+        )
+
     def _semantics(self, body: Transform) -> Semantics:
         """The semantics `body` is verified under: the transformation's, or
         where it states none, the one its input names (`_expr_semantics`)."""
@@ -4247,6 +4328,8 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            if self.check_requires:
+                self._check_ranges(inner.body, inner.assumptions)
         have = {condition_key(k) for k in known}
         needed = [c for c in conds if condition_key(c) not in have]
         # The placeholder's dates and timestamps are taken to lie in the
@@ -4308,6 +4391,7 @@ class ContractedTransform:
             return out
         if prov is None:
             out.output = report.output
+            self._warn_assumed(value, report, stacklevel=4)
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
         unproved = [c for c, e in _paired(needed, report) if not report._holds(e)]
@@ -4616,6 +4700,9 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        if self.check_requires:
+            self._check_ranges(abstraction.body, assumptions, ensures)
+            self._check_computed(result, abstraction, assumptions, ensures)
         # The bound inputs' preconditions, checked on the data by the plans the
         # checker read, so after the proof, and before an unproved proof
         # raises: data that breaks one is still the error (ruling 482, H2).
@@ -4668,6 +4755,7 @@ class ContractedTransform:
                 warnings.warn(UnprovedWarning(_warning_text(error), report), stacklevel=3)
             else:
                 raise _VerificationError(report)
+        self._warn_assumed(result, report, stacklevel=3)
         if entry is not None:
             entry.report = report
             entry.params = {t: p for t, (p, _) in {**bound_inputs, **plain}.items()}
@@ -4763,6 +4851,29 @@ def _marked_checked(report: Report) -> Report:
     return replace(report, ensures=ensures)
 
 
+def _mentioning(
+    body: ir.Table, requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Condition]
+) -> Callable[[str], bool]:
+    """Whether a column's name is one that `body` or a condition mentions (`_mentioned_names`)."""
+    from sverify.ibis_substrait.prune import EVERYTHING
+
+    names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
+    return lambda column: EVERYTHING in names or column.casefold() in names
+
+
+def _callers_tables(expr: ir.Table) -> list[ir.Table]:
+    """The tables `expr` reads on an Ibis backend of the caller's, not `sverify.connect()`'s."""
+    from sverify.ibis_substrait._base import leaves
+
+    tables = [op.to_expr() for op in leaves(expr.op()).values()]
+    tables = [t for t in tables if is_bound(t)]
+    if all(connection_of(t) is None for t in tables):
+        # Ibis runs an `ibis.memtable` on the backend of the tables beside it, or its default.
+        held = expr.op().find(ops.InMemoryTable)
+        tables += [op.to_expr() for op in held]  # type: ignore[attr-defined]
+    return [t for t in tables if connection_of(t) is None]
+
+
 def _check_options(
     on_unproved: Any, on_inferred: Any, on_violation: Any, check_requires: bool
 ) -> None:
@@ -4826,7 +4937,9 @@ def transform(
             run it unverified, each with an `UnverifiedRunWarning`
             (`refresh(unverified=True)`).
         check_requires: Whether to check preconditions on the data of bound
-            inputs at call time. Default True. False with an
+            inputs at call time, and that their dates, timestamps and
+            `HUGEINT`s lie in the range the proof takes from the type.
+            Default True. False with an
             `on_violation` other than `"error"` raises `ValueError`: that
             setting acts on those checks.
         check_engine: Where checks on data run, each condition's plan as

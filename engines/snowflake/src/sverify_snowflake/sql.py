@@ -96,6 +96,7 @@ RULES: Mapping[str, str] = {
     "Lag": "sf-ev-046",
     "Lead": "sf-ev-046",
     # Values
+    # A number; the escapes of a string are in sf-ev-073 (`_unescaped`)
     "Literal": "sf-ev-058",
     "Null": "sf-ev-052",
     "Boolean": "sf-ev-053",
@@ -989,10 +990,44 @@ class _Parser(SnowflakeParser):
     }
 
 
+#: What a backslash and a character stand for in a string, where that isn't the character
+#: (sf-ev-073), and the forms that name a character by its code.
+_ESCAPES = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "0": "\0"}
+_ESCAPE = re.compile(r"\\([0-7]{3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|.)|''", re.DOTALL)
+
+
+def _unescaped(text: str) -> str | None:
+    """The value of the string written `text`, with its quotes. None for one with a NUL, half
+    of a surrogate pair, a code past ASCII in octal or hexadecimal, or a code of too few
+    digits, such as `\\u00e`, which are not read."""
+    codes: list[bool] = []
+
+    def value(m: re.Match[str]) -> str:
+        if (s := m[1]) is None:
+            return "'"
+        if len(s) == 1:
+            codes.append(s not in "ux1234567")
+            return _ESCAPES.get(s, s)
+        code = int(s, 8) if s[0] in "01234567" else int(s[1:], 16)
+        codes.append(code < 128 or (s[0] == "u" and not 0xD800 <= code < 0xE000))
+        return chr(code)
+
+    out = _ESCAPE.sub(value, text[1:-1])
+    return out if all(codes) and "\0" not in out else None
+
+
 class _LooseParser(SnowflakeParser):
-    """SQLGlot's parser, with `IS` binding looser than a comparison, as in standard SQL."""
+    """SQLGlot's parser, with `IS` binding looser than a comparison, as in standard SQL. It
+    marks the parentheses that the text has, since the parser adds some of its own, around
+    `n NOT BETWEEN 1 AND 2` before an `IS`."""
 
     IS_PREDICATE_PRECEDENCE = IsPredicatePrecedence.LOW
+
+    def _parse_paren(self) -> Any:
+        node = super()._parse_paren()
+        if isinstance(node, sge.Paren):
+            node.meta["written"] = True
+        return node
 
 
 def _check_is(query: str, tokens: Sequence[Any]) -> None:
@@ -1000,22 +1035,43 @@ def _check_is(query: str, tokens: Sequence[Any]) -> None:
     parentheses. SQLGlot reads Snowflake's as `a = (b IS NULL)`, and writes the parentheses
     into its tree, so the lift's own check (`Surface.loose`) finds them there. Snowflake's
     documentation gives no precedence: a text is refused where the two readings differ in
-    more than their parentheses."""
+    more than their parentheses, and where a `BETWEEN` or `LIKE` without parentheses is left
+    of the `IS`, which may take the bound or the pattern alone."""
     if not any(t.text.upper() in ("IS", "ISNULL", "NOTNULL", "NULL") for t in tokens):
         return
     try:
         tight, loose = (
-            [_unparenthesized(t) for t in parser(dialect=Snowflake()).parse(list(tokens), query)]
+            parser(dialect=Snowflake()).parse(list(tokens), query)
             for parser in (SnowflakeParser, _LooseParser)
         )
     except SqlglotError:  # the lift's own parse says what is wrong
         return
+    for tree in loose:
+        for node in tree.find_all(sge.Is) if tree is not None else ():
+            if (word := _open_predicate(node.this)) is not None:
+                raise _refuse(
+                    f"IS after {word} without parentheses is not read in Snowflake SQL yet",
+                    f"write the parentheses that you mean: (a {word} …) IS NULL",
+                    "IS",
+                )
+    tight, loose = ([_unparenthesized(t) for t in trees] for trees in (tight, loose))
     if tight != loose:
         raise _refuse(
             "IS beside a comparison without parentheses is not read in Snowflake SQL yet",
             "write the parentheses that you mean: (a = b) IS NULL, or a = (b IS NULL)",
             "IS",
         )
+
+
+def _open_predicate(node: Any) -> str | None:
+    """The keyword of `node`, left of an `IS`, if it is a `BETWEEN` or `LIKE` without
+    parentheses of the text's. An `IN (…)` is closed on its right."""
+    while isinstance(node, sge.Not) or (isinstance(node, sge.Paren) and "written" not in node.meta):
+        node = node.this
+    return next(
+        (w for kind, w in ((sge.Between, "BETWEEN"), (sge.Like, "LIKE")) if isinstance(node, kind)),
+        None,
+    )
 
 
 def _unparenthesized(tree: Any) -> Any:
@@ -1027,7 +1083,7 @@ def _unparenthesized(tree: Any) -> Any:
 
 def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
     """Refuse a unary `+`, which SQLGlot drops, a number with an exponent, and a string
-    with a backslash, whose escapes are not read yet."""
+    with a backslash that SQLGlot reads otherwise than `_unescaped`, or that is not read."""
     _check_is(query, tokens)
     if any(t.token_type == TokenType.PLUS for t in tokens):
         with contextlib.suppress(SqlglotError):  # the lift's own parse says what is wrong
@@ -1054,9 +1110,10 @@ def _check_tokens(query: str, tokens: Sequence[Any]) -> None:
                 "write it without an exponent",
                 "LITERAL",
             )
-        if kind == "STRING" and "\\" in query[t.start : t.end + 1]:
+        text = query[t.start : t.end + 1]
+        if kind == "STRING" and "\\" in text and _unescaped(text) != t.text:
             raise _refuse(
-                "a string with a backslash is not read in Snowflake SQL yet",
+                f"the string {text} is not read in Snowflake SQL yet, for one of its escapes",
                 "write the character itself",
                 "LITERAL",
             )

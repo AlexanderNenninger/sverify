@@ -41,6 +41,11 @@ For an engine that reads the plan itself, outside SQL:
   decimal `%` past 38 digits, which an engine's own refusal repeats.
 * `stop_message` is the error of a check at the engine's own limit, where the portable
   semantics has a value: a route lists the same check in the same words.
+
+For any part of an engine's package:
+
+* `per_install` is a cache for a function that reads an installed engine or the checker's
+  tables, in place of `functools.cache`.
 """
 
 from __future__ import annotations
@@ -56,6 +61,7 @@ from sverify._stops import stop_message
 from sverify._unsupported import DECIMAL_MOD_38, MIN_MOD_GUARD, RANGE_GUARD
 
 if TYPE_CHECKING:
+    from sverify._checker import per_install
     from sverify._engine_settings import settings_of
     from sverify.engine import engine_plan, read_tables, substrait_json, written_plan
     from sverify.incremental import delta_plans
@@ -65,6 +71,7 @@ if TYPE_CHECKING:
 # (PEP 562): an engine that only reads plans (`function_names`, the decimal
 # types) does not load them.
 _LAZY = {
+    "per_install": "sverify._checker",
     "engine_plan": "sverify.engine",
     "settings_of": "sverify._engine_settings",
     "read_tables": "sverify.engine",
@@ -177,6 +184,7 @@ __all__ = [
     "engine_plan",
     "function_names",
     "objects",
+    "per_install",
     "quantile_fraction",
     "read_tables",
     "rename_tables",
