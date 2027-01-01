@@ -1,13 +1,10 @@
-"""Toy SQL's runner: DuckDB's, at Toy SQL's version, behind a token."""
+"""Toy SQL's runner: DuckDB's, behind a token."""
 
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
 from sverify_duckdb import PLUGIN as DUCKDB
-
-#: The engine's version, the one its Lean table states (`ToyEngine.lean`).
-VERSION = "0.1.0"
 
 
 def run_toysql(
@@ -23,11 +20,11 @@ def run_toysql(
     return DUCKDB.runner.run(con, plan_json, session, **run)
 
 
-#: DuckDB's runner, at Toy SQL's version, behind a token.
+#: DuckDB's runner behind a token. It reports DuckDB's version, which the profile's facts were
+#: probed at.
 RUNNER = replace(
     DUCKDB.runner,
     run=run_toysql,
-    version=lambda: VERSION,
     # The secret `run_toysql` takes, by the name the configuration looks it
     # up by: `toysql-token`, by default the variable `TOYSQL_TOKEN`.
     credentials={"token": "toysql-token"},

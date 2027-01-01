@@ -622,7 +622,7 @@ def _manifest_refused(engine: str, path: str | Path) -> str | None:
     return _manifest_answers()[engine].refused
 
 
-_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misnamed]
+_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misfit]
 
 
 # Doubles, timestamps and dates are integer codes in the Lean model

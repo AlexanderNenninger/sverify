@@ -189,7 +189,7 @@ Where engine `E` translates plan `r` to `r'` and `side` holds, the rows
 `r`. `Engine.duckdb_sound`, `Engine.polars_sound` and `Engine.spark_sound`
 prove it for each engine's side condition. `Engine.contract_sound` composes
 it with `contract_sound_allowed`, and `ContractCheck.check_proved_on` with
-the checker's answer. `Engine.contract_sound_runs` carries the contract to
+the checker's answer. `Engine.contract_sound_runs` extends the contract to
 the engine's actual result. A double `SUM` reaches the actual result only
 through `Engine.contract_sound_runs_near`.
 
@@ -330,14 +330,14 @@ one row each. A test fails when a new one appears without a row. The parts:
 
 ## Where to look first
 
-These places carry the most weight per line, or were the subject of
+These places matter most for their length, or were the subject of
 findings on 2026-12-11.
 
 1. `Engine.Runs` and the engine profiles. Each engine theorem is about the
    engine's model, and the step from model to engine is trusted. Check that
    no README sentence claims more than the model.
 2. `Rel.looseSub` in `guardFree_sound`, `Engine.GuardFreePlan` and
-   `check_noRaise_duckdb`. It is load-bearing. Since
+   `check_noRaise_duckdb`. The hypothesis is necessary. Since
    [ruling 391](ledger.md#f391), a left join whose right side is a filtered
    scalar aggregate has a non-null right side in the analysis. The real run
    can pad it with NULL. Dropping the hypothesis would make the theorem
@@ -351,7 +351,7 @@ findings on 2026-12-11.
    ruling 393). Check that no statement about values assumes a clean run
    without saying so.
 4. `Rel.Small`. It is trusted, and it appears in every runtime-error and
-   engine theorem. Two bounds lean on its 2⁶³ rows for an aggregate:
+   engine theorem. Two bounds rely on its 2⁶³ rows for an aggregate:
    Spark's `DECIMAL(38,0)` sum shim (`Spark.partial_sums_fit_small`), and
    the check of the assumed issues, which sums in 38 digits
    (`Measure.wide`). For a decimal `SUM` that check holds fewer rows than

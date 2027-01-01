@@ -1,0 +1,33 @@
+{
+  "id": "SG-21",
+  "project": "sqlglot",
+  "kind": "bug",
+  "version": "30.35.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on 30.35.0 (pinned) and on 30.41.0, the latest release. A search of tobymao/sqlglot's issues and pull requests for NOT beside a concatenation found none (2026-12-31).",
+  "title": "`NOT b IS NULL || 'x'` parses as `(NOT b IS NULL) || 'x'`",
+  "summary": "After a prefix `NOT` and an operand with `IS [NOT] NULL`, `ISNULL` or `NOTNULL`, a `||` takes the whole `NOT` as its left operand. `NOT` binds looser than `||` in DuckDB, so the text is `NOT ((b IS NULL) || 'x')`: a boolean, not a text. Without the `NOT`, `b IS NULL || 'x'` is a parse error in SQLGlot. The tree is written back without parentheses, so the difference doesn't show in the text.",
+  "repro": [
+    "```python\nimport sqlglot\nt = sqlglot.parse_one(\"SELECT NOT b IS NULL || 'x'\", read=\"duckdb\").expressions[0]\ntype(t).__name__, type(t.this).__name__  # ('DPipe', 'Not')\n```",
+    "observed: `SELECT typeof(NOT b IS NULL || '') FROM (VALUES (true)) v(b)` is BOOLEAN on DuckDB 2.0.1, and with `|| 'x'` DuckDB raises `Could not convert string 'falsex' to BOOL`."
+  ],
+  "handling": "The SQL lift refuses an arithmetic or text operator whose left operand is a `NOT` without parentheses (`_check_predicate_precedence`), in every dialect.",
+  "found_by": "a search over 41,772 texts of two operators without parentheses, each run on DuckDB as written and with the parentheses of SQLGlot's tree",
+  "issues": [
+    6929
+  ],
+  "files": [
+    "python/src/sverify/sql_lift/parse.py",
+    "python/tests/test_sql_lift_core.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-31",
+      "against": {
+        "sqlglot": "30.41.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro, on 30.35.0 (pinned) and 30.41.0"
+    }
+  ]
+}

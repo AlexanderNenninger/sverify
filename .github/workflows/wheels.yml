@@ -202,10 +202,9 @@ jobs:
       # `outside-repo` job runs the same script from the source).
       #
       # A pull request skips it: the packaging check below builds the wheels,
-      # and CI's `test` jobs run the whole suite from source. A release, the
-      # nightly and the weekly run test the whole suite here, and so does a
-      # release's version-bump pull request (`release-*`), so a test the
-      # wheel fails shows up before the tag.
+      # and CI's `test` jobs run the whole suite from source. Here run the tests
+      # whose result a platform can change; `test-pythons` runs the whole suite on
+      # one wheel.
       - name: Test installed wheel
         # A pull request builds the wheels and checks the packages; its
         # tests from the wheel run on a release's pull request, in a merge batch, on the tag
@@ -215,7 +214,7 @@ jobs:
         run: |
           bash python/scripts/release/wheel_tests.sh --wheel wheelhouse/*.whl \
             --engine-wheel dist-polars/*.whl --engine-wheel dist-spark/*.whl \
-            --engine-wheel dist-duckdb/*.whl
+            --engine-wheel dist-duckdb/*.whl --platform
 
       # Without extras: no optional package is installed or imported, a refresh
       # names the extra that runs it, `sverify check` runs, and `import sverify` stays
@@ -685,15 +684,18 @@ jobs:
           import json, os
 
           pythons = sorted(json.loads(os.environ["PYTHONS"]), key=lambda v: tuple(map(int, v.split("."))))
-          edges = sorted({pythons[0], pythons[-1]}, key=pythons.index)
-          # The whole suite on the newest Python (`build` runs it on the
-          # oldest, 3.12), the fast set on those between: the code is pure
-          # Python apart from the checker, so a middle version rarely fails
-          # alone.
           newest = pythons[-1]
-          include = [{"os": os_, "python": p, "full": p == newest}
-                     for os_ in ("ubuntu-latest", "ubuntu-24.04-arm") for p in pythons]
-          include += [{"os": "macos-15", "python": p, "full": p == newest} for p in edges]
+          x86 = "ubuntu-latest"
+          # sverify's wheels hold the same Python code and differ in the checker alone, so the
+          # whole suite runs once, on x86 Linux and the newest Python. It takes up to 150
+          # minutes, so in two parts. A Python in between gets the first case of each fast
+          # test, and the other platforms the tests that a platform can change (`PLATFORM` in
+          # `python/tests/_suite.py`). `build` runs those on the oldest Python, 3.12.
+          include = [{"os": x86, "python": newest, "tests": f"--shard {i}/2"} for i in (1, 2)]
+          include += [{"os": x86, "python": p, "tests": "--fast --one-case -n 4 --dist worksteal"}
+                      for p in pythons[:-1]]
+          include += [{"os": os_, "python": newest, "tests": "--platform"}
+                      for os_ in ("ubuntu-24.04-arm", "macos-15")]
           print("include=" + json.dumps(include))
           PY
 
@@ -705,7 +707,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.test-matrix.outputs.include) }}
     runs-on: ${{ matrix.os }}
-    # 3.13 and 3.14 take 20 to 35 minutes, 3.15 about 90. A hang once took GitHub's six hours.
+    # Half of the whole suite took 56 to 94 minutes on 2026-12-31. A hang once took
+    # GitHub's six hours.
     timeout-minutes: 150
     steps:
       - *checkout
@@ -740,14 +743,10 @@ jobs:
           path: dist-duckdb
 
       - name: Test installed wheel
-        env:
-          FULL: ${{ matrix.full }}
         run: |
-          fast=()
-          if [ "$FULL" != true ]; then fast=(--fast); fi
           bash python/scripts/release/wheel_tests.sh --wheel wheelhouse/*.whl --engine-wheel dist-polars/*.whl \
             --engine-wheel dist-spark/*.whl --engine-wheel dist-duckdb/*.whl \
-            --python ${{ matrix.python }} ${fast[@]+"${fast[@]}"}
+            --python ${{ matrix.python }} ${{ matrix.tests }}
 
       # Without extras: no optional package is installed or imported, a refresh
       # names the extra that runs it, `sverify check` runs, and `import sverify` stays

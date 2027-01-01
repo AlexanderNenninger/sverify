@@ -91,7 +91,7 @@ To start small, check one model and the models above it with `sverify-dbt check 
 
 ### What is refused today
 
-A model is refused if its SQL uses one of these, and so is every model that reads a refused one. The report names the first construct that stopped each model:
+A model is refused if its SQL uses one of these. A model that reads a refused one is checked over the column types that `target/catalog.json` or the refused model's YAML states, and refused only if they state none. `dbt build` keeps running its proved tests, unless the refused model has an enforced contract and is a table ([details](dbt-reference.md#materializations)). The report names the first construct that stopped each model:
 
 - `%`, `FLOOR` and other number functions but `ROUND`, `GREATEST` and `LEAST`, `DIV0NULL`, `/` of a number with more than 6 digits after the point, `ROUND` of a `FLOAT` or to more places than the number has, arithmetic on a `FLOAT`, and a product of more than 12 digits after the point;
 - `SUM` and `AVG` of a `FLOAT`, `AVG` over a window, `COUNT_IF`, `LISTAGG`, `ARRAY_AGG`, and `MIN` or `MAX` of text;

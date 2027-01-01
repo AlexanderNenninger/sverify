@@ -58,7 +58,10 @@ PROTOCOL = 31
 #: `EnginePlugin.functions`, `window_functions` and `guards`, and `Profile.settings`,
 #: `context_fact` and `context_refused`, are gone: the engine's checker or
 #: manifest states them (`EngineEntry` in Lean, #5011).
-PLUGIN_API = 20
+#: 21: `Runner.read_settings` answers for every setting the profile assumes. A setting
+#: without a value counts as a differing one, and an engine with settings and no reader is
+#: refused (ruling 687).
+PLUGIN_API = 21
 
 #: The oldest revision a plugin may be built for. It goes up only where
 #: something a plugin relied on is removed or changes meaning, which a 1.x

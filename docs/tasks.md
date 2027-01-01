@@ -2,7 +2,7 @@
 
 Each how-to page covers one task, and
 [Finding a page](#finding-a-page) lists them. If you are new to sverify,
-start with [Getting started](getting-started.md), the on-ramp in ten steps,
+start with the ten steps of [Getting started](getting-started.md),
 also [on the site](https://alexandernenninger.github.io/sverify/examples/examples.html).
 The examples here run in order (`python/tests/test_readme.py`), from this
 setup:
