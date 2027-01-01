@@ -192,7 +192,7 @@ gh run list --workflow regen.yml --json databaseId,displayTitle \
 | `check-proofs` | The full checked build, `lake -R -Kcheck_generated=true build --wfail`; it writes nothing |
 | `spark-ledgers` | `poe replay-spark --write`, then `poe replay-spark --engine --write` on Spark |
 | `polars-ledgers` | `python -m sverify_dev.polars_tests --write` |
-| `duckdb-ledgers` | `python -m sverify_dev.slt` |
+| `duckdb-ledgers` | `python -m sverify_dev.slt`, then `python -m sverify_dev.duckdb_replay --write` for the benchmarks |
 
 `-f args=…` passes files, modules or areas to a ledger task; without it the
 task re-records everything. Each run is named after its task and branch, so
