@@ -154,7 +154,7 @@ def _(FILES, mo):
     ```
 
     The source's tests, `models/sources.yml`, say what you know of `orders`. Its
-    columns carry `data_type`s, which sverify-dbt reads where `dbt docs generate`
+    columns have `data_type`s, which sverify-dbt reads where `dbt docs generate`
     has written no catalogue.
 
     ## 2. Check it before the models run
@@ -280,8 +280,8 @@ def _(mo):
     runs every test on it. The project's other models are checked as before.
 
     You can now prove a dbt project's tests before its models run, and read
-    what sverify-dbt couldn't prove and why. You can fix a model until it
-    holds, and let `dbt build` skip the tests that can't fail. That is the
+    what sverify-dbt couldn't prove and why. You can fix a model until its
+    tests hold, and let `dbt build` skip the tests that can't fail. That is the
     end of the tour. [What sverify-dbt
     reads](https://github.com/AlexanderNenninger/sverify/blob/main/docs/dbt-reference.md)
     lists the tests it reads. The

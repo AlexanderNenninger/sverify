@@ -163,11 +163,20 @@ def _local_session() -> Any:
     return engine.session()
 
 
+def _pinned() -> dict[str, str]:
+    """The settings the session sverify starts is given, and read back from it
+    (`sverify_spark.engine.check_pinned`): every one the profile assumes."""
+    from sverify_spark.dialect import SPARK_CONF
+
+    return {**DEFAULTS, **SPARK_CONF}
+
+
 def _read_settings(names: Sequence[str], session: Any) -> dict[str, Any]:
-    spark = session if session is not None else _local_session()
-    if spark is None:
-        return {}
     from sverify_spark.dialect import setting_of
+
+    spark = session if session is not None else _local_session()
+    if spark is None:  # the run starts it, with these values
+        return {n: v for n, v in _pinned().items() if n in names}
 
     return {n: setting_of(n, spark.conf.get(n, DEFAULTS.get(n))) for n in names}
 
@@ -274,7 +283,7 @@ PLUGIN = EnginePlugin(
         # atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
         "atan2": ("Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)", ""),
     },
-    built_for=20,
+    built_for=21,
 )
 
 __all__ = ["PLUGIN"]
