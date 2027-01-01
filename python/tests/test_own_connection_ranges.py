@@ -156,6 +156,8 @@ SQLITE = [
     ("'2024-13-45'", "NULL", "x holds dates outside"),
     ("'2023-02-30'", "NULL", "x holds dates outside"),
     ("'2024-00-10'", "NULL", "x holds dates outside"),
+    ("'2024-01-01' || char(10)", "NULL", "x holds dates outside"),
+    ("NULL", "'2024-01-01 12:00:00' || char(10)", "y holds timestamps outside"),
     ("NULL", "'2024-01-01 25:61:61'", "y holds timestamps outside"),
     ("NULL", "'2024-01-01 24:00:00'", "y holds timestamps outside"),
     ("NULL", "'2024-01-01 23:59:60'", "y holds timestamps outside"),
@@ -528,7 +530,7 @@ def test_a_stored_timestamp_of_polars_is_counted_by_its_year():
 
 
 def test_a_backend_that_cannot_state_its_types_refuses_a_computed_column(monkeypatch):
-    monkeypatch.setattr("sverify.engine._tells_types", lambda backend: False)
+    monkeypatch.setattr("sverify.engine._decimals_name", lambda backend: None)
     w = priced()
     for s in (w.id.sum(), w.m.sum(), w.name.upper().max(), w.id.collect()):
         with pytest.raises(UnsupportedError, match="duckdb can't state which type it computes"):

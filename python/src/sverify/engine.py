@@ -1359,7 +1359,10 @@ def check_values_there(
     text = backend.name == "sqlite"
     schema = None if computed is None else _own_schema(backend, table)
     stored = text and computed is None
-    typed = stored or (computed is not None and schema is None and _tells_types(backend))
+    told = _decimals_name(backend) if stored or (computed is not None and schema is None) else None
+    typed = told is not None
+    # Whether the engine's name for a type tells a whole number from one with a scale.
+    named = typed and not re.fullmatch(r"(big)?(decimal|num\w+)", told or "", re.IGNORECASE)
 
     def kinds(t: dt.DataType) -> str:
         return "^(integer|real)$" if stored and t.is_decimal() else _kinds(t, text)
@@ -1415,8 +1418,7 @@ def check_values_there(
                 elif what == "numbers" and stored and t.is_decimal():
                     bad, shown = _outside_digits(x, t)
                 elif what == "numbers":
-                    # DuckDB's names give the scale, and SQLite has no decimals.
-                    bad, shown = _outside_type(x, t, named=backend.name in ("duckdb", "sqlite"))
+                    bad, shown = _outside_type(x, t, named=named)
                 else:
                     bad, shown = _outside_there(x, what, text=text)
                 measures[f"n{i}"] = rows.count(where=bad)
@@ -1466,7 +1468,7 @@ def _own_schema(backend: Any, query: ir.Table) -> ibis.Schema | None:
     """The types that the engine gives the columns of `query`, where Ibis compiles it to a
     frame that has them: Polars's `LazyFrame`, which runs nothing for them. `to_polars` won't
     do, since Ibis casts its result to its own types."""
-    if backend.name != "polars":
+    if _writes_sql(backend):
         return None
     return ibis.Schema.from_polars(backend.compile(query).collect_schema())
 
@@ -1495,13 +1497,20 @@ def _stored_error(name: str, t: dt.DataType, held: str) -> UnsupportedError:
     )
 
 
-def _tells_types(backend: Any) -> bool:
-    """Whether `backend` runs `typeof`."""
+def _writes_sql(backend: Any) -> bool:
+    """Whether Ibis writes SQL for `backend`, and not a frame of its library."""
+    from ibis.backends.sql import SQLBackend
+
+    return isinstance(backend, SQLBackend)
+
+
+def _decimals_name(backend: Any) -> str | None:
+    """What `backend`'s `typeof` calls a `DECIMAL(4, 2)`: with its scale on DuckDB, `numeric`
+    alone on Postgres, and `real` on SQLite, which has none. None where it doesn't run one."""
     try:
-        backend.execute(ibis.literal(1).typeof())
+        return str(backend.execute(ibis.literal(Decimal("1.25"), "decimal(4, 2)").typeof()))
     except Exception:  # each backend raises its own driver's errors
-        return False
-    return True
+        return None
 
 
 def _cast(t: dt.DataType, theirs: str) -> str:
@@ -1581,15 +1590,16 @@ def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
     if text:
         # SQLite reads the hour 24 too, and `hour()` gives it.
         clock = r"[ T]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?"
-        form = rf"^\d{{4}}-\d\d-\d\d({clock})?$" if what == "timestamps" else r"^\d{4}-\d\d-\d\d$"
+        # `\Z`, since `$` matches before a line break at the end too.
+        form = r"^\d{4}-\d\d-\d\d" + (rf"({clock})?\Z" if what == "timestamps" else r"\Z")
         day = shown.substr(0, 10)
         is_day = (_sqlite_date(day) == day).fill_null(False)
         ok = shown.re_search(form) & is_day & (shown >= "0001")
         return shown.notnull() & ~ok, shown
     if what == "dates":
         return (x < ibis.date("0001-01-01")) | (x > ibis.date("9999-12-31")), shown
-    if ibis.get_backend(x).name == "polars":
-        # Ibis writes a timestamp in nanoseconds there, which don't reach the year 1.
+    if not _writes_sql(ibis.get_backend(x)):
+        # Ibis gives Polars a timestamp in nanoseconds, which don't reach the year 1.
         return (x.year() < 1) | (x.year() > 9999), shown
     first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
     x = x.cast("timestamp(6)")
