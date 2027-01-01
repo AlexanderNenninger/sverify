@@ -152,10 +152,11 @@ class SparkBackend(Backend):
     def remove(self, path: str) -> None:
         if "://" not in path:
             return super().remove(path)
-        jvm = self.spark._jvm
-        target = jvm.org.apache.hadoop.fs.Path(path)
-        fs = target.getFileSystem(self.spark._jsc.hadoopConfiguration())
-        with contextlib.suppress(Exception):  # a part that is gone already
+        # A part that is gone already, or a Spark Connect session, which has no JVM to
+        # delete with. Never an error: it would hide that of the write before (#5827).
+        with contextlib.suppress(Exception):
+            target = self.spark._jvm.org.apache.hadoop.fs.Path(path)
+            fs = target.getFileSystem(self.spark._jsc.hadoopConfiguration())
             fs.delete(target, True)
 
     def shuffle_partitions(self, parts: Sequence[Part]) -> int | None:
