@@ -123,10 +123,13 @@ class Engine:
     tables it knows, by name, and each model's output types."""
 
     creates_contract = False
-    """dbt creates a table that has an enforced contract with the declared column types and
-    without a NULL in a `not_null` or `primary_key` column, or fails the build. False where no
-    dbt run has shown it, and on Spark, where the build of a Parquet table passes with a NULL
-    in such a column (dbt-spark 1.11.1, #6490)."""
+    """dbt creates a table that has an enforced contract with the declared column types, or
+    fails the build. False where no dbt run has shown it, as on Spark."""
+
+    contract_stops_null: frozenset[str] = frozenset()
+    """The constraints of an enforced contract with which a dbt run failed the build of a table
+    on a NULL. None where no run has shown it, nor on Spark, where dbt builds a Parquet table
+    with the NULL (dbt-spark 1.11.1, #6490)."""
 
     recreates_seeds = False
     """dbt creates the table of a seed with `full_refresh: true` anew in each build, with the
@@ -333,6 +336,7 @@ class DuckDBEngine(Engine):
     model DuckDB cannot read."""
 
     creates_contract = True
+    contract_stops_null = frozenset({"not_null", "primary_key"})
     recreates_seeds = True
 
     ASSUMES = (

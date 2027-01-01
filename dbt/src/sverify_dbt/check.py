@@ -566,19 +566,19 @@ class _Checker:
         for t in self.tests_by.get(r.unique_id, []):
             if self._holds(t):
                 out |= mapping.not_null_columns(t)
-        if self._contract_table(r) and self.engine.creates_contract:
+        if self._contract_table(r):
             # The table's DDL enforces them (a view's DDL, an incremental
             # model's older table, and whatever an override builds, may not).
+            kinds = self.engine.contract_stops_null
             for c in r.columns.values():
-                for k in c.constraints:
-                    if k.get("type") in ("not_null", "primary_key"):
-                        out.add(c.name)
+                if any(k.get("type") in kinds for k in c.constraints):
+                    out.add(c.name)
+            # dbt leaves a `not_null` stated on the model out of the DDL, on every adapter.
             for k in r.constraints:
-                if k.get("type") in ("not_null", "primary_key"):
+                if k.get("type") in kinds - {"not_null"}:
                     out.update(k.get("columns") or [])
-        else:
-            kept = self._constraint_conditions(r)
-            out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
+        kept = self._constraint_conditions(r)
+        out |= {c for c in r.columns if f"{mapping.ident(c)} IS NOT NULL" in kept}
         return out
 
     def _constraint_conditions(self, r: Relation) -> list:

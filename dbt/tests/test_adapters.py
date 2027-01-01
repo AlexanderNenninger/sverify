@@ -172,6 +172,7 @@ def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     ]
 
 
+TABLES = [("raw", "orders"), ("analytics", "held"), ("analytics", "last")]
 CONSTRAINTS: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {
     "column not_null": ({"constraints": [{"type": "not_null"}]}, []),
     "column primary_key": ({"constraints": [{"type": "primary_key"}]}, []),
@@ -180,22 +181,28 @@ CONSTRAINTS: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {
 }
 
 
+@pytest.mark.parametrize("adapter", ["spark", "duckdb"])
 @pytest.mark.parametrize("stated", CONSTRAINTS)
 @pytest.mark.parametrize("tested", [False, True], ids=["id may be NULL", "id is tested"])
-def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
-    tmp_path: Path, stated: str, tested: bool
+def test_a_contract_is_trusted_only_where_dbt_stops_on_a_null(
+    tmp_path: Path, adapter: str, stated: str, tested: bool
 ) -> None:
-    """With dbt-spark 1.11.1 a Parquet table takes a NULL under each of these, or several, which
-    dbt's `unique` passes by. Two fail a reader's `unique_combination_of_columns`, which is
-    proved only where the SELECT is proved to give no NULL (#6490)."""
+    """dbt builds the table with a NULL, or several, under each of these on Spark (dbt-spark
+    1.11.1, a Parquet table), and on DuckDB under the model's `not_null`. dbt's `unique` passes
+    them by. Two fail a reader's `unique_combination_of_columns`, which is proved there only
+    where the SELECT is proved to give no NULL (#6490)."""
+    if adapter == "duckdb":
+        pytest.importorskip("sverify_duckdb")
+    q = "`" if adapter == "spark" else '"'
+    orders, built, read = (f"{q}{s}{q}.{q}{t}{q}" for s, t in TABLES)
     src, held, last = "source.shop.raw.orders", "model.shop.held", "model.shop.last"
     column, constraints = CONSTRAINTS[stated]
     nodes = {
         held: _node(
             "model",
             "held",
-            relation_name="`analytics`.`held`",
-            compiled_code="select id from `raw`.`orders`",
+            relation_name=built,
+            compiled_code=f"select id from {orders}",
             depends_on={"nodes": [src]},
             config={"materialized": "table", "contract": {"enforced": True}},
             columns={"id": {"data_type": "bigint", **column}},
@@ -204,8 +211,8 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
         last: _node(
             "model",
             "last",
-            relation_name="`analytics`.`last`",
-            compiled_code="select id from `analytics`.`held`",
+            relation_name=read,
+            compiled_code=f"select id from {built}",
             depends_on={"nodes": [held]},
             config={"materialized": "view"},
         ),
@@ -225,20 +232,21 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
         "source",
         "orders",
         source_name="raw",
-        relation_name="`raw`.`orders`",
+        relation_name=orders,
         columns={"id": {"data_type": "bigint"}},
     )
     manifest = {
-        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "metadata": {"dbt_schema_version": V12, "adapter_type": adapter, "project_name": "shop"},
         "nodes": nodes,
         "sources": {src: source},
     }
     (tmp_path / "target").mkdir()
     (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    proved = tested or (adapter == "duckdb" and stated != "model not_null")
     result = sverify_dbt.check(tmp_path, counterexamples=0)
     [reader] = [m for m in result.models if m.name == "last"]
-    assert [t.status for t in reader.tests] == ["proved" if tested else "not_proved"]
-    assert [t.name for t in result.skippable if t.name == "last_key"] == ["last_key"] * tested
+    assert [t.status for t in reader.tests] == ["proved" if proved else "not_proved"]
+    assert [t.name for t in result.skippable if t.name == "last_key"] == ["last_key"] * proved
 
 
 def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
