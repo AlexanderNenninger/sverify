@@ -186,8 +186,8 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
     tmp_path: Path, stated: str, tested: bool
 ) -> None:
     """dbt-spark creates the table from the SELECT alone, so it may hold a NULL, or several, which
-    dbt's `unique` passes by. Two are a group of two rows in a reader, whose test is proved only
-    where the SELECT is proved to give no NULL (#6490)."""
+    dbt's `unique` passes by. Two fail a reader's `unique_combination_of_columns`, which is
+    proved only where the SELECT is proved to give no NULL (#6490)."""
     src, held, last = "source.shop.raw.orders", "model.shop.held", "model.shop.last"
     column, constraints = CONSTRAINTS[stated]
     nodes = {
@@ -205,12 +205,18 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
             "model",
             "last",
             relation_name="`analytics`.`last`",
-            compiled_code="select id, count(*) as n from `analytics`.`held` group by id",
+            compiled_code="select id from `analytics`.`held`",
             depends_on={"nodes": [held]},
             config={"materialized": "view"},
         ),
         "test.shop.held_id": _test("held_id", held, "unique", "id"),
-        "test.shop.last_n": _test("last_n", last, "dbt_utils.accepted_range", "n", max_value=1),
+        "test.shop.last_key": _test(
+            "last_key",
+            last,
+            "dbt_utils.unique_combination_of_columns",
+            None,
+            combination_of_columns=["id"],
+        ),
     }
     if tested:
         nodes["test.shop.src_id"] = _test("src_id", src, "not_null", "id")
@@ -231,7 +237,7 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
     result = sverify_dbt.check(tmp_path, counterexamples=0)
     [reader] = [m for m in result.models if m.name == "last"]
     assert [t.status for t in reader.tests] == ["proved" if tested else "not_proved"]
-    assert [t.name for t in result.skippable] == ["last_n"] * tested
+    assert [t.name for t in result.skippable] == ["last_key"] * tested
 
 
 def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
