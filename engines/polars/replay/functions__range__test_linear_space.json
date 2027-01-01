@@ -4,11 +4,11 @@
   "license": "MIT",
   "module": "functions__range__test_linear_space",
   "summary": {
-    "agree": 9,
+    "agree": 10,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 121,
-    "unproved": 0,
+    "refused": 0,
+    "unproved": 120,
     "skipped": 212
   },
   "results": {
@@ -769,603 +769,603 @@
       "reason": "translator: inputs: a frame with no columns"
     },
     "test_linear_spaces_as_array[Datetime-both-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-both-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-left-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-none-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Datetime-right-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Datetime(time_unit=…, time_zone=None), shape=(N,)), the plan expects List(Datetime(time_unit=…, time_zone=No",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: timestamp[us]>[N], the plan expects list<item: t",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-both-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-left-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-none-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float32-right-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float32, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: float>[N], the plan expects list<item: float>: r",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-both-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-left-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-none-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples8]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_as_array[Float64-right-num_samples9]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Float64, shape=(N,)), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: double>[N], the plan expects list<item: double>:",
       "collects": 4
     },
     "test_linear_spaces_date": {
@@ -1377,8 +1377,7 @@
       "reason": "translator: inputs: a frame with no columns"
     },
     "test_linear_spaces_f32": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Float32), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_linear_spaces_incompatible_dtypes[Date-dtype20-Date-Datetime('ms')]": {

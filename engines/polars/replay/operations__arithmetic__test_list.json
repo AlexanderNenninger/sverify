@@ -7,14 +7,14 @@
     "agree": 0,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 7,
+    "refused": 6,
     "unproved": 0,
-    "skipped": 153
+    "skipped": 154
   },
   "results": {
     "test_list_add_alignment": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
+      "construct": "run: refused on polars: list_concat runs on duckdb only: run it with engine=… (polars does not run it yet; see the open coverage issues, ",
       "collects": 8
     },
     "test_list_add_empty_lists[exec_op_with_expr]": {
@@ -194,9 +194,8 @@
       "reason": "collects nothing"
     },
     "test_list_arithmetic_same_size[expected0-<lambda>-column_names0]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "collects": 1
+      "outcome": "skipped",
+      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (a, nested): give the rows as mappings from column name to value"
     },
     "test_list_arithmetic_same_size[expected1-<lambda>-column_names1]": {
       "outcome": "skipped",

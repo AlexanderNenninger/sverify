@@ -14,7 +14,7 @@
   "results": {
     "test_set_intersection_13765": {
       "outcome": "refused",
-      "construct": "Unsupported: unsigned integers (uint32) are not supported yet (#350); cast the column to a signed integer before sverify reads the table",
+      "construct": "Unsupported: column … of …: unsigned integers (uint32) are not supported yet (#350); cast the column to a signed integer before sverify reads the table; only a ",
       "collects": 3
     },
     "test_set_intersection_st_17129": {

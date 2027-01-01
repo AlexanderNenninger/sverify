@@ -4,11 +4,11 @@
   "license": "MIT",
   "module": "operations__test_group_by",
   "summary": {
-    "agree": 117,
+    "agree": 119,
     "disagree": 0,
     "unattributed": 2,
-    "refused": 35,
-    "unproved": 13,
+    "refused": 31,
+    "unproved": 15,
     "skipped": 523
   },
   "results": {
@@ -274,7 +274,7 @@
     },
     "test_group_by_22328": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: avg of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: mean() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 3
     },
     "test_group_by_agg_19173": {
@@ -339,8 +339,7 @@
       "collects": 8
     },
     "test_group_by_apply_first_input_is_literal": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 2
     },
     "test_group_by_arg_max_arg_min_binary_27171": {
@@ -380,18 +379,17 @@
       "reason": "translator: SignatureValidationError: Aggregate(<ibis.expr.operations.relations.DatabaseTable object>, {…: <ibis.expr.operations.relations.Field object>, …: <ib"
     },
     "test_group_by_arrays_22574[False]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_group_by_arrays_22574[True]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_group_by_binary_agg_with_literal": {
-      "outcome": "refused",
-      "construct": "run: add of Int8 and Int8; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 5
     },
     "test_group_by_bool_agg_any_all_single_chunk_28684[0.0-False-all]": {
@@ -496,22 +494,22 @@
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[False-Float32-in-memory]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: add of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: Add of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[False-Float32-streaming]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: add of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: Add of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[False-Float64-in-memory]": {
       "outcome": "unproved",
-      "reason": "data: N row(s) of polars_input_0 violate (_.x <= N.7976931348623157e+N): refused before the run",
+      "reason": "data: N row(s) of polars_input_0 violate _.x.isnull() | (_.x <= N.7976931348623157e+N): refused before the run",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[False-Float64-streaming]": {
       "outcome": "unproved",
-      "reason": "data: N row(s) of polars_input_0 violate (_.x <= N.7976931348623157e+N): refused before the run",
+      "reason": "data: N row(s) of polars_input_0 violate _.x.isnull() | (_.x <= N.7976931348623157e+N): refused before the run",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[True-Float16-in-memory]": {
@@ -524,22 +522,22 @@
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[True-Float32-in-memory]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: add of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: Add of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[True-Float32-streaming]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: add of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: Add of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[True-Float64-in-memory]": {
       "outcome": "unproved",
-      "reason": "data: N row(s) of polars_input_0 violate (_.x <= N.7976931348623157e+N): refused before the run",
+      "reason": "data: N row(s) of polars_input_0 violate _.x.isnull() | (_.x <= N.7976931348623157e+N): refused before the run",
       "collects": 4
     },
     "test_group_by_drop_nans_keeps_nan_payload_nulls_30823[True-Float64-streaming]": {
       "outcome": "unproved",
-      "reason": "data: N row(s) of polars_input_0 violate (_.x <= N.7976931348623157e+N): refused before the run",
+      "reason": "data: N row(s) of polars_input_0 violate _.x.isnull() | (_.x <= N.7976931348623157e+N): refused before the run",
       "collects": 4
     },
     "test_group_by_drop_nans_reduction_30823[cols0-False-in-memory]": {
@@ -1765,7 +1763,7 @@
     },
     "test_group_by_list_column": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 2
     },
     "test_group_by_list_scalar_11749": {
@@ -2021,7 +2019,7 @@
     },
     "test_group_by_mean_by_dtype[input7-expected7-Float32-Float32]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: avg of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: mean() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 1
     },
     "test_group_by_mean_by_dtype[input8-expected8-Float64-Float64]": {

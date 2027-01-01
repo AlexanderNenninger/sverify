@@ -4,11 +4,11 @@
   "license": "MIT",
   "module": "functions__test_when_then",
   "summary": {
-    "agree": 175,
+    "agree": 282,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 135,
-    "unproved": 4,
+    "refused": 22,
+    "unproved": 10,
     "skipped": 434
   },
   "results": {
@@ -61,18 +61,15 @@
       "collects": 6
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr0-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr0-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr0-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr1-mask_expr0]": {
@@ -96,58 +93,47 @@
       "collects": 6
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr1-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr1-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr1-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr0-truthy_expr2-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr0-mask_expr0]": {
@@ -171,18 +157,15 @@
       "collects": 6
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr0-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr0-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr0-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr1-mask_expr0]": {
@@ -206,178 +189,143 @@
       "collects": 6
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr1-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr1-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr1-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr1-truthy_expr2-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr0-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr1-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[False-falsy_expr2-truthy_expr2-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr0-mask_expr0]": {
@@ -401,18 +349,15 @@
       "collects": 6
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr0-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr0-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr0-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr1-mask_expr0]": {
@@ -436,58 +381,47 @@
       "collects": 6
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr1-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr1-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr1-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr0-truthy_expr2-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr0-mask_expr0]": {
@@ -511,18 +445,15 @@
       "collects": 6
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr0-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr0-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr0-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr1-mask_expr0]": {
@@ -546,178 +477,143 @@
       "collects": 6
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr1-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr1-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr1-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr1-truthy_expr2-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr0-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr1-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr0]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr2]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr3]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr4]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr5]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_single_element_broadcast[True-falsy_expr2-truthy_expr2-mask_expr7]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Int32), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 7
     },
     "test_struct_when_then_broadcasting_combinations_19122[values0]": {
@@ -1391,18 +1287,18 @@
       "reason": "translator: inputs: more than N rows"
     },
     "test_when_then_parametric[broadcast0-IntArray-100]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>; c",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-IntArray-10]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>; c",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-IntArray-1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>; c",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-IntArray-500]": {
@@ -1442,18 +1338,18 @@
       "reason": "translator: no JSON plan"
     },
     "test_when_then_parametric[broadcast0-StrArray-100]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(String, shape=(N,)), the plan expects List(String); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: large_string>[N], the plan expects list<item: st",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-StrArray-10]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(String, shape=(N,)), the plan expects List(String); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: large_string>[N], the plan expects list<item: st",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-StrArray-1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(String, shape=(N,)), the plan expects List(String); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: large_string>[N], the plan expects list<item: st",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-StrArray-500]": {
@@ -1477,18 +1373,15 @@
       "reason": "translator: inputs: more than N rows"
     },
     "test_when_then_parametric[broadcast0-Struct-100]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32, …: String}), the plan expects Struct({…: Int64, …: String}); run it with engine=… (see the open ",
+      "outcome": "agree",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-Struct-10]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32, …: String}), the plan expects Struct({…: Int64, …: String}); run it with engine=… (see the open ",
+      "outcome": "agree",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-Struct-1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Int32, …: String}), the plan expects Struct({…: Int64, …: String}); run it with engine=… (see the open ",
+      "outcome": "agree",
       "collects": 8
     },
     "test_when_then_parametric[broadcast0-Struct-500]": {

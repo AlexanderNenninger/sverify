@@ -276,6 +276,16 @@ def test_ledger(replayed, tmp_path):
     assert slt.write_summary(tmp_path).read_text().count("<!-- slt:start -->") == 1
 
 
+def test_a_result_names_no_temporary_folder(tmp_path):
+    """Its random name made 475 entries new in every run (#6949)."""
+    path = tmp_path / "x.test"
+    path.write_text("query I\nSELECT * FROM read_csv('__TEST_DIR__/none.csv')\n----\n1\n")
+    (one,), skip = slt.replay_file(path, "x.test")
+    assert skip is None
+    assert one.sql == "SELECT * FROM read_csv('__TEST_DIR__/none.csv')"
+    assert "sverify-slt-" not in str(one)
+
+
 def test_area_of():
     assert slt.area_of("overflow/integer_overflow.test") == "overflow"
     assert slt.area_of("function/numeric/test_mod.test") == "function/numeric"

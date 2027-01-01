@@ -18,7 +18,7 @@
     },
     "test_neg_duration": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_neg_method": {
@@ -56,7 +56,7 @@
     },
     "test_neg_overflow_wrapping": {
       "outcome": "unproved",
-      "reason": "data: N row(s) of polars_input_0 violate (_.a >= -N): refused before the run. The precondition was inferred from … (overflow otherwise): drop those rows before ",
+      "reason": "data: N row(s) of polars_input_0 violate _.a.isnull() | (_.a >= -N): refused before the run. The precondition was inferred from … (overflow otherwise): drop tho",
       "collects": 1
     },
     "test_neg_series_operator": {

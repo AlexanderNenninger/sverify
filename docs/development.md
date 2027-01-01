@@ -192,7 +192,7 @@ gh run list --workflow regen.yml --json databaseId,displayTitle \
 | `check-proofs` | The full checked build, `lake -R -Kcheck_generated=true build --wfail`; it writes nothing |
 | `spark-ledgers` | `poe replay-spark --write`, then `poe replay-spark --engine --write` on Spark |
 | `polars-ledgers` | `python -m sverify_dev.polars_tests --write` |
-| `duckdb-ledgers` | `python -m sverify_dev.slt` |
+| `duckdb-ledgers` | `python -m sverify_dev.slt`, then `python -m sverify_dev.duckdb_replay --write` for the benchmarks |
 
 `-f args=…` passes files, modules or areas to a ledger task; without it the
 task re-records everything. Each run is named after its task and branch, so
@@ -209,6 +209,11 @@ access to contents. Without them the run pushes with `GITHUB_TOKEN`, which
 starts no CI, and warns: the checks then run on your next push.
 
 Homelab runs the same jobs (`homelab-run --detach`); pick whichever is free.
+
+A replay's job fails on a new disagreement or on a stored agreement that is lost. An agreement
+that the ledgers don't hold yet only gives a warning on the run, with the command that stores it.
+Until it is stored, the job stays green if it is lost again, so store it in the pull request that
+gains it.
 
 ### Scripts on a GitHub runner
 
