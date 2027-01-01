@@ -82,7 +82,7 @@ _REBUILD = (
 
 #: A checker binary's build (`sverify._proof_cache.build`), or None when it
 #: can't be read; running it then says why.
-_Build = tuple[str, int, int, int] | None
+_Build = _proof_cache.Build | None
 
 
 def _build(path: str) -> _Build:
@@ -160,7 +160,7 @@ def checker_record() -> dict[str, Any]:
         # Its package alone: the engine's version would ask the engine (#4278).
         source = _plugins._package(source) or source
     try:
-        sha256: str | None = _proof_cache.binary_hash(str(path))
+        sha256: str | None = _proof_cache.binary_hash(_proof_cache.build(str(path)))
     except OSError:
         sha256 = None
     from sverify._meta import VERSION
@@ -573,12 +573,13 @@ def _run_checker(
     path: str, build: _Build, flags: tuple[str, ...], stdin: str, manifests: tuple[Handed, ...]
 ) -> tuple[int, str, str]:
     key = "".join(f"{m.engine} {m.sha256}\n" for m in manifests)
-    if (answer := _proof_cache.get(path, flags, stdin, key)) is not None:
+    if build and (answer := _proof_cache.get(build, flags, stdin, key)) is not None:
         _stages.hit("disk")
         return answer
     with _stages.stage("checker", within=("counterexamples",)):
         answer = _CHECKER.ask(flags, stdin, manifests)
-    _proof_cache.put(path, flags, stdin, answer, key)
+    if build and _build(path) == build:  # else another build may have answered (#6854)
+        _proof_cache.put(build, flags, stdin, answer, key)
     return answer
 
 
