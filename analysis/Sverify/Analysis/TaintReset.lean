@@ -240,8 +240,9 @@ theorem Rel.HasIssue.sumWraps_source {S : TaintSources} {cat : Catalog} {e : Exp
     · exact (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_right _) id
     · exact absurd rfl (Expr.issues_ne_sumWraps hp)
   | .window _ _ _ fns, _, h => by
-    rcases h with h | ⟨m, hm, hf, hp, -⟩ | ⟨_, _, hp, -⟩ | ⟨_, _, hp, -⟩
+    rcases h with h | h
     · exact (Rel.HasIssue.sumWraps_source h).imp fun _ => And.imp (List.mem_append_left _) id
+    obtain ⟨m, hm, _, -, ⟨hf, hp, -⟩ | ⟨hp, -⟩ | ⟨hp, -⟩⟩ := h.rows
     · obtain ⟨f, hfm, hfa⟩ := List.mem_filterMap.mp hm
       refine ⟨m, List.mem_append_right _ (List.mem_filterMap.mpr ⟨f, hfm, ?_⟩), hf,
         (congrArg Prod.snd hp).symm⟩

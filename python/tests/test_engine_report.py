@@ -6,6 +6,7 @@ model does not read the engine's table at fails closed."""
 
 import json
 import subprocess
+from decimal import Decimal
 
 import ibis
 import pyarrow as pa
@@ -14,7 +15,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
-from sverify import report_json, routes
+from sverify import _verdict, report_json, routes
 from sverify.engine import checker_path
 from sverify.errors import PreconditionError
 from sverify.report import OWN_RAISE
@@ -279,22 +280,95 @@ def test_a_run_refuses_a_table_past_the_cap_its_verdict_rests_on(engine: str) ->
     ids=["partition", "whole", "running range"],
 )
 def test_a_run_checks_an_assumed_window_sum_on_the_data(window: dict, engine: str) -> None:
-    """The run checks each real frame's sum, and stops where one doesn't fit. The theorem on assumed
-    checks asks more, that no list of the input's rows overflows, repeats included, which the first
-    table below doesn't meet. So `overflow` stays open on Polars, which wraps there (#6826)."""
+    """The run checks each real frame's sum, and stops where one doesn't fit. The theorem speaks of
+    the same frames, so the check closes `overflow` on Polars, which wraps there (#6960). The first
+    table's sums fit, though one of its rows taken twice would not."""
     if engine != "duckdb":
         pytest.importorskip(f"sverify_{engine}")
     t = ibis.table(SCHEMA, name="t")
     report = sv.verify(t.select("k", s=t.i.sum().over(ibis.window(**window))), semantics=engine)
     assert [i.kind for i in report.assumed] == ["SUM overflow"]
     assert report.meaning is not None, str(report)
-    assert ("overflow" in report.meaning.open) == (engine == "polars"), report.meaning
+    assert "overflow" not in report.meaning.open, report.meaning
     con = sv.connect()
     con.put("t", pa.Table.from_pylist([{"k": 1, "i": 2**62 - n, "x": 0.0} for n in (0, 1)]))
     assert 2**63 - 1 in report.run(con, engine=engine)["s"].to_pylist()
     con.put("t", pa.Table.from_pylist([{"k": 1, "i": 2**62, "x": 0.0}] * 2))
     with pytest.raises(PreconditionError, match="assumed precondition"):
         report.run(con, engine=engine)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    ("window", "fixed"),
+    [
+        ({}, True),
+        ({"order_by": "x", "range": (None, 0)}, True),
+        ({"order_by": "i", "rows": (None, 0)}, True),
+        ({"order_by": "x", "rows": (None, 0)}, False),
+        ({"order_by": "x", "rows": (-2, 0)}, False),
+    ],
+    ids=["whole", "range", "rows by a key", "rows over ties", "sliding rows over ties"],
+)
+def test_a_window_sums_check_counts_where_ties_change_no_frame(
+    window: dict, fixed: bool, engine: str
+) -> None:
+    """#6960: the verdict under an engine's own rules rests on the run's check of the `SUM`, which
+    the theorem covers where each order of tied rows gives the same frames. The product beside it
+    keeps the options on doubles in the plan, which that verdict also has to close."""
+    t = ibis.table({"k": "int64", "i": "int64", "x": "float64"}, name="t")
+    total = t.i.sum().over(ibis.window(group_by="k", **window))
+    report = sv.verify(
+        t.select("k", s=total, p=t.x * 10.0),
+        requires={"t": [sv.unique("i"), _.i.notnull(), _.x.between(-1e300, 1e300)]},
+        semantics=engine,
+    )
+    assert report.meaning is not None, str(report)
+    assert "SUM overflow" in {i.kind for i in report.assumed}
+    assert (report.meaning.verdict == sv.Verdict.PROVED_WITH_CHECKS) == fixed, report.meaning
+
+
+@pytest.mark.parametrize("semantics", ["portable", "duckdb", "spark"])
+@pytest.mark.parametrize("factor", [None, "0.1"], ids=["the sum", "what rests on it"])
+def test_a_sum_over_ties_is_tested_and_says_why(
+    factor: str | None, semantics: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ruling 692, C2 and C3: a running `ROWS` sum with ties, and an overflow that rests on it, keep
+    their verdict. The check is tested, with the reason, and no theorem is named for it."""
+    if semantics == "spark":
+        pytest.importorskip("sverify_spark")
+    answers: list[dict] = []
+    read = _verdict._assumed_check
+
+    def keep(check: dict, raw: list[dict]) -> object:
+        answers.append({"check": check, "issues": raw})
+        return read(check, raw)
+
+    monkeypatch.setattr(_verdict, "_assumed_check", keep)
+    t = ibis.table({"k": "int64", "i": "int64", "o": "int64"}, name="t")
+
+    def verdict(**frame: object) -> tuple[object, dict]:
+        total = t.i.sum().over(ibis.window(group_by="k", order_by="o", **frame))
+        answers.clear()
+        report = sv.verify(
+            t.select("k", s=total if factor is None else total * Decimal(factor)),
+            requires={"t": [_.k.notnull(), _.i.notnull()]},
+            semantics=semantics,
+            counterexamples=0,
+        )
+        return (report.meaning or report).verdict, answers[0]
+
+    for frame, covered in (({"rows": (None, 0)}, False), ({"range": (None, 0)}, True)):
+        got, answer = verdict(**frame)
+        # DuckDB and Spark raise where a sum leaves its type, so nothing is left to check there.
+        own = sv.Verdict.PROVED_WITH_CHECKS if semantics == "portable" else sv.Verdict.PROVED
+        assert got == own, frame
+        assert any(i.get("rests_on") for i in answer["issues"]) == (factor is not None)
+        check = answer["check"]
+        assert check["covered"] == covered
+        assert [("every order of the tied rows" in w and "RANGE" in w)
+                for w in check["tested_because"]] == ([] if covered else [True])  # fmt: skip
+        assert "_sound" not in json.dumps([check["tested_because"], answer["issues"]])
 
 
 def test_an_assumed_sum_with_a_choice_is_not_proved_under_polars() -> None:

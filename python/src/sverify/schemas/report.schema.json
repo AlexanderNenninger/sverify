@@ -227,6 +227,23 @@
         "$ref": "#/$defs/issue"
       }
     },
+    "assumed_check": {
+      "description": "What a pass of the run's check of the assumed issues proves; left out where nothing is assumed. The routes' own tested_because is about the engines.",
+      "type": "object",
+      "properties": {
+        "covered": {
+          "description": "Whether a theorem says that no assumed issue happens where the check passes.",
+          "type": "boolean"
+        },
+        "tested_because": {
+          "description": "Why the check is tested and not proved, one reason a line; empty where it is covered.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "needs": {
       "description": "The preconditions the proof needs that requires does not state (Report.needs); empty unless on_inferred is \"error\".",
       "type": "array",

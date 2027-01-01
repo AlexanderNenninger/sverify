@@ -312,11 +312,12 @@ theorem Rel.hasIssueAll_of_hitsAll {cat : Catalog} {os : List String}
     rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssueAll_of_hitsAll hos u (r := r) hc hl hd hab.1 h
       exact ⟨p, .inl hp⟩
-    · obtain ⟨m, hm, s, ⟨hs, hlen⟩, hh⟩ := hw.rows
+    · obtain ⟨m, ms, fr, hm, f, hf, s, hs, hh⟩ := hw
       have ho := Rel.allowed_orderAllowed (r := r) hc hi
-      rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
-      · exact ⟨_, .inr ⟨i, ho, .inl ⟨m, hm, hsum, rfl, s, hs, hlen, hok⟩⟩⟩
-      · exact ⟨_, .inr ⟨i, ho, .inr (.inl ⟨m, hm, rfl, s, hs, hn⟩)⟩⟩
+      rcases Measure.issue_of_scope (hab.2 m (List.mem_filterMap.mpr ⟨_, hm, rfl⟩)) hs hh with
+        ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr ⟨i, ho, m, ms, fr, hm, f, hf, .inl ⟨hsum, rfl, hok⟩⟩⟩
+      · exact ⟨_, .inr ⟨i, ho, m, ms, fr, hm, f, hf, .inr (.inl ⟨rfl, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hc, hl, hd, hab, h => by
     simp only [Rel.closedB, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hc hab
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩

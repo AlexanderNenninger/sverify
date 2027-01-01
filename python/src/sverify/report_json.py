@@ -679,6 +679,12 @@ def to_json(report: Report) -> Json:
         },
         "black_boxes": black_boxes_json(report.black_boxes),
         **({} if report.meaning is None else {"meaning": meaning_json(report.meaning)}),
+        # Not in the printed report (ruling 692, D3). Left out where there is no check.
+        **(
+            {}
+            if report._assumed_evidence is None
+            else {"assumed_check": dict(report._assumed_evidence)}
+        ),
         # The profile the verdict is under, where it is not the reference's
         # (ruling 375): a native run cites only its own engine's.
         **({} if report._profile == "reference" else {"verdict_profile": report._profile}),
@@ -736,6 +742,7 @@ def from_json(data: str | Mapping[str, Any]) -> Report:
         _inferred=inferred,
         _implied=dict(d.get("implied") or {}),
         assumed=[issue(i, assumed=True) for i in d.get("assumed", [])],
+        _assumed_evidence=dict(check) if (check := d.get("assumed_check")) else None,
         _params=list(d.get("params", [])),
         _context=_context_schema(d.get("context")),
         _context_bound=dict((d.get("context") or {}).get("bound", {})),
