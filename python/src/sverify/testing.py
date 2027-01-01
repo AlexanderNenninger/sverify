@@ -840,8 +840,13 @@ def assert_refresh(engine: Any) -> None:
     pipelines on the engine, among them joins, totals per group and a `DISTINCT`,
     through one change after another: rows added and deleted, one of two equal
     rows deleted, an old row updated, and a table emptied and filled again, with
-    NULL, NaN and -0.0 among the values. After each change it compares the
+    NULL, NaN and -0.0 among the values. Once, it opens the pipeline again on its
+    stored rows, as a restarted job does. After each change it compares the
     pipeline's rows with its plan run from scratch on the same engine.
+
+    It tests the store alone, without a proof or a route, so the plugin needs no
+    manifest. Both sides run on one engine: a pass says nothing about the runner,
+    which `assert_engines_agree` tests.
 
     Args:
         engine: The engine, as `Node.refresh` takes it: its name, or a session

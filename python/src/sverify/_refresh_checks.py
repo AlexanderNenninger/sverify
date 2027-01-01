@@ -10,15 +10,27 @@ Internal: not part of sverify's public API.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from inspect import signature
 from typing import Any
 
 import ibis
 import ibis.expr.types as ir
 import pyarrow as pa
 
-from sverify._keys import value_key
-from sverify.incremental import arrow_rows
+from sverify._store import holds_tables, running_on
+from sverify._weighted import arrow_of, expanded
+from sverify.engine import connect, run_plan
+from sverify.incremental import (
+    Changes,
+    IncrementalView,
+    Pipeline,
+    Row,
+    StaticSource,
+    Stored,
+    arrow_rows,
+    row_key,
+)
 
 type Rows = Sequence[tuple[Any, ...]]
 
@@ -118,10 +130,14 @@ START: dict[str, Rows] = {
     "readings": [(0.0, 1), (NAN, 2), (None, 3), (1.5, 4), (1.5, 4)],
 }
 
+FIRST = "the first refresh"
+#: The step before which the pipeline is closed, and opened again on its stored rows.
+RESTARTED = "a row with a NULL updated after a restart"
+
 #: The refreshes one after another, each after the changes named: by table, the rows
 #: added and the rows deleted.
 STEPS: dict[str, dict[str, tuple[Rows, Rows]]] = {
-    "the first refresh": {},
+    FIRST: {},
     "rows added": {
         "orders": ([(5, "ada", 25), (6, "dee", 40)], []),
         "readings": ([(-0.0, 5), (-NAN, 6), (None, 7)], []),
@@ -142,7 +158,7 @@ STEPS: dict[str, dict[str, tuple[Rows, Rows]]] = {
         "orders": ([(5, "cy", 25)], [(5, "ada", 25)]),
         "readings": ([(1.5, 7)], [(None, 7)]),
     },
-    "a row with a NULL updated": {
+    RESTARTED: {
         "orders": ([(3, None, 50)], [(3, None, 12)]),
         "readings": ([(None, 9)], [(None, 3)]),
     },
@@ -182,49 +198,71 @@ def _table(name: str, rows: Rows) -> pa.Table:
     return pa.table(columns, schema=schema)
 
 
-def _bag(t: pa.Table) -> Counter[object]:
-    return Counter(map(value_key, arrow_rows(t)))
+def unequal(got: Sequence[Row], want: Sequence[Row]) -> tuple[dict[Row, int], dict[Row, int]]:
+    """The rows that a refreshed view (`got`) lacks and those it has too many, against its
+    plan run from scratch (`want`). Rows are equal as the model compares them (`row_key`)."""
+    has, should = Counter(map(row_key, got)), Counter(map(row_key, want))
+    return dict(should - has), dict(has - should)
+
+
+def _from_scratch(view: IncrementalView, sources: Mapping[str, StaticSource]) -> list[Row]:
+    """The rows of the view's plan over what the sources hold now, not over the store's copy
+    of them, which a wrong store may have got wrong too."""
+    con = connect(holds_tables(view.engine))
+    for t, source in sources.items():
+        con.put(t, source.snapshot().table)
+    return arrow_rows(run_plan(con, view.plan, view.engine))
+
+
+def _pipeline(
+    engine: Any, name: str, sources: Mapping[str, StaticSource], stored: Stored | None = None
+) -> tuple[Pipeline, IncrementalView]:
+    """What a node's first refresh makes, without a proof or a route: an engine whose plugin
+    has no manifest can be tested too."""
+    pipe = Pipeline(connect(holds_tables(engine)), engine)
+    tables = [pipe.source(t, source) for t, source in sources.items()]
+    view = pipe.view(name, PIPELINES[name](*tables), resume=stored)
+    pipe.seal()
+    return pipe, view
+
+
+def _stored(view: IncrementalView) -> Stored:
+    """What a sink holds of `view` after a refresh."""
+    return Stored(
+        "the sink",
+        "the sink",
+        view.digest,
+        view.pipeline.lineage(view.name),
+        view.pipeline.digests(view.name),
+        expanded(arrow_of(view.state)),
+        semantics=view.semantics,
+        conditions={},
+    )
 
 
 def _refreshed(engine: Any, name: str) -> Iterator[str]:
     """A line for the first step after which the pipeline `name` fails or differs from its
     plan run from scratch: a wrong state stays wrong, so later steps say nothing more."""
-    from inspect import signature
-
-    from ibis import _
-
-    from sverify._store import holds_tables, running_on
-    from sverify.conditions import max_rows
-    from sverify.contracts import transform
-    from sverify.engine import connect, run_plan
-    from sverify.io import Changes, StaticSource
-
-    query = PIPELINES[name]
-    tables = list(signature(query).parameters)
-    small = {"orders": _.amount, "readings": _.value}
-    requires: dict[str, list[Any]] = {t: [max_rows(100)] for t in tables}
-    for t in set(small) & set(tables):
-        requires[t].append(small[t].isnull() | small[t].between(-1000, 1000))
-    sources = {t: StaticSource(_table(t, START[t]), name=t) for t in tables}
-    step = "before the first refresh"
+    sources = {
+        t: StaticSource(_table(t, START[t]), name=t) for t in signature(PIPELINES[name]).parameters
+    }
+    step = FIRST
     try:
         with running_on(engine):
-            node = transform(requires=requires)(query)(*sources.values())
+            pipe, view = _pipeline(engine, name, sources)
             for step, changed in STEPS.items():
+                if step == RESTARTED:
+                    pipe, view = _pipeline(engine, name, sources, _stored(view))
+                    if not str(view.resumed).startswith("resumed from"):
+                        yield f"  {name} ({step}): it did not resume: {view.resumed}"
+                        return
                 for t in changed.keys() & sources.keys():
                     added, deleted = changed[t]
                     sources[t].apply(Changes(_table(t, added), _table(t, deleted)))
-                node.refresh(engine=engine)
-                con = connect(holds_tables(engine))
-                for t, source in sources.items():
-                    con.put(t, source.snapshot().table)
-                got = _bag(node.to_arrow())
-                want = _bag(run_plan(con, node.internal_plan, engine))
-                if got != want:
-                    yield (
-                        f"  {name} ({step}): the refresh lacks {dict(want - got)} "
-                        f"and has {dict(got - want)} too many"
-                    )
+                pipe.refresh()
+                lacks, extra = unequal(view.rows(), _from_scratch(view, sources))
+                if lacks or extra:
+                    yield (f"  {name} ({step}): the refresh lacks {lacks} and has {extra} too many")
                     return
     except Exception as e:  # noqa: BLE001 - reported with the other pipelines
         yield f"  {name} ({step}) failed: {type(e).__name__}: {e}"

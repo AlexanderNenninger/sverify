@@ -5,7 +5,6 @@ Polars or Spark one, or a pyarrow one) must pass here first."""
 
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections import Counter
@@ -23,7 +22,6 @@ from sverify._weighted import WEIGHT, arrow_of
 from sverify.engines import PLUGIN_API, EnginePlugin, Store, installed
 from sverify.incremental import arrow_rows
 from sverify.testing import assert_refresh, assert_store, installed_engines
-from test_load_manifests import _copy
 
 
 @pytest.mark.parametrize(
@@ -261,31 +259,15 @@ class LosesUpdates(ArrowStore):
         return super().merge(plan, schema, a, b.slice(0, 0) if len(signs) == 2 else b, keep=keep)
 
 
-@pytest.fixture
-def refresh_with(tmp_path, monkeypatch):
-    """`assert_refresh` on an engine from outside that runs on DuckDB and keeps its state
-    in the store given."""
-    duckdb = _plugins.plugins()["duckdb"]
-    assert duckdb.profile is not None
-    manifest = tmp_path / "mydb.json"
-    manifest.write_text(json.dumps(_copy("duckdb", "mydb")), encoding="utf-8")
-    profile = replace(duckdb.profile, manifest=manifest, translation="DuckDB's")
-
-    def check(store: type[Store[Any]]) -> None:
-        plugin = EnginePlugin(
-            engine="mydb",
-            runner=duckdb.runner,
-            store=store,
-            profile=profile,
-            built_for=PLUGIN_API,
-        )
-        with installed(plugin):
-            assert_refresh("mydb")
-
-    return check
+def refresh_with(store: type[Store[Any]]) -> None:
+    """`assert_refresh` on an engine from outside without a manifest, which runs on DuckDB and
+    keeps its state in `store`."""
+    runner = _plugins.plugins()["duckdb"].runner
+    with installed(EnginePlugin(engine="mydb", runner=runner, store=store, built_for=PLUGIN_API)):
+        assert_refresh("mydb")
 
 
-def test_a_store_that_adds_changes_up_passes(refresh_with):
+def test_a_store_that_adds_changes_up_passes():
     refresh_with(ArrowStore)
 
 
@@ -296,7 +278,7 @@ def test_a_store_that_adds_changes_up_passes(refresh_with):
         (LosesUpdates, "an old row updated", r"lacks \{\(9, 44\): 1\} and has \{\(9, 42\): 1\}"),
     ],
 )
-def test_a_merge_that_goes_wrong_is_named(refresh_with, store, change, rows):
+def test_a_merge_that_goes_wrong_is_named(store, change, rows):
     """#6903: a store whose `merge` drops deletions passed `assert_store`."""
     with pytest.raises(AssertionError, match="refreshes on mydb differ") as failed:
         refresh_with(store)
@@ -308,7 +290,7 @@ def test_a_merge_that_goes_wrong_is_named(refresh_with, store, change, rows):
     assert re.search(rf"filter_project \({change}\): the refresh {rows} too many", lines[0])
 
 
-def test_a_merge_that_raises_is_named(refresh_with):
+def test_a_merge_that_raises_is_named():
     class Raises(ArrowStore):
         def merge(self, plan, schema, a, b, *, keep):
             raise RuntimeError("no connection")
@@ -328,3 +310,25 @@ def test_every_change_is_one_a_source_can_make():
             assert gone <= held[t], (step, t)
             held[t] = held[t] - gone + Counter(map(value_key, added))
     assert {t for changed in _refresh_checks.STEPS.values() for t in changed} == set(held)
+
+
+@pytest.mark.parametrize("pipeline", ["filter_project", "double_keys"])
+def test_a_store_that_loses_rows_at_a_restart_is_named(monkeypatch, pipeline):
+    """The stored rows go through `kept` again when a job restarts."""
+    resuming = False
+    real = _refresh_checks._stored
+
+    def stored(view):
+        nonlocal resuming
+        resuming = True
+        return real(view)
+
+    class Forgets(ArrowStore):
+        def merge(self, plan, schema, a, b, *, keep):
+            return super().merge(plan, schema, arrow_of(a).slice(int(resuming)), b, keep=keep)
+
+    monkeypatch.setattr(_refresh_checks, "_stored", stored)
+    only = {pipeline: _refresh_checks.PIPELINES[pipeline]}
+    monkeypatch.setattr(_refresh_checks, "PIPELINES", only)
+    with pytest.raises(AssertionError, match=f"{pipeline} .*after a restart"):
+        refresh_with(Forgets)
