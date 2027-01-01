@@ -1144,7 +1144,12 @@ FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
     [
         (RUNNING, "number(18,0)", "range", {"unique", "not_null(id)"}),
         (RUNNING, "number(18,0)", "rows", {"unique", "not_null(id)"}),
-        (RUNNING, "number(18,0)", "range rows", {"unique", "not_null(id)", "range"}),
+        (
+            RUNNING,
+            "number(18,0)",
+            "range rows",
+            {"unique", "not_null(id)", "range", "not_null(total)"},
+        ),
         (FILTERED, "number(18,0)", "range", set()),
         (FILTERED, "number(18,0)", "rows", set()),
         (
@@ -1160,7 +1165,7 @@ FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
 def test_a_range_and_a_row_count_bound_a_sum_over_a_window(
     tmp_path: Path, sql: str, digits: str, given: str, proved: set[str]
 ) -> None:
-    """#6826. That the running sum itself is not NULL isn't proved yet."""
+    """#6826, and #7002: the running sum itself is not NULL, as each row is in its own frame."""
     ranged, counted = (
         "dbt_utils.accepted_range",
         "dbt_expectations.expect_table_row_count_to_be_between",

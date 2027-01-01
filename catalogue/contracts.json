@@ -668,7 +668,7 @@
         "outcome": "proved"
       },
       "polars": {
-        "class": "shim",
+        "class": "observed",
         "outcome": "proved"
       },
       "snowflake": {
