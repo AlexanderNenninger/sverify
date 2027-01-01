@@ -1023,20 +1023,21 @@ def test_an_engine_without_a_manifest_has_no_route(install_plugins, profile) -> 
 @needs_repo
 def test_the_manifest_that_the_docs_write_by_hand(install_plugins, tmp_path: Path) -> None:
     """The one of `docs/engine-profiles.md`: sealed as it stands, it routes verified plans and
-    refuses the two functions it names with their reasons."""
+    refuses the function it names with its reason, and one it doesn't list."""
     (shown,) = _blocks("json", (ROOT / "docs/engine-profiles.md").read_text(encoding="utf-8"))
     path = tmp_path / "mydb.json"
     path.write_text(shown[1], encoding="utf-8")
     assert cli.main(["manifest", "seal", str(path), "-o", str(path)]) == 0
-    install_plugins(("mydb", _outside(Profile(manifest=path))))
+    install_plugins(("mydb", replace(_outside(Profile(manifest=path)), runner=Runner(run=print))))
     t = ibis.table({"id": "int64", "s": "string"}, name="t")
-    route = sv.verify(t.select(m=t.s.hashbytes("md5"))).route("mydb")
+    route = sv.verify(t.select(m=t.s.hexdigest("md5"))).route("mydb")
     assert (route.taken, route.evidence) == ("translated", "tested"), route.why
+    ascii_only = t.s.isnull() | ~t.s.re_search(r"[^\x00-\x7f]")  # what REVERSE needs
     for query, why in (
         (t.select(r=t.s.reverse()), "MyDB has no REVERSE"),
-        (t.aggregate(m=t.id.median()), "MyDB has no MEDIAN"),
+        (t.select(h=t.s.hexdigest("sha256")), "mydb does not run it"),
     ):
-        refused = sv.verify(query).route("mydb")
+        refused = sv.verify(query, requires=[ascii_only]).route("mydb")
         assert refused.refused and why in refused.why, refused.why
 
 

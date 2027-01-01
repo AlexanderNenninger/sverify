@@ -372,7 +372,7 @@ in it, or models an option that the file lists as unmodelled.
 #### A manifest written by hand
 
 An engine that runs on none of sverify's own can state what it runs without Lean. This is a whole
-manifest, of an engine that has MD5, and neither `MEDIAN` nor `REVERSE`:
+manifest, of an engine that has MD5 and no `REVERSE`:
 
 ```json
 {
@@ -387,10 +387,10 @@ manifest, of an engine that has MD5, and neither `MEDIAN` nor `REVERSE`:
     "extra": ["md5"],
     "window": [],
     "guards": [],
-    "refused": [["median", "MyDB has no MEDIAN"]]
+    "refused": [["reverse", "MyDB has no REVERSE"]]
   },
   "lowering": {
-    "un": [["reverse", {"refused": "MyDB has no REVERSE"}]],
+    "un": [],
     "bin": [],
     "families": [],
     "renderings": [],
@@ -401,12 +401,14 @@ manifest, of an engine that has MD5, and neither `MEDIAN` nor `REVERSE`:
 ```
 
 `versions` are the releases you tested the engine at. `extra` and `window` name the functions it runs
-that not every engine runs, in a row and over a window. Each refused function has the reason a user
-reads: `functions` refuses the aggregates and the functions that a plan calls by name, and `lowering`
-those that sverify's model writes as `un` or `bin`, by their argument count. Every key is required,
-also where its list is empty. Seal the file in place, and name it in `Profile.manifest`:
+that not every engine runs, in a row and over a window. Sverify takes every other function of a
+portable plan as one that the engine runs, unless `refused` names it with the reason a user reads.
+The names are those a plan uses (`sverify.engines.plan.function_names`). `lowering` states how
+each function is written for the engine and which of them it computes exactly. Left empty, it claims
+neither. Every key is required, also where its list is empty. Seal the file in place, and name it in `Profile.manifest`:
 
 ```bash
+# skip: seals the file above, as `test_load_manifests.py` does
 sverify manifest seal mydb.json -o mydb.json
 ```
 
