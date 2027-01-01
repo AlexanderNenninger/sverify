@@ -347,7 +347,7 @@ An engine that runs its plans on DuckDB, Polars or Spark gets its manifest from 
 without a Lean build:
 
 ```bash
-sverify manifest derive duckdb mydb -o src/sverify_mydb/mydb.json
+sverify manifest derive duckdb mydb -o mydb.json
 ```
 
 The file is DuckDB's manifest under the name `mydb`: DuckDB's versions, table, rows, functions and
