@@ -768,8 +768,14 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT COALESCE(d, '2023-02-29'::DATE) AS e FROM orders",
         "it may raise there",
     ),
-    "ABS of a FLOAT": ("SELECT ABS(x) AS e FROM raw", "is not read with yet"),
-    "EQUAL_NULL of FLOATs": ("SELECT EQUAL_NULL(x, x) AS e FROM raw", "is not read with yet"),
+    "ABS of a FLOAT": (
+        "SELECT ABS(x) AS e FROM raw",
+        "from float64, which is not read in Snowflake SQL yet",
+    ),
+    "EQUAL_NULL of FLOATs": (
+        "SELECT EQUAL_NULL(x, x) AS e FROM raw",
+        "from float64, which is not read in Snowflake SQL yet",
+    ),
     "EQUAL_NULL of a text and a number": (
         "SELECT EQUAL_NULL(status, id) AS e FROM orders",
         "is not supported",
