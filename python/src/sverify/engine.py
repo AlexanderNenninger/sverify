@@ -659,7 +659,7 @@ def options_table() -> dict:
     return _options()
 
 
-@functools.cache
+@_checker.per_install(maxsize=64)
 def _shims_open(engine: str) -> bool:
     """Does `engine`'s table leave the portable profile's choice at an option the
     aggregate shims decide, so that `Rel.aggShims` may write something into its
@@ -827,16 +827,14 @@ def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
 def _ask_functions(engine: str, plan_json: str) -> str | None:
     """`_ask` of the functions `engine` runs and its plugin refuses, for a runner
     without a dialect; a SQL writer asks for its own (#6021)."""
-    record = _plugins.plugins()[engine]
-    asked = (_support.check, _checker.engine_entry(record), tuple(record.refuses))
-    return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
+    return _ask(_support.check, engine, plan_json, lambda plan: _support.check(plan, engine))
 
 
-#: Each engine's answer for a plan it was asked about, keyed by what was
-#: asked, its name and the plan's bytes (ruling 482, F2): a run of the
-#: plan the route checked, or of the same plan again, writes nothing more to
-#: ask. The reason, or None where it is written.
-_REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+#: Each engine's answer for a plan it was asked about, keyed by the engines
+#: installed (`_checker.installed_at`), what was asked, its name and the plan's
+#: bytes (ruling 482, F2): a run of the plan the route checked, or of the same
+#: plan again, writes nothing more to ask. The reason, or None where it is written.
+_REFUSALS: dict[tuple[Any, Any, str, str], str | None] = {}
 
 
 def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
@@ -844,7 +842,7 @@ def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) 
     a `Dialect.refuse_plan` or a `Runner.refuse_plan`), or None: the one place
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
-    key = (asked, name, plan_json)
+    key = (_checker.installed_at(), asked, name, plan_json)
     # Read in one step: another thread may clear the answers (`run_sharded`).
     known = _REFUSALS.get(key, _UNASKED)
     if known is not _UNASKED:

@@ -9,6 +9,7 @@ from typing import Any
 
 import ibis
 import pytest
+import sverify as sv
 
 import sverify_dbt
 from sverify_dbt import adapters, mapping
@@ -175,7 +176,8 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     """A test is proved only from the verdict on its adapter's engine (F375).
     The portable route proves both tests of a sum over doubles in [0, 1];
     Spark's own profile leaves the order of the sum, NaNs and overflow open,
-    so neither is proved, nor skippable (#3696)."""
+    so neither is proved, nor skippable (#3696). The tests of the key, which
+    none of that reaches, are (#6507)."""
     src, m = "source.shop.raw.pay", "model.shop.totals"
     nodes = {
         m: _node(
@@ -190,6 +192,9 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
         "test.shop.amount_range": _test(
             "amount_range", src, "dbt_utils.accepted_range", "amount", min_value=0, max_value=1
         ),
+        "test.shop.g_nn": _test("g_nn", src, "not_null", "g"),
+        "test.shop.key_nn": _test("key_nn", m, "not_null", "g"),
+        "test.shop.key_unique": _test("key_unique", m, "unique", "g"),
         "test.shop.total_nn": _test("total_nn", m, "not_null", "total"),
         "test.shop.total_range": _test(
             "total_range", m, "dbt_utils.accepted_range", "total", min_value=0
@@ -219,12 +224,114 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     [totals] = result.models
     assert all(t.counterexample is None for t in totals.tests)
     assert {t.name: (t.status, t.reason) for t in totals.tests} == {
+        "key_nn": ("proved", None),
+        "key_unique": ("proved", None),
         "total_nn": ("not_proved", "profile_open"),
         "total_range": ("not_proved", "profile_open"),
         "total_small": ("not_proved", "profile_open"),
     }
-    assert all("Spark's own profile leaves options open" in (t.why or "") for t in totals.tests)
-    assert not result.skippable
+    open_ = [t for t in totals.tests if t.status == "not_proved"]
+    assert all("Spark's own profile leaves options open" in (t.why or "") for t in open_)
+    assert {t.name for t in result.skippable} == {"key_nn", "key_unique"}
+    [note] = [n for n in totals.notes if "No proved test depends" in n]
+    assert "sum_order" in note
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected"),
+    [
+        (
+            "select g, sum(amount) as total, sum(cents) as c from `raw`.`pay` group by g",
+            {"g_nn": "skippable", "g_unique": "skippable", "c_nn": "runs", "total_nn": "open"},
+        ),
+        (
+            "select g, total, 1 as c from"
+            " (select g, sum(amount) as total from `raw`.`pay` group by g) where total > 1",
+            {"g_nn": "open", "g_unique": "open", "c_nn": "open", "total_nn": "open"},
+        ),
+        (
+            "select s as g, count(*) as c, max(s) as total from"
+            " (select g, sum(amount) as s from `raw`.`pay` group by g) group by s",
+            {"g_nn": "open", "g_unique": "open", "c_nn": "open", "total_nn": "open"},
+        ),
+        (
+            "select a.g, 1 as c, 1 as total from"
+            " (select g, sum(amount) as s from `raw`.`pay` group by g) a join"
+            " (select g, sum(amount) as s from `raw`.`pay` group by g) b"
+            " on a.g = b.g and a.s = b.s",
+            {"g_nn": "open", "g_unique": "open", "c_nn": "open", "total_nn": "open"},
+        ),
+    ],
+    ids=["output", "filter", "group key", "join key"],
+)
+def test_each_test_has_the_checkers_verdict_under_sparks_profile(
+    tmp_path: Path, sql: str, expected: dict[str, str]
+) -> None:
+    """#6507: an option that Spark's profile leaves open keeps a test unproved only where it
+    reaches a column the test reads, or the rows. A proof that assumes that a `SUM` fits its
+    type runs, as before (F631). The tests' verdicts are the checker's own, row for row."""
+    src, m = "source.shop.raw.pay", "model.shop.totals"
+    columns = {"g": "bigint", "amount": "double", "cents": "bigint"}
+    of_model = [("g", "not_null"), ("g", "unique"), ("c", "not_null"), ("total", "not_null")]
+    names = ["g_nn", "g_unique", "c_nn", "total_nn"]
+    nodes = {
+        m: _node(
+            "model",
+            "totals",
+            relation_name="`analytics`.`totals`",
+            compiled_code=sql,
+            depends_on={"nodes": [src]},
+            config={"materialized": "table"},
+        ),
+        **{f"test.shop.src_{c}": _test(f"src_{c}", src, "not_null", c) for c in columns},
+        **{
+            f"test.shop.{n}": _test(n, m, kind, c)
+            for n, (c, kind) in zip(names, of_model, strict=True)
+        },
+    }
+    sources = {
+        src: _node(
+            "source",
+            "pay",
+            source_name="raw",
+            relation_name="`raw`.`pay`",
+            columns={c: {"data_type": t} for c, t in columns.items()},
+        )
+    }
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": nodes,
+        "sources": sources,
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    [totals] = sverify_dbt.check(tmp_path, counterexamples=0).models
+    assert totals.refused is None
+
+    def outcome(t: sverify_dbt.TestResult) -> str:
+        if t.status == "proved":
+            return "skippable" if t.skippable else "runs"
+        return "open" if t.reason == "profile_open" else str(t.why)
+
+    assert {t.name: outcome(t) for t in totals.tests} == expected
+    assert any("No proved test depends" in n for n in totals.notes) == (
+        "skippable" in expected.values()
+    )
+
+    report = sv.verify(
+        sql.replace("`raw`.`pay`", "pay"),
+        tables={"pay": columns},
+        requires={"pay": [f"{c} is not null" for c in columns]},
+        ensures=[sv.unique(c) if k == "unique" else f"{c} is not null" for c, k in of_model],
+        dialect="spark",
+        semantics="spark",
+        counterexamples=0,
+    )
+    assert report.meaning is not None
+    rows = [c.portable and c.meaning is not None and c.meaning.proved for c in report.ensures]
+    assert dict(zip(names, rows, strict=True)) == {
+        t.name: t.status == "proved" for t in totals.tests
+    }
 
 
 @pytest.mark.parametrize(
@@ -245,8 +352,7 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     proves the test; Spark's own profile leaves the sum's order open, so a
     model with `having sum(amount) > avg(amount)` is `not_proved` and runs under
     `dbt build`. That keeps the margin check, which only `Report.run` makes,
-    out of a proof (#5215). The control counts rows: on Spark any double sum
-    leaves `sum_order` open, so a plain sum would be `not_proved` too."""
+    out of a proof (#5215). The control counts rows."""
     src, m = "source.shop.raw.pay", "model.shop.totals"
     nodes = {
         m: _node(

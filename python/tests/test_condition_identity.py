@@ -55,7 +55,7 @@ def test_a_proof_from_metadata_is_not_reused_for_another_closure(con) -> None:
     contracts.register_facts(con, "orders", [Fact("x >= 0", "Delta constraint")])
     low = sv.transform(requires={"orders": [at_least(0)]})(lambda orders: orders)
     high = sv.transform(requires={"orders": [at_least(100)]})(lambda orders: orders)
-    contracts._proved_from.clear()
+    contracts._told.cache_clear()
     low(con.table("orders"))
     with pytest.raises(PreconditionError, match=r"1 row\(s\) of orders violate cond"):
         high(con.table("orders"))

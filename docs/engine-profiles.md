@@ -545,6 +545,11 @@ call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 - `bases`, the basis of each option where the engine's table allows more;
 - `open`, the options with no basis.
 
+Each condition on a row and each `unique` in `Report.ensures` has its own
+verdict under the profile as `Postcondition.meaning`
+(`sverify.types.ConditionMeaning`): whether it is proved, which open options
+reach it, and whether it holds without what the report assumes.
+
 The report's JSON keeps it as `meaning`, so a report read back routes as the
 live one ([#4949](https://github.com/AlexanderNenninger/sverify/issues/4949)).
 

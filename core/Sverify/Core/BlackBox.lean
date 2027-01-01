@@ -179,6 +179,9 @@ structure Scalar where
   /-- Does it raise on these (non-NULL) arguments? Read only where `raises`
   is `sometimes`. -/
   raises? : List Value → Bool := fun _ => false
+  /-- Does the checker compute `eval` and `raises?` on these arguments? A constant call it doesn't
+  compute may raise, as one over a column (`Expr.evaluable`). -/
+  evaluates : List Value → Bool := fun _ => false
 
 /-- An aggregate black box. NULLs are skipped (`Measure.inputs`). One that
 may raise does so on some groups of values, which the function decides
@@ -199,7 +202,8 @@ structure Aggregate where
   /-- The function, of the values (non-NULL, at least one, in the order the
   engine takes them). -/
   eval : List Value → Value := fun _ => .null
-  /-- Does it raise on these values (non-NULL, at least one)? -/
+  /-- Does it raise on these values (non-NULL, at least one)? No field says where the checker computes
+  `eval` and `raises?`, as `Scalar.evaluates` does: an aggregate is no part of a constant expression. -/
   raises? : List Value → Bool := fun _ => false
 
 end BlackBox
@@ -317,6 +321,11 @@ def raisesOn (B : Boxes) (name : String) (vs : List Value) : Bool :=
   match B.scalar? name with
   | some f => f.raisesOn vs
   | none => false
+
+/-- Does the checker compute the scalar black box `name` on these arguments? A strict one's NULL
+argument decides its value. -/
+def evaluatesOn (B : Boxes) (name : String) (vs : List Value) : Bool :=
+  (B.scalar? name).all fun f => (f.strict && vs.contains .null) || f.evaluates vs
 
 /-- May the scalar black box `name` raise at all? -/
 def mayRaise (B : Boxes) (name : String) : Bool := (B.scalar? name).any (·.raises == .sometimes)
