@@ -1172,6 +1172,127 @@ def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: 
     assert "timestamptz" not in stg.refused  # the front-end refuses it
 
 
+# -- what a refusal tells (#6915) -----------------------------------------------
+
+WIDE = {"id": "number(38,0)", "status": "varchar", "doc": "variant", "placed": "date"}
+
+
+def _refused(root: Path, sql: str, types: dict[str, str] = WIDE, **kw: Any) -> Any:
+    return _check(root, [_model("m", sql, SRC, **kw)], yaml=types, catalog=None)["m"]
+
+
+def test_a_refused_model_lists_every_reason(tmp_path: Path) -> None:
+    m = _refused(
+        tmp_path,
+        "with src as (select * from RAW.PUBLIC.orders) select to_varchar(id) as t, doc:colour as c,"
+        " trim(split_part(status, '-', 1)) as p, placed::varchar as d from src"
+        " where split_part(status, '-', 1) = 'a'",
+    )
+    shown = [
+        "TO_VARCHAR(id) is",
+        "doc:colour is",
+        "SPLIT_PART(status, '-', 1) is",
+        "AS VARCHAR) gives string from date",
+    ]
+    assert len(m.blockers) == 4 and m.blockers[0] == m.refused
+    assert all(sum(s in why for why in m.blockers) == 1 for s in shown)
+    assert not any("Ibis" in why for why in m.blockers)
+
+
+def test_a_column_that_only_a_star_reads_is_a_reason_too(tmp_path: Path) -> None:
+    m = _refused(
+        tmp_path,
+        "with src as (select * from RAW.PUBLIC.orders) select * from src"
+        " where split_part(status, '-', 1) = 'a'",
+        WIDE | {"place": "geography"},
+    )
+    assert ["SPLIT_PART" in m.blockers[0], "the column PLACE of" in m.blockers[1]] == [True, True]
+    assert len(m.blockers) == 2
+
+
+_K = "with c as (select id, regexp_substr(status, 'a+') as k from RAW.PUBLIC.orders) "
+
+
+@pytest.mark.parametrize(
+    ("sql", "shown"),
+    [
+        # `||` with a date is refused for a NULL too.
+        ("select split_part(status, '-', 1) || placed as a from t", ["SPLIT_PART"]),
+        # What a NULL breaks: an aggregate, an order, a window without its function.
+        ("select id, sum(regexp_substr(status, 'a+')) as n from t group by id", ["REGEXP_SUBSTR"]),
+        ("select sum(regexp_substr(status, 'a+')) over (order by id) as n from t", ["REGEXP_S"]),
+        ("select max(hash(id)) as n from t", ["HASH(id)"]),
+        ("select id from t order by regexp_substr(status, 'a+')", ["REGEXP_SUBSTR"]),
+        ("select id, ntile(4) over (order by id) as q from t", ["NTILE(4)"]),
+        ("select id from t qualify ntile(4) over (order by id) = 1", ["NTILE(4)"]),
+        # The same through a column.
+        (_K + "select sum(k) as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select id from c order by k", ["REGEXP_SUBSTR"]),
+        (_K + "select k + 1 as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select -k as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select round(k, 1) as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select year(k) as n from c", ["REGEXP_SUBSTR"]),
+        ("select z + 1 as n from (select hash(id) from t) as c(z)", ["HASH(id)"]),
+        (
+            "select k + 1 as n from (select id as k from t union all select hash(id) from t)",
+            ["HASH(id)"],
+        ),
+        # What the query has besides is found behind them.
+        (
+            "select id, sum(regexp_substr(status, 'a+')) as n, sha1(status) as h from t"
+            " group by id, status having max(hash(id)) > 1",
+            ["REGEXP_SUBSTR", "SHA1(status)", "HASH(id)"],
+        ),
+        (
+            "select ntile(4) over (order by id) as a, ratio_to_report(id) over () as b from t",
+            ["NTILE(4)", "RATIO_TO_REPORT(id)"],
+        ),
+        (_K + "select sha1(k) as n, sum(k) as s from c group by k", ["SHA1(k)", "REGEXP_SUBSTR"]),
+        (
+            "select hash(status) as status, sha1(status) as h from t",
+            ["HASH(status)", "SHA1(orders.status)"],
+        ),
+    ],
+)
+def test_the_reasons_are_the_querys_own(tmp_path: Path, sql: str, shown: list[str]) -> None:
+    """A NULL that the search writes causes refusals that the model's SQL doesn't have."""
+    m = _refused(tmp_path, sql.replace("from t", "from RAW.PUBLIC.orders"))
+    assert len(m.blockers) == len(shown), m.blockers
+    for s in shown:
+        assert sum(s in why for why in m.blockers) == 1, m.blockers
+
+
+def test_an_inherited_refusal_names_the_model_where_it_starts(tmp_path: Path) -> None:
+    read = "select t from ANALYTICS.PUBLIC."
+    models = _check(
+        tmp_path,
+        [
+            _model("a", "select to_varchar(id) as t from RAW.PUBLIC.orders", SRC),
+            _model("b", read + "a", "model.shop.a"),
+            _model("c", read + "b", "model.shop.b"),
+            _model("d", read + "c", "model.shop.c"),
+        ],
+        yaml=WIDE,
+        catalog=None,
+    )
+    assert [m.cause for m in models.values()] == [None, *["model.shop.a"] * 3]
+    why = models["a"].refused
+    assert models["b"].refused.startswith(f"ref('a') could not be read ({why}), ")
+    through = f"ref('c') could not be read, as it depends on ref('a') ({why}), "
+    assert models["d"].refused.startswith(through)
+
+
+@pytest.mark.parametrize("materialized", ["table", "incremental"])
+def test_a_model_that_reads_its_own_table(tmp_path: Path, materialized: str) -> None:
+    m = _refused(
+        tmp_path,
+        "select id from RAW.PUBLIC.orders where id > (select max(id) from ANALYTICS.PUBLIC.m)",
+        materialized=materialized,
+    )
+    assert "its rows depend on those of the run before" in m.refused
+    assert ("--full-refresh" in m.refused) is (materialized == "incremental")
+
+
 def test_a_test_with_an_unclear_comparison_stays_with_dbt(tmp_path: Path) -> None:
     """`flag = other is null` is proved in one reading and fails in the other, and
     Snowflake doesn't say which it has: neither the test nor a `where` is read (#6920)."""
