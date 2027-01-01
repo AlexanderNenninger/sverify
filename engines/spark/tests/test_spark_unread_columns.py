@@ -129,7 +129,7 @@ def test_a_filter_refreshes_over_a_column_without_a_spark_type(of, step, rows, s
 
 class _Copied(StaticSource):
     """A source whose rows the pipeline keeps in the engine's store, as it does those of a
-    `VersionedSource` that hands over Arrow tables."""
+    `VersionedSource` that returns Arrow tables."""
 
     _vouches = None
 

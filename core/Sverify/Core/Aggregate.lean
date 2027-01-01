@@ -118,6 +118,9 @@ keeps, `Measure.Evaluates`), and the columns it orders the rows by. -/
 def Measure.exprs (m : Measure) : List Expr :=
   m.arg :: m.filter.toList ++ m.sort.map (.field ·.col)
 
+/-- The columns a measure reads: those of its argument, its filter and its sort keys. -/
+def Measure.cols (m : Measure) : List Nat := m.exprs.flatMap Expr.cols
+
 /-- The rows a measure looks at: those passing its filter. -/
 def Measure.kept (m : Measure) (rows : Relation) (I : Impl := Impl.lean) : Relation :=
   match m.filter with

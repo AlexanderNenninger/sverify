@@ -1,6 +1,7 @@
 """The written SQL of nested functions grows by a constant for each level (#6723)."""
 
 import dataclasses
+import itertools
 import json
 import math
 from typing import Any
@@ -135,6 +136,110 @@ def test_an_operand_that_no_row_reads_raises_nothing(t):
     assert run(t, [(-1.0, 0), (1e10, 0)])
     with pytest.raises(duckdb.Error, match="domain"):
         run(T.select(q=(DEEP + 1.0).log10()), [(-1.0, 0)])
+
+
+R = ibis.table(
+    {
+        "i": "int64",
+        "j": "int64",
+        "s": "string",
+        "u": "string",
+        "x": "float64",
+        "ts": "timestamp(6)",
+    },
+    name="r",
+)
+CHAINS = {
+    "remainder": (R.i, lambda e: e % R.j),
+    "remainder on the right": (R.i, lambda e: R.j % e),
+    "absolute value": (R.i, lambda e: (e - R.j).abs()),
+    "shift": (R.i, lambda e: e << 1),
+    "coalesce": (R.i, lambda e: ibis.coalesce(e, R.j)),
+    "day later": (R.ts, lambda e: e + ibis.interval(days=1)),
+    "upper": (R.s, lambda e: e.upper()),
+    "lower of upper": (R.s, lambda e: e.upper().lower()),
+}
+"""Operations that a guard or a `CASE` repeats, over a chain of the same one (#6902)."""
+
+
+@pytest.mark.parametrize("dialect", [DUCKDB, SPARK], ids=lambda d: d.name)
+@pytest.mark.parametrize("name", CHAINS)
+def test_a_chain_adds_as_much_at_each_level(name, dialect):
+    e, f = CHAINS[name]
+    sizes = [len(sql_of(R.select(q=e), dialect))]
+    for _ in range(9):
+        e = f(e)
+        sizes.append(len(sql_of(R.select(q=e), dialect)))
+    steps = [b - a for a, b in itertools.pairwise(sizes)]
+    assert max(steps[5:]) < 1.5 * max(steps[:4])
+
+
+@pytest.mark.parametrize("dialect", [DUCKDB, SPARK], ids=lambda d: d.name)
+@pytest.mark.parametrize(
+    ("e", "most"),
+    [
+        (R.s.substr(1, 9).substr(0, 3), 2_500),
+        (R.s.strip().upper().substr(0, 3), 2_500),
+        (R.s.substr(0, 3).lpad(5, "0"), 5_000),
+        (ibis.coalesce(R.s.strip().upper().nullif(""), "x"), 2_500),
+        (R.ts + ibis.interval(days=1) + ibis.interval(hours=1) + ibis.interval(minutes=1), 2_500),
+    ],
+    ids=["substr twice", "substr of upper", "lpad of substr", "clean text", "three steps in time"],
+)
+def test_a_few_functions_in_each_other_stay_small(e, most, dialect):
+    # They took 97, 14, 41, 2 and 10 kB on DuckDB.
+    assert len(sql_of(R.select(q=e), dialect)) < most
+
+
+def test_a_constant_start_leaves_no_arithmetic():
+    sql = sql_of(R.select(q=R.s.substr(0, 3)))
+    assert "SUBSTRING" in sql.upper() and "ELSE" not in sql.upper().split("SUBSTRING")[0]
+
+
+@pytest.mark.parametrize("zero", [0.0, -0.0])
+def test_an_arm_with_another_zero_is_not_the_operand_of_the_condition(zero):
+    """`0.0 == -0.0`, but `-0.0 + -0.0` keeps the sign and `-0.0 + 0.0` doesn't."""
+    long = T.x
+    for _ in range(4):
+        long = long.abs()
+    read, other = (-long + z for z in (zero, -zero))
+    t = T.select(q=ibis.ifelse(read <= 0.0, other, read))
+    assert repr(run(t, [(-0.0, 0)])) == repr([(-0.0 + -zero,)])
+
+
+def test_an_operand_that_only_an_arm_has_stays_there():
+    """The condition computes `k + 1`; `1 // k` raises where the condition is false."""
+    t = T.select(q=ibis.ifelse(T.k + 1 > 1, (1 / T.k.cast("float64")).log10() + 1.0, 0.0))
+    assert run(t, [(1.0, 0)]) == [(0.0,)]
+
+
+def test_an_arm_of_a_case_in_the_condition_is_not_computed_on_every_row():
+    """`log10(x)` stands in an arm of the inner `CASE` and in one of the outer: `x = -1` takes
+    neither."""
+    long = T.x.log10()
+    for _ in range(4):
+        long = (long + 1.0).abs()
+    t = T.select(q=ibis.ifelse(ibis.ifelse(T.x > 0, long > 1, T.k > 5), long, 7.0))
+    assert run(t, [(-1.0, 1)]) == [(7.0,)]
+
+
+def test_chains_give_the_same_rows_as_their_steps():
+    rows = [(None, None, None), (7, "  aBcdef ", "2024-02-28 23:59:59"), (-7, "", "1969-12-31")]
+    con = duckdb.connect()
+    con.execute("CREATE TABLE r (i BIGINT, j BIGINT, s VARCHAR, ts TIMESTAMP)")
+    con.executemany("INSERT INTO r VALUES (?, 5, ?, ?)", rows)
+    t = R.select(
+        a=((R.i % R.j).abs() % 3).abs(),
+        b=R.s.strip().upper().substr(1, 4).substr(0, 2).lpad(3, "0"),
+        c=ibis.coalesce(R.s.strip().nullif(""), "none"),
+        d=R.ts + ibis.interval(days=1) + ibis.interval(seconds=1),
+    )
+    got = con.execute(sql_of(t)).fetchall()
+    assert [(a, b, c, None if d is None else str(d)) for a, b, c, d in got] == [
+        (None, None, "none", None),
+        (2, "0BC", "aBcdef", "2024-03-01 00:00:00"),
+        (2, "000", "none", "1970-01-01 00:00:01"),
+    ]
 
 
 HIGH = (DEEP + 1.0).log10()

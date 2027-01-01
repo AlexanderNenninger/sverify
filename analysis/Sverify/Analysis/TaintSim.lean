@@ -49,16 +49,6 @@ theorem Forall2.take {R : α → β → Prop} :
   | _ + 1, _, _, .nil => .nil
   | n + 1, _, _, .cons r t => .cons r (Forall2.take n t)
 
-theorem Forall2.pairwise {R : α → β → Prop} {P : α → α → Prop} {Q : β → β → Prop}
-    (h : ∀ a b a' b', R a a' → R b b' → P a b → Q a' b') :
-    ∀ {l : List α} {l' : List β}, Forall2 R l l' → l.Pairwise P → l'.Pairwise Q
-  | _, _, .nil, _ => .nil
-  | _, _, .cons r t, hp => by
-    rw [List.pairwise_cons] at hp ⊢
-    refine ⟨fun b' hb' => ?_, Forall2.pairwise h t hp.2⟩
-    obtain ⟨b, hb, hbb⟩ := Forall2.mem_right t hb'
-    exact h _ _ _ _ r hbb (hp.1 b hb)
-
 theorem Forall2.withLeft {R : α → β → Prop} {P : α → Prop} {l : List α} {l' : List β}
     (h : Forall2 R l l') (hp : ∀ a ∈ l, P a) : Forall2 (fun a b => R a b ∧ P a) l l' :=
   Forall2.imp_mem (fun a ha _ hr => ⟨hr, hp a ha⟩) h

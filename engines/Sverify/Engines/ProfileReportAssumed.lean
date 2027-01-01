@@ -263,12 +263,14 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.2.1 hd.2 hy hyr), hp⟩)⟩
   | u, .window r _ _ fns, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
-    rcases h with h | ⟨i, -, m, hm, s, -, ⟨rw, hr, gos, hg, o, ho, hoos, -⟩⟩
+    rcases h with h | ⟨i, hi, m, hm, s, ⟨hs, hlen⟩, hh⟩
     · obtain ⟨p, hp⟩ := hasIssue_of_hitsAll hos u (r := r) hwf.1 hd.1.1 hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · have := hab.2 m hm o (by rw [AggFn.groupOptions_eq hr hg]; exact ho)
-      simp at this
-      exact absurd hoos this
+    · have hpe := Rel.allowed_perm_eval hcat hA hF hK hwf.1 hd.1.1 hi
+      have hs' := fun y hy => hpe.mem_iff.mp (hs y hy)
+      rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr (.inl ⟨m, hm, hsum, rfl, s, hs', hpe.length_eq ▸ hlen, hok⟩)⟩
+      · exact ⟨_, .inr (.inr (.inl ⟨m, hm, rfl, s, hs', hn⟩))⟩
   | u, .aggregate r gs ms, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
     have hdr := hd.1.1.1
@@ -301,14 +303,32 @@ end
 
 /-! ## The decision -/
 
+/-- Does no window aggregate of the plan read an option of `os`? For a window, `Rel.AssumedHold` speaks
+of every list of the input's rows, repeats included, and the job checks the sums of the real frames:
+of `2⁶²` and `2⁶² - 1` the sum fits, and of `2⁶²` twice it doesn't. So an assumed issue of a window's
+`SUM` leaves its option open.
+
+This is about the window's own options, and not about the whole premise. Where the profile closes
+them, as Spark's does `overflow`, a plan that rests on another assumed issue still takes
+`Rel.AssumedHold` of the window's sum too. That part stands on the run's check and on tests (ruling
+684, amendment H) until a theorem speaks of the real frames (#6960). -/
+def Rel.windowsApart (os : List String) : Rel → Bool
+  | .read _ | .values _ _ => true
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
+  | .unnest r _ | .aggregate r _ _ => r.windowsApart os
+  | .window r _ _ fns => r.windowsApart os &&
+      (WinFn.aggs fns).all fun m => m.fn.groupOptions.all (!os.contains ·)
+  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowsApart os && b.windowsApart os
+
 /-- **The assumed absorber** (ruling 341): an issue option is open, every
 issue that may happen while the `SUM`s fit (`Rel.mayIssuesFit`) is assumed, the plan has no choices (`Rel.detPlan`
-on the tables' keys `K`), keeps its rows under `loose`, and maps each open
-issue option of its aggregates onto the issue analysis. -/
+on the tables' keys `K`), keeps its rows under `loose`, maps each open
+issue option of its aggregates onto the issue analysis, and has none in a window (`Rel.windowsApart`). -/
 def Rel.assumedAbsorbs (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (K : TableCond) (os : List String) : Bool :=
   os.any (· ∈ issueOptions) && (r.mayIssuesFit cat A F T).all (·.1.assumed) &&
-    r.detPlan cat A F K && r.looseSub && r.issueAbsorbs (os.filter (· ∈ issueOptions))
+    r.detPlan cat A F K && r.looseSub &&
+    (r.issueAbsorbs (os.filter (· ∈ issueOptions)) && r.windowsApart (os.filter (· ∈ issueOptions)))
 
 theorem Rel.assumedAbsorbs_detPlan {r : Rel} {cat : Catalog} {A : String → List AVal}
     {F : String → List Fact} {T : WindowKeys} {K : TableCond} {os : List String}
@@ -344,12 +364,13 @@ occurs on the data (`Rel.AssumedHold`). -/
 theorem Rel.allowed_of_basisAssumed {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) (hok : r.AssumedHold cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u)).basisAssumed
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u) caps).basisAssumed
       (r.assumedAbsorbs cat A F T K (r.untransferred u)) o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out := by
   let os := r.untransferred u
   let x := if r.assumedAbsorbs cat A F T K os then os.filter (· ∈ issueOptions) else []
-  refine Rel.allowed_of_basisWith hcat hA hF hT hk hwf hsm (extra := x) (fun o ho => ?_) ?_ ?_ h
+  refine Rel.allowed_of_basisWith hcat hA hF hT hk hwf hsm (extra := x) (fun o ho => ?_) ?_ hcaps ?_ h
   · simp only [x] at ho; split at ho <;> simp_all
   · simp only [x]
     split
@@ -357,7 +378,7 @@ theorem Rel.allowed_of_basisAssumed {T : WindowKeys} (hT : T.SoundAll cat)
       simp only [Rel.assumedAbsorbs, Bool.and_eq_true] at ha
       obtain ⟨⟨⟨⟨-, hm⟩, hd⟩, hl⟩, hab⟩ := ha
       exact Rel.not_hitsAll_of_assumed hcat hA hF hK hT
-        (fun o ho => by simpa using (List.mem_filter.mp ho).2) hwf hsm hd hl hab hm hok
+        (fun o ho => by simpa using (List.mem_filter.mp ho).2) hwf hsm hd hl hab.1 hm hok
     · exact Rel.not_hitsAll_nil
   · refine List.all_eq_true.mpr fun o ho => ?_
     have hs := List.all_eq_true.mp hb o ho
@@ -392,13 +413,14 @@ theorem contract_sound_profile_assumed {S : String → List AVal}
     {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat)
     (hok : T.AssumedHold cat) {u : ProfileTable}
-    (hb : (T.untransferred u).all (fun o => ((T.absorbers cat A F T' tk u (T.untransferred u)).basisAssumed
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    (hb : (T.untransferred u).all (fun o => ((T.absorbers cat A F T' tk u (T.untransferred u) caps).basisAssumed
       (T.assumedAbsorbs cat A F T' K (T.untransferred u)) o).isSome) = true)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true :=
   contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
-    ⟨_, ⟨t, Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hT hsm hok hb ht, rfl⟩, rfl⟩
+    ⟨_, ⟨t, Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hT hsm hok hcaps hb ht, rfl⟩, rfl⟩
 
 /-- **Keys under an engine's profile, with checks** (ruling 341): as
 `keys_sound_profile`, with the assumed absorber's hypotheses. -/
@@ -407,14 +429,31 @@ theorem keys_sound_profile_assumed {Kc : TableCond} (hKc : Kc.Hold cat)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hok : r.AssumedHold cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk u (r.untransferred u)).basisAssumed
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk u (r.untransferred u) caps).basisAssumed
       (r.assumedAbsorbs cat A F T' K (r.untransferred u)) o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F Kc, KeyOn k out :=
   fun k hkey => Rel.keys_sound_all hcat hA hF hKc (Rel.capReads_wf hwf) k hkey
     (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc
-      (Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hwf hsm hok hb h)))
+      (Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hwf hsm hok hcaps hb h)))
 
 end
+
+/-! A window's `SUM` is apart (ruling 684, amendment G): each frame of `2⁶²` and `2⁶² - 1` has a sum
+that fits, and `2⁶²` twice is a list of the same rows whose sum doesn't. Where `overflow` is the only
+open option, a grouped `SUM` has the assumed basis and a window's has none, on every frame, also below
+another operator. -/
+#guard letI := Boxes.Ambient.none
+  let m : Measure := { fn := .sum, arg := .field 0 }
+  let credit (r : Rel) : Bool := r.assumedAbsorbs (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => [])
+    WindowKeys.none ⟨fun _ => [], fun _ => []⟩ ["overflow"]
+  let t : Rel := .read "t"
+  let windows : List Rel := [.all, ⟨true, .unboundedPreceding, .preceding 0⟩].map fun fr =>
+    .window t [0] [] [.agg m [] fr]
+  m.sumOk (2 ^ 62 + (2 ^ 62 - 1)) && !m.sumOk (2 ^ 62 + 2 ^ 62) &&
+    credit (.aggregate t [] [m]) && windows.all fun r => !credit r && !credit (.filter r (.lit (.bool true))) &&
+      -- Nothing else withholds it.
+      r.detPlan (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => []) ⟨fun _ => [], fun _ => []⟩ &&
+      r.looseSub && r.issueAbsorbs ["overflow"]
 
 end Substrait

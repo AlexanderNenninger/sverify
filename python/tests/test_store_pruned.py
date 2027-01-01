@@ -126,9 +126,6 @@ def test_a_condition_keeps_the_column_it_reads():
 
 #: Steps for which the checker names no columns.
 WHOLE = {
-    "group": "SELECT g, count(*) AS n FROM w GROUP BY g",
-    "distinct": "SELECT DISTINCT g FROM w",
-    "count": "SELECT count(*) AS n FROM w",
     "left": "SELECT w.k, v.k AS n FROM w LEFT JOIN w v ON w.k = v.g",
     "window": "SELECT k, row_number() OVER (PARTITION BY g ORDER BY k) AS n FROM w",
     "in": "SELECT k FROM w WHERE k IN (SELECT g FROM w)",
@@ -185,6 +182,151 @@ def test_a_step_that_reads_whole_rows_keeps_what_its_plan_names(step, engine):
     src.told = _with_a_struct([7], x=2)  # wrong only where no view reads
     node.refresh(engine=on)
     assert rows(node) == rows(job(_Copied(src.table, name="w")))
+
+
+#: A view for each way that a batch reaches one (`IncrementalView`), over a table of
+#: `(k, g, v, note)`, and the columns that the checker names for it (#6584).
+WAYS: dict[str, tuple[Any, set[str]]] = {
+    "state": (
+        lambda w: w.group_by("g").aggregate(n=w.count(), s=w.v.sum(where=w.k > 1)),
+        {"k", "g", "v"},
+    ),
+    "min and max": (
+        lambda w: w.group_by("g").aggregate(low=w.v.min(), high=w.v.max()),
+        {"g", "v"},
+    ),
+    "touched groups": (lambda w: w.group_by("g").aggregate(n=w.v.nunique()), {"g", "v"}),
+    "distinct": (lambda w: w.select("g").distinct(), {"g"}),
+    "recomputed total": (lambda w: w.aggregate(n=w.count(), s=w.v.sum()), {"v"}),
+    "semi": (
+        lambda w: w.filter(w.k > 1).semi_join(w.view(), [("k", "g")]).select("v"),
+        {"k", "g", "v"},
+    ),
+    "anti": (lambda w: w.anti_join(w.view(), [("k", "g")]).select("v"), {"k", "g", "v"}),
+    "recomputed": (sv.sql("SELECT g, sum(v) AS s FROM w GROUP BY g", name="w"), {"g", "v"}),
+    "recomputed distinct": (sv.sql("SELECT DISTINCT g FROM w", name="w"), {"g"}),
+}
+
+
+def _noted(*rows: tuple[int, int, int, str]) -> pa.Table:
+    schema = pa.schema([*((c, pa.int64()) for c in "kgv"), ("note", pa.string())])
+    return pa.Table.from_pylist([dict(zip(schema.names, r, strict=True)) for r in rows], schema)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("way", WAYS)
+def test_a_view_reads_one_masked_table(way, engine, tmp_path, monkeypatch):
+    """Rows that differ only in a column no view reads are inserted and deleted in later batches,
+    also after a restart, and the view stays the one over the whole rows. A batch reaches the
+    rules with that column NULL, as the store's copy has it (#6584, F658 amendment A)."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    on = _on(engine)
+    step, reads = WAYS[way]
+    load, seen = incremental._load_delta_table, []
+
+    def loaded(con: Any, t: str, change: pa.Table | None) -> None:
+        if t == "w" and change is not None:
+            seen.append(change)
+        load(con, t, change)
+
+    monkeypatch.setattr(incremental, "_load_delta_table", loaded)
+    src = _Copied(_noted((1, 2, 5, "a"), (1, 2, 5, "b"), (2, 1, 7, "c"), (4, 4, 1, "d")), name="w")
+
+    def job() -> Any:
+        return src.pipe(step).write(DeltaSink(str(tmp_path / "o"), name="o"))
+
+    def check(node: Any) -> None:
+        node.refresh(engine=on, audit=True)
+        assert node._stage.pipe.kept["w"] == reads
+        whole = StaticSource(src.table, name="w").pipe(step)
+        whole.refresh(engine=on)
+        assert sorted(map(str, node.to_arrow().to_pylist())) == sorted(
+            map(str, whole.to_arrow().to_pylist())
+        )
+
+    node = job()
+    check(node)
+    # Each batch, and whether the job starts again after it.
+    batches = [
+        (Changes(inserts=_noted((1, 2, 5, "c"), (3, 1, 9, "x"), (3, 1, 9, "y"))), False),
+        (Changes(deletes=_noted((1, 2, 5, "b"), (3, 1, 9, "x"))), True),
+        (Changes(deletes=_noted((1, 2, 5, "a"), (4, 4, 1, "d"))), False),
+        # No change of what the view reads.
+        (Changes(inserts=_noted((3, 1, 9, "z")), deletes=_noted((3, 1, 9, "y"))), False),
+        (Changes(deletes=_noted((1, 2, 5, "c"), (3, 1, 9, "z"))), True),
+        (Changes(inserts=_noted((4, 4, 1, "d"), (4, 4, 1, "e"))), False),
+    ]
+    for change, restart in batches:
+        src.apply(change)
+        check(node)
+        if restart:
+            node = job()
+    assert seen or way.startswith("recomputed")
+    for batch in seen:
+        assert batch.schema.names == [*"kgv", "note", WEIGHT]
+        assert batch.column("note").null_count == batch.num_rows
+
+
+#: Views that leave out `p`, over `w` with `p = x * 10.0`, which each report assumes is finite.
+UNREAD_PRODUCTS: dict[str, Any] = {
+    "select": lambda w: w.select("g"),
+    "aggregate": lambda w: w.group_by("g").aggregate(n=w.count()),
+    "distinct": lambda w: w.select("g").distinct(),
+    "semi": lambda w: w.semi_join(w.view(), [("g", "k")]).select("g"),
+    "two steps": lambda w: (
+        w.group_by("g", "k").aggregate(n=w.count()).group_by("g").aggregate(n=_.n.max())
+    ),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_count_of_a_column_without_nulls_goes_on_over_the_pruned_copy(engine):
+    """Whether or not the store keeps `v`, which the plan may count as rows, the count is right."""
+    on = _on(engine)
+    schema = pa.schema([pa.field("g", pa.int64(), False), pa.field("v", pa.int64(), False)])
+    rows = pa.table({"g": [1, 1, 2], "v": [3, 4, 5]}).cast(schema)
+    src = _Copied(rows.append_column("note", pa.array(["a", "b", "c"])), name="w")
+    node = src.pipe(lambda w: w.group_by("g").aggregate(n=w.v.count()))
+    node.refresh(engine=on)
+    assert node._stage is not None and "note" not in node._stage.pipe.kept["w"]
+    src.apply(Changes(inserts=src.table.slice(2), deletes=src.table.slice(0, 1)))
+    node.refresh(engine=on, audit=True)
+    assert sorted(map(tuple, (r.values() for r in node.to_arrow().to_pylist()))) == [(1, 1), (2, 2)]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("form", UNREAD_PRODUCTS)
+def test_an_assumed_check_sees_the_column_it_reads(form, engine, tmp_path):
+    """The view doesn't read `x`, but the check that `x * 10.0` stays finite does: the store and
+    the batch keep it, so a refresh, a restart and a first build all hold (#6969)."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSink
+
+    on, step = _on(engine), UNREAD_PRODUCTS[form]
+
+    def rows(*xs: float) -> pa.Table:
+        ids = pa.array([1] * len(xs), pa.int64())
+        notes = pa.array(["a"] * len(xs))
+        return pa.table({"k": ids, "g": ids, "x": pa.array(xs, pa.float64()), "note": notes})
+
+    def job(src: Any, path: str) -> Any:
+        made = sv.transform(requires={"w": [_.g.notnull()]})(lambda w: step(w.mutate(p=w.x * 10.0)))
+        return made(src).write(DeltaSink(str(tmp_path / path), name="o"))
+
+    src = _Copied(rows(1.0, 2.0), name="w")
+    node = job(src, "o")
+    node.refresh(engine=on)
+    kept = node._stage.pipe.kept["w"]
+    assert "x" in kept and "note" not in kept
+    src.apply(Changes(inserts=rows(1e308)))
+    for late in (node, job(src, "o"), job(src, "new")):  # a refresh, a restart, a first build
+        assert "held: a run-time check fired: overflow to infinity" in str(late.refresh(engine=on))
+    src.apply(Changes(deletes=rows(1e308)))
+    node = job(src, "o")
+    node.refresh(engine=on)
+    assert node.to_arrow().num_rows == (2 if form in ("select", "semi") else 1)
 
 
 def _nested_first(ks: list[int], nulls: bool = False) -> pa.Table:
@@ -275,7 +417,8 @@ def test_where_the_checker_names_no_columns_the_plan_s_reads_do(answer, monkeypa
 
     def view(*reads: list[str]) -> Any:
         named = [{"namedTable": {"names": ["t"]}, "baseSchema": {"names": r}} for r in reads]
-        return SimpleNamespace(plan=json.dumps({"reads": named}))
+        plan = json.dumps({"reads": named})
+        return SimpleNamespace(plan=plan, assumed=[], _build_only=[], margins=[])
 
     monkeypatch.setattr(incremental, "run_checker", lambda *_: answer)
     names = ["a", "b", "c", "d"]
@@ -289,7 +432,8 @@ def test_where_the_checker_names_no_columns_the_plan_s_reads_do(answer, monkeypa
 
 def test_a_view_added_later_that_reads_a_dropped_column_is_refused():
     """`Pipeline._covers`: the store keeps only what the views before it read."""
-    orders = _Copied(ORDERS, name="orders")
+    rates = pa.array([0.5] * 4, pa.float64())
+    orders = _Copied(ORDERS.append_column("rate", rates), name="orders")
     customers = _Copied(CUSTOMERS, name="customers")
     node = orders_by_city(orders, customers)
     node.refresh()
@@ -299,6 +443,14 @@ def test_a_view_added_later_that_reads_a_dropped_column_is_refused():
     late = pipe.con.table("orders").select("id", "note")
     with pytest.raises(ValueError, match="note"):
         pipe.view("late", late)
+    # Its precondition and its assumed check read the column too, and would see NULL (#6969).
+    for requires, step in (
+        ([_.rate.isnull() | (_.rate > 1)], lambda orders: orders.select("id")),
+        ([], lambda orders: orders.mutate(p=orders.rate * 10.0).select("id")),
+    ):
+        made = sv.transform(requires={"orders": requires})(step)
+        with pytest.raises(ValueError, match="reads rate of 'orders'"):
+            pipe.view("late", made(pipe.con.table("orders")))
 
 
 @pytest.mark.parametrize("engine", ["duckdb", "polars"])

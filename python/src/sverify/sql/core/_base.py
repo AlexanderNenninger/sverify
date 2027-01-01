@@ -7,6 +7,7 @@ import functools
 import hashlib
 import json
 import math
+import operator
 import re
 import threading
 from collections import OrderedDict
@@ -2396,12 +2397,16 @@ _READS_BOTH = frozenset(
     {
         "fadd", "fsub", "fmul", "fdiv", "fdivIeee", "fmod", "fpow", "fatan2", "flogb",
         "add", "sub", "mul", "date_add", "date_diff", "greatest", "least", "eq", "lt",
+        "idiv", "imod", "bit", "ipow",
+        *(f.op for f in _functions.area("strings") if len(f.args) == 2),
     }
 )  # fmt: skip
 _READS_ARG = frozenset(
     {
         "neg", "fneg", "fabs", "itof", "fwiden", "fmath", "ffloor", "fceil", "fround", "froundEven",
-        "froundTo", "ftoi", "ftoi_or_null", "narrow", "not", "is_null",
+        "froundTo", "ftoi", "ftoi_or_null", "narrow", "not", "is_null", "itos", "dtext", "dtof",
+        "dtrunc", "fit", "time_add", "time_trunc",
+        *(f.op for f in _functions.area("strings") if len(f.args) == 1),
     }
 )  # fmt: skip
 
@@ -2422,16 +2427,105 @@ def _reads_all(e: Expr) -> bool:
     return False
 
 
+def _computed(e: Expr) -> list[Expr]:
+    """The operands of `e` that every row computes it is computed on: of a `CASE` its first
+    condition alone, also where the reference computes the arms of a Boolean one (D19)."""
+    if isinstance(e, If):
+        return [e.cond]
+    return list(_operands(e)) if _reads_all(e) else []
+
+
+_ARITHMETIC: dict[str, Callable[[int, int], int]] = {
+    "add": operator.add, "sub": operator.sub, "mul": operator.mul,
+}  # fmt: skip
+
+
+def _bin(op: CoreBinOp | StringBinOp | TemporalBinOp | NestedBinOp, a: Expr, b: Expr) -> Expr:
+    """`Bin(op, a, b)`, worked out where both are integer constants: a comparison, and a
+    sum, difference or product that fits in 64 bits. `substr(s, 0, 3)` has the start
+    `0 + 1`, which the guards compare and repeat."""
+    x, y = _int_lit(a), _int_lit(b)
+    if x is None or y is None:
+        return Bin(op, a, b)
+    if op in ("eq", "lt"):
+        return Lit(x == y if op == "eq" else x < y, "bool")
+    if op in _ARITHMETIC and -(2**63) <= (v := _ARITHMETIC[op](x, y)) < 2**63:
+        return Lit(v, "int")
+    return Bin(op, a, b)
+
+
+def _not(a: Expr) -> Expr:
+    """`NOT a`, worked out for a constant."""
+    if isinstance(a, Lit) and a.kind == "bool" and a.value is not None:
+        return Lit(not a.value, "bool")
+    return Un("not", a)
+
+
+def _operands(e: Expr) -> tuple[Expr, ...]:
+    """What `e` is written from."""
+    match e:
+        case Un(arg=a):
+            return (a,)
+        case Bin(left=a, right=b):
+            return a, b
+        case If(cond=c, then=t, orelse=o):
+            return c, t, o
+        case DecOp(args=args) | Opaque(args=args):
+            return args
+    return ()
+
+
+class _Numbers:
+    """A number for each expression, the same for two that are written alike, in time linear
+    in their size. `==` won't do: `0.0 == -0.0`, and comparing nested expressions level by
+    level takes quadratic time."""
+
+    def __init__(self) -> None:
+        self.by_id: dict[int, tuple[Expr, int]] = {}  # keeps the expression, so its id stays its
+        self.by_text: dict[tuple[Any, ...], int] = {}
+
+    def of(self, e: Expr) -> int:
+        if (known := self.by_id.get(id(e))) is not None:
+            return known[1]
+        inner = _operands(e)
+        own = [
+            (k, v) for k, v in vars(e).items() if v is not inner and not any(v is x for x in inner)
+        ]
+        key = (type(e), repr(own), *(self.of(x) for x in inner))
+        n = self.by_text.setdefault(key, len(self.by_text))
+        self.by_id[id(e)] = e, n
+        return n
+
+    def repeated(self, e: If) -> list[Expr]:
+        """The largest operands that `e`'s condition computes on every row and that an arm
+        of `e` has as well."""
+        in_arms: set[int] = set()
+        todo: list[Expr] = [e.then, e.orelse]
+        while todo:
+            x = todo.pop()
+            if (n := self.of(x)) not in in_arms:
+                in_arms.add(n)
+                todo += _operands(x)
+        found: dict[int, Expr] = {}
+        todo = _computed(e.cond)
+        while todo:
+            x = todo.pop()
+            if isinstance(x, Lit | Field):
+                continue
+            if (n := self.of(x)) in in_arms:
+                found[n] = x
+            else:
+                todo += _computed(x)
+        return list(found.values())
+
+
 def _decided(c: Expr) -> Expr:
     """The condition `c` with the comparisons of integer constants worked out:
     `x AND TRUE` is `x`, `x AND FALSE` is `FALSE` (also for a NULL `x`), and
     `OR` the other way. Not a `Lit` bool where the data decides."""
     match c:
-        case Bin(op="lt" | "eq" as op, left=a, right=b) if None not in (
-            x := _int_lit(a),
-            y := _int_lit(b),
-        ):
-            return Lit(x < y if op == "lt" else x == y, "bool")  # pyrefly: ignore
+        case Bin(op="lt" | "eq" as op, left=a, right=b):
+            return _bin(op, a, b)
         case Bin(op="and" | "or" as op, left=a, right=b):
             stop = op == "or"
             a, b = _decided(a), _decided(b)
@@ -2442,12 +2536,7 @@ def _decided(c: Expr) -> Expr:
                     return w
             return Bin(op, a, b)
         case Un(op="not", arg=a):
-            a = _decided(a)
-            return (
-                Lit(not a.value, "bool")
-                if isinstance(a, Lit) and a.kind == "bool" and a.value is not None
-                else Un("not", a)
-            )
+            return _not(_decided(a))
     return c
 
 
@@ -3713,11 +3802,14 @@ class _Parser:
                 orelse = _field(v, "else")
                 acc = Lit(None, None) if orelse is None else self.expr(orelse, cols)
                 for clause in reversed(_arr(v, "ifs")):
-                    acc = If(
-                        self.expr(_req(clause, "if"), cols),
-                        self.expr(_req(clause, "then"), cols),
-                        acc,
-                    )
+                    cond = self.expr(_req(clause, "if"), cols)
+                    then = self.expr(_req(clause, "then"), cols)
+                    taken = then if isinstance(cond, Lit) and cond.value is True else acc
+                    # An integer constant keeps its type without the other arm.
+                    if isinstance(cond, Lit) and _int_lit(taken) is not None:
+                        acc = taken
+                    else:
+                        acc = If(cond, then, acc)
                 return acc
             case "cast":
                 inp = _req(v, "input")
@@ -4938,26 +5030,26 @@ def _call(name: str, args: list[Expr]) -> Expr:
         case (("negate" | "subtract"), [a]):
             return Un("neg", a)
         case "add", [a, b]:
-            return Bin("add", a, b)
+            return _bin("add", a, b)
         case "subtract", [a, b]:
-            return Bin("sub", a, b)
+            return _bin("sub", a, b)
         case "multiply", [a, b]:
-            return Bin("mul", a, b)
+            return _bin("mul", a, b)
         case "equal", [a, b]:
-            return Bin("eq", a, b)
+            return _bin("eq", a, b)
         case "not_equal", [a, b]:
-            return Un("not", Bin("eq", a, b))
+            return _not(_bin("eq", a, b))
         case "sverify_raise", [a, Lit(value=str(msg))]:
             # `UnFn.raise`: a guard of the lift's (`make_date`, #809).
             return Un("raise", a, param=msg)
         case "lt", [a, b]:
-            return Bin("lt", a, b)
+            return _bin("lt", a, b)
         case "gt", [a, b]:
-            return Bin("lt", b, a)
+            return _bin("lt", b, a)
         case "lte", [a, b]:
-            return Un("not", Bin("lt", b, a))
+            return _not(_bin("lt", b, a))
         case "gte", [a, b]:
-            return Un("not", Bin("lt", a, b))
+            return _not(_bin("lt", a, b))
         case "normalized_interval", [a]:
             return a
         case "sverify_approx", [a, Lit()]:
@@ -5097,8 +5189,6 @@ def _floor(kind: str, a: Expr, b: Expr) -> Expr:
         if t["fn"] == "ffloor":
             return Un("ffloor", args[0])
         x, y = args
-        if t["fn"] == "lt" and None not in (i := [_int_lit(v) for v in args]):
-            return Lit(i[0] < i[1], "bool")  # pyrefly: ignore
         if t["fn"] in ("and", "or"):
             stop = t["fn"] == "or"
             if any(isinstance(v, Lit) and v.value is stop for v in args):
@@ -5106,7 +5196,7 @@ def _floor(kind: str, a: Expr, b: Expr) -> Expr:
             rest = [v for v in args if not isinstance(v, Lit)]
             if len(rest) == 1:
                 return rest[0]
-        return Bin(t["fn"], x, y)
+        return _bin(t["fn"], x, y)
 
     from sverify.sql import lowering
 
@@ -5823,6 +5913,10 @@ class _Writer:
     (`layer`): the subexpressions bound once as columns of a layer below it, as (name,
     SQL); None elsewhere."""
     bind_alias: str = ""
+    shared: dict[tuple[Callable[[int], str], int], str] = field(default_factory=dict)
+    """The SQL of the operands that a `CASE` around what is being written computes in its
+    condition (`sharing`), by how their columns are read and their number (`numbers`)."""
+    numbers: _Numbers = field(default_factory=lambda: _Numbers())
     bind_on: bool = False
     """Binding is sound for the operand being written: it is evaluated on every row that
     takes the arms of `path`, and nothing else above it (`AND`, `OR`) may leave it
@@ -7323,8 +7417,29 @@ class _Writer:
     def expr(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
     ) -> str:
-        with self.binding(_reads_all(e)):
+        if self.shared and (sql := self.shared.get((ref, self.numbers.of(e)))) is not None:
+            return sql
+        with self.binding(_reads_all(e)), self.sharing(e, ref, cols):
             return self.written(e, ref, cols, ctx)
+
+    @contextmanager
+    def sharing(
+        self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None]
+    ) -> Iterator[None]:
+        """Write the `CASE` `e` with each operand that its condition computes and an arm
+        repeats written, and bound (`bind`), once: `abs`, `COALESCE` and `NULLIF` are such
+        cases. Its condition is evaluated wherever the `CASE` is, so the arms may read the
+        column."""
+        old = self.shared
+        if isinstance(e, If) and self.bind_on and self.binds is not None:
+            for x in self.numbers.repeated(e):
+                if (k := expr_kind(x, cols)) is not None and not _says_nothing(x):
+                    sql = self.bind(self.expr(x, ref, cols, k))
+                    self.shared = {**self.shared, (ref, self.numbers.of(x)): sql}
+        try:
+            yield
+        finally:
+            self.shared = old
 
     def written(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
@@ -7441,7 +7556,7 @@ class _Writer:
                 bad = d.case_when(d.or3(d.is_null(x), d.is_null(base)), d.bool_lit(False), bad)
                 return self.domain(x, bad, d.float_logb(x, base))
             case Bin(op="bit", left=a, right=b, param=name):
-                sa, sb = (self.int_operand(e, ref, cols, name) for e in (a, b))
+                sa, sb = (self.bind(self.int_operand(e, ref, cols, name)) for e in (a, b))
                 if (low := d.lowered(f"bit:{name}", [sa, sb], "int")) is not None:
                     return low
                 sql = d.fn(name, sa, sb)
@@ -7509,6 +7624,9 @@ class _Writer:
                 sa = self.int_operand(a, ref, cols, what)
                 sb = self.int_operand(b, ref, cols, what)
                 consts = [_int_lit(a), _int_lit(b)]
+                if not consts[1]:
+                    # The guards against a zero repeat both.
+                    sa, sb = self.bind(sa), self.bind(sb)
                 if (low := d.lowered(op, [sa, sb], "int", consts)) is not None:
                     return low
                 k = consts[1]
@@ -8025,9 +8143,11 @@ class _Writer:
             # interval is written (`Time`: intervals are integers).
             t, n = (a, b) if ka == "time" else (b, a)
             us = self.int_operand(n, ref, cols, "adding to a timestamp")
-            ts = self.expr(t, ref, cols, "time")
+            ts = self.bind(self.expr(t, ref, cols, "time"))
+            us = self.bind(us)
             return self.ts_sum(ts, us, op == "sub", d.time_add_micros(ts, us, op == "sub"))
-        sa, sb = self.expr(a, ref, cols, ka or kb), self.expr(b, ref, cols, kb or ka)
+        # The guard against a timestamp past the engine's repeats both.
+        sa, sb = (self.bind(self.expr(e, ref, cols, k)) for e, k in ((a, ka or kb), (b, kb or ka)))
         match op, ka or kb, kb or ka:
             case "add", "time", "interval":
                 return self.ts_interval(sa, sb, False, d.time_add_interval(sa, sb))

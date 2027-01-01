@@ -263,6 +263,7 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
     {f : WinFn} (hle : ∀ p ∈ f.reads, p.2.1 ∉ os → u.LeAt vt p)
     {pb pa : List Row} {x : Row}
     (hgrp : ∀ m ∈ WinFn.aggs [f], ∀ s : Relation, (∀ y ∈ s, y ∈ pb ++ x :: pa) →
+      s.length ≤ (pb ++ x :: pa).length →
       ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : f.AllowedP u pb x pa v) : f.AllowedP vt pb x pa v := by
   cases f with
@@ -273,8 +274,8 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
       simp only [ho, ite_true]
       rcases h with h | ⟨hf, hb⟩
       · refine .inl (Measure.allowedP_lean_target_of hos (fun p hp => hle p (List.mem_append_left _ hp))
-          (fun s hs => hgrp m (by simp [WinFn.aggs]) s fun y hy =>
-            Frame.mem_rows (hs.mem_iff.mp hy)) h)
+          (fun s hs => hgrp m (by simp [WinFn.aggs]) s (fun y hy => Frame.mem_rows (hs.mem_iff.mp hy))
+            (hs.length_eq ▸ Frame.length_rows)) h)
       · have hp : ("win.agg", "window_sum_algo", ([] : List String)) ∈ (WinFn.agg m sort fr).reads := by
           simp only [WinFn.reads, List.mem_append]
           exact .inr (by simp only [hf, ↓reduceIte]; exact List.mem_singleton_self _)
@@ -296,20 +297,21 @@ theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
     (hle : ∀ p ∈ fns.flatMap WinFn.reads, p.2.1 ∉ os → u.LeAt vt p) :
     ∀ {before after : List Row} {out : Relation},
       (∀ m ∈ WinFn.aggs fns, ∀ s : Relation, (∀ y ∈ s, y ∈ before ++ after) →
+        s.length ≤ (before ++ after).length →
         ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits) →
       windowRowsP u part fns before after out →
       windowRowsP vt part fns before after out
   | _, [], _, _, h => h
   | before, x :: after, _, hg, ⟨vs, rest, he, hv, hr⟩ => by
     refine ⟨vs, rest, he, Forall2.imp_mem (fun f hf v hfv => ?_) hv,
-      windowRowsP_target_of hos hle (before := before ++ [x]) (fun m hm s hs => hg m hm s fun y hy => by
+      windowRowsP_target_of hos hle (before := before ++ [x]) (fun m hm s hs hlen => hg m hm s (fun y hy => by
         rcases List.mem_append.mp (hs y hy) with h | h
         · rcases List.mem_append.mp h with h | h
           · exact List.mem_append_left _ h
           · rw [List.mem_singleton.mp h]; exact List.mem_append_right _ (List.mem_cons_self ..)
-        · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)) hr⟩
+        · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)) (by simpa using hlen)) hr⟩
     refine WinFn.allowedP_target_of hos (fun p hp => hle p (List.mem_flatMap.mpr ⟨f, hf, hp⟩))
-      (fun m hm s hs => hg m ?_ s fun y hy => ?_) hfv
+      (fun m hm s hs hlen => hg m ?_ s (fun y hy => ?_) (Nat.le_trans hlen ?_)) hfv
     · simp only [WinFn.aggs, List.mem_filterMap] at hm ⊢
       obtain ⟨g, hg', hgm⟩ := hm
       rw [List.mem_singleton.mp hg'] at hgm
@@ -319,6 +321,9 @@ theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
       · exact .inl h
       · exact .inr (.inl rfl)
       · exact .inr (.inr h)
+    · simp only [List.length_append, List.length_cons]
+      exact Nat.add_le_add (List.length_filter_le _ _)
+        (Nat.add_le_add_right (List.length_filter_le _ _) 1)
 
 theorem aggAllowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {I : Impl} (hI : I.LeanOff (ExtraIn u os)) {gs : List Expr} {ms : List Measure}
@@ -372,7 +377,8 @@ def Rel.HitsAll (cat : Catalog) (bad : CallPred) : Rel → Prop
   | .join a b _ on | .semi a b _ on => a.HitsAll cat bad ∨ b.HitsAll cat bad ∨
       ∃ x y, a.Allowed cat x ∧ b.Allowed cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits bad (xr ++ yr)
   | .window r _ _ fns => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧ ∃ m ∈ WinFn.aggs fns,
-      ∃ s : Relation, (∀ y ∈ s, y ∈ i) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits
+      ∃ s : Relation, ((∀ y ∈ s, y ∈ i) ∧ s.length ≤ i.length) ∧
+        bad (.agg m.fn) (m.inputs s) m.sumDigits
   | .aggregate r gs ms => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧
       ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits bad row) ∨
         ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits)
@@ -388,7 +394,8 @@ def Rel.HitsAllI (vt : ProfileTable) (cat : Catalog) (bad : CallPred) : Rel → 
   | .join a b _ on | .semi a b _ on => a.HitsAllI vt cat bad ∨ b.HitsAllI vt cat bad ∨
       ∃ x y, a.AllowedI vt Impl.lean cat x ∧ b.AllowedI vt Impl.lean cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits bad (xr ++ yr)
   | .window r _ _ fns => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ m ∈ WinFn.aggs fns,
-      ∃ s : Relation, (∀ y ∈ s, y ∈ i) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits
+      ∃ s : Relation, ((∀ y ∈ s, y ∈ i) ∧ s.length ≤ i.length) ∧
+        bad (.agg m.fn) (m.inputs s) m.sumDigits
   | .aggregate r gs ms => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧
       ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits bad row) ∨
         ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits)
@@ -473,8 +480,9 @@ theorem Rel.allowedI_target_of {u vt : ProfileTable} {os : List String} (hos : U
     refine ⟨i, ih, s, hs, NullsSortedP.monoOn (fun p hp => hl p (List.mem_append_right _
         (List.mem_append_left _ (List.mem_append_right _ hp))) (sortReads_not_scoped hos.1 p hp)) hsort,
       o, hp, windowRowsP_target_of hos (fun p hp => hl p (List.mem_append_right _
-        (List.mem_append_left _ (List.mem_append_left _ hp)))) (fun m hm t ht h => hn (.inr
-          ⟨i, ih, m, hm, t, fun y hy => hs.mem_iff.mp (by simpa using ht y hy), h⟩)) hw⟩
+        (List.mem_append_left _ (List.mem_append_left _ hp)))) (fun m hm t ht hlen h => hn (.inr
+          ⟨i, ih, m, hm, t, ⟨fun y hy => hs.mem_iff.mp (by simpa using ht y hy),
+            hs.length_eq ▸ by simpa using hlen⟩, h⟩)) hw⟩
   | .aggregate r gs ms, hl, hn, _, ⟨i, hi, o, hp, hag⟩ => by
     have ih := allowedI_target_of hos hI (r := r) (fun p hp => hl p (by simp [Rel.reads, hp]))
       (fun h => hn (.inl h)) hi

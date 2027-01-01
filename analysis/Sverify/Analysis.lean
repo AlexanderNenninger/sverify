@@ -74,6 +74,7 @@ import Sverify.Analysis.TaintReset
 import Sverify.Analysis.LeftFkAllowed
 import Sverify.Analysis.ApproxIssues
 import Sverify.Analysis.ApproxGuards
+import Sverify.Analysis.PruneAllowed
 
 /-! The analysis (#1189, step 3b): what `verify` proves of a plan under the
 core, engine-free. It imports only the core, which the standalone build of

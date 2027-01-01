@@ -961,9 +961,17 @@ class _Parser(SnowflakeParser):
 
 
 class _LooseParser(SnowflakeParser):
-    """SQLGlot's parser, with `IS` binding looser than a comparison, as in standard SQL."""
+    """SQLGlot's parser, with `IS` binding looser than a comparison, as in standard SQL. It
+    marks the parentheses that the text has, since the parser adds some of its own, around
+    `n NOT BETWEEN 1 AND 2` before an `IS`."""
 
     IS_PREDICATE_PRECEDENCE = IsPredicatePrecedence.LOW
+
+    def _parse_paren(self) -> Any:
+        node = super()._parse_paren()
+        if isinstance(node, sge.Paren):
+            node.meta["written"] = True
+        return node
 
 
 def _check_is(query: str, tokens: Sequence[Any]) -> None:
@@ -971,22 +979,43 @@ def _check_is(query: str, tokens: Sequence[Any]) -> None:
     parentheses. SQLGlot reads Snowflake's as `a = (b IS NULL)`, and writes the parentheses
     into its tree, so the lift's own check (`Surface.loose`) finds them there. Snowflake's
     documentation gives no precedence: a text is refused where the two readings differ in
-    more than their parentheses."""
+    more than their parentheses, and where a `BETWEEN` or `LIKE` without parentheses is left
+    of the `IS`, which may take the bound or the pattern alone."""
     if not any(t.text.upper() in ("IS", "ISNULL", "NOTNULL", "NULL") for t in tokens):
         return
     try:
         tight, loose = (
-            [_unparenthesized(t) for t in parser(dialect=Snowflake()).parse(list(tokens), query)]
+            parser(dialect=Snowflake()).parse(list(tokens), query)
             for parser in (SnowflakeParser, _LooseParser)
         )
     except SqlglotError:  # the lift's own parse says what is wrong
         return
+    for tree in loose:
+        for node in tree.find_all(sge.Is) if tree is not None else ():
+            if (word := _open_predicate(node.this)) is not None:
+                raise _refuse(
+                    f"IS after {word} without parentheses is not read in Snowflake SQL yet",
+                    f"write the parentheses that you mean: (a {word} …) IS NULL",
+                    "IS",
+                )
+    tight, loose = ([_unparenthesized(t) for t in trees] for trees in (tight, loose))
     if tight != loose:
         raise _refuse(
             "IS beside a comparison without parentheses is not read in Snowflake SQL yet",
             "write the parentheses that you mean: (a = b) IS NULL, or a = (b IS NULL)",
             "IS",
         )
+
+
+def _open_predicate(node: Any) -> str | None:
+    """The keyword of `node`, left of an `IS`, if it is a `BETWEEN` or `LIKE` without
+    parentheses of the text's. An `IN (…)` is closed on its right."""
+    while isinstance(node, sge.Not) or (isinstance(node, sge.Paren) and "written" not in node.meta):
+        node = node.this
+    return next(
+        (w for kind, w in ((sge.Between, "BETWEEN"), (sge.Like, "LIKE")) if isinstance(node, kind)),
+        None,
+    )
 
 
 def _unparenthesized(tree: Any) -> Any:
