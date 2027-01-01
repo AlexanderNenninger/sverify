@@ -148,11 +148,8 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "causes": [
-          "sverify has no profile of the engine"
-        ],
-        "class": "exact",
-        "outcome": "tested"
+        "outcome": "refused",
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition asks within(abs=1e-06) of m, which the plan computes; state sv.equivalent(floats=\"plan\"), or run on an engine with a profile"
       },
       "spark": {
         "class": "observed",
@@ -982,11 +979,8 @@
         "outcome": "proved"
       },
       "snowflake": {
-        "causes": [
-          "sverify has no profile of the engine"
-        ],
-        "class": "exact",
-        "outcome": "tested"
+        "outcome": "refused",
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition asks within(rel=1e-09) of total, which the plan computes; state sv.equivalent(floats=\"plan\"), or run on an engine with a profile"
       },
       "spark": {
         "class": "observed",
@@ -1008,7 +1002,7 @@
       },
       "snowflake": {
         "outcome": "refused",
-        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
+        "reason": "sverify has no profile of snowflake, so nothing bounds its doubles: the postcondition _.tier.isin(['high', 'low']) reads tier, which the plan computes; write it as sv.approx(_.tier.isin(['high', 'low'])), or run on an engine with a profile; sverify has no profile of snowflake, so nothing bounds its doubles: the plan's rows depend on a double it computes (a filter, grouping key or sort on it, or a projection that rounds, casts or compares it); run it on an engine with a profile, such as engine='duckdb'"
       },
       "spark": {
         "outcome": "refused",
