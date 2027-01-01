@@ -109,8 +109,8 @@ lists the options Substrait leaves open.
 ## Where engine behaviour lives
 
 An engine's behaviour is stated once, in its profile and its facts. The
-translation from the portable profile to an engine lives in that engine's
-lowering, and a compensation lives in its shims. The core never mentions an
+translation from the portable profile to an engine is in that engine's
+lowering, and a compensation is in its shims. The core never mentions an
 engine, so adding one adds a profile and its facts and changes no proof
 about the core.
 

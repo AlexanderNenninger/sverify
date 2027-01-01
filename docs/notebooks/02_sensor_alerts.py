@@ -379,7 +379,7 @@ def _(ENGINES, alerts, alerts_node, naive, readings):
 def _(mo):
     mo.md(r"""
     The key proved `deterministic`, so `alerts_node.to_sql("duckdb")` gives
-    the same rows on every run. The plain function has no such proof: its
+    the same rows on every run. The plain function has no such proof. Its
     node writes the SQL too, with ties open.
 
     ## 6. New readings, and a sensor that sends twice

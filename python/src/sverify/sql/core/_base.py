@@ -3571,14 +3571,19 @@ class _Parser:
                             )
                         return Un("regex_match", self.expr(gargs[0], cols), param=pat.value)
                 out_kind = _lean_type_kind(_field(v, "outputType"))
-                if (t := self.temporal_arith(name, arg_js, cols, out_kind)) is not None:
-                    return t
+                parsed: list[Expr] = []
+                if name in ("add", "subtract") and len(arg_js) == 2:
+                    parsed = [self.expr(arg_js[0], cols)]
+                    t = self.temporal_arith(name == "subtract", parsed[0], arg_js, cols, out_kind)
+                    if t is not None:
+                        return t
                 if name in _COMPARISONS and any(_calendar_interval(a) for a in arg_js):
                     raise Unsupported(
                         f"{name} with an interval of days or months is not modelled yet "
                         "(their length varies, #342); write it in hours or seconds"
                     )
-                parsed = [self.expr(a, cols) for a in arg_js]
+                # Each operand is parsed once, or a sum takes twice as long per term (#6901).
+                parsed += [self.expr(a, cols) for a in arg_js[len(parsed) :]]
                 if name == "date_diff" and any(
                     _arg_kind(cols.lean, a, e) != "date"
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -3891,14 +3896,12 @@ class _Parser:
             hint=MALFORMED_PLAN,
         )
 
-    def temporal_arith(self, name: str, arg_js: list, cols: _Cols, out: LeanKind) -> Expr | None:
+    def temporal_arith(
+        self, sub: bool, a: Expr, arg_js: list, cols: _Cols, out: LeanKind
+    ) -> Expr | None:
         """`temporalArith`: `x ± interval` of a DATE, or of a timestamp and an
-        interval with months."""
-        if name not in ("add", "subtract") or len(arg_js) != 2:
-            return None
-        sub = name == "subtract"
+        interval with months, where `a` is the first operand, parsed."""
         aj, bj = arg_js
-        a = self.expr(aj, cols)
         ka = _arg_kind(cols.lean, aj, a)
         if ka == "tod":
             # Lean's `timeOfDay (a + c)`, `c` brought into one day.
@@ -3916,6 +3919,8 @@ class _Parser:
         if ka == "date" and out == "time":
             raise WriterUnsupported("a date plus an interval typed as a timestamp is not supported")
         iv = _interval_lit(bj)
+        if ka == "time" and (iv is None or iv[0] == 0):
+            return None
         b = Lit(iv[1], "interval") if iv is not None else self.expr(bj, cols)
         if ka == "date" and _arg_kind(cols.lean, bj, b) == "date":
             raise Unsupported(
@@ -3927,8 +3932,6 @@ class _Parser:
         else:
             months, rest = 0, b
         if ka == "time":
-            if months == 0:
-                return None
             x = Un("add_months", a, digits=months, param="time")
             return x if rest is None else Bin("sub" if sub else "add", x, rest)
         x = a if months == 0 else Un("add_months", a, digits=months, param="date")

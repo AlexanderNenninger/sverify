@@ -2,7 +2,7 @@
 
 `verify` returns a report you could give an auditor. It says what was
 assumed, what was proved, and what was not proved and why. For each engine,
-it says what the proof's reach there rests on.
+it says what supports the claim that the proof holds there.
 
 ## Proving a plan
 
@@ -131,7 +131,7 @@ An entry in `report.routes` says which route a run took, not that its
 input passed: a batch refused in step 2 or 3 leaves its route recorded.
 
 `report.run` refuses a plan that is not proved (`UnverifiedRunError`),
-unless `unverified=True` says otherwise. A plan whose only unproved
+unless you pass `unverified=True`. A plan whose only unproved
 postconditions are `on_unproved="check"` runs without it: the run checks
 them on the output. `report.to_json()` writes the
 report for another tool, and `report.to_substrait()` exports the proved

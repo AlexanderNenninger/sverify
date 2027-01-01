@@ -10,7 +10,7 @@ those OIDC keys. On S3, delta-rs builds the
 ([delta-rs's `resolve_credentials`](https://github.com/delta-io/delta-rs/blob/python-v1.6.6/crates/aws/src/credentials.rs#L267-L268)).
 
 Where a credential has to be fetched, a `sverify.io.Secret` says where it
-lives:
+is:
 
 | Reference | Where |
 |---|---|
