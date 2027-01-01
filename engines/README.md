@@ -48,7 +48,7 @@ semantics do (`reference`), the settings it holds under, and its `status`:
 A fact's `rows` name the rows of its engine's profile it settles. The profile's rows
 are the record: each row the observation table holds cites every fact at its table's version that names it,
 and a fact that names rows is `open` exactly when none of its rows cites it
-(`no-finding` and `fixed` facts may go either way). `engine_version` is one of the
+(`no-finding` and `fixed` facts may be cited or uncited). `engine_version` is one of the
 versions the profile was probed at, spelled as the profile spells it (`2.2.0`).
 A fact whose status claims a decision (`decided`, `shimmed`, `workaround`,
 `deviation`) is cited where it is acted on: by a row, or by name in the Lean or

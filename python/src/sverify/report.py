@@ -2690,6 +2690,9 @@ class Report:
             and kind == "translated"
             and self.semantics == "portable"
             and self._guard_free
+            # `Runner.run_tables` runs on the engine's own session, whose settings the route
+            # didn't read where the caller passes one (#6847).
+            and isinstance(target, str)
             and runs_guard_free(run_engine, theorem)
         )
 

@@ -556,12 +556,14 @@ def check_settings(
 
     Returns:
         A warning per setting that differs where the plan relies on nothing
-        it changes, also issued as an `EngineSettingsWarning`.
+        it changes, also issued as an `EngineSettingsWarning`. A setting the
+        runner reported no value for counts as one that differs.
 
     Raises:
         EngineSettingsError: A setting differs that a choice-table row the
             plan depends on reads, or that every run needs; the message says
             how to restore it.
+        PluginConflictError: The engine's runner reads no settings.
     """
     from sverify import _engine_settings as es
 
@@ -573,7 +575,7 @@ def check_settings(
             "; ".join(
                 f"{es.describe(engine, s, v)}, "
                 + ("which this plan relies on" if s.options else "and sverify refuses every run")
-                + f": restore it with `{es.restore(engine, s)}`"
+                + f": {es.fix(engine, s, v)}"
                 for s, v in refused
             )
         )
@@ -1869,9 +1871,16 @@ def choose(
     from sverify import _engine_settings
 
     # Read once, on a caller's session (Spark's) or the one the run uses, and
-    # recorded on the route (#1130).
-    values = _engine_settings.current(e, None if isinstance(engine, str) else engine)
-    notes += check_settings(e, values, depends=depends)
+    # recorded on the route (#1130). An engine named without a version has no session to
+    # read: it isn't installed, or nothing has connected to it. A run connects and has the
+    # version before it asks (`run_version`).
+    p = _plugins.find(e)
+    values: dict[str, Any] = {}
+    session = None if isinstance(engine, str) else engine
+    connected = session is not None or version is not None or probed_version(e) is None
+    if p is not None and p.runner and connected:
+        values = _engine_settings.current(e, session)
+        notes += check_settings(e, values, depends=depends)
     read = tuple(sorted(values.items()))
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only
