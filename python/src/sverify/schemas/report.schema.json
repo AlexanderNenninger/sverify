@@ -550,7 +550,7 @@
       }
     },
     "black_boxes": {
-      "description": "The black boxes the transformation calls, in the order of first call, each with the laws its row declares: what the proofs trust of them (substrait-check --contract's \"black_boxes\", #1484). Report.black_boxes maps each name to its laws.",
+      "description": "The black boxes that the transformation, the postconditions and the preconditions call, in the order of first call, each with the laws its row declares: what the proofs trust of them (substrait-check --contract's \"black_boxes\", #1484). Report.black_boxes maps each name to its laws.",
       "type": "array",
       "items": {
         "type": "object",

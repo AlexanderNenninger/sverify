@@ -1219,7 +1219,7 @@ class Report:
     black_boxes: Mapping[str, tuple[Law, ...]] = field(
         default_factory=dict, repr=False, compare=False
     )
-    """The black boxes the transformation calls, in the order of first call,
+    """The black boxes the transformation and its conditions call, in the order of first call,
     each with the laws its row declares, as `sverify.black_box.Law` tuples
     (`("non_null",)`, `("at_least", 0)`), from the checker (#1484). The proofs
     trust a black box for these laws, its signature and its strictness, and
