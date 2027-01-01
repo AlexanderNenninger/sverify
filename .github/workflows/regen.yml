@@ -17,7 +17,8 @@ name: Regenerate
 # - polars-ledgers: Polars's unit tests re-recorded, `sverify_dev.polars_tests
 #   [modules] --write`.
 # - duckdb-ledgers: DuckDB's sqllogictests re-recorded, `sverify_dev.slt
-#   [areas | --files TEST...]`.
+#   [areas | --files TEST...]`, then the benchmarks', `sverify_dev.duckdb_replay
+#   --write`.
 # - catalogue-ledger: the catalogue's ledger re-recorded by its one sweep,
 #   `sverify_dev.catalogue --write`, then the coverage cases' route pins,
 #   `sverify_dev.route_pins --write`.
@@ -143,7 +144,7 @@ jobs:
           print(task.get("shell") or task["cmd"])' "$TASK") ;;
             spark-ledgers) cmd="uv run --no-sync --project python poe replay-spark $ARGS --write && uv run --no-sync --project python poe replay-spark --engine --write" ;;
             polars-ledgers) cmd="cd python && uv run --no-sync python -m sverify_dev.polars_tests $ARGS --write" ;;
-            duckdb-ledgers) cmd="cd python && uv run --no-sync python -m sverify_dev.slt $ARGS" ;;
+            duckdb-ledgers) cmd="cd python && uv run --no-sync python -m sverify_dev.slt $ARGS && uv run --no-sync python -m sverify_dev.duckdb_replay --write" ;;
             catalogue-ledger) cmd="cd python && uv run --no-sync python -m sverify_dev.catalogue --write && uv run --no-sync python -m sverify_dev.route_pins --write" ;;
           esac
           printf '%s\n' "$cmd"

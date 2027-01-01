@@ -7,9 +7,9 @@
     "agree": 45,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 79,
-    "unproved": 10,
-    "skipped": 330
+    "refused": 83,
+    "unproved": 5,
+    "skipped": 331
   },
   "results": {
     "test_add_large_dyn_int_to_typed_int_20829[-18446744073709551616-dtype0]": {
@@ -182,7 +182,7 @@
     },
     "test_arithmetic_duration_div_multiply": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, a, is not supported unless it is the time between two timestamps; select a number of one unit in i",
       "collects": 2
     },
     "test_arithmetic_i128[dtype0]": {
@@ -562,9 +562,8 @@
       "reason": "collects nothing"
     },
     "test_array_arithmetic_same_size[expected0-<lambda>-column_names0]": {
-      "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
-      "collects": 1
+      "outcome": "skipped",
+      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (a, nested): give the rows as mappings from column name to value"
     },
     "test_array_arithmetic_same_size[expected1-<lambda>-column_names1]": {
       "outcome": "skipped",
@@ -702,9 +701,8 @@
       "reason": "collects nothing"
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr0-Int64]": {
-      "outcome": "unproved",
-      "reason": "overflow",
-      "collects": 1
+      "outcome": "skipped",
+      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr1-Int64]": {
       "outcome": "refused",
@@ -732,8 +730,9 @@
       "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr14-Float32]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
+      "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[in-memory-expr2-Int64]": {
       "outcome": "refused",
@@ -773,9 +772,8 @@
       "reason": "translator: BinaryExpr Xor"
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr0-Int64]": {
-      "outcome": "unproved",
-      "reason": "overflow",
-      "collects": 1
+      "outcome": "skipped",
+      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr1-Int64]": {
       "outcome": "refused",
@@ -803,8 +801,9 @@
       "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr14-Float32]": {
-      "outcome": "skipped",
-      "reason": "lean: ValueError: a row of polars_input_0 has N values, and the plan reads N columns (i32, f32): give the rows as mappings from column name to value"
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#4",
+      "collects": 1
     },
     "test_literal_lhs_arithmetic_schema[streaming-expr2-Int64]": {
       "outcome": "refused",
@@ -845,7 +844,7 @@
     },
     "test_literal_no_upcast": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Add of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 1
     },
     "test_literal_subtract_schema_13284": {
@@ -950,27 +949,27 @@
     },
     "test_operator_arithmetic_with_nulls[dtype11-add]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: add of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: Add of a float32, which DuckDB computes at FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify has no sin",
       "collects": 4
     },
     "test_operator_arithmetic_with_nulls[dtype11-floordiv]": {
       "outcome": "refused",
-      "construct": "run: refused on polars: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values",
+      "construct": "ProducerUnsupported: FloorDivide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify ha",
       "collects": 6
     },
     "test_operator_arithmetic_with_nulls[dtype11-mod]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: modulus of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not ",
+      "construct": "ProducerUnsupported: Modulus of a float32, which DuckDB computes at FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify has no",
       "collects": 4
     },
     "test_operator_arithmetic_with_nulls[dtype11-mul]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: multiply of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Multiply of a float32, which DuckDB computes at FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify has n",
       "collects": 4
     },
     "test_operator_arithmetic_with_nulls[dtype11-sub]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: subtract of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not",
+      "construct": "ProducerUnsupported: Subtract of a float32, which DuckDB computes at FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify has n",
       "collects": 4
     },
     "test_operator_arithmetic_with_nulls[dtype12-add]": {
@@ -979,12 +978,12 @@
     },
     "test_operator_arithmetic_with_nulls[dtype12-floordiv]": {
       "outcome": "refused",
-      "construct": "run: refused on polars: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values",
+      "construct": "run: refused on polars: a % or // of doubles divides by a value polars may hold as one value (a literal, a table…s (polars-scalar-divisor, polars-materialized-d",
       "collects": 6
     },
     "test_operator_arithmetic_with_nulls[dtype12-mod]": {
       "outcome": "refused",
-      "construct": "run: refused on polars: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values",
+      "construct": "run: refused on polars: a % or // of doubles divides by a value polars may hold as one value (a literal, a table…s (polars-scalar-divisor, polars-materialized-d",
       "collects": 4
     },
     "test_operator_arithmetic_with_nulls[dtype12-mul]": {
@@ -1270,8 +1269,8 @@
       "collects": 2
     },
     "test_series_rfloordiv[7-values5-Float32]": {
-      "outcome": "unproved",
-      "reason": "N / s",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: FloorDivide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet ",
       "collects": 2
     },
     "test_series_rfloordiv[lhs6-values6-dtype6]": {
@@ -1679,8 +1678,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_truediv_float_decimal_schema[Float32]": {
-      "outcome": "unproved",
-      "reason": "f / DECIMAL_TO_DOUBLE_2(d)",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_truediv_float_decimal_schema[Float64]": {
@@ -1717,8 +1716,8 @@
       "reason": "translator: NotImplementedException: Not implemented Error: Unsupported Internal Arrow Type e"
     },
     "test_truediv_int_literal_float_schema[Float32]": {
-      "outcome": "unproved",
-      "reason": "N / f",
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: Divide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417",
       "collects": 1
     },
     "test_truediv_numeric_by_temporal_raises[d-bool]": {
@@ -1908,7 +1907,7 @@
     },
     "test_truncdiv_dtype_matches_floordiv[Int32-Float32]": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
+      "construct": "ProducerUnsupported: FloorDivide of a float32, which DuckDB computes at FLOAT (fp32), is not supported; cast the float32 column itself with .cast(…); sverify ha",
       "collects": 2
     },
     "test_truncdiv_dtype_matches_floordiv[Int32-Int64]": {

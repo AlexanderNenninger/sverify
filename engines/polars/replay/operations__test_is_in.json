@@ -2254,35 +2254,35 @@
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-False-arr.contains]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-False-is_in-array]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-False-is_in-list]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-False-list.contains]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-True-arr.contains]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-True-is_in-array]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-True-is_in-list]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[min-datetime-True-list.contains]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column"
+      "reason": "translator: Unsupported: n holds timestamps outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the"
     },
     "test_is_in_needle_with_an_inexact_cast_never_matches[overflow-False-arr.contains]": {
       "outcome": "skipped",

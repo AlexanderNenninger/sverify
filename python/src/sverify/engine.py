@@ -1473,6 +1473,88 @@ def check_values_there(
                 raise _calendar_error(name, what, count, example)
 
 
+#: Texts of which none meets a comparison of `_same_text` or `_between` where texts are compared
+#: by their code points, as in the proof. Each meets one under a collation that ignores case,
+#: accents, spaces at the end or the form of Unicode, or that sorts as a language does.
+_WORDS = ("A", "ä", "a ", "e\u0301", "b")
+
+
+def _same_text(x: Any) -> Any:
+    return (x == "a") | (x == "\u00e9")
+
+
+def _between(x: Any) -> Any:
+    return (x > "a") & (x < "B")
+
+
+def _texts(name: str, x: Any) -> Iterator[tuple[str, Any]]:
+    """Each text in the column `x`, called `name`, also in a list, a struct or a map, where it
+    keeps its collation."""
+    kind = x.type()
+    if kind.is_string():
+        yield name, x
+    elif kind.is_array():
+        yield from _texts(name, x[0])
+    elif kind.is_map():
+        yield from _texts(name, x.keys()[0])
+        yield from _texts(name, x.values()[0])
+    elif kind.is_struct():
+        for field in kind.names:
+            yield from _texts(f"{name}.{field}", x[field])
+
+
+def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
+    """Refuse a column among `columns` with a text that the Ibis backend of `table` compares by
+    a collation and not by its code points, as DuckDB does a `COLLATE NOCASE` one, or any text
+    after `SET default_collation` (#6984). No catalogue shows that of a view or a query, so the
+    backend compares `_WORDS`, each as a value of the column. One that a program registers on
+    SQLite can pass, if it treats those as their code points do. It reads no row
+    (duckdb-column-collation, spark-column-collation).
+
+    Raises:
+        UnsupportedError: A column has such a collation, or the backend can't run the query.
+    """
+    backend = ibis.get_backend(table)
+    texts = [t for c in columns for t in _texts(c, table[c])]
+    # A text of no column has the session's collation.
+    names = {"c": "", **{f"c{i}": c for i, (c, _) in enumerate(texts)}}
+    never: Any = ibis.literal(False)
+    rows = table.filter(never).select(
+        c=ibis.literal(""), **{f"c{i}": x for i, (_, x) in enumerate(texts)}
+    )
+    for word in _WORDS:
+        one = ibis.literal(word).name("c").as_table()
+        rows = rows.union(one.select(**{n: ibis.literal(word, rows[n].type()) for n in names}))
+    tests = {"same": _same_text, "between": _between}
+    asked = rows.aggregate(
+        **{f"{k}_{n}": f(rows[n]).any() for k, f in tests.items() for n in names}
+    )
+    try:
+        [found] = asked.to_pyarrow().to_pylist()
+    except Exception as e:  # each backend raises its own driver's errors
+        asked_of = ", ".join(dict.fromkeys(c for c, _ in texts)) or "text"
+        raise UnsupportedError(
+            f"sverify could not check on {backend.name} how it compares {asked_of} "
+            f"({str(e).strip().partition(chr(10))[0]}). {_ELSEWHERE}"
+        ) from e
+    for key, shown in (
+        ("same", "takes two different texts, such as 'a' and 'A' or 'a' and 'ä', as equal"),
+        ("between", "sorts texts in another order, such as 'b' before 'B'"),
+    ):
+        wrong = list(dict.fromkeys(c for n, c in names.items() if found[f"{key}_{n}"]))
+        if not wrong:
+            continue
+        # The first is no column's, and is of the session.
+        session = not wrong[0]
+        raise UnsupportedError(
+            f"{backend.name} {shown}, "
+            + ("in this session" if session else f"in {', '.join(wrong)}")
+            + ". A proof compares text by its code points. Give the "
+            + ("session" if session else "column")
+            + " a collation that does so too, or read the table into sverify.connect()"
+        )
+
+
 _ELSEWHERE = "Leave the column out, or read the tables into sverify.connect()"
 
 

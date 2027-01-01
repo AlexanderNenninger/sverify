@@ -4,10 +4,10 @@
   "license": "MIT",
   "module": "operations__test_cast",
   "summary": {
-    "agree": 70,
+    "agree": 82,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 202,
+    "refused": 190,
     "unproved": 10,
     "skipped": 683
   },
@@ -2007,8 +2007,7 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype0]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int8; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype10]": {
@@ -2025,13 +2024,11 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype1]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype2]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-Unknown-col_dtype3]": {
@@ -2071,8 +2068,7 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype0]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int8; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype10]": {
@@ -2089,13 +2085,11 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype1]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype2]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype0-col_dtype3]": {
@@ -2135,8 +2129,7 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype0]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype10]": {
@@ -2153,13 +2146,11 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype1]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype2]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype1-col_dtype3]": {
@@ -2382,8 +2373,7 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype0]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype10]": {
@@ -2400,13 +2390,11 @@
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype1]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype2]": {
-      "outcome": "refused",
-      "construct": "run: refused on polars: multiply of Int64 and Int32; run it with engine=… (see the open coverage issues, ",
+      "outcome": "agree",
       "collects": 1
     },
     "test_lit_cast_arithmetic_matrix_schema[mul-lit_dtype2-col_dtype3]": {

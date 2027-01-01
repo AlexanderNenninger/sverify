@@ -157,6 +157,7 @@ from sverify.conditions import unique as _unique
 from sverify.engine import (
     Connection,
     Engine,
+    check_collations,
     check_values_there,
     checker_failed,
     connection_of,
@@ -1472,6 +1473,46 @@ def _reads(cond: Condition, columns: Mapping[str, Any]) -> list[str] | None:
         return None
 
 
+def _makes_text(cond: Condition, columns: Mapping[str, Any]) -> bool:
+    """Whether `cond`, on a table with `columns`, may compute a text beside those of the columns,
+    such as a constant; True where that is not known."""
+    if isinstance(cond, _Approx):
+        return _makes_text(cond.cond, columns)
+    if isinstance(cond, _Unique | _RowsPer | _NonOverlapping | _References):
+        return False
+    if isinstance(cond, _ArrivesWithin | _MaxRows):
+        return False
+    if isinstance(cond, str):
+        import sqlglot
+        from sqlglot import exp
+
+        # None of these computes a text from numbers, as a cast, a function or `||` may.
+        textless = (
+            *(exp.Column, exp.Identifier, exp.Null, exp.Boolean, exp.Paren, exp.Not, exp.Neg),
+            *(exp.And, exp.Or, exp.Is, exp.Between, exp.Add, exp.Sub, exp.Mul),
+            *(exp.EQ, exp.NEQ, exp.LT, exp.LTE, exp.GT, exp.GTE),
+        )
+        try:
+            nodes = sqlglot.parse_one(cond, read=SQL_DIALECT).walk()
+        except sqlglot.errors.ParseError:
+            return True
+        return any(
+            n.is_string if isinstance(n, exp.Literal) else not isinstance(n, textless)
+            for n in nodes
+        )
+    try:
+        expr = resolve(cond, ibis.table(ibis.schema(dict(columns)), name="t"))
+        return _computes_text(expr.op())
+    except Exception:  # noqa: BLE001 - an unreadable condition may compute any text
+        return True
+
+
+def _computes_text(op: Node) -> bool:
+    """Whether `op` has a text that isn't a column's: one it computes, or a constant."""
+    values: Any = op.find(ops.Value)
+    return any("string" in str(v.dtype) for v in values if not isinstance(v, ops.Field))
+
+
 def _infer_bounds(
     transform: Transform,
     requires: Mapping[str, Sequence[Condition]],
@@ -1900,15 +1941,24 @@ def _mentioned_names(
 ) -> set[str]:
     """The column names the transformation and the conditions read (a column
     none reads is not written into any plan, `ibis_substrait.prune`), or
-    `EVERYTHING`. A condition reads the columns it reads bound over its
-    table's full declared schema (`_reads`), never the words of its label: a
-    column named `my s` is one column, and `_[2]` is the column at position 2
-    before any is left out (#4641, F1)."""
+    `EVERYTHING`."""
     from sverify.ibis_substrait.prune import EVERYTHING, mentions, sql_mentions
 
     own = sql_mentions(transform) if isinstance(transform, str) else mentions(transform)
-    if own is None:
-        return {EVERYTHING}
+    read = _condition_names(transform, requires, ensures, tables)
+    return {EVERYTHING} if own is None or read is None else {*own, *read}
+
+
+def _condition_names(
+    transform: Transform,
+    requires: Mapping[str, Sequence[Condition]],
+    ensures: Sequence[Condition],
+    tables: Mapping[str, ibis.Schema | ir.Table] | None = None,
+) -> set[str] | None:
+    """The column names the conditions read, or None for every one. A condition reads the
+    columns it reads bound over its table's full declared schema (`_reads`), never the words
+    of its label: a column named `my s` is one column, and `_[2]` is the column at position 2
+    before any is left out (#4641, F1)."""
     if isinstance(transform, str):
         schemas = {t: input_schema(s) for t, s in (tables or {}).items()}
         output: dict[str, Any] = {}
@@ -1916,9 +1966,7 @@ def _mentioned_names(
         schemas, output = leaf_tables(transform), dict(transform.schema().items())
     read = [_reads(c, dict(schemas.get(t, {}).items())) for t, cs in requires.items() for c in cs]
     read += [_reads(c, output) for c in ensures]
-    if any(r is None for r in read):
-        return {EVERYTHING}
-    return {*own, *(w for r in read for w in r or ())}
+    return None if any(r is None for r in read) else {w for r in read for w in r or ()}
 
 
 def _verify_once(
@@ -4240,6 +4288,50 @@ class ContractedTransform:
         )
         return True
 
+    def _refuse_collations(
+        self,
+        body: ir.Table,
+        replaced: Mapping[str, Node],
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition],
+    ) -> None:
+        """Refuse text that `body` reads on a backend of the caller's that compares it by a
+        collation (`check_collations`), in a table or in a query that `replaced` has behind a
+        placeholder. A column that is only handed on is compared by nothing, and passes (ruling
+        686 M3). Not a check of the data, so `check_requires=False` doesn't skip it."""
+        from sverify.ibis_substrait._base import leaves
+        from sverify.ibis_substrait.prune import computes_with
+        from sverify.ibis_substrait.relations import SQLModel
+
+        held = {op.name: op for op in body.op().find(ops.InMemoryTable)}  # type: ignore[attr-defined]
+        inputs: dict[str, Any] = {**leaves(body.op()), **held, **replaced}
+        tables = {n: t for n, op in inputs.items() if (t := _callers(op.to_expr())) is not None}
+        if not tables:
+            return
+        read = _condition_names(body, requires, ensures)
+        if read is not None:
+            # A `references` compares with the columns of the other table too.
+            every = [*ensures, *(c for cs in requires.values() for c in cs)]
+            read.update(o for c in every if isinstance(c, _References) for o in c.others)
+        compared = None if read is None else computes_with(body, read)
+        # Any other text has the session's collation: one that the body computes, where a step in
+        # SQL holds its texts unseen, or one of a condition, which is counted there too.
+        schemas, output = leaf_tables(body), dict(body.schema().items())
+        own = (
+            bool(body.op().find(SQLModel))
+            or _computes_text(body.op())
+            or any(
+                _makes_text(c, dict(schemas.get(t, {}).items()))
+                for t, cs in requires.items()
+                for c in cs
+            )
+            or any(_makes_text(c, output) for c in ensures)
+        )
+        for table in tables.values():
+            used = [c for c in table.columns if compared is None or c in compared]
+            if own or any("string" in str(table[c].type()) for c in used):
+                check_collations(table, used)
+
     def _check_ranges(
         self,
         body: ir.Table,
@@ -4337,6 +4429,7 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            self._refuse_collations(inner.body, {}, inner.assumptions, conds)
             if self.check_requires:
                 self._check_ranges(inner.body, inner.assumptions)
         have = {condition_key(k) for k in known}
@@ -4709,6 +4802,13 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        # Also one that only a postcondition's `references()` names: its check joins it.
+        beside = {*unread, *(c.table for c in ensures if isinstance(c, _References))}
+        behind = {
+            **abstraction.names,
+            **{t: bound_inputs[t][1].op() for t in beside if t in bound_inputs},
+        }
+        self._refuse_collations(abstraction.body, behind, assumptions, ensures)
         if self.check_requires:
             self._check_ranges(abstraction.body, assumptions, ensures)
             self._check_computed(result, abstraction, assumptions, ensures)
@@ -4868,6 +4968,11 @@ def _mentioning(
 
     names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
     return lambda column: EVERYTHING in names or column.casefold() in names
+
+
+def _callers(table: ir.Table) -> ir.Table | None:
+    """`table` where it is on an Ibis backend of the caller's, not `sverify.connect()`'s."""
+    return table if is_bound(table) and connection_of(table) is None else None
 
 
 def _callers_tables(expr: ir.Table) -> list[ir.Table]:

@@ -357,7 +357,7 @@ def ledgers(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return result
 
 
-def changes(fresh: dict[str, dict[str, Any]]) -> tuple[list[str], list[str]]:
+def changes(fresh: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
     """How a fresh replay differs from the stored ledgers (`replay_ledger.changes`)."""
     return replay_ledger.changes(
         fresh, LEDGERS, entries=lambda led: led["results"], name=lambda m, t: f"{m}::{t}"
@@ -370,6 +370,7 @@ SUITE = replay_ledger.Suite(
     kinds=OUTCOMES,
     replay=replay,
     judge=ledgers,
+    store="python -m sverify_dev.ibis_replay --write",
     changes=changes,
     stored=lambda: replay_ledger.stored(LEDGERS, "test_*.json"),
 )
