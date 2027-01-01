@@ -371,8 +371,8 @@ def Measure.PickP (t : ProfileTable) (I : Impl) (m : Measure) (rows : Relation)
     (m.fn.AllowedP t m.sumDigits (m.inputs s I) v ∨ m.KeptP t s I v)
 
 /-- Does `t` allow `FIRST` or `LAST` a behaviour at `tie_pick` that the reference doesn't? Then the
-engine may give another member of the class of the value it picks (`Measure.SameClass`): DuckDB
-gives the canonical value for a list or a struct (`duckdb-first-last-ties`; ruling 655, C1). -/
+engine may give another member of the class of the value it picks (`Measure.SameClass`), such as the
+canonical value of a list or a struct (`duckdb-first-last-ties`; ruling 655, C1). -/
 def AggFn.TieOpen (t : ProfileTable) (f : AggFn) : Prop :=
   (∃ last, f = .pick last) ∧ ∃ b ∈ t.allows "agg.first" "tie_pick" [],
     b ∉ Profile.reference.table.allows "agg.first" "tie_pick" []
@@ -446,8 +446,8 @@ member of its class (D45). Every other aggregate gives what the reference
 allows (`WinFn.Allowed`), or what it gives with the NULLs its measure skips where
 `t` lets it keep them (`Measure.KeptP`, #4441 W20): `FIRST` over a frame that starts
 with one. Where `t` leaves the member of the class open (`AggFn.TieOpen`), `FIRST` and `LAST`
-may give another one, as over a group: DuckDB's `any_value` over a window gives the
-canonical value of a list or a struct (ruling 655, E8). Every other window function gives its value. The frame's rows come from the
+may give another one, as over a group, such as the canonical value of a list or a struct
+(ruling 655, E8). Every other window function gives its value. The frame's rows come from the
 window's own columns, so the measure reads them with Lean's functions, as
 `WinFn.valueIn` does.
 
