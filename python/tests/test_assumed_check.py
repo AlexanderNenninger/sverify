@@ -18,6 +18,7 @@ runs where it does not.
 import json
 import math
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 import duckdb
@@ -32,10 +33,11 @@ from ibis import _
 import sverify as sv
 from _engines import PROFILED
 from _snowflake import snowflake_param
-from sverify import routes
+from sverify import report_json, routes
 from sverify._lean_eval import lean_assumed, with_tables
 from sverify.engine import connect, put_table, written_plan
 from sverify.errors import PreconditionError
+from sverify.io import StaticSource
 
 EXACT = [sv.equivalent(zeros="canon")]
 FINITE = {"t": [_.f >= -1.5e308, _.f <= 1.5e308]}
@@ -197,8 +199,6 @@ def _keys(t):
 
 
 def test_a_nodes_sql_names_what_an_earlier_step_assumes():
-    from sverify.io import StaticSource
-
     node = StaticSource(GOOD.select(["a", "x"]), name="orders").pipe(_totals).pipe(_keys)
     assert node.report is not None and not node.report.assumed
     notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
@@ -496,7 +496,7 @@ def test_the_assumed_check_over_a_window_warns_where_the_runner_leaves_ties_open
     r = _over_a_window()
     assert r.assumed and not r.deterministic
     assert r._assumed_choices() == ["a window"]
-    with pytest.warns(InferredWarning, match="declare an order key unique"):
+    with pytest.warns(InferredWarning, match="declare an order key unique, sum over a RANGE frame"):
         r._check_assumed(con, "spark")
     unique = _over_a_window(requires={"t": [sv.unique("k")]})
     assert unique.assumed and unique._assumed_choices() == []
@@ -769,3 +769,76 @@ def test_a_check_over_an_open_measure_is_refused_where_the_runner_leaves_rows_op
     r._on_inferred = "warn"
     with pytest.warns(InferredWarning, match="a choice the run does not take"):
         r._check_assumed(con, "spark")
+
+
+def _running_sum(rows: bool = True) -> Callable:
+    """A running `SUM` over `o`, which ties: over `ROWS`, or over `RANGE`."""
+
+    def view(t):
+        frame = {"rows" if rows else "range": (None, 0)}
+        return t.select("n", s=t.i.sum().over(ibis.window(order_by="o", **frame)))
+
+    return view
+
+
+_TIED = {"n": "int64", "o": "int64", "i": "int64"}
+
+
+def test_the_json_says_why_an_assumed_check_is_tested():
+    """Ruling 692, D3: `to_json` carries what the printed report leaves out, and no part of the
+    report or of a run's route names a theorem that needs a covered check."""
+    t = ibis.table(_TIED, name="t")
+    tied = sv.verify(_running_sum()(t))
+    check = report_json.to_json(tied)["assumed_check"]
+    assert check["covered"] is False
+    assert ["RANGE frame" in why for why in check["tested_because"]] == [True]
+    con = connect()
+    con.put("t", pa.table({"n": [0, 1], "o": [7, 7], "i": [1, 2]}))
+    for engine in ("duckdb", "polars"):
+        tied.run(con, engine)
+        assert tied.routes[engine].evidence
+    for text in (str(tied), *map(str, tied.routes.values()), json.dumps(report_json.to_json(tied))):
+        assert "check_unmarked_issues_sound" not in text
+        assert "contract_sound_profile_assumed" not in text
+    covered = sv.verify(_running_sum(rows=False)(t))
+    assert report_json.to_json(covered)["assumed_check"] == {"covered": True, "tested_because": []}
+    assert "assumed_check" not in report_json.to_json(sv.verify(t.select("o")))
+    for report in (tied, covered):
+        wrote = report_json.to_json(report)
+        back = report_json.to_json(sv.Report.from_json(wrote))
+        assert back["assumed_check"] == wrote["assumed_check"]
+    older = report_json.to_json(tied)
+    del older["assumed_check"]
+    assert "assumed_check" not in report_json.to_json(sv.Report.from_json(older))
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("through", ["report", "view"])
+def test_the_check_and_the_result_read_tied_rows_in_one_order(engine, through):
+    """Ruling 692, E6: two statements, one order. A partial sum overflows in one order of the ties
+    and fits in the other: the first stops at the check, the second gives that order's sums."""
+
+    def run(*i: int) -> list[int] | None:
+        """The sums, or None where the check stopped the run."""
+        data = pa.table({"n": [0, 1, 2], "o": [7, 7, 7], "i": pa.array(i, pa.int64())})
+        if through == "report":
+            con = connect()
+            con.put("t", data)
+            report = sv.verify(_running_sum()(ibis.table(_TIED, name="t")))
+            try:
+                out = report.run(con, engine)
+            except PreconditionError as err:
+                assert "breaks an assumed precondition" in str(err)
+                return None
+        else:
+            node = sv.transform()(_running_sum())(StaticSource(data, name="t"))
+            refresh = node.refresh(engine=engine)
+            if refresh.outcome == "held":
+                assert "breaks an assumed precondition" in str(refresh)
+                return None
+            out = node.to_arrow()
+        return [row["s"] for row in sorted(out.to_pylist(), key=lambda row: row["n"])]
+
+    big = 2**62
+    assert run(big, big, -big) is None
+    assert run(big, -big, big) == [big, 0, big]

@@ -107,6 +107,7 @@ def verdict(
         _input_checks=list(out.get("input_checks") or []),
         _assumed_check=_assumed_check(out.get("assumed_check"), out["issues"]),
         _standalone=bool((out.get("assumed_check") or {}).get("standalone")),
+        _assumed_evidence=_assumed_evidence(out.get("assumed_check")),
         _assumed_moved=[
             (r["kind"], r["expr"], tuple(r["options"]))
             for r in (out.get("meaning") or {}).get("assumed_moved") or []
@@ -195,6 +196,13 @@ def split_assumed(report: Report) -> Report:
     checked = {i.kind for i in report.assumed}
     report.issues = [i for i in report.issues if not i.assumed and i._rests_on not in checked]
     return report
+
+
+def _assumed_evidence(check: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """What a pass of the checker's `assumed_check` proves (`Report._assumed_evidence`)."""
+    if not check:
+        return None
+    return {"covered": check["covered"], "tested_because": list(check["tested_because"])}
 
 
 def _assumed_check(

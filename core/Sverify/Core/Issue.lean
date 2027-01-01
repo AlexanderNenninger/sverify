@@ -117,6 +117,21 @@ def WinFn.aggs (fns : List WinFn) : List Measure :=
     | .agg m _ _ => some m
     | _ => none
 
+/-- Does `q` hold of some aggregate of `fns` and the rows of a frame of `i` that the aggregate
+reads (`FrameOf`)? -/
+def WinFn.OnFrame (P : List SortKey → Relation → Prop) (part : List Nat) (sort : List SortKey)
+    (fns : List WinFn) (i : Relation) (q : Measure → Relation → Prop) : Prop :=
+  ∃ m ms fr, WinFn.agg m ms fr ∈ fns ∧ ∃ f, FrameOf P part sort ms fr i f ∧ q m f
+
+omit [Boxes.Ambient] in
+/-- What such an aggregate reads: rows of the input, at most as many as it has. -/
+theorem WinFn.OnFrame.rows {P : List SortKey → Relation → Prop} {part : List Nat}
+    {sort : List SortKey} {fns : List WinFn} {i : Relation} {q : Measure → Relation → Prop}
+    (h : WinFn.OnFrame P part sort fns i q) :
+    ∃ m ∈ WinFn.aggs fns, ∃ f : Relation, ((∀ y ∈ f, y ∈ i) ∧ f.length ≤ i.length) ∧ q m f := by
+  obtain ⟨m, ms, fr, hm, f, hf, hq⟩ := h
+  exact ⟨m, List.mem_filterMap.mpr ⟨_, hm, rfl⟩, f, hf.sub, hq⟩
+
 /-- Whether `Profile.reference` gives an error outcome for the issue (`raiseIf`).
 Every issue raises in the reference and a proof must rule each out. An
 overflow to `±∞` (#575) keeps its IEEE value in `Rel.eval` and

@@ -2650,6 +2650,13 @@ theorem Rel.viewIssues_sound {cat : Catalog} (hcat : cat.WF) {A : String → Lis
     simp only [Rel.viewIssues, hpair, ↓reduceIte, List.mem_flatMap]
     exact .inl ⟨d, hd, Expr.mayIssues_sound he hf (by simp [KsHold]) d p hp⟩
 
+/-- The issue `p` of the window aggregate `m` on the rows `f` of a frame: a `SUM` that leaves its
+type, an aggregate that would be NaN, or one that would be `±∞`, which `inf` says. -/
+def Measure.FrameIssue (m : Measure) (inf : Relation → Prop) (f : Relation)
+    (p : Issue × Expr) : Prop :=
+  (m.fn = .sum ∧ p = (.sumWraps, m.arg) ∧ m.sumOk (intSum (m.inputs f)) = false) ∨
+    (p = (.domain, m.arg) ∧ m.fn.makesNan (m.inputs f) = true) ∨ (p = (.infinite, m.arg) ∧ inf f)
+
 /-- **Where issues happen.** Filter and join conditions run on the loose
 input; projections on their input, or on the loose input under a filter or
 join condition (`under`), which may inline them. Aggregates evaluate their
@@ -2665,18 +2672,11 @@ def Rel.HasIssue (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
   | u, .distinct r, p | u, .unnest r _, p => r.HasIssue cat u p
   -- A window `SUM` may leave 64 bits (its argument is a column:
   -- `Parse.issueFree`).
-  -- A window aggregate that would be NaN on some frame (#257): a frame is
-  -- some of the input's rows.
-  | u, .window r _ _ fns, p => r.HasIssue cat u p ∨
-      (∃ m ∈ WinFn.aggs fns, m.fn = .sum ∧ p = (.sumWraps, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ r.eval cat) ∧ frame.length ≤ (r.eval cat).length ∧
-          m.sumOk (intSum (m.inputs frame)) = false) ∨
-      (∃ m ∈ WinFn.aggs fns, p = (.domain, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ r.eval cat) ∧ m.fn.makesNan (m.inputs frame) = true) ∨
-      -- A window aggregate that would be `±∞` on some frame (#575).
-      ∃ m ∈ WinFn.aggs fns, p = (.infinite, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ r.eval cat) ∧ frame.length ≤ (r.eval cat).length ∧
-          m.makesInf frame = true
+  -- It may be NaN (#257) or `±∞` (#575) on some frame: one of a row, under an order of the
+  -- input the window's sort allows (`FrameOf`, ruling 692).
+  | u, .window r part sort fns, p => r.HasIssue cat u p ∨
+      WinFn.OnFrame (fun k o => o.Pairwise (sortLe k · · = true)) part sort fns (r.eval cat)
+        fun m f => m.FrameIssue (m.makesInf · = true) f p
   | u, .cross a b, p | u, .unionAll a b, p => a.HasIssue cat u p ∨ b.HasIssue cat u p
   | _, .join a b _ on, p | _, .semi a b _ on, p => a.HasIssue cat true p ∨ b.HasIssue cat true p ∨
       ∃ x ∈ (a.loose cat).eval cat, ∃ y ∈ (b.loose cat).eval cat, p ∈ on.issues (x ++ y)
@@ -2835,7 +2835,11 @@ theorem condIssue_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AVa
 /-- **Soundness**: every issue that can happen when running a well-formed plan
 is among `Rel.mayIssues`, provided its windows read fewer than `2⁶²` rows
 (the size hypothesis, `Rel.Small`). So an empty list proves the plan runs
-without errors and without wrapping around. -/
+without errors and without wrapping around.
+
+This theorem and `Rel.mayIssues_sound_all` are for "the reference raises nowhere". The reference
+evaluates the frames of real rows under an allowed order, which are the frames `Rel.HasIssue` and
+`Rel.HasIssueAll` speak of (`WinFn.OnFrame`, ruling 692). -/
 theorem Rel.mayIssues_sound {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
@@ -2875,9 +2879,9 @@ theorem Rel.mayIssues_sound {cat : Catalog} (hcat : cat.WF) {A : String → List
         (e.absD (r.aeval cat A F T true) (r.facts cat F T)).Mem (e.eval y) := fun y hyr e =>
       Expr.absD_sound (aeval_sound hcat hA hF hT (sz := true) hwf.1 (fun _ => hsm.2) y hyr)
         (facts_sound hcat hF hT hwf.1 y hyr) (KsHold.nil y) e
-    rcases h with h | ⟨m, hm, hf, rfl, frame, hframe, hlen, hov⟩ |
-      ⟨m, hm, rfl, frame, hframe, hnan⟩ | ⟨m, hm, rfl, frame, hframe, hlen, hinf⟩
+    rcases h with h | h
     · exact .inl (.inl (.inl (mayIssues_sound hcat hA hF hT (r := r) hwf.1 hsm.2 p h)))
+    obtain ⟨m, hm, frame, ⟨hframe, hlen⟩, ⟨hf, rfl, hov⟩ | ⟨rfl, hnan⟩ | ⟨rfl, hinf⟩⟩ := h.rows
     · have hfits : m.sumFits (·.absD (r.aeval cat A F T true) (r.facts cat F T)) (some r.sumRows) = false := by
         cases hfit : m.sumFits (·.absD (r.aeval cat A F T true) (r.facts cat F T)) (some r.sumRows)
         · rfl
@@ -2989,15 +2993,9 @@ def Rel.HasIssueAll (cat : Catalog) : Bool → Rel → Issue × Expr → Prop
       (u = true ∧ ∃ e ∈ es, (r.loose cat).ViewIssue cat e p)
   | u, .emit r _, p | u, .fetch r _ _, p | u, .orderBy r _, p
   | u, .distinct r, p | u, .unnest r _, p => r.HasIssueAll cat u p
-  | u, .window r _ _ fns, p => r.HasIssueAll cat u p ∨ ∃ i, r.OrderAllowed cat i ∧
-      ((∃ m ∈ WinFn.aggs fns, m.fn = .sum ∧ p = (.sumWraps, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ i) ∧ frame.length ≤ i.length ∧
-          m.sumOk (intSum (m.inputs frame)) = false) ∨
-      (∃ m ∈ WinFn.aggs fns, p = (.domain, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ i) ∧ m.fn.makesNan (m.inputs frame) = true) ∨
-      ∃ m ∈ WinFn.aggs fns, p = (.infinite, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ i) ∧ frame.length ≤ i.length ∧
-          m.makesInf frame = true)
+  | u, .window r part sort fns, p => r.HasIssueAll cat u p ∨ ∃ i, r.OrderAllowed cat i ∧
+      WinFn.OnFrame (fun k o => o.Pairwise (sortLe k · · = true)) part sort fns i
+        fun m f => m.FrameIssue (m.makesInf · = true) f p
   | u, .cross a b, p | u, .unionAll a b, p => a.HasIssueAll cat u p ∨ b.HasIssueAll cat u p
   | _, .join a b _ on, p | _, .semi a b _ on, p =>
       a.HasIssueAll cat true p ∨ b.HasIssueAll cat true p ∨
@@ -3032,11 +3030,9 @@ theorem Rel.hasIssueAll_of_hasIssue {cat : Catalog} :
   | _, .emit r _, _, h | _, .fetch r _ _, _, h | _, .orderBy r _, _, h
   | _, .distinct r, _, h | _, .unnest r _, _, h => hasIssueAll_of_hasIssue (r := r) h
   | _, .window r _ _ _, _, h => by
-    rcases h with h | h | h | h
+    rcases h with h | h
     · exact .inl (hasIssueAll_of_hasIssue (r := r) h)
-    · exact .inr ⟨_, r.eval_orderAllowed cat, .inl h⟩
-    · exact .inr ⟨_, r.eval_orderAllowed cat, .inr (.inl h)⟩
-    · exact .inr ⟨_, r.eval_orderAllowed cat, .inr (.inr h)⟩
+    · exact .inr ⟨_, r.eval_orderAllowed cat, h⟩
   | _, .cross a b, _, h | _, .unionAll a b, _, h => by
     rcases h with h | h
     · exact .inl (hasIssueAll_of_hasIssue (r := a) h)
@@ -3161,8 +3157,7 @@ theorem Rel.mayIssues_sound_all {cat : Catalog} (hcat : cat.WF) {A : String → 
       Expr.absD_sound (aeval_sound_allSz hcat hA hF hT (sz := true) hwf.1 (fun _ => hsm.2) hi y hyr)
         (facts_sound_all hcat hF hT hwf.1 hi y hyr) (KsHold.nil y) e
     have hlt : i.length < 2 ^ 63 := Nat.lt_trans (hsm.1 i hi) (by decide)
-    rcases h with ⟨m, hm, hf, rfl, frame, hframe, hlen, hov⟩ |
-      ⟨m, hm, rfl, frame, hframe, hnan⟩ | ⟨m, hm, rfl, frame, hframe, hlen, hinf⟩
+    obtain ⟨m, hm, frame, ⟨hframe, hlen⟩, ⟨hf, rfl, hov⟩ | ⟨rfl, hnan⟩ | ⟨rfl, hinf⟩⟩ := h.rows
     · have hfits : m.sumFits (·.absD (r.aeval cat A F T true) (r.facts cat F T)) (some r.sumRows) = false := by
         cases hfit : m.sumFits (·.absD (r.aeval cat A F T true) (r.facts cat F T)) (some r.sumRows)
         · rfl

@@ -261,17 +261,18 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
       exact ⟨p, .inr (.inr ⟨xr, Rel.mem_loose hl.1 xr
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.1 hd.1 hx hxr), yr, Rel.mem_loose hl.2 yr
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.2.1 hd.2 hy hyr), hp⟩)⟩
-  | u, .window r _ _ fns, hwf, hd, hl, hab, h => by
+  | u, .window r part sort fns, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
     rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssue_of_hitsAll hos u (r := r) hwf.1 hd.1.1 hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · obtain ⟨m, hm, s, ⟨hs, hlen⟩, hh⟩ := hw.rows
-      have hpe := Rel.allowed_perm_eval hcat hA hF hK hwf.1 hd.1.1 hi
-      have hs' := fun y hy => hpe.mem_iff.mp (hs y hy)
-      rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
-      · exact ⟨_, .inr (.inl ⟨m, hm, hsum, rfl, s, hs', hpe.length_eq ▸ hlen, hok⟩)⟩
-      · exact ⟨_, .inr (.inr (.inl ⟨m, hm, rfl, s, hs', hn⟩))⟩
+    · obtain ⟨m, ms, fr, hm, f, ⟨o, ho, hf⟩, s, hs, hh⟩ := hw
+      have hf' : FrameOf (fun k o => o.Pairwise (sortLe k · · = true)) part sort ms fr (r.eval cat) f :=
+        ⟨o, ho.trans (Rel.allowed_perm_eval hcat hA hF hK hwf.1 hd.1.1 hi), hf⟩
+      rcases Measure.issue_of_scope (hab.2 m (List.mem_filterMap.mpr ⟨_, hm, rfl⟩)) hs hh with
+        ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr ⟨m, ms, fr, hm, f, hf', .inl ⟨hsum, rfl, hok⟩⟩⟩
+      · exact ⟨_, .inr ⟨m, ms, fr, hm, f, hf', .inr (.inl ⟨rfl, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
     have hdr := hd.1.1.1
@@ -304,32 +305,15 @@ end
 
 /-! ## The decision -/
 
-/-- Does no window aggregate of the plan read an option of `os`? For a window, `Rel.AssumedHold` speaks
-of every list of the input's rows, repeats included, and the job checks the sums of the real frames:
-of `2⁶²` and `2⁶² - 1` the sum fits, and of `2⁶²` twice it doesn't. So an assumed issue of a window's
-`SUM` leaves its option open.
-
-This is about the window's own options, and not about the whole premise. Where the profile closes
-them, as Spark's does `overflow`, a plan that rests on another assumed issue still takes
-`Rel.AssumedHold` of the window's sum too. That part stands on the run's check and on tests (ruling
-684, amendment H) until a theorem speaks of the real frames (#6960). -/
-def Rel.windowsApart (os : List String) : Rel → Bool
-  | .read _ | .values _ _ => true
-  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .aggregate r _ _ => r.windowsApart os
-  | .window r _ _ fns => r.windowsApart os &&
-      (WinFn.aggs fns).all fun m => m.fn.groupOptions.all (!os.contains ·)
-  | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.windowsApart os && b.windowsApart os
-
 /-- **The assumed absorber** (ruling 341): an issue option is open, every
 issue that may happen while the `SUM`s fit (`Rel.mayIssuesFit`) is assumed, the plan has no choices (`Rel.detPlan`
-on the tables' keys `K`), keeps its rows under `loose`, maps each open
-issue option of its aggregates onto the issue analysis, and has none in a window (`Rel.windowsApart`). -/
+on the tables' keys `K`), keeps its rows under `loose`, and maps each open
+issue option of its aggregates and windows onto the issue analysis. -/
 def Rel.assumedAbsorbs (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (K : TableCond) (os : List String) : Bool :=
   os.any (· ∈ issueOptions) && (r.mayIssuesFit cat A F T).all (·.1.assumed) &&
     r.detPlan cat A F K && r.looseSub &&
-    (r.issueAbsorbs (os.filter (· ∈ issueOptions)) && r.windowsApart (os.filter (· ∈ issueOptions)))
+    r.issueAbsorbs (os.filter (· ∈ issueOptions))
 
 theorem Rel.assumedAbsorbs_detPlan {r : Rel} {cat : Catalog} {A : String → List AVal}
     {F : String → List Fact} {T : WindowKeys} {K : TableCond} {os : List String}
@@ -379,7 +363,7 @@ theorem Rel.allowed_of_basisAssumed {T : WindowKeys} (hT : T.SoundAll cat)
       simp only [Rel.assumedAbsorbs, Bool.and_eq_true] at ha
       obtain ⟨⟨⟨⟨-, hm⟩, hd⟩, hl⟩, hab⟩ := ha
       exact Rel.not_hitsAll_of_assumed hcat hA hF hK hT
-        (fun o ho => by simpa using (List.mem_filter.mp ho).2) hwf hsm hd hl hab.1 hm hok
+        (fun o ho => by simpa using (List.mem_filter.mp ho).2) hwf hsm hd hl hab hm hok
     · exact Rel.not_hitsAll_nil
   · refine List.all_eq_true.mpr fun o ho => ?_
     have hs := List.all_eq_true.mp hb o ho
@@ -440,21 +424,19 @@ theorem keys_sound_profile_assumed {Kc : TableCond} (hKc : Kc.Hold cat)
 
 end
 
-/-! A window's `SUM` is apart (ruling 684, amendment G): each frame of `2⁶²` and `2⁶² - 1` has a sum
-that fits, and `2⁶²` twice is a list of the same rows whose sum doesn't. Where `overflow` is the only
-open option, a grouped `SUM` has the assumed basis and a window's has none, on every frame, also below
-another operator. -/
+/-! A window's `SUM` is credited as a grouped one is (#6960). `Rel.AssumedHold` speaks of the
+window's own frames: each frame of `2⁶²` and `2⁶² - 1` has a sum that fits, though `2⁶²` twice
+doesn't. A running `ROWS` frame over ties has other rows under another order of them, which the
+check doesn't see, and has no credit. -/
 #guard letI := Boxes.Ambient.none
   let m : Measure := { fn := .sum, arg := .field 0 }
   let credit (r : Rel) : Bool := r.assumedAbsorbs (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => [])
     WindowKeys.none ⟨fun _ => [], fun _ => []⟩ ["overflow"]
-  let t : Rel := .read "t"
-  let windows : List Rel := [.all, ⟨true, .unboundedPreceding, .preceding 0⟩].map fun fr =>
-    .window t [0] [] [.agg m [] fr]
+  let over (fr : Frame) : Rel := .window (.project (.read "t") [.lit (.int 0)]) [1] [] [.agg m [] fr]
+  let running : Frame := ⟨false, .unboundedPreceding, .preceding 0⟩
   m.sumOk (2 ^ 62 + (2 ^ 62 - 1)) && !m.sumOk (2 ^ 62 + 2 ^ 62) &&
-    credit (.aggregate t [] [m]) && windows.all fun r => !credit r && !credit (.filter r (.lit (.bool true))) &&
-      -- Nothing else withholds it.
-      r.detPlan (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => []) ⟨fun _ => [], fun _ => []⟩ &&
-      r.looseSub && r.issueAbsorbs ["overflow"]
+    credit (.aggregate (.read "t") [] [m]) && credit (over .all) &&
+    credit (.filter (over .all) (.lit (.bool true))) &&
+    credit (over { running with range := true }) && !credit (over running)
 
 end Substrait
