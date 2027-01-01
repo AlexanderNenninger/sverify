@@ -10,7 +10,7 @@ transforms, carrying proved contracts between jobs.
     r = revenue(p).write(DeltaSink("s3://lake/revenue"))
     print(r.refresh())   # orders@v3→v5: ...; Δ trusted as coming from Delta CDF v3→v5
 
-Sources hand Arrow tables to the transforms, so every engine works. A sink
+Sources pass Arrow tables to the transforms, so every engine works. A sink
 stores a node exactly once per state, with its contract (`Contract`), and
 reports what each write did (`SinkWrite`); nodes downstream read the stored
 table as a versioned source. A `StaticSource` is an in-memory table with
@@ -19,7 +19,7 @@ versions the caller gives. Each table format is an extra:
 imported when first used. `Storage` holds object store options (credentials,
 region) shared by several tables.
 
-Credentials go by name: a `Secret` names where a value lives
+Credentials go by name: a `Secret` names where a value is stored
 (`"env:NAME"`, `"bao:kv/path#field"`, a cloud secret manager, the OS
 keychain, or a bare name the configuration maps), and the `Resolver` reads
 it when a table is opened. `Node.credentials()` and each refresh entry
@@ -35,7 +35,7 @@ Your own sources and sinks:
   `SinkChange`, and optionally `contract(version=None)`, which reads back
   the last contract (`Contract | None`), so states are written exactly once
   across restarts.
-  `sink_from(fn)` hands the whole table to a function.
+  `sink_from(fn)` passes the whole table to a function.
 * A table format with metadata and a change feed implements the full
   `VersionedSource` protocol: `Snapshot` and `SourceBatch` are what it
   returns, with what the table's metadata says of its rows as `Fact`s, and
