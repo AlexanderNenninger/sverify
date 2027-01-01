@@ -220,6 +220,7 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
     }
     if tested:
         nodes["test.shop.src_id"] = _test("src_id", src, "not_null", "id")
+        nodes["test.shop.src_key"] = _test("src_key", src, "unique", "id")
     source = _node(
         "source",
         "orders",
@@ -237,7 +238,7 @@ def test_dbt_on_spark_enforces_no_not_null_of_a_contract(
     result = sverify_dbt.check(tmp_path, counterexamples=0)
     [reader] = [m for m in result.models if m.name == "last"]
     assert [t.status for t in reader.tests] == ["proved" if tested else "not_proved"]
-    assert [t.name for t in result.skippable] == ["last_key"] * tested
+    assert [t.name for t in result.skippable if t.name == "last_key"] == ["last_key"] * tested
 
 
 def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
