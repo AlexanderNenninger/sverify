@@ -18,7 +18,7 @@ of DuckDB, Snowflake and Spark translate the plan Lean writes back out. `REFUSED
 lists the cases an engine refuses, and why; `tests/test_backends.py` runs the
 rest on random tables and compares the engines.
 
-The cases live in `sverify_dev.coverage_cases`, one module per area (the rows of
+The cases are in `sverify_dev.coverage_cases`, one module per area (the rows of
 the table of `docs/coverage.md`), each with that area's entries of these tables, keyed by
 case label:
 

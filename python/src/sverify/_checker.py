@@ -82,7 +82,7 @@ _REBUILD = (
 
 #: A checker binary's build (`sverify._proof_cache.build`), or None when it
 #: can't be read; running it then says why.
-_Build = tuple[str, int, int, int] | None
+_Build = _proof_cache.Build | None
 
 
 def _build(path: str) -> _Build:
@@ -160,7 +160,7 @@ def checker_record() -> dict[str, Any]:
         # Its package alone: the engine's version would ask the engine (#4278).
         source = _plugins._package(source) or source
     try:
-        sha256: str | None = _proof_cache.binary_hash(str(path))
+        sha256: str | None = _proof_cache.binary_hash(_proof_cache.build(str(path)))
     except OSError:
         sha256 = None
     from sverify._meta import VERSION
@@ -573,12 +573,13 @@ def _run_checker(
     path: str, build: _Build, flags: tuple[str, ...], stdin: str, manifests: tuple[Handed, ...]
 ) -> tuple[int, str, str]:
     key = "".join(f"{m.engine} {m.sha256}\n" for m in manifests)
-    if (answer := _proof_cache.get(path, flags, stdin, key)) is not None:
+    if build and (answer := _proof_cache.get(build, flags, stdin, key)) is not None:
         _stages.hit("disk")
         return answer
     with _stages.stage("checker", within=("counterexamples",)):
         answer = _CHECKER.ask(flags, stdin, manifests)
-    _proof_cache.put(path, flags, stdin, answer, key)
+    if build and _build(path) == build:  # else another build may have answered (#6854)
+        _proof_cache.put(build, flags, stdin, answer, key)
     return answer
 
 
@@ -773,6 +774,9 @@ class EngineEntry:
     `_support.EXTRAS` runs only on the engines that list it."""
     window_functions: frozenset[str] = frozenset()
     """The same over a window (`_support.WINDOW_EXTRAS`)."""
+    refused: tuple[tuple[str, str], ...] = ()
+    """The functions it refuses, by plan name, each with why. Its plugin's record may refuse
+    more (`EnginePlugin.refuses`)."""
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs, by the start of their
     message, beside the ones it runs as functions."""
@@ -861,9 +865,11 @@ def _entry(engine: str, at: Hashable) -> EngineEntry:
 def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     context = profile.get("context") or {}
     extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
+    refused = tuple((name, why) for name, why in functions.get("refused", ()))
     guards = tuple(functions.get("guards", ()))
     known = black_box.standard_names() | black_box.NAMES
-    unknown = [f"the function {n!r}" for n in sorted((extra | window) - known)]
+    named = extra | window | {n for n, _ in refused}
+    unknown = [f"the function {n!r}" for n in sorted(named - known)]
     unknown += [f"the guard {g!r}" for g in guards if not any(m.startswith(g) for m in GUARDS)]
     if unknown:
         raise PluginConflictError(
@@ -883,6 +889,7 @@ def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     return EngineEntry(
         extra,
         window,
+        refused,
         guards,
         settings,
         context.get("perStatement", ""),

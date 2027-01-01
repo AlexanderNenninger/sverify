@@ -515,7 +515,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | `date` | Days since 1970-01-01, proleptic Gregorian. | ✓ |
 | `timestamp` | Microseconds since 1970-01-01 00:00, no time zone. | ✓ |
 | `timestampTz` (an instant) | A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind ([D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) as an instant, and written back as one; a calendar function in SQL, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused. The Ibis producer reads a calendar function of an instant (`year`, `date`, `truncate`, `strftime`, …) over its UTC wall clock ([D69](decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock); [#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)). The conversion with a naive timestamp at UTC keeps the microseconds (`UnFn.atUtc`), and a literal with an offset is an instant. DuckDB and Polars. | ✓ |
-| `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00, which 64 bits bound to 1677-09-21 to 2262-04-11: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit; calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
+| `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit. DuckDB and Polars count them in 64 bits, which hold 1677-09-21 to 2262-04-11; the checker assumes only the years 1 to 9999 of a column. Calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
 | Timestamp delta | `a.delta(b, unit)` is the number of unit boundaries crossed from `b` to `a` ([D58](decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB, Polars and Spark. | ✓ |
 | Intervals | Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month, or takes the month's last day where it is shorter (2024-01-31 plus one month is 2024-02-29). | ✓ |
 | An integer's count of an interval | `n.as_interval(unit)` and `n.cast("interval(unit)")` of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are `n` times the unit's microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL ([#1926](https://github.com/AlexanderNenninger/sverify/issues/1926)). A column's count of months or years, added to a date or a timestamp, is added as months ([#1925](https://github.com/AlexanderNenninger/sverify/issues/1925)); a cast of an integer to a month or year interval, and other uses of the interval, are refused. | ✓ |
@@ -985,17 +985,22 @@ case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in low
 stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
 `"Id"`.
 
-A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
+A table may have columns of types sverify doesn't read, such as `GEOGRAPHY`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A
-query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and
-the message names the column.
+query that uses it or gives it as an output is refused, and the message names the column.
+Such a `NUMBER` needs its digits first: `NUMBER(12,2)`.
 
-A timestamp with the local time zone (`TIMESTAMP_LTZ`), the type of a load stamp, may also
-be an output of the query, by its name or a `*`. List it by Snowflake's type name,
+A column of type `TIMESTAMP_TZ`, `TIMESTAMP_LTZ`, `TIME`, `VARIANT`, `OBJECT`, `ARRAY` or
+`BINARY` may also be an output of the query, by its name or a `*`, and the query may test it
+with `IS NULL` or `IS NOT NULL`. An `ARRAY` or `OBJECT` with the types of its elements,
+such as `ARRAY(NUMBER)`, may not. List the column by Snowflake's type name,
 `{"loaded_at": "TIMESTAMP_LTZ"}`. The report says that sverify doesn't read its value. The
 one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses a query
-with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
-give it as an output: `NUMBER(12,2)`.
+with such an output, and `to_sql` writes it.
+
+`COUNT(v)` of such a column is read, but not of a `VARIANT`, `OBJECT` or `ARRAY`:
+Snowflake's `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. Write
+`COUNT(CASE WHEN v IS NOT NULL THEN 1 END)` to count the JSON nulls as well.
 
 `+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so
 `NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of

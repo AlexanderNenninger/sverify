@@ -626,7 +626,7 @@ def _sink(node: Any, d: Path) -> dict[str, Any]:
 
 def _facts(source: Any) -> list[str]:
     """What the source's metadata says of every row of its latest version, as
-    the native read hands it to the nodes (`snapshot()` reads through Arrow,
+    the native read gives it to the nodes (`snapshot()` reads through Arrow,
     which refuses some tables)."""
     snap = source._native()
     facts = snap.facts if snap is not None else source.snapshot().facts

@@ -28,7 +28,7 @@ from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
 from sverify.sql_lift import RULES as SHARED
-from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
+from sverify_snowflake import ASSUMES, CARRIED, COUNTED, FRONT_END, PROFILE, SnowflakeType
 from sverify_snowflake.sql import RULES, SYNTAX, TRANSLATIONS, lift_snowflake
 
 SCHEMAS = {
@@ -1265,7 +1265,9 @@ LEFT_ALONE = {
 
 #: What a refusal says of a column listed as each.
 WHY = {
-    "VARIANT": "is of type VARIANT, which is not read .* leave the column out",
+    "GEOGRAPHY": "is of type GEOGRAPHY, which is not read .* leave the column out",
+    "ARRAY(NUMBER)": r"is of type ARRAY\(NUMBER\), which is not read .* leave the column out",
+    "VARIANT": "is of type VARIANT, which is not read .* only give it as an output",
     "NUMBER": r"is a NUMBER listed without its precision and scale; .*number\(12,2\)",
     "TIMESTAMP_LTZ": "is of type TIMESTAMP_LTZ, which is not read .* only give it as an output",
 }
@@ -1285,11 +1287,10 @@ OUTPUTS = {
 
 #: Queries that use one.
 USED = {
-    "IS NULL": "SELECT a FROM t WHERE v IS NULL",
+    "IS NULL of a function": "SELECT a FROM t WHERE COALESCE(v, v) IS NULL",
     "through a CTE": "WITH s AS (SELECT v AS p, a FROM t) SELECT a FROM s WHERE p = 1",
     "a cast": "SELECT v::VARCHAR AS c FROM t",
     "CASE": "SELECT CASE WHEN a > 0 THEN v END AS c FROM t",
-    "COUNT": "SELECT COUNT(v) AS c FROM t",
     "COUNT DISTINCT": "SELECT COUNT(DISTINCT v) AS c FROM t",
     "a group": "SELECT COUNT(*) AS c FROM t GROUP BY v",
     "a grouped output": "WITH s AS (SELECT v, COUNT(*) AS c FROM t GROUP BY 1) SELECT c FROM s",
@@ -1328,7 +1329,15 @@ def test_a_column_not_read_leaves_every_other_in_its_place(name: str, place: str
 
 
 #: A name of each type of `CARRIED`, whose entry covers it as an output (ruling 635).
-CARRIED_NAMES = {"TIMESTAMPLTZ": ("TIMESTAMP_LTZ", "sf-ev-060")}
+CARRIED_NAMES = {
+    "TIMESTAMPLTZ": ("TIMESTAMP_LTZ", "sf-ev-060"),
+    "TIMESTAMPTZ": ("TIMESTAMP_TZ", "sf-ev-065"),
+    "VARIANT": ("VARIANT", "sf-ev-066"),
+    "OBJECT": ("OBJECT", "sf-ev-067"),
+    "ARRAY": ("ARRAY", "sf-ev-068"),
+    "TIME": ("TIME", "sf-ev-069"),
+    "BINARY": ("BINARY", "sf-ev-070"),
+}
 
 
 def test_each_carried_type_has_its_entry() -> None:
@@ -1348,7 +1357,7 @@ def test_a_column_not_read_may_be_an_output(listed: str, name: str, place: str) 
 
 
 @pytest.mark.parametrize("name", OUTPUTS)
-@pytest.mark.parametrize("listed", ["VARIANT", "NUMBER"])
+@pytest.mark.parametrize("listed", ["GEOGRAPHY", "ARRAY(NUMBER)", "NUMBER"])
 def test_a_column_of_another_type_not_read_is_refused_as_an_output(listed: str, name: str) -> None:
     query, _ = OUTPUTS[name]
     with pytest.raises(Unsupported, match=f"the column [VP] of [TURS] {WHY[listed]}"):
@@ -1357,7 +1366,10 @@ def test_a_column_of_another_type_not_read_is_refused_as_an_output(listed: str, 
 
 @pytest.mark.parametrize(
     "listed",
-    ["TIMESTAMP_LTZ(3)", "timestamp_ltz", "TIMESTAMPLTZ", "TIMESTAMP WITH LOCAL TIME ZONE"],
+    [
+        *("TIMESTAMP_LTZ(3)", "timestamp_ltz", "TIMESTAMPLTZ", "TIMESTAMP WITH LOCAL TIME ZONE"),
+        *("TIMESTAMP_TZ(9)", "timestamptz", "TIMESTAMP WITH TIME ZONE", "TIME(3)", "BINARY(8)"),
+    ],
 )
 def test_every_name_of_a_carried_type_is_carried(listed: str) -> None:
     schema = lift_snowflake("SELECT v FROM t", _placed("middle", listed), "portable").schema
@@ -1385,7 +1397,7 @@ def test_a_table_may_have_a_column_of_any_type(listed: str) -> None:
     lift_snowflake("SELECT b FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
         lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
-    if listed != "TIMESTAMP_LTZ":
+    if listed not in {name for name, _ in CARRIED_NAMES.values()}:
         with pytest.raises(Unsupported, match="the column V of T"):
             lift_snowflake("SELECT * FROM t", schemas, "portable")
 
@@ -1396,6 +1408,67 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
     lift_snowflake("SELECT a FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
         lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+
+
+NULL_TESTS = {
+    "a filter": ("SELECT id, v FROM t WHERE v IS NOT NULL", "v IS NOT NULL"),
+    "parentheses": ("SELECT id FROM t WHERE (v) IS NULL", "id IS NOT NULL"),
+    "CASE": ("SELECT id, CASE WHEN v IS NULL THEN 0 ELSE 1 END AS f FROM t", "f IN (0, 1)"),
+    "an outer join": (
+        "SELECT t.id, u.v FROM t LEFT JOIN u ON t.id = u.id WHERE u.v IS NOT NULL",
+        "v IS NOT NULL",
+    ),
+    "COUNT of a CASE": (
+        "SELECT a, COUNT(CASE WHEN v IS NOT NULL THEN 1 END) AS n FROM t GROUP BY a",
+        "n >= 0",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", NULL_TESTS)
+@pytest.mark.parametrize("listed", [n for n, _ in CARRIED_NAMES.values()])
+def test_whether_a_carried_column_is_null_is_read(listed: str, name: str) -> None:
+    query, ensures = NULL_TESTS[name]
+    columns = {"id": "INT", "a": "INT", "v": listed}
+    r = sv.verify(
+        query,
+        tables={"t": columns, "u": columns},
+        requires={"t": ["id IS NOT NULL"]},
+        ensures=[ensures],
+        dialect="snowflake",
+        counterexamples=0,
+    )
+    assert r.verdict == "proved"
+
+
+def test_is_null_of_another_type_is_refused() -> None:
+    for listed in ("GEOGRAPHY", "NUMBER"):
+        with pytest.raises(Unsupported, match=f"the column V of T {WHY[listed]}"):
+            lift_snowflake("SELECT a FROM t WHERE v IS NULL", _placed("middle", listed), "portable")
+
+
+@pytest.mark.parametrize("listed", ["TIMESTAMP_LTZ", "TIMESTAMP_TZ", "TIME", "BINARY"])
+@pytest.mark.parametrize("arg", ["v", "(v)"])
+def test_count_of_a_carried_column_counts_the_rows_where_it_is_not_null(
+    listed: str, arg: str
+) -> None:
+    schemas = _placed("middle", listed)
+    counted, written = (
+        lift_snowflake(f"SELECT a, COUNT({x}) AS n FROM t GROUP BY a", schemas, "portable")
+        for x in (arg, "CASE WHEN v IS NOT NULL THEN 1 END")
+    )
+    assert counted.plan == written.plan
+
+
+@pytest.mark.parametrize("listed", ["VARIANT", "OBJECT", "ARRAY"])
+def test_count_of_a_semi_structured_column_is_refused(listed: str) -> None:
+    """Snowflake's COUNT leaves out a JSON null, and `IS NOT NULL` is true of it."""
+    assert not COUNTED & {"VARIANT", "OBJECT", "ARRAY"} and set(CARRIED) > COUNTED
+    schemas = _placed("middle", listed)
+    for arg in ("v", "(v)"):
+        with pytest.raises(Unsupported, match=f"a {listed}, .* leaves out a JSON null as well"):
+            lift_snowflake(f"SELECT COUNT({arg}) AS c FROM t", schemas, "portable")
+    lift_snowflake("SELECT COUNT(*) AS c, COUNT(a) AS d FROM t", schemas, "portable")
 
 
 @pytest.mark.parametrize(

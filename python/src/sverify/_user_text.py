@@ -754,7 +754,7 @@ def plan_doubles(plans: Any) -> dict[str, str]:
     reads it), each as Python's `repr` writes it: `{"3.000000": "3.0"}`.
     An integer counts as the double it is cast to (`value * 3`). A text
     that two different literals print as is left out: it doesn't say which
-    it is. The map vouches for literals only: a shown expression carries
+    it is. The map covers literals only: a shown expression contains
     the plans' terms, and a value the checker derives that is no literal
     keeps Lean's six decimals unless `_short_double`'s 2^33 rule applies."""
     found: dict[str, set[float]] = {}

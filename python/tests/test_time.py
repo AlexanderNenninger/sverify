@@ -298,7 +298,7 @@ def test_a_scan_with_a_nested_date_outside_the_range_is_refused(tmp_path):
     con = connect()
     con.put("ok", Scan(files=(str(ok),), schema=nested([0]).schema))
     assert con.rows("ok")[1][0] == [date(9999, 12, 31)]
-    with pytest.raises(UnsupportedError, match=r"dates or timestamps inside l, s"):
+    with pytest.raises(UnsupportedError, match=r"has dates, timestamps or .* inside l, s"):
         con.put("bad", Scan(files=(str(bad),), schema=nested([0]).schema))
     assert "bad" not in con._tables
 

@@ -28,6 +28,21 @@ def shippedTheorems : List String :=
 
 namespace Manifest
 
+/-- The first row or rerun claim of `m` that rests on a theorem about one engine (`theoremEngine?`) whose
+lowering, and so whose shims, `m`'s isn't (#6862). -/
+def otherLowering? (m : Manifest) : Option String :=
+  let same (engine : String) : Bool :=
+    match (builtinManifests .unknown).find? (·.header.engine == engine) with
+    | some b => match b.lowering, m.lowering with
+      | some l, some l' => l.un == l'.un && l.bin == l'.bin && l.families == l'.families
+      | _, _ => false
+    | none => false
+  m.cites.findSome? fun (key, thm) =>
+    if !(key.startsWith "rows[" || key.startsWith "profile.reruns[") then none else
+      (theoremEngine? thm).bind fun engine =>
+        bif same engine then none else
+          some s!"{key}: {thm}: a theorem about {engine}, and this engine's lowering is another; count it as tested"
+
 /-- A model as a message names it. -/
 def Model.words (m : Option Model) : String := match m with
   | some m => s!"sverify {m.sverify} ({m.hash.take 12})"
@@ -50,6 +65,7 @@ def claimProblem? (m : Manifest) (model : Option Model) : Option String :=
     fun _ => (cites.find? fun (_, thm) => !(own.contains thm || shippedTheorems.contains thm)).map
       fun (key, thm) => s!"{key}: {thm}: no theorem of the manifest's or of this sverify's",
     fun _ => m.toRows.bind (·.problem?),
+    fun _ => m.otherLowering?,
     fun _ => do
       let table := (← m.toRows).table
       let stated := (← m.profile).«unmodelled»
@@ -265,6 +281,29 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
       "profile.elemUlps: no bound for exp, ln, ",
     expect "an unknown theorem" (fun m => whyClaims <| edited m (evidenceOf (.proved "NoSuchTheorem" [])))
       "NoSuchTheorem: no theorem of the manifest's or of this sverify's",
+    expect "a theorem about something else" (fun m =>
+        whyClaims <| edited
+          { m with theorems := m.theorems.map ({ · with cited := ["Shim.sum_empty_null"] }) }
+          (evidenceOf (.proved "Shim.sum_empty_null" [])))
+      "Shim.sum_empty_null: no theorem that sverify lists for this option; count it as tested",
+    expect "a definition" (fun m => whyClaims <| edited
+        { m with theorems := m.theorems.map ({ · with cited := ["Engine.mine"] }) }
+        (evidenceOf (.proved "Engine.mine" [])))
+      "Engine.mine: no theorem that sverify lists for this option; count it as tested",
+    expect "a theorem about another engine's lowering" (fun m => whyClaims { m with
+        lowering := m.lowering.map fun l => { l with un := l.un.drop 1 } })
+      "and this engine's lowering is another",
+    expect "another engine's shim" (fun m => (({ m with
+        lowering := m.lowering.map fun l => { l with un := l.un.drop 1 }
+        profile := m.profile.map ({ · with reruns := [] })
+        rows := some [(none, "overflow", (ObsRow.native ["f"]).proved "Spark.partial_sums_fit")] }
+          : Manifest).otherLowering?).getD "")
+      "rows[0].evidence: Spark.partial_sums_fit: a theorem about spark, and this engine's lowering is another",
+    expect "a shared shim" (fun m => (({ m with
+        lowering := m.lowering.map fun l => { l with un := l.un.drop 1 }
+        profile := m.profile.map ({ · with reruns := [] })
+        rows := some [(none, "null_order", (ObsRow.native ["f"]).proved "Shim.null_order")] }
+          : Manifest).otherLowering?).getD "") "",
     expect "a setting of an unknown option" (fun m =>
         let unknown : EngineSetting :=
           { name := "x", expected := [.flag true], affects := "", options := ["no_such"] }

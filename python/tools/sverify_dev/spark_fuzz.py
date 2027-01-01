@@ -5,7 +5,7 @@ Maintainer tooling (`sverify_dev`): not in the wheel, and not part of sverify's
 API. The Spark counterpart of `sverify_dev.duckdb_fuzz`.
 
 Each `Target` is one open deviation of `engines/spark/facts/`: a
-construct in Spark's SQL, a generator of random rows that leans on the edges
+construct in Spark's SQL, a generator of random rows that favours the edges
 the fact names (bounds, zeros, NaN, ±inf, NULL), and a model of what the fact
 says Spark gives, per ANSI setting. Every row runs on a local Spark session
 with `spark.sql.ansi.enabled` on and off, and on Spark's two paths for a small

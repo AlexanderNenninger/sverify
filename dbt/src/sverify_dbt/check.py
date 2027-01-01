@@ -20,7 +20,6 @@ from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
-from sqlglot.tokens import TokenType
 from sverify import label, references
 from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
@@ -1580,15 +1579,10 @@ def _quoted(name: str, dialect: str) -> str:
 
 
 def _parse(sql: str, dialect: str) -> sg.exp.Expr:
-    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, is not
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, or is not
     one query (DuckDB would run the statements after the first where it describes
-    the model), or uses pipe syntax, whose steps SQLGlot's tree has in another
-    order (SG-19)."""
+    the model)."""
     try:
-        if any(t.token_type == TokenType.PIPE_GT for t in sg.tokenize(sql, read=dialect)):
-            raise _Unreadable(
-                "it uses pipe syntax (|>), which sverify does not read; write each step as a CTE"
-            )
         tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e

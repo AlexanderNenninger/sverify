@@ -215,6 +215,32 @@ def test_a_scan_with_dates_out_of_range_is_refused_on_a_polars_connection() -> N
     assert out == "UnsupportedError True False", out
 
 
+def test_a_view_with_dates_and_a_decimal_sum_loads_on_polars() -> None:
+    """No engine checks the rows of a view's state here, and it has no files whose statistics
+    could show the range: its columns are read to Arrow and checked (#6872, #6891)."""
+    import pytest
+
+    pytest.importorskip("polars")
+    out = run(
+        """
+        import datetime
+        from decimal import Decimal
+        import ibis, pyarrow as pa, sverify as sv
+        from sverify.incremental import Pipeline
+        day = datetime.date(2024, 1, 1)
+        con = sv.connect("polars")
+        con.put("t", pa.table({
+            "g": [1, 1], "d": [day, day],
+            "h": pa.array([Decimal(5), Decimal(7)], pa.decimal128(30, 0)),
+        }))
+        t = ibis.table({"g": "int64", "d": "date", "h": "decimal(30, 0)"}, name="t")
+        v = Pipeline(con, "polars").view("v", t.group_by("g").agg(s=t.h.sum(), d=t.d.max()))
+        print(v.rows())
+        """
+    )
+    assert out == "[(1, Decimal('12'), datetime.date(2024, 1, 1))]", out
+
+
 def test_duckdb_s_writer_and_rows_name_the_extra() -> None:
     """Where DuckDB's writer or runner is the fallback and the DuckDB engine
     is not installed, the error names its extra (#3624)."""
