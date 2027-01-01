@@ -8,13 +8,14 @@ import pyarrow as pa
 import pytest
 
 import sverify as sv
-from _engines import DUCKDB_POLARS
-from sverify._plan_read import without_last
-from sverify.engine import written_plan
-from sverify.errors import SinkKept
+from _engines import DUCKDB_POLARS, PROFILED
+from sverify._plan_read import column_names, objects, without_last
+from sverify.engine import connect, written_plan
+from sverify.errors import PreconditionError, SinkKept
 from sverify.ibis_substrait import to_substrait_json
 from sverify.incremental import MEANING_CHANGES, plan_digest, unseen_changes
 from sverify.io import DeltaSink, from_query
+from sverify.report import _over_held
 
 
 def _plans(added: dict[str, str], more: dict[str, str]) -> dict[str, ibis.Table]:
@@ -248,3 +249,74 @@ def test_an_unread_column_before_a_read_one_is_a_changed_plan(tmp_path, engine) 
         job().refresh(engine=engine)
     ks.insert(0, 1)
     assert job().refresh(engine=engine).writes[0].mode == "overwrite"
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("table", [_delta, _iceberg])
+@pytest.mark.parametrize("policy", ["error", "quarantine"])
+@pytest.mark.parametrize("bad", [False, True], ids=["good row", "bad row"])
+def test_a_restarted_job_checks_new_rows_beside_an_added_column(
+    tmp_path, table, engine, policy, bad
+) -> None:
+    """It holds the rows of the version it resumed at, without the column, while its
+    checks are of the table with it (#6041). File statistics prove neither condition."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSource
+
+    source, add, append, *_ = table(tmp_path)
+    rule = ibis._.y % 5 != (4 if bad else 1)  # the new row's `y` is 9
+
+    @sv.transform(requires={"names": [rule]}, on_violation=policy)
+    def kept(names):
+        return names.select("x")
+
+    def refresh() -> None:
+        kept(source()).write(DeltaSink(f"{tmp_path}/out")).refresh(engine=engine)
+
+    refresh()
+    add()
+    append()
+    if bad and policy == "error":
+        with pytest.raises(PreconditionError, match="1 inserted row"):
+            refresh()
+    else:
+        refresh()
+    rows = DeltaSource(f"{tmp_path}/out").snapshot().table["x"].to_pylist()
+    assert sorted(rows) == ([1, 2] if bad else [1, 2, 3])
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("table", [_delta, _iceberg])
+def test_a_restarted_job_checks_a_sum_beside_an_added_column(tmp_path, table, engine) -> None:
+    """That the sum doesn't overflow is assumed, and checked over all rows (#6041)."""
+    pytest.importorskip("deltalake")
+    from sverify.io import DeltaSource
+
+    source, add, append, *_ = table(tmp_path)
+
+    @sv.transform(requires={"names": [ibis._.x.between(0, 1000)]})
+    def total(names):
+        return names.agg(x=names.x.sum())
+
+    def refresh() -> None:
+        total(source()).write(DeltaSink(f"{tmp_path}/out")).refresh(engine=engine)
+
+    refresh()
+    add()
+    append()
+    refresh()
+    refresh()
+    assert DeltaSource(f"{tmp_path}/out").snapshot().table["x"].to_pylist() == [6]
+
+
+def test_a_check_keeps_the_added_column_it_reads() -> None:
+    """Over rows without it, the check says nothing: the engine refuses it."""
+    con = connect("duckdb")
+    con.put("t", NAMES)
+    t = ibis.table({"x": "int64", "y": "int64", "note": "string"}, name="t")
+    for read, left in ((t.y > 1, 2), (t.note.isnull(), 3)):
+        plan = json.loads(written_plan(to_substrait_json(t.select(holds=read))))
+        (read_rel,) = [o for o in objects(_over_held(con, plan)) if "namedTable" in o]
+        assert len(column_names(read_rel["baseSchema"])) == left

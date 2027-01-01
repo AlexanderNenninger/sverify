@@ -1335,6 +1335,31 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
         lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT x.a FROM t x FULL OUTER JOIN t y ON x.a = y.b",
+        "SELECT a, y.b FROM t x FULL JOIN t y USING (a)",
+        "WITH s AS (SELECT * FROM t), j AS (SELECT s.a, y.b FROM s FULL JOIN t y ON s.a = y.a)"
+        " SELECT a, b FROM j",
+    ],
+)
+@pytest.mark.parametrize("listed", ["VARIANT", "TIMESTAMP_TZ", "TIMESTAMP_LTZ", "NUMBER"])
+def test_a_full_join_beside_a_column_not_read(listed: str, query: str) -> None:
+    tables = _placed("middle", listed)
+    assert sv.verify(query, tables=tables, dialect="snowflake").verdict == "proved"
+
+
+def test_a_full_join_says_which_column_it_cannot_carry() -> None:
+    why = "X.V has the type timestamp_ltz.*can't be carried from the left side of a FULL JOIN"
+    with pytest.raises(Unsupported, match=why):
+        query = "SELECT x.v FROM t x FULL JOIN t y ON x.a = y.a"
+        lift_snowflake(query, _placed("middle", "timestamp_ltz"), "portable")
+    with pytest.raises(Unsupported, match="listed without its precision and scale"):
+        query = "SELECT x.v FROM t x FULL JOIN t y ON x.a = y.a"
+        lift_snowflake(query, _placed("middle", "NUMBER"), "portable")
+
+
 # -- the clock (ruling 632) ---------------------------------------------------
 
 STAMPS = ["CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP()", "GETDATE()", "LOCALTIMESTAMP"]
