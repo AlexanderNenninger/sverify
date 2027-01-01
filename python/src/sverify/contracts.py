@@ -93,7 +93,15 @@ from ibis.common.deferred import Deferred
 
 from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
-from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double, per_install  # noqa: F401
+from sverify._checker import (  # noqa: F401
+    INF_MAG,
+    MAX_MAG,
+    NAN_MAG,
+    NEG_ZERO,
+    decode_double,
+    has_profile,
+    per_install,
+)
 from sverify._checker import _no_profile as _no_profile
 from sverify._enums import listed
 from sverify._hashes import hash_of
@@ -430,14 +438,15 @@ def _expr_semantics(transform: Transform) -> Semantics:
 
 
 def semantics_names() -> tuple[str, ...]:
-    """The semantics `verify` takes: `"portable"` and each installed engine
-    profile. DuckDB's is one of them, though the checker knows it without the
-    package, which holds what the profile refuses (#6015)."""
+    """The semantics `verify` takes: `"portable"` and each installed engine profile. A
+    manifest without a table states none (ruling 688 B3). DuckDB's is one of them,
+    though the checker knows it without the package, which holds what the profile
+    refuses (#6015)."""
     from sverify import _plugins
 
     return (
         "portable",
-        *sorted(e for e, p in _plugins.plugins().items() if p.profile is not None),
+        *sorted(e for e, p in _plugins.plugins().items() if has_profile(e, p)),
     )
 
 

@@ -1,23 +1,23 @@
 # Stability in 1.x
 
 What a pipeline uses in sverify 1.0 keeps working on every 1.x release. A
-Python name or command-line form that is to go is deprecated first, at least
-two minor releases and six months before it goes.
+Python name or command-line form that is to be removed is deprecated first, at
+least two minor releases and six months before its removal.
 Sverify makes a pipeline three promises:
 
 - The formats a running pipeline reads don't break.
 - A contract proved in 1.x stays proved.
-- A name or form of the Python API or a command line goes only after a
+- A name or form of the Python API or a command line is removed only after a
   deprecation, which warns and comes with a migration note
   ([Deprecations](#deprecations)).
 
-Each rule names the test that holds sverify to it.
+Each rule names the test that checks it.
 
 ## The formats
 
 Jobs and tools read these formats that sverify writes:
 
-| Format | Where it lives | Version | Schema |
+| Format | Where it is stored | Version | Schema |
 |---|---|---|---|
 | The sink's contract record | the key `sverify.contract` in a Delta commit's `commitInfo` and in an Iceberg table's properties, and the snapshot summary keys `sverify.plan`, `sverify.epoch` and `sverify.app`; wherever a `Sink` of your own stores `Contract.to_json()` | `format` 3 in the record | [`sink-contract.schema.json`](../python/src/sverify/schemas/sink-contract.schema.json) |
 | The Substrait contract metadata | the message `io.sverify.substrait.v1.Contract` in an exported plan's `advanced_extensions`, from `Report.to_substrait`, and `Report.substrait_contract()` | `format` 3 in the manifest | [`substrait_contract.proto`](../python/src/sverify/substrait_contract.proto) and [`substrait-manifest.schema.json`](../python/src/sverify/schemas/substrait-manifest.schema.json) |
@@ -296,7 +296,7 @@ A plugin states the `PLUGIN_API` it was built for (`EnginePlugin.built_for`),
 and sverify loads it where that lies between `PLUGIN_API_OLDEST` and
 `PLUGIN_API`; an engine package also pins the sverify version it was built
 for. What `PLUGIN_API` versions, `EnginePlugin`, `Runner`, `Store`, their parts and
-`WeightedSQL`, gets one minor release of notice: a member that is to go or to change
+`WeightedSQL`, gets one minor release of notice: a member that is to be removed or to change
 incompatibly is deprecated in one minor release, and the next one changes it,
 bumps `PLUGIN_API` and raises `PLUGIN_API_OLDEST` past the revisions that
 relied on it. The release that deprecates it supports
@@ -316,7 +316,7 @@ binary of another release, the whole promise is `CheckerVersionError`.
 
 The engines in the promise are those [Engines](#engines) lists.
 
-[Deprecations](#deprecations) says how a public name goes.
+[Deprecations](#deprecations) says how a public name is removed.
 
 The 1.x promise covers sverify-dbt's command line, exit codes and JSON, which
 are sverify's own ([the package's README](../dbt/README.md)). Sverify-dbt
@@ -369,8 +369,8 @@ scheduled job. It is a `SverifyWarning` too, so pytest's
 A deprecated form keeps working for at least two minor releases and six
 months. The earliest release that may remove it is the second minor release
 after the one that deprecated it, and only if it comes at least six months
-after that release: a form deprecated in 1.3 may go in 1.5. The warning
-names that release. The release that removes it does so loudly:
+after that release: a form deprecated in 1.3 may be removed in 1.5. The warning
+names that release. In the release that removes it:
 
 - a call or command that uses the old form raises, and the error names the
   replacement;
@@ -477,7 +477,7 @@ proof that contradicts an outside source is a soundness bug
 
 | Surface | Outside oracle | Where it runs |
 |---|---|---|
-| The sink's contract record | The tables that carry it are read by delta-rs, pyiceberg and DuckDB's `delta` and `iceberg` extensions, after the sink's merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite ([#861](https://github.com/AlexanderNenninger/sverify/issues/861)). The record's JSON has only `sink-contract.schema.json`: sverify's own schema is the oracle. Spark's readers are left out ([#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)). | `tests/test_io_sink_readers.py`, `tests/test_delta_dat.py`, `tests/test_formats.py` |
+| The sink's contract record | The tables that contain it are read by delta-rs, pyiceberg and DuckDB's `delta` and `iceberg` extensions, after the sink's merges, compaction and vacuum, and the Delta source reads every version of the Delta Acceptance Testing suite ([#861](https://github.com/AlexanderNenninger/sverify/issues/861)). The record's JSON has only `sink-contract.schema.json`: sverify's own schema is the oracle. Spark's readers are left out ([#2140](https://github.com/AlexanderNenninger/sverify/issues/2140)). | `tests/test_io_sink_readers.py`, `tests/test_delta_dat.py`, `tests/test_formats.py` |
 | The Substrait contract metadata | Every plan `to_substrait` exports is validated by `substrait-validator`, pinned at a commit, and its outcomes are a ledger ([#862](https://github.com/AlexanderNenninger/sverify/issues/862)). The manifest and the protobuf message have only sverify's schemas: sverify's own schema is the oracle. | the `evidence` job of CI, `python/tests/substrait_validator.json`, `tests/test_formats.py` |
 | The report's JSON | A report's postconditions have the shape of a SARIF 2.1.0 result, which `sverify check --format sarif` wraps and the published schema validates (the row below). The rest of the document has only `report.schema.json`: sverify's own schema is the oracle. | `tests/test_cli.py` |
 | The command line's JSON | `--format sarif` is validated against the SARIF 2.1.0 schema, vendored at `tests/standards/` ([#863](https://github.com/AlexanderNenninger/sverify/issues/863), [#793](https://github.com/AlexanderNenninger/sverify/issues/793)). `--format json` and the exit codes have only `cli.schema.json`: sverify's own schema is the oracle. | `tests/test_cli.py`, `tests/test_cli_sql.py` |
@@ -507,11 +507,11 @@ record behind each of the release's soundness fixes.
 
 Sverify is a working prototype of a pipeline tool: it proves contracts and
 runs the checked plan. Production shouldn't depend on it yet, as the API
-will change (sometimes drastically) between minor releases. A name that goes
-is gone in that release, with no alias. [The changelog](CHANGELOG.md) lists
+will change (sometimes drastically) between minor releases. A name that is removed
+has no alias in that release. [The changelog](CHANGELOG.md) lists
 each move and what replaces it
 ([#1288](https://github.com/AlexanderNenninger/sverify/issues/1288)).
-Until 1.0 a name may go without notice. [Deprecations](#deprecations)
+Until 1.0 a name may be removed without notice. [Deprecations](#deprecations)
 applies from 1.0 on.
 Sverify describes each engine as observed at pinned versions, without
 certifying or ranking it. It isn't affiliated with any engine's project or

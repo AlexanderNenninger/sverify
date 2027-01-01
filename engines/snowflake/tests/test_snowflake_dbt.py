@@ -1126,7 +1126,7 @@ RUNNING = (
 def test_a_sum_over_a_window_leaves_open_the_tests_that_depend_on_it(
     tmp_path: Path, sql: str, proved: set[str]
 ) -> None:
-    """The checker doesn't rule out yet that such a sum passes its digits."""
+    """Without bounds on the source, such a sum may pass its digits."""
     tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "total")]
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
     for t, kind in zip(stg.tests, ("unique", "not_null"), strict=True):
@@ -1134,6 +1134,52 @@ def test_a_sum_over_a_window_leaves_open_the_tests_that_depend_on_it(
             ("proved", True) if kind in proved else ("not_proved", False)
         )
         assert kind in proved or (t.reason == "profile_open" and "overflow" in t.why)
+
+
+FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
+
+
+@pytest.mark.parametrize(
+    ("sql", "digits", "given", "proved"),
+    [
+        (RUNNING, "number(18,0)", "range", {"unique", "not_null(id)"}),
+        (RUNNING, "number(18,0)", "rows", {"unique", "not_null(id)"}),
+        (RUNNING, "number(18,0)", "range rows", {"unique", "not_null(id)", "range"}),
+        (FILTERED, "number(18,0)", "range", set()),
+        (FILTERED, "number(18,0)", "rows", set()),
+        (
+            FILTERED,
+            "number(18,0)",
+            "range rows",
+            {"unique", "not_null(id)", "range", "not_null(total)"},
+        ),
+        # So few digits that the row count alone keeps the sum within 38.
+        (FILTERED, "number(12,2)", "rows", {"unique", "not_null(id)", "not_null(total)"}),
+    ],
+)
+def test_a_range_and_a_row_count_bound_a_sum_over_a_window(
+    tmp_path: Path, sql: str, digits: str, given: str, proved: set[str]
+) -> None:
+    """#6826. That the running sum itself is not NULL isn't proved yet."""
+    ranged, counted = (
+        "dbt_utils.accepted_range",
+        "dbt_expectations.expect_table_row_count_to_be_between",
+    )
+    bounds = {
+        "range": _test(SRC, ranged, "amount", min_value=0, max_value=10**6),
+        "rows": _test(SRC, counted, min_value=0, max_value=10**6),
+    }
+    asked = {
+        "unique": _test(STG, "unique", "id"),
+        "not_null(id)": _test(STG, "not_null", "id"),
+        "range": _test(STG, ranged, "total", min_value=0, max_value=10**12),
+        "not_null(total)": _test(STG, "not_null", "total"),
+    }
+    tests = [*KEYS, _test(SRC, "not_null", "amount"), *(bounds[b] for b in given.split())]
+    yaml = {**YAML, "amount": digits}
+    model = _model("stg_orders", sql, SRC)
+    [stg] = _check(tmp_path, [model], [*tests, *asked.values()], yaml=yaml).values()
+    assert {k for k, t in zip(asked, stg.tests, strict=True) if t.skippable} == proved
 
 
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
