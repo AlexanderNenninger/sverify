@@ -355,7 +355,7 @@ def literal(lit: dict) -> tuple[Any, DType]:
         case "interval" if v[0] == 0:
             return _int(v[1]), INTERVAL
         case "tod":
-            return _int(v), pl.Time
+            return _int(v) * 1000, pl.Time  # Polars counts nanoseconds
         case "emptyList":
             return [], pl.List(materialize(null_type(v)))
         case "struct":
@@ -372,10 +372,7 @@ def literal(lit: dict) -> tuple[Any, DType]:
 
 
 def lit_expr(value: Any, dtype: DType) -> pl.Expr:
-    if value is not None and dtype == pl.Time:
-        # Polars' times are nanoseconds.
-        return pl.lit(value * 1000, pl.Int64).cast(pl.Time)
-    if value is not None and dtype in (US, INTERVAL, pl.Date):
+    if value is not None and dtype in (US, INTERVAL, pl.Date, pl.Time):
         # Temporal literals are given as their integer encoding.
         return pl.lit(value, pl.Int64 if dtype != pl.Date else pl.Int32).cast(dtype)
     return pl.lit(value, dtype)
