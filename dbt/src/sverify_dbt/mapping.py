@@ -178,7 +178,10 @@ def _fragment(sql: Any, dialect: str) -> Any:
     Raises:
         ValueError: It does not parse, or it reads something outside that set.
     """
-    if not isinstance(sql, str) or dialect == CONDITIONS:
+    if not isinstance(sql, str):
+        return sql
+    if dialect == CONDITIONS:
+        _check_parentheses(sql)
         return sql
     try:
         tree = sg.parse_one(sql, read=dialect)
@@ -204,6 +207,21 @@ def _fragment(sql: Any, dialect: str) -> Any:
             "columns, literals, comparisons, AND, OR, NOT, IS, IN, BETWEEN, +, -, * and coalesce"
         )
     return tree.sql(CONDITIONS)
+
+
+def _check_parentheses(sql: str) -> None:
+    """Refuse text that closes a parenthesis it didn't open, or leaves one open. dbt writes
+    `a) or (b` into `not(…)` as `not(a) or (b)`, and sverify-dbt would prove `(a) or (b)`."""
+    depth = 0
+    try:
+        for t in sg.tokenize(sql, read=CONDITIONS):
+            depth += (t.token_type == TokenType.L_PAREN) - (t.token_type == TokenType.R_PAREN)
+            if depth < 0:
+                break
+    except sg.errors.SqlglotError as e:
+        raise ValueError(f"{sql!r} does not parse as {CONDITIONS} SQL") from e
+    if depth:
+        raise ValueError(f"the parentheses of {sql!r} do not match")
 
 
 #: The escapes that Snowflake documents and that give the same character in Spark: the
@@ -312,7 +330,7 @@ def _beside(left: str, rest: str, dialect: str) -> str:
     plain name in place of `left`, which is condition SQL already. The two are read
     together, since `m is null` is clear alone and `n >= m is null` isn't (#6928)."""
     if dialect == CONDITIONS:
-        return f"{left} {rest}"
+        return f"{left} {_fragment(rest, dialect)}"
     if _PLACEHOLDER in rest:
         raise ValueError(f"{rest!r} names {_PLACEHOLDER}")
     try:
@@ -345,20 +363,44 @@ def _is_literal(v: Any, dialect: str) -> bool:
     return isinstance(tree.this if isinstance(tree, sg.exp.Neg) else tree, sg.exp.Literal)
 
 
+def _check_bound(bound: Any, dialect: str) -> None:
+    """Refuse a bound of `accepted_range` that is an `AND`, `OR` or `NOT`. dbt writes
+    `not c >= {bound}`, whose `not` ends before an `or` of the bound's own (#6974)."""
+    try:
+        tree = sg.parse_one(str(bound), read=dialect)
+    except sg.errors.SqlglotError as e:
+        raise ValueError(f"the bound {bound!r} does not parse as {dialect} SQL") from e
+    if isinstance(tree, sg.exp.Connector | sg.exp.Not):
+        raise ValueError(
+            f"the bound {bound!r} has an AND, OR or NOT outside parentheses, and dbt's query "
+            "negates only a part of it: put the bound in parentheses"
+        )
+
+
 def _range(
-    col: str, lo: Any, hi: Any, strict: bool, dialect: str, *, together: bool = False
+    col: str,
+    lo: Any,
+    hi: Any,
+    strict: bool,
+    dialect: str,
+    *,
+    together: bool = False,
+    left: str | None = None,
 ) -> str | None:
-    """`col` within the bounds, SQL in `dialect`, as dbt's range tests pass it. They keep the
+    """`col`, or `left`, an expression that is NULL where `col` is, within the bounds, SQL in
+    `dialect`, as dbt's range tests pass it. They keep the
     rows where no comparison is FALSE, so a NULL bound (a column of the row,
     say) passes: each comparison reads `coalesce(…, TRUE)`, unless the bound
     is a literal and only `col IS NULL` makes it UNKNOWN. With `together`,
     dbt-expectations' range: one AND of the comparisons is tested, so a NULL
     bound lets the row pass only when the other comparison is not FALSE."""
+    left = left or ident(col)
     parts = []
-    if lo is not None:
-        parts.append(_beside(ident(col), f"{'>' if strict else '>='} {lo}", dialect))
-    if hi is not None:
-        parts.append(_beside(ident(col), f"{'<' if strict else '<='} {hi}", dialect))
+    for op, bound in ((">", lo), ("<", hi)):
+        if bound is not None:
+            if not together:
+                _check_bound(bound, dialect)
+            parts.append(_beside(left, f"{op if strict else op + '='} {bound}", dialect))
     if not parts:
         return None
     if all(_is_literal(b, dialect) for b in (lo, hi) if b is not None):
@@ -734,16 +776,19 @@ def _row_test(base: str, col: str | None, kw: dict[str, Any], dialect: str) -> A
         if base == "expect_column_value_lengths_to_equal":
             if "value" not in kw:
                 return None
-            return _null_passes(col, _beside(f"length({c})", f"= {kw['value']}", dialect))
+            value = kw["value"]
+            cond = _beside(f"length({c})", f"= {value}", dialect)
+            # dbt tests the whole comparison. It is NULL where `c` is, unless the value has an
+            # operator of its own: `NULL = 0 AND FALSE` is FALSE, and the row fails (#6974).
+            return (
+                _null_passes(col, cond)
+                if _is_literal(value, dialect)
+                else f"coalesce(({cond}), TRUE)"
+            )
         if base == "expect_column_value_lengths_to_be_between":
             lo, hi = kw.get("min_value"), kw.get("max_value")
-            gt, lt = (">", "<") if kw.get("strictly") else (">=", "<=")
-            parts = [
-                _beside(f"length({c})", f"{op} {bound}", dialect)
-                for op, bound in ((gt, lo), (lt, hi))
-                if bound is not None
-            ]
-            return _null_passes(col, " AND ".join(parts)) if parts else None
+            strict = bool(kw.get("strictly"))
+            return _range(col, lo, hi, strict, dialect, together=True, left=f"length({c})")
     a, b = kw.get("column_A"), kw.get("column_B")
     if base == "expect_column_pair_values_A_to_be_greater_than_B" and a and b:
         return f"coalesce(({ident(a)} {'>=' if kw.get('or_equal') else '>'} {ident(b)}), TRUE)"

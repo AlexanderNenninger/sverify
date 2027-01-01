@@ -142,7 +142,7 @@ The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, 
 
 `UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So a test is not proved, with the reason `profile_open`, where it reads a column that comes from one, or where a filter, a join or a `GROUP BY` uses one. `dbt build` runs those tests. The other tests of the model are checked as usual. The models that read it are checked as usual, from its tests. The same goes for `SUBSTR`: the profile leaves open what it gives at positions past 32 bits, and sverify doesn't yet rule that out where the positions are small constants.
 
-The same goes for a `SUM(…) OVER (…)`, since sverify doesn't yet rule out that such a sum has too many digits: a test that reads it is not proved, and no test is where a filter or a join uses it. The reason is `profile_open` too. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
+A `SUM(…) OVER (…)` could have too many digits, so it needs two bounds on the table it reads: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on the column it adds up, and a `dbt_expectations.expect_table_row_count_to_be_between` with a `max_value`. Where the column's type has few digits, such as `number(12,2)`, the row count is enough. Without them, a test that reads the sum is not proved, and no test is where a filter or a join uses it. The reason is `profile_open` too. With them, an `accepted_range` of the sum can be proved, but its `not_null` isn't yet unless a filter drops the NULLs. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
 
 A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits. `/` and `AVG` have 6 more digits after the point than the number divided, so `quantity / 2` needs such a bound too.
 
@@ -173,13 +173,13 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `accepted_values` | `c IS NULL OR c IN (...)` |
 | `dbt_expectations.expect_column_values_to_be_in_set` | `c IN (...)`, a NULL fails it |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE |
+| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE. A bound of `accepted_range` with an `AND`, `OR` or `NOT` outside parentheses stays with dbt, whose query negates only a part of it |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''`; with `trim_whitespace: false`, `c IS NULL OR c <> ''` |
 | `dbt_expectations.expect_column_values_to_match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any: `OR`, all: `AND`) |
 | `dbt_expectations.expect_column_values_to_match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined the same way |
 | `dbt_expectations.expect_column_values_to_not_match_regex[_list]`, `…_not_match_like_pattern[_list]` | `c IS NULL OR NOT (a AND b …)` for `match_on: any`, `NOT (a OR b …)` for `all`, where `a`, `b` are the regex or `LIKE` atoms |
-| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set |
+| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set; `coalesce(..., TRUE)` for a bound that is a column or expression |
 | `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)`; `>=` for the first where `or_equal` is set |
 | `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)`, on the rows that meet its `condition` (dbt-utils before 1.0) |
 | `unique`, `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |

@@ -4,8 +4,8 @@ Sverify's Python modules import each other in one order, from the base up
 ([#730](https://github.com/AlexanderNenninger/sverify/issues/730)). A
 module imports from its own layer and the layers below it, and the imports
 inside a layer form no cycle. That holds for imports inside a function too:
-one there loads a module late, and never stands in for an import against
-the order. Imports under `if TYPE_CHECKING:` serve annotations and may name
+one there only loads a module late, and is never used to import against
+the order. Imports under `if TYPE_CHECKING:` are for annotations and may name
 any module. [`python/tests/test_layers.py`](../python/tests/test_layers.py)
 holds the order (`LAYERS`) and fails on an import against it. It also
 checks that the table below lists the same modules, in the same order.
@@ -31,7 +31,7 @@ re-exports nothing of `conditions` or `report`
 
 ## Where a lower layer needs a higher one
 
-A few places hand work up the order, through `sverify._hooks`, which
+In a few places a lower layer calls a higher one, through `sverify._hooks`, which
 imports nothing of sverify at load time; the `sverify` command reaches the
 core through it too. `import sverify` loads its public names on first use,
 so a hook loads its module by name the first time it is called.
@@ -51,10 +51,10 @@ so a hook loads its module by name the first time it is called.
 ## Readings the frontends share
 
 The Ibis producer, the SQL lift, the SQL writer and the Polars engine read
-some constructs the same way. Each such reading has one home
+some constructs the same way. Each such reading is defined in one place
 ([#731](https://github.com/AlexanderNenninger/sverify/issues/731)).
 
-| Construct | Home | Read by |
+| Construct | Defined in | Read by |
 |---|---|---|
 | Decimal types of `+`, `-`, `×`, `SUM`, `AVG` (`Parse.decimalCall`) | `_decimals` | `ibis_substrait/_base.py`, `sql/core/_base.py`, `sverify_polars/expr.py`, `_linear.py`, `report.py` |
 | The common type of decimals (`CASE`, `COALESCE`, `IN`) | `_decimals.common` | `ibis_substrait/_base.py`, `sql_lift/_base.py` |

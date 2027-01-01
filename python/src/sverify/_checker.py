@@ -834,12 +834,13 @@ class EngineEntry:
 
 
 def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
-    """What the checker in use states of `plugin`'s engine; of an engine without
-    a profile, nothing. Where that checker doesn't know the engine, the snapshot
-    its package was released with answers (`_released_entry`). The entry says what
-    the engine runs and assumes. A verdict, a route (`Report.route`), a report's run
-    and a refresh need the checker itself (`need_profile`); a direct
-    `sverify.engines.run`, which claims nothing about the plan, does not ask.
+    """What the checker in use states of `plugin`'s engine; nothing of an engine whose
+    record names nothing that states it (`_plugins.unstated`). Where that checker
+    doesn't know the engine, the snapshot its package was released with answers
+    (`_released_entry`). The entry says what the engine runs and assumes. A verdict, a
+    route (`Report.route`), a report's run and a refresh need the checker itself
+    (`need_profile`); a direct `sverify.engines.run`, which claims nothing about the
+    plan, does not ask.
 
     Raises:
         EngineMissingError: The record has a profile that the checker in use
@@ -847,9 +848,9 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
         PluginConflictError: The checker states a function or a guard that
             sverify does not know.
     """
-    if _knows(plugin.engine):
+    if knows(plugin.engine):
         return _entry(plugin.engine, tables_at())
-    if plugin.profile is None:
+    if _plugins.unstated(plugin):
         return EngineEntry()
     if (released := _released_entry(plugin.engine)) is not None:
         return released
@@ -858,13 +859,24 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
 
 def need_profile(engine: str) -> None:
     """Raise `EngineMissingError` where `engine` has a profile that the checker
-    in use doesn't know: before a report's route or run, and before a refresh."""
+    in use doesn't know: before a report's route or run, and before a refresh. A record
+    that names nothing to state it has none, and `routes.choose` refuses it."""
     plugin = _plugins.find(engine)
-    if plugin is not None and plugin.profile is not None and not _knows(plugin.engine):
+    if plugin is not None and not _plugins.unstated(plugin) and not knows(plugin.engine):
         raise _no_profile(plugin.engine)
 
 
-def _knows(engine: str) -> bool:
+def has_profile(engine: str, plugin: _plugins.EnginePlugin) -> bool:
+    """Whether `engine`'s record brings a profile: with a manifest, one that has a `table`;
+    a record that names nothing to state it (`_plugins.unstated`), one only where the checker
+    in use knows its engine."""
+    if plugin.profile is None or plugin.profile.manifest is None:
+        return plugin.profile is not None and (not _plugins.unstated(plugin) or knows(engine))
+    return engine in _options()["profiles"]
+
+
+def knows(engine: str) -> bool:
+    """Whether the checker in use states anything of `engine`."""
     found = _options()
     return engine in found["functions"] or engine in found["profiles"]
 

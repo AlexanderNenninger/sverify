@@ -46,7 +46,7 @@ from sverify import (
     _store,
 )
 from sverify import observation as _observation
-from sverify._checker import decode_double, need_profile, run_checker
+from sverify._checker import decode_double, has_profile, need_profile, run_checker
 from sverify._dialect import DialectDifference
 from sverify._enums import listed, refuse_unread
 from sverify._lean_tables import issue_name
@@ -2648,7 +2648,7 @@ class Report:
         run_engine = routes.engine_name(target)
         need_profile(run_engine)
         chosen = None
-        if unverified and not routes.verified(self):
+        if unverified and (not routes.verified(self) or routes.no_route(self, run_engine)):
             routes.refuse_unreproducible(self, run_engine, reproducible, checks_margins=False)
             chosen = routes.unverified(self, target)
             self.routes[chosen.engine] = chosen
@@ -4280,7 +4280,7 @@ def _profile_requests() -> frozenset[str]:
     from sverify import _plugins
 
     return frozenset(
-        e for e, p in _plugins.plugins().items() if p.profile is not None and e not in _LIFTED
+        e for e, p in _plugins.plugins().items() if has_profile(e, p) and e not in _LIFTED
     )
 
 
