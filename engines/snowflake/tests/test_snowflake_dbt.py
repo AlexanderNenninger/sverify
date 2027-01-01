@@ -1199,6 +1199,22 @@ def test_a_test_with_an_unclear_comparison_stays_with_dbt(tmp_path: Path) -> Non
         assert "beside each other without parentheses" in str(t)
 
 
+def test_a_bound_that_is_unclear_beside_its_column_stays_with_dbt(tmp_path: Path) -> None:
+    """dbt writes `n >= m is null` for the bound `m is null` (#6928)."""
+    ranged = "dbt_utils.accepted_range"
+    res = _check(
+        tmp_path,
+        [_model("stg_orders", "select id, 0 as n, 1 as m from RAW.PUBLIC.orders", SRC)],
+        [
+            _test(STG, ranged, "n", min_value="m is null"),
+            _test(STG, ranged, "n", max_value="m"),
+            _test(STG, ranged, "n", min_value=0),
+        ],
+    )
+    tests = res["stg_orders"].tests
+    assert [t.status for t in tests] == ["not_checked", "proved", "proved"]
+
+
 # -- the readers of a refused model (ruling 640) ------------------------------
 
 NOTE = "which sverify could not read. The proofs assume the column types"
