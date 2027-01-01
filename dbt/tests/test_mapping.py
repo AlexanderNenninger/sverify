@@ -1152,7 +1152,7 @@ def test_a_suggested_name_is_a_yaml_scalar_that_reads_back() -> None:
     assert _scalar("orders") == "orders"
 
 
-#: Texts that read one way in SQLGlot and, for all one knows, another in the engine.
+#: Texts that SQLGlot reads one way and the engine may read another.
 _UNCLEAR = [
     "a = b in (true)",
     "a = b not in (true, false)",
