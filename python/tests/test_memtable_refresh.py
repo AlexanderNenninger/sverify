@@ -13,7 +13,7 @@ import sverify as sv
 from _engines import PROFILED
 from sverify.engine import connect, delta_plans, plan_json
 from sverify.errors import RouteError
-from sverify.io import DeltaSink, StaticSource
+from sverify.io import DeltaSink, DeltaSource, StaticSource
 
 #: A column's type and two values of it.
 COLUMNS = {
@@ -53,6 +53,24 @@ def appended(t: ibis.Table, m: ibis.Table) -> ibis.Table:
     return joined(t, m).union(m)
 
 
+def filtered(t: ibis.Table, m: ibis.Table) -> ibis.Table:
+    """The filter reads a string column of the memtable, which DuckDB refused too."""
+    return joined(t, m.filter(m.s == "x"))
+
+
+def counted(t: ibis.Table, m: ibis.Table) -> ibis.Table:
+    both = joined(t, m)
+    return both.group_by("s").aggregate(n=both.count())
+
+
+def distinct(t: ibis.Table, m: ibis.Table) -> ibis.Table:
+    return joined(t, m).select("s").distinct()
+
+
+def kept(t: ibis.Table, m: ibis.Table) -> ibis.Table:
+    return t.semi_join(m.filter(m.s == "x"), "a")
+
+
 def rows(t: pa.Table) -> list[str]:
     return sorted(map(repr, t.to_pylist()))
 
@@ -61,40 +79,50 @@ def ids(*i: int) -> pa.Table:
     return pa.table({"a": pa.array(i, pa.int64())})
 
 
-def check(shape, memtable: pa.Table, engine: str) -> None:
-    """Three refreshes, with an insert, a delete and both, give a full run's rows."""
+def check(shape, memtable: pa.Table, engine: str, path) -> None:
+    """Three refreshes over a Delta table's change feed, with an insert, a delete and both, give a
+    full run's rows, and each runs the delta plan."""
 
     @sv.transform()
     def view(t):
         return shape(t, ibis.memtable(memtable))
 
-    source = StaticSource(ids(2), name="t")
-    node = view(source)
+    at, now = str(path / "t"), [2, 2]
+    deltalake.write_deltalake(at, ids(*now), configuration={"delta.enableChangeDataFeed": "true"})
+    node = view(DeltaSource(at, name="t"))
     node.refresh(engine=engine)
     full = sv.verify(shape(ibis.table({"a": "int64"}, name="t"), ibis.memtable(memtable)))
-    for version, now in enumerate([ids(1, 2, 2, 3), ids(1, 2), ids(3, 9)], 1):
-        source.replace(now, version)
+    for gone, new in ((None, [1, 2, 3]), (2, []), (1, [3, 9])):
+        if gone is not None:
+            deltalake.DeltaTable(at).delete(f"a = {gone}")
+            now = [a for a in now if a != gone]
+        if new:
+            deltalake.write_deltalake(at, ids(*new), mode="append")
+            now += new
+        report = node.refresh(engine=engine).nodes[0].report
+        assert report is not None
+        assert not report.diffed
+        assert [source.mode for source in report.sources] == ["change_feed"]
         con = connect()
-        con.put("t", now)
-        node.refresh(engine=engine)
+        con.put("t", ids(*now))
         assert rows(node.to_arrow()) == rows(full.run(con, engine))
 
 
 @pytest.mark.parametrize("held", ["values", "only NULLs", "empty"])
 @pytest.mark.parametrize(
     "kind, engine",
-    # A view with a time column can't be read back on Polars and Spark, memtable or not.
+    # A view with a time column can't be read back on Polars and Spark, memtable or not (#7061).
     [(k, e) for k in COLUMNS for e in PROFILED if k != "time" or e == "duckdb"],
 )
-def test_a_join_with_a_memtable(engine, kind, held):
-    check(joined, small(kind, held), engine)
+def test_a_join_with_a_memtable(engine, kind, held, tmp_path):
+    check(joined, small(kind, held), engine, tmp_path)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("held", ["values", "empty"])
-@pytest.mark.parametrize("shape", [crossed, appended])
-def test_a_product_and_a_union_with_a_memtable(engine, shape, held):
-    check(shape, small("string", held), engine)
+@pytest.mark.parametrize("shape", [crossed, appended, filtered, counted, distinct, kept])
+def test_other_operators_beside_a_memtable(engine, shape, held, tmp_path):
+    check(shape, small("string", held), engine, tmp_path)
 
 
 def test_the_delta_plan_reads_the_memtable_once():
