@@ -124,8 +124,8 @@ def changes[K: Hashable](
     finding: Callable[[Mapping[str, Any]], str | None] | None = None,
 ) -> tuple[list[str], list[str], list[str]]:
     """How the `fresh` ledgers (by area) differ from those stored in `ledgers`:
-    what fails the gate, what only drifted, and of that the agreements gained. `entries` keys a ledger's
-    results, `name` names one in a line, `field` holds its outcome, and
+    what fails the gate, what only drifted, and of that the agreements gained.
+    `entries` keys a ledger's results, `name` names one in a line, `field` holds its outcome, and
     `finding` says why an entry fails whatever it was before. A stored entry
     the fresh ledger lacks is `GONE`: a lost agreement fails."""
     failed, notes, better = [], [], []
