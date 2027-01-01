@@ -91,15 +91,17 @@ A contract's column name is in upper case unless it has `quote: true`. A table w
 
 ### Parameters
 
-The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, `QUOTED_IDENTIFIERS_IGNORE_CASE`, `DEFAULT_NULL_ORDERING` and `TIMESTAMP_TYPE_MAPPING`, and with no collation on the columns. Sverify-dbt can't see your account's parameters. To check them, run `SHOW PARAMETERS` in the session dbt uses. Where one of the project's hooks (`on-run-start`, `on-run-end`, `pre-hook` or `post-hook`) names one of these parameters or `DEFAULT_DDL_COLLATION`, and doesn't just set it to the default, every model is refused. Sverify-dbt reads a hook's text as written, so it misses a parameter that a macro sets.
+The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, `QUOTED_IDENTIFIERS_IGNORE_CASE`, `DEFAULT_NULL_ORDERING`, `TIMESTAMP_TYPE_MAPPING`, `WEEK_START` and `WEEK_OF_YEAR_POLICY`, and with no collation on the columns. Sverify-dbt can't see your account's parameters. To check them, run `SHOW PARAMETERS` in the session dbt uses. Where one of the project's hooks (`on-run-start`, `on-run-end`, `pre-hook` or `post-hook`) names one of these parameters or `DEFAULT_DDL_COLLATION`, and doesn't just set it to the default, every model is refused. Sverify-dbt reads a hook's text as written, so it misses a parameter that a macro sets.
 
 ### What is read
 
-`+`, `-`, `*`, `SUM` of numbers and `TRIM` are read, and `/`, `%`, `AVG`, most window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
+`+`, `-`, `*`, `/`, `SUM` and `AVG` of numbers and `TRIM` are read, and `%`, some window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
 `UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So no test of a model that uses one is proved, with the reason `profile_open`, and `dbt build` runs them all. The models that read it are checked as usual, from its tests. The same goes for `SUBSTR`: the profile leaves open what it gives at positions past 32 bits, and sverify doesn't yet rule that out where the positions are small constants.
 
-A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits.
+No test of a model with a `SUM(…) OVER (…)` is proved either, since sverify doesn't yet rule out that such a sum has too many digits. The reason is `profile_open` too. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
+
+A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits. `/` and `AVG` have 6 more digits after the point than the number divided, so `quantity / 2` needs such a bound too.
 
 A model may stamp its rows with `current_timestamp()`, `getdate()` or `localtimestamp`. The stamp is an output only: a test that compares it isn't checked, and a model that filters on it, casts it or sorts by it is refused. A model that groups its rows takes the stamp in a `SELECT` after the grouping. `current_date` is read as a date. `sysdate()` is refused.
 

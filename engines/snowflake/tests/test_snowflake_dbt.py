@@ -775,6 +775,8 @@ def test_a_condition_the_front_end_refuses_is_not_checked(tmp_path: Path, test: 
     [
         ("alter session set default_null_ordering = 'FIRST'", "DEFAULT_NULL_ORDERING"),
         ("alter session unset TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_TYPE_MAPPING"),
+        ("alter session set week_start = 7", "WEEK_START"),
+        ("alter session set week_start = 0", None),
         ("alter schema s set default_ddl_collation = 'en-ci'", "DEFAULT_DDL_COLLATION"),
         ("alter session set timestamp_type_mapping = 'timestamp_ntz', query_tag = 'dbt'", None),
         ("grant usage on schema s to role r", None),
@@ -805,13 +807,13 @@ def test_a_hook_that_changes_an_assumed_parameter(
 # -- an option Snowflake's profile leaves open ---------------------------------
 
 
-def _open(model: Any) -> None:
+def _open(model: Any, option: str = "case_mapping") -> None:
     """Every test is unproved for the open option, and the report names no error or source
     test that only the portable semantics has."""
     assert model.refused is None
     for t in model.tests:
         assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False), t.why
-        assert "case_mapping" in t.why
+        assert option in t.why
         assert t.counterexample is None and not t.would_hold
     assert model.may_fail == [] and model.needed == []
     assert not model.deterministic
@@ -936,6 +938,98 @@ def test_the_documented_query_prints_yaml_that_is_read(tmp_path: Path) -> None:
 
 
 # -- the clock ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("price", "proved"),
+    [
+        ("amount / 100", [True, True]),
+        ("greatest(amount, 0)", [True, True]),
+        ("amount / nullif(quantity, 0)", [True, False]),
+        # Nothing says that quantity isn't 0, where Snowflake raises.
+        ("amount / quantity", [False, False]),
+    ],
+)
+def test_the_tests_of_a_model_with_a_quotient(
+    tmp_path: Path, price: str, proved: list[bool]
+) -> None:
+    yaml = {**YAML, "status": "text", "quantity": "number(9,0)"}
+    tests = [
+        *KEYS,
+        _test(SRC, "not_null", "amount"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "price"),
+    ]
+    models = [_model("stg_orders", f"select id, {price} as price from RAW.PUBLIC.orders", SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=None).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
+def test_a_model_by_month_keeps_its_key(tmp_path: Path) -> None:
+    """A month's `DATE_TRUNC` groups the rows, so it is a key and not NULL."""
+    sql = (
+        "select date_trunc('month', day) as month, count(*) as n from RAW.PUBLIC.orders"
+        " where day is not null and datediff(day, '2020-01-01'::date, day) >= 0 group by 1"
+    )
+    tests = [_test(STG, "unique", "month"), _test(STG, "not_null", "month")]
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml={"day": "date"}, catalog=None
+    ).values()
+    assert [t.skippable for t in stg.tests] == [True, True]
+
+
+@pytest.mark.parametrize("catalog", [None, {**CATALOG, "PLACED_AT": "TIMESTAMP_NTZ"}])
+@pytest.mark.parametrize("declared", ["timestamp_ntz(6)", "timestamp_ntz"])
+def test_a_day_of_a_timestamp_needs_its_precision_in_the_yaml(
+    tmp_path: Path, declared: str, catalog: dict[str, str] | None
+) -> None:
+    """The catalog lists every precision as TIMESTAMP_NTZ, so the YAML's counts beside it."""
+    sql = "select id, date_trunc('day', placed_at) as day from RAW.PUBLIC.orders"
+    yaml = {**YAML, "status": "text", "placed_at": declared}
+    tests = [*KEYS, _test(STG, "unique", "id")]
+    models = [_model("stg_orders", sql, SRC)]
+    [stg] = _check(tmp_path, models, tests, yaml=yaml, catalog=catalog).values()
+    if declared.endswith("(6)"):
+        assert stg.refused is None and [t.status for t in stg.tests] == ["proved"]
+    else:
+        assert "has nanoseconds" in stg.refused
+
+
+@pytest.mark.parametrize(
+    ("sql", "tests", "proved"),
+    [
+        (
+            "select id, rank() over (partition by status order by amount desc) as r,"
+            " count(*) over (partition by status) as n from RAW.PUBLIC.orders",
+            [("unique", "id"), ("not_null", "r"), ("not_null", "n")],
+            [True, True, True],
+        ),
+        (
+            "select id, status from RAW.PUBLIC.orders"
+            " qualify dense_rank() over (partition by status order by id) = 1",
+            [("unique", "id"), ("not_null", "id"), ("not_null", "status")],
+            [True, True, False],
+        ),
+    ],
+)
+def test_the_tests_of_a_model_with_a_window(
+    tmp_path: Path, sql: str, tests: list[tuple[str, str]], proved: list[bool]
+) -> None:
+    listed = [*KEYS, *(_test(STG, kind, column) for kind, column in tests)]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], listed).values()
+    assert [t.skippable for t in stg.tests] == proved
+
+
+def test_a_model_with_a_sum_over_a_window_is_read_and_proves_nothing(tmp_path: Path) -> None:
+    """The checker doesn't rule out yet that such a sum passes its digits."""
+    sql = (
+        "select id, sum(amount) over (partition by status order by id"
+        " rows between unbounded preceding and current row) as total from RAW.PUBLIC.orders"
+    )
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "id")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    assert stg.tests
+    _open(stg, "overflow")
 
 
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
