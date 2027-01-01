@@ -122,6 +122,26 @@ def test_a_step_over_a_step():
     assert outer.filter(_.k > 0).to_pyarrow()["k"].to_pylist() == [20]
 
 
+#: Ways to read a table of the name that a step's first input gets.
+TAKEN = {
+    "a table": lambda con: con.table("sverify_input"),
+    "a table in another case": lambda con: con.table("SVERIFY_INPUT"),
+    "a step": lambda con: sv.sql("SELECT k FROM s", tables={"s": con.table("sverify_input")}),
+}
+
+
+@pytest.mark.parametrize("backend", ["duckdb", "sqlite"])
+@pytest.mark.parametrize("case", TAKEN)
+def test_a_table_of_the_name_sverify_takes(case, backend):
+    """Read twice, it is a CTE of Ibis's own beside the step's, which SQLite lets read those."""
+    con = connect(backend)
+    con.raw_sql("CREATE TABLE sverify_input (k INTEGER)")
+    con.raw_sql("INSERT INTO sverify_input VALUES (50), (NULL)")
+    some = TAKEN[case](con).filter(_.k > 5)
+    out = sv.sql("SELECT k FROM o", tables={"z": con.table("u"), "o": some.union(some)})
+    assert out.to_pyarrow()["k"].to_pylist() == [50, 50]
+
+
 @sv.transform(ensures=[lambda t: t.k < 5])
 def few(orders):
     return sv.sql(

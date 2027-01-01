@@ -37,6 +37,7 @@ import sys
 from collections.abc import Mapping
 from typing import Any, overload
 
+import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import sqlglot as sg
 
@@ -315,6 +316,9 @@ def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semanti
             rel = sg.select("*").from_(rel)  # noqa: PLW2901
         selects.append(rel)
     taken = {i.name.lower() for e in (out, *selects) for i in e.find_all(sg.exp.Identifier)}
+    # Ibis moves a relation that is read twice into a CTE beside these, out of `selects`. SQLite
+    # lets it read them, so the names of its tables count too.
+    taken |= {t.name.lower() for t in op.find(ops.PhysicalTable)}
     given: dict[str, str] = {}
     for name in names:
         new = fresh("sverify_input", taken)
