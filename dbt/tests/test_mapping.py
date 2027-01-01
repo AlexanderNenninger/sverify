@@ -599,13 +599,15 @@ def test_rewrite_reads_a_column_written_with_its_schema(sql: str, out: str) -> N
         f"with lone as (select 1 as k) select {LONE}.k from lone",
         f"select old.orders.k from {CUR}",
         f"select {LONE}.k from {LONE} as lone",
+        # A field of `w`'s struct column `cur`, as dbt-spark's relations have no database.
+        "select w.cur.orders.k from cur.orders join main.w on true",
     ],
 )
 def test_rewrite_refuses_a_schema_it_would_lose(sql: str) -> None:
     """Both relations are `orders` in the rewritten query, so `old.orders.k = cur.orders.k`
-    compared a column with itself (#7037)."""
+    compared a column with itself (#7036)."""
     with pytest.raises(_Unreadable, match="cannot tell which table"):
-        _rewrite(sql, SCHEMAS, dialect="duckdb")
+        _rewrite(sql, SCHEMAS | {"cur.orders": "orders", "main.w": "w"}, dialect="duckdb")
 
 
 def test_rewrite_refuses_sql_that_does_not_tokenize() -> None:

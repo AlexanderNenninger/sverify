@@ -1,6 +1,6 @@
 """A column written with its schema, `old.orders.k`, is read from that table and no other of its
 name. SQLGlot drops the schema, and read the nearest `orders`, so both sides of
-`old.orders.k = cur.orders.k` in a subquery were one column (#7037)."""
+`old.orders.k = cur.orders.k` in a subquery were one column (#7036)."""
 
 import re
 
@@ -32,6 +32,9 @@ TABLES = {
     "w": pa.table(
         {"z": pa.array([6], I64), "cur": pa.array([{"orders": {"k": 50}}], NESTED)},
     ),
+    "d": pa.table(
+        {"db": pa.array([{"cur": {"orders": {"k": 50}}}], pa.struct([("cur", NESTED)]))},
+    ),
     "address": pa.table({"k": pa.array([7], I64), "address": pa.array([{"k": 8}], FIELD)}),
 }
 SCHEMAS = {n: ibis.Schema.from_pyarrow(t.schema) for n, t in TABLES.items()}
@@ -58,6 +61,9 @@ REFUSED = {
     "a field of an alias": "SELECT cur.orders.k FROM old.orders, u AS cur",
     "a field of an alias inside": "SELECT (SELECT cur.orders.k FROM u AS cur) AS q FROM cur.orders",
     "a field of a column inside": _where("EXISTS (SELECT 1 FROM w WHERE cur.orders.k = 50)"),
+    "a field of another table's column": "SELECT w.cur.orders.k FROM cur.orders, w",
+    "a field of an alias's column": "SELECT x.cur.orders.k FROM cur.orders, w AS x",
+    "a field of a column named like a catalog": "SELECT db.cur.orders.k FROM cur.orders, d",
     # DuckDB reads the table here, and would read `u.orders` without the schema.
     "a column of the table's name inside": _where(
         "EXISTS (SELECT 1 FROM u WHERE cur.orders.k = 1)"

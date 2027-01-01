@@ -23,7 +23,7 @@
     {
       "checked_at": "2027-01-01",
       "method": "probe",
-      "checked_by": "SQL lane, #7037 (duckdb 2.0.1, Python 3.12, macOS arm64)",
+      "checked_by": "SQL lane, #7036 (duckdb 2.0.1, Python 3.12, macOS arm64)",
       "evidence": [
         {
           "sql": "CREATE SCHEMA a; CREATE SCHEMA b; CREATE TABLE a.t AS SELECT 1 AS k; CREATE TABLE b.t AS SELECT 2 AS k; SELECT (SELECT 10 * a.t.k + b.t.k FROM b.t) FROM a.t",
@@ -49,6 +49,6 @@
     }
   ],
   "issues": [
-    7037
+    7036
   ]
 }

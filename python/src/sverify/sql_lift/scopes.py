@@ -79,7 +79,7 @@ def resolve_schema_names(tree: sge.Expr, tables: Collection[int]) -> None:
     names. `tables` has the ids of the nodes that read a table and no CTE.
 
     SQLGlot drops the schema, and read the nearest `t`: in `EXISTS (SELECT 1 FROM old.t WHERE
-    old.t.id = cur.t.id)` both sides were `old.t`'s (#7037). The engines look from the nearest
+    old.t.id = cur.t.id)` both sides were `old.t`'s (#7036). The engines look from the nearest
     SELECT outwards; in each, a table without an alias that has the whole name comes before a
     field of a source, `main` with a struct `t` (duckdb-column-with-its-schema). Where they may
     find anything but one table that SQLGlot finds too, the column is refused."""
@@ -94,8 +94,7 @@ def resolve_schema_names(tree: sge.Expr, tables: Collection[int]) -> None:
         named = [(i, n) for i, near in enumerate(around) for own, n in near if own == name]
         if not named:
             continue  # a struct's field, which the lift reads or refuses
-        alone = len(named) == 1
-        found = [(i, n) for i, n in named if id(n) in tables and _has_path(n, above, loose=alone)]
+        found = [(i, n) for i, n in named if id(n) in tables and _has_path(n, above)]
         if len(found) == 1:
             ((at, _),) = found
             nearer = {own for near in around[:at] for own, _ in near}
@@ -113,16 +112,14 @@ def resolve_schema_names(tree: sge.Expr, tables: Collection[int]) -> None:
         )
 
 
-def _has_path(source: sge.Expr, above: list[str], *, loose: bool) -> bool:
-    """Is `source` a table without an alias, in the schema and the catalog `above`? Its own
-    default where it is written without one; a default that the dialect doesn't have, and with
-    `loose` any default catalog, may be the one meant."""
+def _has_path(source: sge.Expr, above: list[str]) -> bool:
+    """Is `source` a table without an alias, in the schema and the catalog `above`? A part it is
+    written without is the dialect's default. Any other name there may be an alias or a struct
+    column: in `w.cur.orders.k` a column `cur` of `w`, and no catalog."""
     if not isinstance(source, sge.Table) or source.args.get("alias"):
         return False
     catalog, db, _ = full_name(source)
-    if loose and not source.catalog:
-        catalog = ""
-    return all(a == b or not b for a, b in zip(above, (db, catalog), strict=False))
+    return above == [db, catalog][: len(above)]
 
 
 def check_hidden_tables(

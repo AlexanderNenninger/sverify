@@ -1741,7 +1741,7 @@ def _without_schema(
     """The edits that take the schema off each column written as `{{ ref('orders') }}.id`, as the
     rewritten query reads the relation under its table name alone. `_Unreadable` where another
     source in scope has that name, such as the `orders` of a second schema: it would be read
-    instead (#7037)."""
+    instead (#7036)."""
     edits = []
     for c in tree.find_all(sg.exp.Column):
         if not c.db:
@@ -1769,7 +1769,7 @@ def _without_schema(
             isinstance(t, sg.exp.Table)
             and not t.args.get("alias")
             and id(t) not in ctes
-            and all(a == b for a, b in zip(path[::-1], _parts(t, fold)[::-1], strict=False))
+            and _parts(t, fold)[-len(path) :] == path
             for t in named
         ):
             raise _Unreadable(

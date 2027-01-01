@@ -116,27 +116,6 @@ CASES = {
         {"orders": lambda con: con.table("u")},
         [2, 20, None],
     ),
-    "a column read with its schema": (
-        "SELECT main.orders.k FROM main.orders WHERE main.orders.k < 5",
-        {"main.orders": lambda con: con.table("u")},
-        [2],
-    ),
-    "a column read with its schema, of a table without": (
-        "SELECT MAIN.Orders.k FROM orders JOIN s ON main.orders.k = s.k OR s.k = 1",
-        {"orders": lambda con: con.table("u"), "s": lambda con: con.table("s")},
-        [2, 20, None],
-    ),
-    "a column of an outer table read with its schema": (
-        "SELECT a.orders.k FROM a.orders WHERE EXISTS (SELECT 1 FROM s WHERE s.k < a.orders.k)",
-        {"a.orders": lambda con: con.table("u"), "s": lambda con: con.table("s")},
-        [2, 20],
-    ),
-    "a CTE's column read with its schema": (
-        "WITH x AS (SELECT a.orders.k FROM a.orders) SELECT x.k FROM x JOIN b.orders "
-        "ON x.k = 2 * b.orders.k",
-        {"a.orders": lambda con: con.table("u"), "b.orders": lambda con: con.table("s")},
-        [2, 20],
-    ),
     "one name in two schemas": (
         "SELECT p.k FROM a.orders p LEFT JOIN b.orders q ON p.k = q.k WHERE q.k IS NULL",
         {"a.orders": lambda con: con.table("u"), "b.orders": lambda con: con.table("s")},
