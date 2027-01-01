@@ -6,13 +6,13 @@ Lean: `Substrait.Refresh.read_is_head`, in
 [`analysis/Sverify/Analysis/Refresh.lean`](../../analysis/Sverify/Analysis/Refresh.lean).
 Twin for a source that cannot restore: `RefreshSnap.read_is_head`, in
 [`RefreshSnapshot.lean`](../../analysis/Sverify/Analysis/RefreshSnapshot.lean).
-Layer: the refresh protocol of one stored node as a transition system:
-the theorem speaks of `Reachable` states. Axioms: `propext`, `Quot.sound`
+Layer: the refresh protocol of one stored node as a transition system.
+The theorem is about `Reachable` states. Axioms: `propext`, `Quot.sound`
 ([the trusted base](../trusted-base.md)).
 
 ## What it says
 
-A write in flight remembers how long the sink's log was when it read the
+A write in flight stores how long the sink's log was when it read the
 node's record. While the log still has that length, nothing was committed
 since, so the write sees the log it read. If the write is a change, the
 newest commit of the log is the node's, it is the sink's record, and the

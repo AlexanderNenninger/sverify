@@ -52,6 +52,7 @@ POSTCONDITION = {
     "nullable": ("x",),
     "_open_measure": "m",
     "detail": "d",
+    "hash_of": ("x",),
     "_profile_open": ("o",),
     "_profile_why": "w",
     "_raises": ("overflow",),

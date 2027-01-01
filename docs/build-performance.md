@@ -9,9 +9,9 @@ its body.
 
 Lake runs `lean` from the sysroot it finds through `LEAN_SYSROOT` (with
 `LAKE_OVERRIDE_LEAN=true`). [`python/scripts/lean/lean_timings.py`](../python/scripts/lean/lean_timings.py)
-`sysroot` makes a copy of the toolchain's sysroot, symbolic links, whose
-`bin/lean` runs the real `lean` under `os.wait4`: each module's CPU time
-(user and system), wall time and peak RSS, exact, one JSON line each in
+`sysroot` makes a copy of the toolchain's sysroot from symbolic links, whose
+`bin/lean` runs the real `lean` under `os.wait4`. It writes each module's exact
+CPU time (user and system), wall time and peak RSS as one JSON line to
 `$LEAN_TIMINGS`. The build is the same build, with the same arguments and
 outputs.
 
@@ -25,7 +25,7 @@ python3 python/scripts/lean/lean_timings.py replay t.jsonl --out isolated.jsonl
 ```
 
 - Cold: a build from an empty `.lake`, Lake's parallelism on. Its numbers
-  carry the other modules' contention.
+  include the other modules' contention.
 - Isolated (warm): `replay` compiles each recorded module again, alone, its
   imports built and its outputs thrown away.
 - The critical path is the longest import chain by time. No parallel build
@@ -95,9 +95,9 @@ from 2026-11-09 to 2026-11-19, with the modules unchanged since 2026-11-11:
 
 The spread has no trend over those ten days: the highest values come on
 2026-11-11 as on 2026-11-19. A warning on one of these modules, with the
-module and its imports unchanged, is the runner; the ceilings came from the
-faster runners. Comparing a module's CPU time with another module's on the
-same run would take the runner out
+module and its imports unchanged, comes from the runner; the ceilings came from
+the faster runners. Comparing a module's CPU time with another module's on the
+same run would remove the runner's effect
 ([#1865](https://github.com/AlexanderNenninger/sverify/issues/1865)).
 
 ## The checker's speed
@@ -110,15 +110,15 @@ request (its flags) among those that take at least 5 ms: 118 of the
 catalogue's 1600 requests, from 91 queries, 91 of them `--contract`. They
 were recorded on 2026-12-12 with the fields `verify` sends today. One request
 per query and kind keeps the replay short: the 442 requests over 5 ms took
-four times as long to replay and repeat the same code paths. Two requests
-with deep plans stand beside them, since the catalogue's plans are shallow: a
+four times as long to replay and repeat the same code paths. The file also has
+two requests with deep plans, since the catalogue's plans are shallow: a
 maintained covariance of doubles, and 40 steps that each read a column of
 `NULL`s. [#5903](https://github.com/AlexanderNenninger/sverify/pull/5903)
 made them 4.1 and 10.8 times as slow, and the other 118 together 1.02 times
 ([#6237](https://github.com/AlexanderNenninger/sverify/issues/6237)). On a pull request that changes a Lean input, CI's `checker`
-job replays them against main's `substrait-check` and the one it just built,
-through `--serve`, interleaved request by request, five rounds, each request
-at its fastest round
+job replays them through `--serve` against main's `substrait-check` and the one
+it just built. It interleaves them request by request over five rounds and takes
+each request's fastest round
 ([`python/scripts/lean/checker_speed.py`](../python/scripts/lean/checker_speed.py)). A request that
 takes 1.3 times as long, or the whole set 1.1 times, is a warning on the job
 with its ratio, and the job's summary has the table of the slowest ratios.
@@ -200,9 +200,9 @@ shard also runs the golden-file replays), and the DuckDB replay two ways (`--sha
 and [`duckdb_replay_shards.json`](../python/tools/sverify_dev/duckdb_replay_shards.json)
 assign each test of at least 0.2 s, and each replayed file, to a shard,
 longest first to the least loaded, from durations a CI run recorded
-(`SVERIFY_TEST_TIMINGS`, `SVERIFY_SLT_TIMINGS`); anything they don't list
+(`SVERIFY_TEST_TIMINGS`, `SVERIFY_SLT_TIMINGS`). Anything they don't list
 keeps the old rule, a hash of the node id or every `n`th file. When the
-shards drift apart, record a run with those variables set and run
+shards' times become uneven, record a run with those variables set and run
 `python -m sverify_dev.shard_durations --tests … --spark … --slt …`.
 Every `test` job writes its timings to the `coverage-N` artifact of a merge
 batch and of a run outside pull requests; a run on main adds the coverage data.
@@ -344,9 +344,9 @@ CPU time on the three runners, the fastest wall time, and the highest peak RSS.
 | `Sverify.DuckDB.LoweringLemmas` | 54 | 85 | 26 | 998 |
 
 CPU time above wall time is `lean` elaborating a module's theorems in
-parallel. Peak RSS falls into two tiers. A module whose imports stop short
-of `import Lean` takes at most 1.5 GB. The generated modules, and everything
-that imports them, load Lean's elaborator through `LoweringSearch` and
+parallel. Peak RSS falls into two tiers. A module that doesn't import
+`Lean`, directly or through another module, takes at most 1.5 GB. The generated
+modules, and everything that imports them, load Lean's elaborator through `LoweringSearch` and
 `LiftSearch` and take 1.6 to 2.9 GB
 ([#1292](https://github.com/AlexanderNenninger/sverify/issues/1292)); 90
 modules are over 1.5 GB. Three generated modules take more:

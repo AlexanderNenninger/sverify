@@ -192,9 +192,9 @@ from sverify.engine import (
     Connection,
     Engine,
     NotIncrementalError,
-    _check_calendar,
     _run_plan,
     arrow_rows,
+    check_values,
     connect,
     connection_of,
     delta_plans,
@@ -1694,6 +1694,9 @@ class Stored:
     _commit_id: str | None = field(default=None, repr=False, compare=False)
     """The id of the commit that wrote the rows (`Sink._drawn`), or None where
     it has none."""
+    _fields: dict[str, dict[str, list[int]]] = field(default_factory=dict, repr=False)
+    """By source, the field ids its column names stood for, where the table may forget
+    them (`_TableSink._beside`)."""
 
     @property
     def retention(self) -> dict[str, Any] | None:
@@ -7032,9 +7035,9 @@ class Pipeline:
                 raise ValueError(f"changes delete rows that are not in the inputs of {v.name}")
             if updated:
                 # The view's rows were published before the update, so the
-                # rows it inserts get the read's calendar check here (D32,
+                # rows it inserts get the read's check of values here (D32,
                 # #4131), before anything is applied.
-                _check_calendar(rows_of(positive(delta)))
+                check_values(rows_of(positive(delta)))
                 checked += v._check_change(delta, None)
                 in_place[v.name] = arrow_of(merged)
                 continue

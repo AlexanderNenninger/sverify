@@ -1,6 +1,6 @@
 # Reproducible sinks, engine settings, sharding and pytest
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
 import ibis
@@ -134,7 +134,7 @@ reads the settings the plan runs under and compares them:
   `warnings.simplefilter("error", sverify.errors.EngineVersionWarning)`.
 
   An engine that is a service may state a wider range in its profile
-  (`version_range`), because you don't choose the version it runs: there an
+  (`version_range`), because you don't choose the version it runs. There, an
   unprobed release warns too. A published package
   can't know what a later release of the service changed. If one changes a value
   that sverify relies on, the next release of the package lowers the range and
@@ -203,7 +203,7 @@ transforms without a conftest. Your tests can use these:
   checks the preconditions and postconditions on them, and diffs the output
   against the expected rows.
 - `assert_engines_agree(node, data)` runs the node on every installed
-  engine that runs in your process (DuckDB and Polars, not Spark) and
+  engine that runs in your process (DuckDB and Polars; Spark doesn't) and
   diffs their results.
 - `cases(node)` is a Hypothesis strategy of inputs that meet the
   preconditions. It checks them on an engine, so it needs

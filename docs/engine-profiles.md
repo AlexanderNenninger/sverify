@@ -885,11 +885,12 @@ Toy SQL, the engine of [Build an engine plugin](build-an-engine-plugin.md), show
 section
 variable [Boxes.Ambient]
 
-/-- toysql: DuckDB's engine under its own name and version. -/
+/-- toysql: DuckDB's engine under its own name. Its versions are DuckDB's, which its facts were
+probed at. -/
 def Engine.toy : Engine :=
   { Engine.duckdb {} rfl with
     name := "toysql",
-    table := { Profile.duckdb.table {} with name := "toysql", version := "0.1.0" },
+    table := { Profile.duckdb.table {} with name := "toysql" },
     within := (Engine.duckdb {} rfl).within }
 
 /-- Its run is DuckDB's, sound where the lowered plan does not raise. -/
@@ -898,12 +899,11 @@ theorem Engine.toy_sound : Engine.toy.Sound Engine.toy.NoRaiseSide :=
 
 end
 
-/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. DuckDB's
-later versions are not Toy SQL's, and no run of Toy SQL's own SQL was compared with DuckDB's
-profile, so its own verdict stands for none. -/
+/-- toysql's registry entry, with DuckDB's rows (`duckdbRows`), and lowered as DuckDB is. No run
+of Toy SQL's own SQL was compared with DuckDB's profile, so its own verdict stands for none. -/
 def toysql : EngineEntry :=
   EngineEntry.runsOn { (engine_entry% Engine.toy_sound).withRows duckdbRows with
-    alsoProbed := [], ownVerdict := false } duckdbEntry fun _ => rfl
+    ownVerdict := false } duckdbEntry fun _ => rfl
 
 #check_engine_profiles [toysql]
 ```
@@ -912,7 +912,7 @@ It has three layers:
 
 - `Engine.toy` is an `Engine`: the engine's name, its profile and table of options, its lowering `lower` from a plan to the plan it runs, and its functions `impl`, with the proof `within` that those functions stay within the table. Toy SQL's takes all of them from DuckDB's.
 - `Engine.toy_sound` states `Engine.Sound`: wherever the engine lowers a plan `r` to `r'` and the side condition holds of `r`, the rows `r'` computes with the engine's functions (`impl`) are a result the reference allows for `r`. The model evaluates `r'` with `impl`, built from the engine's facts, and does not run the engine. The side condition is part of the claim; Toy SQL's is `Engine.NoRaiseSide`, that the lowered plan does not raise.
-- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows, but for the versions DuckDB was also probed at and the claim that a verdict under its own semantics stands for its own run. `runsOn` takes over DuckDB's lowering, since Toy SQL's `lower` is DuckDB's. `#check_engine_profiles` checks the entry's rows.
+- `engine_entry% Engine.toy_sound` writes the checker's entry from that theorem, as above, with DuckDB's rows, but for the claim that a verdict under its own semantics stands for its own run. `runsOn` takes over DuckDB's lowering, since Toy SQL's `lower` is DuckDB's. `#check_engine_profiles` checks the entry's rows.
 
 The package's Lean side requires this repository and proves its engine
 sound. It writes its entry with `engine_entry%` from that theorem and checks
@@ -971,7 +971,9 @@ engine runs plans on DuckDB.
 The Lean part is
 [`ToyEngine.lean`](templates/engine/SubstraitCheckExamples/ToyEngine.lean).
 `Engine.toy` reuses DuckDB's table, lowering and functions under the name
-`toysql`. Its run is sound by `Engine.duckdb_sound`
+`toysql`, and DuckDB's versions: an engine that runs on another states and reports
+that engine's versions, and one with versions of its own probes its facts at them.
+Its run is sound by `Engine.duckdb_sound`
 ([What is proved for DuckDB](#what-is-proved-for-duckdb)). Its table keeps
 every option DuckDB's keeps open, since no fact pins a narrower choice.
 

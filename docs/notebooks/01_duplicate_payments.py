@@ -63,7 +63,7 @@ def _(mo):
     5. keep the result up to date from the change feed as new transactions
        arrive and old ones are reversed, and compare it with the usual
        "process the new rows" job;
-    6. write the result to a Delta table that carries the contract, so the
+    6. write the result to a Delta table that stores the contract, so the
        next job can build on it.
     """)
     return
@@ -169,7 +169,7 @@ def _(mo):
     Of two charges with the same timestamp, the smaller id comes first, so
     each pair appears once.
     The checker proves the contract before any data runs. The contract
-    writes down what everyone involved counts on:
+    states what everyone involved relies on:
 
     * `requires` is what the job assumes about its input. Transaction ids
       are unique and amounts are not negative.
@@ -370,7 +370,7 @@ def _(ENSURES, REQUIRES, ibis, mo, order, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Without them, every transaction is its own duplicate, and
+    Without the two conditions, every transaction is its own duplicate, and
     `first_txn != duplicate_txn` is refused because it is false. The checker
     catches this without running anything and without test data that
     contains the bad case.
@@ -549,8 +549,8 @@ def _(DeltaSource, lake):
 def _(mo):
     mo.md(r"""
     The refund queue's own job reads that table. The table's schema and
-    constraints discharge the job's preconditions, and the contract put
-    them there. Whoever maintains the job needn't re-check the data:
+    constraints come from the contract, and they discharge the job's
+    preconditions. Whoever maintains the job needn't re-check the data:
     """)
     return
 

@@ -20,6 +20,7 @@ import json
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -244,7 +245,7 @@ class Connection:
             tables = optional(lambda store: store.ibis(), _shared(self.engine))
             if tables is not None:
                 for name, table in self._tables.items():
-                    tables.put(name, table, _calendar_columns(name, table, rows_checked=True))
+                    tables.put(name, table, _ranged_columns(name, table, rows_checked=True))
             self._ibis_tables = tables
         return self._ibis_tables
 
@@ -323,13 +324,13 @@ class Connection:
                 table = replace(table, schema=plain_schema(table.schema))
         else:
             _check_times(table.schema)
-            _check_calendar(table)
+            check_values(table)
             table = _widen_timestamps(table)
         tables = self._in_ibis()
-        calendar = _calendar_columns(name, table, rows_checked=tables is not None)
+        ranged = _ranged_columns(name, table, rows_checked=tables is not None)
         old = self._tables.get(name)
         try:
-            self._replace(name, table, tables, calendar)
+            self._replace(name, table, tables, ranged)
         except BaseException:
             if old is None:
                 self.drop(name)
@@ -339,16 +340,16 @@ class Connection:
             raise
 
     def _replace(
-        self, name: str, table: pa.Table | Native, tables: Any, calendar: Sequence[tuple[str, str]]
+        self, name: str, table: pa.Table | Native, tables: Any, ranged: Sequence[tuple[str, str]]
     ) -> None:
         """Hold `table` as `name`, here and in Ibis's `tables`, where the
-        engine checks the rows of its `calendar` columns."""
+        engine checks the rows of its `ranged` columns."""
         self._facts.pop(name, None)
         if tables is not None and name in self._tables:
             tables.drop(name)
         self._tables[name] = table
         if tables is not None:
-            tables.put(name, table, calendar)
+            tables.put(name, table, ranged)
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
@@ -1219,6 +1220,8 @@ def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
 
 _DAY_MIN, _DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
 _TS_MIN, _TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
+_MOST = 10**38 - 1
+_WHOLE = pa.decimal128(38, 0)
 _PER_UNIT = {"s": 1_000_000, "ms": 1000, "us": 1}
 
 
@@ -1277,6 +1280,14 @@ def _widen_timestamps(table: pa.Table) -> pa.Table:
     return table.cast(pa.schema(fields)) if fields != list(table.schema) else table
 
 
+def check_values(table: pa.Table) -> None:
+    """Refuse a value outside the range that the checker takes a column read to have by its
+    type (`ContractCheck.typeEnv`), where an Arrow type holds more: a date or timestamp
+    outside the calendar, a whole number of more than 38 digits."""
+    _check_calendar(table)
+    _check_digits(table)
+
+
 def _check_calendar(table: pa.Table) -> None:
     """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
@@ -1298,6 +1309,32 @@ def _check_calendar(table: pa.Table) -> None:
         count = pc.call_function("sum", [bad]).as_py()
         example = column.filter(bad).cast(pa.string())[0].as_py()
         raise _calendar_error(name, what, count, example)
+
+
+def _check_digits(table: pa.Table) -> None:
+    """Refuse a `DECIMAL(38, 0)` column with a value of more than 38 digits, as
+    `_check_calendar` does a date: the checker takes a column read to have its type's
+    digits. DuckDB's `HUGEINT` comes as this Arrow type and holds more (#6872); nothing in
+    the Arrow schema tells the two apart, so a real decimal is looked at too."""
+    from sverify.plan_json import Unsupported
+
+    for name, column in _leaves(table):
+        if column.type != _WHOLE:
+            continue
+        mm = pc.call_function("min_max", [column]).as_py()
+        if mm["min"] is None or (mm["min"] >= -_MOST and mm["max"] <= _MOST):
+            continue
+        lo, hi = (pa.scalar(Decimal(x), column.type) for x in (-_MOST, _MOST))
+        bad = pc.call_function(
+            "or",
+            [pc.call_function("less", [column, lo]), pc.call_function("greater", [column, hi])],
+        )
+        count = pc.call_function("sum", [bad]).as_py()
+        raise Unsupported(
+            f"{name} holds integers of more than 38 digits ({count}, e.g. "
+            f"{column.filter(bad)[0].as_py()}); sverify reads a HUGEINT as DECIMAL(38, 0). "
+            "Filter them, or read the column as text or DOUBLE."
+        )
 
 
 def _field(i: int) -> Any:
@@ -1327,18 +1364,27 @@ def _leaves(table: pa.Table) -> Iterator[tuple[str, pa.ChunkedArray]]:
             yield name, x
 
 
-def _parquet_in_calendar(
+def _parquet_in_range(
     files: tuple[str, ...], columns: list[str], nested: list[str] | None = None
 ) -> bool:
     """Whether the Parquet files' min/max statistics put every value of
-    `columns`, and of the date and timestamp leaves inside each of the
-    `nested` columns, in the portable profile's calendar. Python's dates and
+    `columns`, and of the leaves of `_ranged`'s types inside each of the
+    `nested` columns, in its range (`check_values`). Python's dates and
     datetimes span exactly 0001 to 9999, so a statistic that reads as one is
     in range; one that is missing, or does not read as one, sends the read to
     the rows."""
     import datetime as dt
 
     import pyarrow.parquet as pq
+
+    def ranged(c: Any) -> bool:
+        kind = c.logical_type.type
+        return kind in ("DATE", "TIMESTAMP") or (
+            kind == "DECIMAL" and (c.precision, c.scale) == (_WHOLE.precision, _WHOLE.scale)
+        )
+
+    def inside(v: object) -> bool:
+        return -_MOST <= v <= _MOST if isinstance(v, Decimal) else isinstance(v, dt.date)
 
     try:
         for path in files:
@@ -1349,8 +1395,7 @@ def _parquet_in_calendar(
                 [
                     i
                     for i, p in enumerate(paths)
-                    if p.startswith(f"{c}.")
-                    and schema.column(i).logical_type.type in ("DATE", "TIMESTAMP")
+                    if p.startswith(f"{c}.") and ranged(schema.column(i))
                 ]
                 for c in nested or ()
             ]
@@ -1362,59 +1407,75 @@ def _parquet_in_calendar(
                     stats = group.column(i).statistics
                     if stats is None or not stats.has_min_max:
                         return False
-                    if not all(isinstance(v, dt.date) for v in (stats.min, stats.max)):
+                    if not (inside(stats.min) and inside(stats.max)):
                         return False
     except Exception:  # noqa: BLE001 - statistics that do not read: check the rows
         return False
     return True
 
 
-def _holds_calendar(t: pa.DataType) -> bool:
-    """Whether a list's elements or a struct's fields in `t` are dates or
-    timestamps without a time zone, at any depth: the values `typeEnv` takes
-    to lie in the calendar (a map is a leaf, a time-zoned timestamp gets no
-    range)."""
+def _ranged(t: pa.DataType) -> str | None:
+    """What the values of a column of type `t` are called, where `check_values` holds them to a
+    range (`"dates"`, `"timestamps"`, `"integers"`); None for another type."""
+    if t == _WHOLE:
+        return "integers"
+    r = _calendar_range(t)
+    return r and r[3]
 
-    def calendar(x: pa.DataType) -> bool:
+
+def _holds_ranged(t: pa.DataType) -> bool:
+    """Whether a list's elements or a struct's fields in `t` are of a type of
+    `_ranged`, at any depth: the values `typeEnv` takes to lie in its range (a
+    map is a leaf, a time-zoned timestamp gets no range)."""
+
+    def ranged(x: pa.DataType) -> bool:
         tz = pa.types.is_timestamp(x) and x.tz is not None  # type: ignore[attr-defined]
-        return (_calendar_range(x) is not None and not tz) or _holds_calendar(x)
+        return (_ranged(x) is not None and not tz) or _holds_ranged(x)
 
     if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
-        return calendar(t.value_type)  # type: ignore[attr-defined]
+        return ranged(t.value_type)  # type: ignore[attr-defined]
     if pa.types.is_struct(t):
-        return any(calendar(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
+        return any(ranged(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
     return False
 
 
-def _calendar_columns(
+def _ranged_columns(
     name: str, table: pa.Table | Native, *, rows_checked: bool
 ) -> list[tuple[str, str]]:
-    """`_check_calendar` for a table an engine reads where it is: its date and
-    timestamp columns, with what their values are called (`"dates"`,
-    `"timestamps"`), that the files' Parquet statistics do not show to lie in
-    the portable profile's calendar (Delta and Iceberg write them). The engine that
-    holds the table checks those columns' rows (`Store.ibis`); where none
-    does (`rows_checked` false), such a column refuses the table. An Arrow
-    table has none: `_check_calendar` read its rows."""
+    """`check_values` for a table an engine reads where it is: its columns of
+    `_ranged`'s types, with what their values are called, that the engine which
+    holds the table is to check (`Store.ibis`). An Arrow table has none:
+    `check_values` read its rows.
+
+    Of a scan, the files' Parquet statistics decide first (Delta and Iceberg
+    write them). Where they don't, a column inside a list or struct, or any
+    column where no engine checks rows (`rows_checked` false), refuses the
+    table. A table with no files of the user's, a view's state, is read to Arrow
+    and checked here in those two cases (#6891)."""
     if not isinstance(table, Native):
         return []
-    nested = [f.name for f in table.schema if _holds_calendar(f.type)]
-    if nested and not (isinstance(table, Scan) and _parquet_in_calendar(table.files, [], nested)):
+    nested = [f.name for f in table.schema if _holds_ranged(f.type)]
+    columns = [(f.name, what) for f in table.schema if (what := _ranged(f.type)) is not None]
+    if not isinstance(table, Scan):
+        here = nested + ([] if rows_checked else [c for c, _ in columns])
+        if here:
+            check_values(table._values(here))
+        return columns if rows_checked else []
+    if nested and not _parquet_in_range(table.files, [], nested):
         raise UnsupportedError(
-            f"table {name!r} has dates or timestamps inside {', '.join(nested)} that the files' "
-            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32), and no "
+            f"table {name!r} has dates, timestamps or DECIMAL(38, 0) values inside "
+            f"{', '.join(nested)} that the files' statistics do not show to lie within "
+            "0001-01-01 to 9999-12-31 (D32) or 38 digits (D46), and no "
             "engine checks nested values where it reads them: put the table as an Arrow "
             "table, whose rows sverify checks, or rewrite the files with Parquet statistics"
         )
-    columns = [(f.name, r[3]) for f in table.schema if (r := _calendar_range(f.type)) is not None]
-    if not columns:
-        return []
-    if isinstance(table, Scan) and _parquet_in_calendar(table.files, [c for c, _ in columns]):
+    if not columns or _parquet_in_range(table.files, [c for c, _ in columns]):
         return []
     if not rows_checked:
         raise UnsupportedError(
-            f"table {name!r} has date or timestamp columns that the files' statistics do not "
-            "show to lie within 0001-01-01 to 9999-12-31 (D32), and this connection's engine "
+            f"table {name!r} has date, timestamp or DECIMAL(38, 0) columns that the files' "
+            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32) or 38 digits "
+            "(D46), and this connection's engine "
             "does not check the rows: put it on a connection whose engine checks them, or "
             "rewrite the files with Parquet statistics"
         )

@@ -150,7 +150,7 @@ def _restore(setting: Setting) -> str:
 ASSUMES = (
     f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
     "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
-    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, WEEK_START=0, WEEK_OF_YEAR_POLICY=0, "
     "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
 )
 
@@ -179,6 +179,11 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_SMALLINT = classmethod(_whole)
     _from_sqlglot_INT = classmethod(_whole)
     _from_sqlglot_BIGINT = classmethod(_whole)
+
+    @classmethod
+    def _from_sqlglot_DATETIME(cls, scale: Any = None, nullable: Any = None) -> dt.Timestamp:
+        """`DATETIME` is another name of `TIMESTAMP_NTZ`, with its default precision."""
+        return cls._from_sqlglot_TIMESTAMPNTZ(scale, nullable=nullable)
 
     @classmethod
     def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
@@ -273,6 +278,9 @@ class SnowflakeColumn(SnowflakeType):
     #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
     #: kind of each type only, and Snowflake converts the values to the declared types.
     _casts_contract = True
+    #: A catalog lists a timestamp without its precision, for sverify-dbt: `TIMESTAMP_NTZ` is
+    #: read at nine digits, the default, though the column may have fewer (F577, C4).
+    _omits_precision = True
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:

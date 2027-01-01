@@ -621,8 +621,11 @@ def profiles() -> dict[str, EngineProfile]:
     # `_checker._options` refused an engine profile without versions (#4993).
     for name, p in (_options_json().get("profiles") or {}).items():
         if p.get("engine"):
-            # A package's own checker lists its profile too; the range is the record's.
-            stated = out[name].version_range if name in out else None
+            # A package's own checker lists its profile too, and there the record states the
+            # range; a manifest states its own (#6842).
+            stated = tuple(p["version_range"]) if p.get("version_range") else None
+            if stated is None and name in out:
+                stated = out[name].version_range
             out[name] = EngineProfile(p["engine"], tuple(p["versions"]), stated)
     return out
 
@@ -1297,6 +1300,16 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
+def _exact_runs(engine: str) -> tuple[str, str | None] | None:
+    """The theorems that cover `engine`'s run on its exact route end to end, as its entry
+    in the checker in use names them, a loaded manifest's included (#6849): the
+    postconditions' and the reported keys', which may be missing (`EngineProfile.exactRuns`
+    and `exactKeys`; ruling 478 amendment H, R2). None where no theorem covers it, or where
+    a manifest's proofs count as tests."""
+    got = (_options_json()["profiles"].get(engine) or {}).get("exact_runs")
+    return (got["posts"], got["keys"]) if got else None
+
+
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1356,11 +1369,10 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     plan as written. Nothing else about the route changes: its kind, the plan
     it runs, its class and its evidence word."""
     from sverify import _engine_settings
-    from sverify._lean_tables import exact_runs
     from sverify.engine import written_plan
 
     e = route.engine
-    theorems = exact_runs(e)
+    theorems = _exact_runs(e)
     if route.taken != "translated" or theorems is None:
         return route
     if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):

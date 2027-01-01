@@ -15,7 +15,7 @@ DuckDB is the engine Sverify runs by default. This theorem says that for a
 proved plan, DuckDB's functions as the SQL printer writes them (`MIN % -1`,
 `<<` and a double cast to an integer through their entries in DuckDB's
 lowering, decimals as the profile states them) give the
-portable profile's rows, under DuckDB's IEEE operations. It carries a size
+portable profile's rows, under DuckDB's IEEE operations. It has a size
 hypothesis, and it trusts that DuckDB's aggregates are the Lean model's: a
 double `SUM` or `AVG` is within the portable profile's error bound of the model, and
 the bound is [proved in the float error bounds](../float-bounds.md).

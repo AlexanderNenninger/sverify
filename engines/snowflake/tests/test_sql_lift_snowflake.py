@@ -27,8 +27,9 @@ from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
 from sverify.plan_json import Unsupported
+from sverify.sql_lift import RULES as SHARED
 from sverify_snowflake import ASSUMES, CARRIED, FRONT_END, PROFILE, SnowflakeType
-from sverify_snowflake.sql import RULES, SYNTAX, lift_snowflake
+from sverify_snowflake.sql import RULES, SYNTAX, TRANSLATIONS, lift_snowflake
 
 SCHEMAS = {
     "orders": ibis.schema(
@@ -193,6 +194,138 @@ READ: dict[str, tuple[str, list[tuple]]] = {
             (3, 2024, 202401, 1),
             (4, 2024, 202401, 1),
         ],
+    ),
+    "a quotient has 6 more places": (
+        "SELECT id, amount / 7 AS a, id / 7 AS b, amount / 0.35 AS c, amount / amount AS e"
+        " FROM orders WHERE id < 4",
+        [
+            (1, Decimal("0.21428571"), Decimal("0.142857"), Decimal("4.28571429"), Decimal(1)),
+            (2, Decimal("-0.35714286"), Decimal("0.285714"), Decimal("-7.14285714"), Decimal(1)),
+            (3, None, Decimal("0.428571"), None, None),
+        ],
+    ),
+    "a quotient is rounded half away from zero": (
+        "SELECT 3 / 2000000 * 1000000 AS a, -3 / 2000000 * 1000000 AS b, ROUND(7 / 8, 2) AS c",
+        [(Decimal(2), Decimal(-2), Decimal("0.88"))],
+    ),
+    "a divisor that isn't zero": (
+        "SELECT id, amount / NULLIF(id - 1, 0) AS a, DIV0(amount, id - 1) AS b,"
+        " CASE WHEN id = 1 OR id - 1 = 0 THEN 9 ELSE amount / (id - 1) END AS c"
+        " FROM orders WHERE id <> 3",
+        [
+            (1, None, Decimal(0), Decimal(9)),
+            (2, Decimal("-2.5"), Decimal("-2.5"), Decimal("-2.5")),
+            (4, Decimal("0.01666667"), Decimal("0.01666667"), Decimal("0.01666667")),
+        ],
+    ),
+    "avg": (
+        "SELECT cust, AVG(amount) AS a, AVG(id) AS b,"
+        " AVG(DISTINCT CASE WHEN flag THEN 4 ELSE 5 END) AS c"
+        " FROM orders WHERE id < 4 GROUP BY cust",
+        [(D(10), D("-0.5"), D("1.5"), D("4.5")), (D(20), None, D(3), D(5))],
+    ),
+    "avg of nothing": ("SELECT AVG(amount) AS a FROM orders WHERE id > 9", [(None,)]),
+    "greatest and least are NULL with a NULL": (
+        "SELECT id, GREATEST(id, 2) AS a, LEAST(amount, id, 1) AS b,"
+        " GREATEST(d, DATE '2024-02-01') = d AS c FROM orders",
+        [
+            (1, 2, D(1), False),
+            (2, 2, D("-2.5"), None),
+            (3, 3, None, True),
+            (4, 4, D("0.05"), False),
+        ],
+    ),
+    "greatest and least of whole numbers": (
+        "SELECT id, GREATEST(MONTH(d), DAY(d)) AS a, LEAST(MONTH(d), 7) AS b, LEAST(3, 2) AS c,"
+        " GREATEST(ROW_NUMBER() OVER (ORDER BY id), 3) AS e, LEAST(YEAR(d), NULL) AS f"
+        " FROM orders WHERE id < 4",
+        [(1, 1, 1, 2, 3, None), (2, None, None, 2, 3, None), (3, 29, 2, 2, 3, None)],
+    ),
+    "date_trunc of a date is a date": (
+        "SELECT id, DATE_TRUNC('MONTH', d) AS a, DATE_TRUNC(month, d::DATE) = d AS b FROM orders",
+        [(1, 19723, True), (2, None, None), (3, 19754, False), (4, 19723, True)],
+    ),
+    "date_trunc of a timestamp": (
+        "SELECT DATE_TRUNC('YEAR', t)::DATE AS a, DATE_TRUNC('QUARTER', t)::DATE AS b,"
+        " DATE_TRUNC('day', t) = t AS c, MINUTE(t) + SECOND(t) AS e"
+        " FROM (SELECT d::TIMESTAMP_NTZ(6) AS t FROM orders WHERE id = 3)",
+        [(19723, 19723, True, 0)],
+    ),
+    "date parts": (
+        "SELECT id, MONTH(d) AS a, DAY(d) AS b, DAYOFYEAR(d) AS c, DAYOFWEEKISO(d) AS e,"
+        " QUARTER(d::TIMESTAMP_NTZ(6)) AS f, HOUR(d::TIMESTAMP_NTZ(6)) AS g FROM orders",
+        [
+            (1, 1, 1, 1, 1, 1, 0),
+            (2, None, None, None, None, None, None),
+            (3, 2, 29, 60, 4, 1, 0),
+            (4, 1, 1, 1, 1, 1, 0),
+        ],
+    ),
+    # Under WEEK_START = 0: Sunday is day 0, a week starts on Monday, and WEEK is the ISO week.
+    "parts of a week": (
+        "SELECT id, DAYOFWEEK(d) AS a, WEEK(d) AS b, WEEKISO(d) AS c,"
+        " DATEDIFF(DAY, DATE_TRUNC('WEEK', d), d) AS e FROM orders",
+        [(1, 1, 1, 1, 0), (2, None, None, None, None), (3, 4, 9, 9, 3), (4, 1, 1, 1, 0)],
+    ),
+    "a Sunday at the turn of a year": (
+        "SELECT DAYOFWEEK(DATE '2023-01-01') AS a, WEEK(DATE '2023-01-01') AS b,"
+        " DATE_TRUNC('WEEK', DATE '2023-01-01') = DATE '2022-12-26' AS c",
+        [(0, 52, True)],
+    ),
+    "datediff in days": (
+        "SELECT id, DATEDIFF(DAY, d, DATE '2024-03-05') AS a, DATEDIFF('day', DATE '2024-03-05', d)"
+        " AS b FROM orders WHERE id > 1",
+        [(2, None, None), (3, 5, -5), (4, 64, -64)],
+    ),
+    "rank and dense_rank": (
+        "SELECT id, RANK() OVER (ORDER BY cust) AS a, DENSE_RANK() OVER (ORDER BY cust) AS b,"
+        " RANK() OVER (PARTITION BY cust ORDER BY id DESC) AS c FROM orders",
+        [(1, 1, 1, 2), (2, 1, 1, 1), (3, 3, 2, 1), (4, 4, 3, 1)],
+    ),
+    "an aggregate over a partition": (
+        "SELECT id, COUNT(*) OVER () AS a, COUNT(amount) OVER (PARTITION BY cust) AS b,"
+        " SUM(amount) OVER (PARTITION BY cust) AS c, MAX(amount) OVER (PARTITION BY cust) AS d"
+        " FROM orders",
+        [
+            (1, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (2, 4, 2, Decimal("-1.00"), Decimal("1.50")),
+            (3, 4, 0, None, None),
+            (4, 4, 1, Decimal("0.05"), Decimal("0.05")),
+        ],
+    ),
+    "a running aggregate counts the peers": (
+        "SELECT id, SUM(amount) OVER (ORDER BY cust) AS a, COUNT(*) OVER (ORDER BY cust) AS b"
+        " FROM orders",
+        [
+            (1, Decimal("-1.00"), 2),
+            (2, Decimal("-1.00"), 2),
+            (3, Decimal("-1.00"), 3),
+            (4, Decimal("-0.95"), 4),
+        ],
+    ),
+    "a ROWS frame": (
+        "SELECT id, SUM(amount) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS a,"
+        " MIN(amount) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) AS b FROM orders",
+        [
+            (1, Decimal("-1.00"), Decimal("1.50")),
+            (2, Decimal("-1.00"), Decimal("-2.50")),
+            (3, Decimal("-2.45"), Decimal("-2.50")),
+            (4, Decimal("0.05"), Decimal("-2.50")),
+        ],
+    ),
+    "first_value and last_value take the whole partition": (
+        "SELECT id, FIRST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS a,"
+        " LAST_VALUE(amount) OVER (PARTITION BY cust ORDER BY id) AS b, LAST_VALUE(amount) OVER"
+        " (PARTITION BY cust ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c"
+        " FROM orders WHERE id < 3",
+        [
+            (1, Decimal("1.50"), Decimal("-2.50"), Decimal("1.50")),
+            (2, Decimal("1.50"), Decimal("-2.50"), Decimal("-2.50")),
+        ],
+    ),
+    "qualify over rank": (
+        "SELECT id FROM orders QUALIFY RANK() OVER (ORDER BY cust) = 1",
+        [(1,), (2,)],
     ),
     "concat is || and NULL with a NULL": (
         "SELECT CONCAT(status, ':', id) AS a, CONCAT_WS('/', id, status, 'z') AS b FROM orders"
@@ -535,6 +668,45 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT YEAR(tz) AS e FROM raw",
         "not read in Snowflake SQL",
     ),
+    "DATE_TRUNC of a timestamp to a week": (
+        "SELECT DATE_TRUNC('WEEK', d::TIMESTAMP_NTZ(6)) AS e FROM orders",
+        r"write DATE_TRUNC\('WEEK', CAST\(t AS DATE\)\), which gives a DATE",
+    ),
+    "DATE_TRUNC to an ISO week": (
+        "SELECT DATE_TRUNC('WEEK_ISO', d) AS e FROM orders",
+        "to one of YEAR",
+    ),
+    "DATE_TRUNC to a week from a named day": (
+        "SELECT DATE_TRUNC(WEEK(MONDAY), d) AS e FROM orders",
+        "to one of YEAR",
+    ),
+    "DATE_TRUNC of a date to a year": (
+        "SELECT DATE_TRUNC('YEAR', d) AS e FROM orders",
+        r"write DATE_TRUNC\('YEAR', CAST\(d AS TIMESTAMP_NTZ\(6\)\)\)",
+    ),
+    "DATE_TRUNC of nanoseconds": (
+        "SELECT DATE_TRUNC('MONTH', ntz) AS e FROM raw",
+        r"has nanoseconds.*store the column as a DATE or a TIMESTAMP_NTZ\(6\)",
+    ),
+    "YEAR of nanoseconds": ("SELECT YEAR(ntz) AS e FROM raw", "has nanoseconds"),
+    "a date of nanoseconds": ("SELECT ntz::DATE AS e FROM raw", "has nanoseconds"),
+    "TRUNCATE of a date": ("SELECT TRUNCATE(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
+    "TRUNC of a date": ("SELECT TRUNC(d, 'MONTH') AS e FROM orders", "write DATE_TRUNC"),
+    "DATEDIFF in months": ("SELECT DATEDIFF(MONTH, d, d) AS e FROM orders", "in days only"),
+    "DATEDIFF of a text": (
+        "SELECT DATEDIFF(DAY, d, '2024-01-01') AS e FROM orders",
+        "cast both to DATE",
+    ),
+    "EXTRACT": ("SELECT EXTRACT(MONTH FROM d) AS e FROM orders", "the part's function"),
+    "DATE_PART": ("SELECT DATE_PART('month', d) AS e FROM orders", "the part's function"),
+    "HOUR of a date": ("SELECT HOUR(d) AS e FROM orders", "of a timestamp only"),
+    "DAYOFWEEK of a timestamp": (
+        "SELECT DAYOFWEEK(d::TIMESTAMP_NTZ(6)) AS e FROM orders",
+        "of a DATE only",
+    ),
+    "WEEKOFYEAR": ("SELECT WEEKOFYEAR(d) AS e FROM orders", "write WEEK, or WEEKISO"),
+    "WEEK with a mode": ("SELECT WEEK(d, 1) AS e FROM orders", "WEEK"),
+    "YEAROFWEEK": ("SELECT YEAROFWEEK(d) AS e FROM orders", "YEAROFWEEK"),
     "DATEADD of months": ("SELECT DATEADD(MONTH, 1, d) AS e FROM orders", "days only"),
     "DATEADD of a timestamp": ("SELECT DATEADD(DAY, 1, ntz) AS e FROM raw", "of a DATE only"),
     "DATEADD of a text": ("SELECT DATEADD(DAY, 1, '2024-01-01') AS e", "of a DATE only"),
@@ -563,7 +735,57 @@ REFUSED: dict[str, tuple[str, str]] = {
         "SELECT ROW_NUMBER() OVER (PARTITION BY id) AS r FROM orders",
         "no ORDER BY",
     ),
-    "another window function": ("SELECT RANK() OVER (ORDER BY id) AS r FROM orders", "RANK"),
+    "another window function": (
+        "SELECT NTILE(2) OVER (ORDER BY id) AS e FROM orders",
+        "NTILE",
+    ),
+    "AVG over a window": (
+        "SELECT AVG(amount) OVER (PARTITION BY cust) AS e FROM orders",
+        "AVG",
+    ),
+    "RANK without an ORDER BY": (
+        "SELECT RANK() OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without an ORDER BY": (
+        "SELECT FIRST_VALUE(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "no ORDER BY",
+    ),
+    "FIRST_VALUE without its NULLs": (
+        "SELECT FIRST_VALUE(id) IGNORE NULLS OVER (ORDER BY id) AS e FROM orders",
+        "IGNORE NULLS",
+    ),
+    "RANK with a frame": (
+        "SELECT RANK() OVER (ORDER BY id"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "a frame is not read here",
+    ),
+    "a frame without an ORDER BY": (
+        "SELECT COUNT(*) OVER (PARTITION BY cust"
+        " ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "add an ORDER BY",
+    ),
+    "a RANGE frame": (
+        "SELECT SUM(amount) OVER (ORDER BY id"
+        " RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) AS e FROM orders",
+        "write a ROWS frame",
+    ),
+    "a running MAX without a frame": (
+        "SELECT MAX(amount) OVER (ORDER BY id) AS e FROM orders",
+        "write the frame",
+    ),
+    "DISTINCT over a window": (
+        "SELECT COUNT(DISTINCT cust) OVER () AS e FROM orders",
+        "DISTINCT in a window",
+    ),
+    "SUM of 20 digits over a window": (
+        "SELECT SUM(id::NUMBER(20, 0)) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
+    "SUM of 38 digits over a window": (
+        "SELECT SUM(id) OVER (PARTITION BY cust) AS e FROM orders",
+        "a partial sum",
+    ),
     "a zoned column": ("SELECT tz = tz AS e FROM raw", "the column TZ of RAW"),
     "a zoned column in a star": ("SELECT DISTINCT * FROM raw", "the column TZ of RAW"),
     "a text to a number": ("SELECT status::INT AS i FROM orders", "cast of a string"),
@@ -657,7 +879,31 @@ REFUSED: dict[str, tuple[str, str]] = {
     "a date plus a number": ("SELECT CURRENT_DATE + 1 AS a FROM orders", "(?i)(date|arithmetic)"),
     "a chain of comparisons": ("SELECT id = cust < 3 AS a FROM orders", "chains"),
     "IS TRUE": ("SELECT flag IS TRUE AS a FROM orders", "IS TRUE|not read"),
-    "GREATEST": ("SELECT GREATEST(id, 2) AS a FROM orders", "GREATEST"),
+    "GREATEST of a text": ("SELECT GREATEST(status, 'a') AS a FROM orders", "GREATEST"),
+    "GREATEST_IGNORE_NULLS": (
+        "SELECT GREATEST_IGNORE_NULLS(id, 2) AS a FROM orders",
+        "GREATEST_IGNORE_NULLS is not read",
+    ),
+    "LEAST_IGNORE_NULLS": (
+        "SELECT LEAST_IGNORE_NULLS(id, 2) AS a FROM orders",
+        "LEAST_IGNORE_NULLS is not read",
+    ),
+    "AVG of a quotient": (
+        "SELECT AVG(amount / 7) AS a FROM orders",
+        r"^AVG\(ORDERS.AMOUNT / 7\): a number with more than 6 digits",
+    ),
+    "a division by zero": ("SELECT amount / 0 AS a FROM orders", "divides by zero"),
+    "a fourth division in a divisor": (
+        "SELECT 1 / (id + 1 / (id + 1 / (id + 1 / id))) AS a FROM orders",
+        "is in the divisor of a division 3 times over",
+    ),
+    "a division of a double": ("SELECT x / 2 AS a FROM raw", "write a NUMBER on both sides"),
+    "a dividend with 7 places": (
+        "SELECT amount::NUMBER(20, 7) / 3 AS a FROM orders",
+        "more than 6 digits after the point",
+    ),
+    "DIV0NULL": ("SELECT DIV0NULL(amount, id) AS a FROM orders", r"write DIV0\(a, b\)"),
+    "AVG of a double": ("SELECT AVG(x) AS a FROM raw", "float64"),
 }
 
 
@@ -668,23 +914,14 @@ def test_what_snowflake_reads_otherwise_is_refused(name: str) -> None:
         lift_snowflake(query, SCHEMAS, "portable")
 
 
-@pytest.mark.parametrize(
-    "item",
-    [
-        "id / 2",
-        "amount / 100",
-        "DIV0(amount, id)",
-        "AVG(id)",
-        "AVG(amount)",
-        "amount % 2",
-    ],
-)
-def test_no_division_reaches_the_shared_lift(item: str) -> None:
-    """The shared lift divides as doubles, and Snowflake as decimals: `/` and `AVG` are
-    refused by name (F577)."""
-    assert not {"Div", "Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
+def test_no_division_reaches_the_shared_lift() -> None:
+    """The shared lift divides as doubles, and Snowflake as decimals (F577)."""
+    assert TRANSLATIONS[sge.Div] is not SHARED[sge.Div]
+    assert not {"Avg", "IntDiv", "Mod"} & (RULES.keys() | SYNTAX)
     with pytest.raises(Unsupported, match="is not read in Snowflake SQL yet"):
-        lift_snowflake(f"SELECT {item} AS v FROM orders", SCHEMAS, "portable")
+        lift_snowflake("SELECT amount % 2 AS v FROM orders", SCHEMAS, "portable")
+    plan = str(lift_snowflake("SELECT AVG(id / 3) AS v FROM orders", SCHEMAS, "portable").plan)
+    assert "fp64" not in plan
 
 
 @pytest.mark.parametrize(
@@ -819,8 +1056,8 @@ def test_two_tables_that_differ_in_case_are_refused() -> None:
 
 
 def test_a_timestamp_keeps_its_digits() -> None:
-    lifted = lift_snowflake("SELECT ntz::TIMESTAMP AS a, ntz::DATE AS b FROM raw", SCHEMAS)
-    assert [str(t) for t in lifted.schema.values()] == ["timestamp(9)", "date"]
+    lifted = lift_snowflake("SELECT ntz::TIMESTAMP AS a, ntz AS b FROM raw", SCHEMAS)
+    assert [str(t) for t in lifted.schema.values()] == ["timestamp(9)", "timestamp(9)"]
 
 
 @pytest.mark.parametrize(
@@ -852,7 +1089,7 @@ def test_the_reading_assumes_what_a_run_checks() -> None:
     settings = settings_of("snowflake")
     refused = {f"{s.name}={str(s.expected[0]).upper()}" for s in settings if s.action == "refuse"}
     named = {w.rstrip(",") for w in ASSUMES.split() if "=" in w}
-    assert len(named) == 4 and named <= refused
+    assert len(named) == 6 and named <= refused
 
 
 @pytest.mark.parametrize("name", ["NUMBER", "number", "DECIMAL", "NUMERIC", "NUMBER NOT NULL"])
@@ -1044,6 +1281,31 @@ def test_an_ibis_schema_may_have_a_type_that_is_not_read(listed: str) -> None:
     lift_snowflake("SELECT a FROM t", schemas, "portable")
     with pytest.raises(Unsupported, match="the column V of T"):
         lift_snowflake("SELECT v = v AS e FROM t", schemas, "portable")
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "SELECT x.a FROM t x FULL OUTER JOIN t y ON x.a = y.b",
+        "SELECT a, y.b FROM t x FULL JOIN t y USING (a)",
+        "WITH s AS (SELECT * FROM t), j AS (SELECT s.a, y.b FROM s FULL JOIN t y ON s.a = y.a)"
+        " SELECT a, b FROM j",
+    ],
+)
+@pytest.mark.parametrize("listed", ["VARIANT", "TIMESTAMP_TZ", "TIMESTAMP_LTZ", "NUMBER"])
+def test_a_full_join_beside_a_column_not_read(listed: str, query: str) -> None:
+    tables = _placed("middle", listed)
+    assert sv.verify(query, tables=tables, dialect="snowflake").verdict == "proved"
+
+
+def test_a_full_join_says_which_column_it_cannot_carry() -> None:
+    why = "X.V has the type timestamp_ltz.*can't be carried from the left side of a FULL JOIN"
+    with pytest.raises(Unsupported, match=why):
+        query = "SELECT x.v FROM t x FULL JOIN t y ON x.a = y.a"
+        lift_snowflake(query, _placed("middle", "timestamp_ltz"), "portable")
+    with pytest.raises(Unsupported, match="listed without its precision and scale"):
+        query = "SELECT x.v FROM t x FULL JOIN t y ON x.a = y.a"
+        lift_snowflake(query, _placed("middle", "NUMBER"), "portable")
 
 
 # -- the clock (ruling 632) ---------------------------------------------------
