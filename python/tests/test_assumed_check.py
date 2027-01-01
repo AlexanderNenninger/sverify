@@ -31,6 +31,7 @@ from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
+from _snowflake import snowflake_param
 from sverify import routes
 from sverify._lean_eval import lean_assumed, with_tables
 from sverify.engine import connect, put_table, written_plan
@@ -162,9 +163,18 @@ def test_the_notes_leave_the_sql_usable_inside_a_statement():
     con.execute(f"CREATE TABLE made AS {sql}")
     assert con.execute(f"SELECT count(*) FROM ({sql}\n) AS q").fetchall() == [(3,)]
     assert con.execute("SELECT * FROM made").fetchall() == con.execute(sql).fetchall()
-    for dialect in ("duckdb", "spark", "snowflake"):
-        [tree] = sqlglot.parse(report.to_sql(dialect), read=dialect)
-        assert isinstance(tree, sqlglot.exp.Query)
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark", snowflake_param("snowflake")])
+def test_the_sql_with_notes_is_one_query(dialect):
+    if dialect == "snowflake":
+        # The package can be there without its checker, which bounds the doubles.
+        from sverify_snowflake import checker
+
+        if checker() is None:
+            pytest.skip("no Snowflake checker built")
+    [tree] = sqlglot.parse(_verify("product-coalesce").to_sql(dialect), read=dialect)
+    assert isinstance(tree, sqlglot.exp.Query)
 
 
 def test_a_note_about_an_assumption_is_one_line_and_said_once():
