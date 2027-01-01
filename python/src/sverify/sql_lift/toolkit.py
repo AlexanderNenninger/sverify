@@ -20,6 +20,7 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
 from sverify import _decimals, _functions
+from sverify._checker import per_install
 from sverify.plan_json import (
     Json,
     SqlUnsupported,
@@ -163,7 +164,7 @@ def _generated(lf: _Lift, construct: str, args: Sequence[E]) -> E:
     return E(_instantiate(entry["template"], js), _TABLE_TYPES[entry["result"]])
 
 
-@functools.cache
+@per_install(maxsize=1024)
 def _shareable(semantics: str, construct: str) -> frozenset[int]:
     """The arguments of `construct`'s template that it names more than once
     and evaluates on every row: those in its first condition or outside any

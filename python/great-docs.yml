@@ -355,6 +355,7 @@ reference:
       - engines.plan.RANGE_GUARD
       - engines.plan.DECIMAL_MOD_38
       - engines.plan.stop_message
+      - engines.plan.per_install
 
   - title: Errors
     desc: >

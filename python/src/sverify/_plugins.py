@@ -1055,7 +1055,8 @@ class _Registry(dict[str, EnginePlugin]):
     `fronts` are the SQL front-ends by the dialect they read, and
     `blocked_dialects` the dialects two engines claim, refused the same way.
     `packages` names the package (`name==version`) that registered each
-    engine from outside sverify.
+    engine from outside sverify. `at` stands for this registry in a memo's key
+    (`sverify._checker.installed_at`): another set of records has another.
 
     It is read-only: what is derived from it (the front-ends, the engine
     lists) is derived once."""
@@ -1079,6 +1080,7 @@ class _Registry(dict[str, EnginePlugin]):
         super().__init__(sorted(found.items()))
         self.blocked, self.failed, self.packages = blocked, failed, packages
         self.checked: set[str] = set()
+        self.at = object()
         self.fronts: dict[str, tuple[EnginePlugin, SQLFrontEnd]] = {}
         self.blocked_dialects: dict[str, str] = {}
         for e, p in self.items():
