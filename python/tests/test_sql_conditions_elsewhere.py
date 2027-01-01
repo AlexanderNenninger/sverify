@@ -27,7 +27,7 @@ ROW = (3, "2024-01-01")
 TEXTS: dict[str, Any] = {
     "n/2 <= 1": (lambda t: t.n / 2 <= 1, 1),  # SQLite counted none
     "d >= date '2000-01-01'": (lambda t: t.d >= ibis.date("2000-01-01"), 0),
-    "2**2 = 4": (lambda t: ibis.literal(2) ** 2 == 4, 0),
+    "(n - 1)**2 = 4": (lambda t: (t.n - 1) ** 2 == 4, 0),
     "n::double > 1": (lambda t: t.n.cast("float64") > 1, 0),
     "greatest(n, 2) = 3": (lambda t: ibis.greatest(t.n, 2) == 3, 0),
     "n > 0": (lambda t: t.n > 0, 0),
