@@ -140,7 +140,7 @@ class SparkBackend(Backend):
 
     def parallelism(self) -> int:
         """The session's parallelism. A Spark Connect client has no
-        `sparkContext` (#4321): its shuffle partitions stand in."""
+        `sparkContext` (#4321): its shuffle partitions are used instead."""
         from sverify_spark.scan import is_connect
 
         if is_connect(self.spark):

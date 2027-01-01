@@ -250,7 +250,7 @@ def test_a_guard_that_rests_on_a_check_of_the_run_stays(monkeypatch) -> None:
         code, out, err = run(args, text, *more, **kw)
         if tuple(args) == ("--contract",):
             answer = json.loads(out)
-            issue = {"kind": "raised", "expr": "s", "error": "", "assumed": False}
+            issue = {"kind": "raised", "expr": "s", "error": False, "assumed": False}
             answer["issues"].append({**issue, "rests_on": "overflow"})
             out = json.dumps(answer)
         return code, out, err

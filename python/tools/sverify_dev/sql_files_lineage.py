@@ -313,7 +313,7 @@ MEANS: dict[str, dict[str, str | None]] = {
 
 #: Type names as dbt's adapters and the warehouses' catalogs write them in a
 #: `schema` facet, one COMPLETE event per warehouse (hand-written; the
-#: vendored events above carry few typed fields). The namespaces follow
+#: vendored events above have few typed fields). The namespaces follow
 #: OpenLineage's naming conventions.
 OWN_EVENTS: dict[str, tuple[str, str, list[str]]] = {
     "own:bigquery-types": (
@@ -488,7 +488,7 @@ def _datasets(events: list[dict[str, Any]]) -> Iterator[tuple[str, str]]:
 
 
 def _ignored(events: list[dict[str, Any]], ns: str, name: str) -> list[str]:
-    """The dataset facets the events carry that `dataset` does not read."""
+    """The dataset facets the events have that `dataset` does not read."""
     found: set[str] = set()
     for e in events:
         for kind in ("inputs", "outputs"):

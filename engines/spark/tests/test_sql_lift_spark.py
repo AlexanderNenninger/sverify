@@ -29,6 +29,7 @@ import pytest
 import sqlglot as sg
 import sqlglot.expressions as sge
 
+import sverify as sv
 from _repo import needs_repo
 from _sql_lift import NAME_QUERIES, ODD_NAMES, assert_names_are_only_names
 from sverify._lean_eval import lean_values, with_tables
@@ -1540,6 +1541,14 @@ def test_pipe_syntax_is_refused(query: str) -> None:
     assert e.value.construct == "PIPE SYNTAX"
 
 
+@pytest.mark.parametrize("strings", ["'a' 'b'", "'a'\n'b'", "'a''b'", "'a' \"b\""])
+def test_two_strings_side_by_side_are_refused(strings: str) -> None:
+    """#6937: Spark joins them, as no fact states yet."""
+    with pytest.raises(Unsupported, match="side by side") as e:
+        lift_spark(f"SELECT a FROM t WHERE 'ab' = {strings}", SCHEMAS)
+    assert e.value.construct == "ADJACENT STRINGS"
+
+
 @pytest.mark.parametrize(("arg", "want"), [("* EXCEPT (b)", 3), ("DISTINCT *", 2), ("*, a", 3)])
 def test_a_count_of_a_star_spark_reads_as_its_columns_is_refused(
     spark, arg: str, want: int
@@ -2227,3 +2236,16 @@ def test_an_odd_name_is_only_a_name(name: str, shape: str) -> None:
     """SQLGlot parses the names of its schema, and read `$id` as `id` (#6359).
     The shapes left out are refused under any name."""
     assert_names_are_only_names(lambda q, s: lift_spark(q, s, "portable"), "spark", name, shape)
+
+
+def test_a_full_join_reads_beside_an_unused_list_of_an_opaque_type() -> None:
+    """#6911: the left side's opaque columns can't take the NULLs of an unmatched row."""
+    tables = {
+        "l": {"id": "int64", "bs": "array<binary>", "ms": "array<map<string, int64>>"},
+        "b": {"id": "int64", "w": "int64"},
+    }
+    query = "SELECT {} FROM l FULL JOIN b ON l.id = b.id"
+    report = sv.verify(query.format("l.id, b.w"), tables=tables, dialect="spark")
+    assert report.verdict == sv.Verdict.PROVED
+    with pytest.raises(Unsupported, match="l.bs is a array<binary>, a type Spark SQL"):
+        sv.verify(query.format("l.bs, b.w"), tables=tables, dialect="spark")

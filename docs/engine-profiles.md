@@ -797,7 +797,13 @@ An installed plugin works as sverify's own engines do
   a store gives it incremental refreshes.
 
 A plugin without a profile claims nothing about its engine's values, so
-its plans are verified under the portable semantics. The
+its plans are verified under the portable semantics. Nothing says how the
+engine rounds, so sverify refuses to run a plan there whose rows depend on a
+double that the plan computes, such as `WHERE x * 0.1 > 1`, or whose
+postcondition reads one
+([F456](ledger.md#f456)). Stored doubles may decide rows: `WHERE x > 3` runs.
+To run such plans, give the package a manifest with a table of the engine's
+choices. The
 [API reference](https://alexandernenninger.github.io/sverify/reference/)'s
 Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md)
 builds a plugin with a front-end, a runner and a profile.
@@ -853,7 +859,11 @@ rewrite of the kind it selects (`Engine.LowersAs`). The engine's manifest prints
 entry without one gives a manifest without one. `EngineEntry.runsOn` gives an engine that runs on another
 the other's lowering, for a proof that the two lower alike.
 
-Every theorem an entry names is about its engine. `guardFree` and `marks`, by which the engine's writer
+Every theorem an entry names is about its engine. A row or a claim about reruns is proved only by a theorem
+that sverify lists for its option (`rowTheorems`, `loweringTheorems`). `#check_engine_profiles` and the load of
+a manifest refuse any other, so a row that rests on a theorem of the engine's own counts as tested. The load
+also refuses a theorem about one engine, such as `Rel.spark_sound` or `Spark.partial_sums_fit`, for an engine
+with another lowering. `guardFree` and `marks`, by which the engine's writer
 leaves out checks, hold their proofs: `cited% t` writes the proof `t` and the name of the theorem it applies
 (`Engine.GuardFree`, `Profile.MarksUnchecked`). The claim of `guardFree` is about the entry's lowering, so an entry that states
 `lowered` over `engine_entry%` states `guardFree` too, `none` where its writer keeps every guard. `exactRuns`, `exactKeys` and a decision's theorem are

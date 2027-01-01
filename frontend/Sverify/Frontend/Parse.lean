@@ -2144,13 +2144,11 @@ def argKind (cols : List Kind) (j : Json) (e : Expr) : Kind :=
     | _ => e.kind cols
 
 /-- `x ± interval` where `x` is a DATE, or a timestamp and the interval has
-months. `none` for other calls, which `mkCall` reads. -/
-def temporalArith (parse : Json → J Expr) (cols : List Kind) (name : String) (argJs : List Json)
-    (out : Kind) : J (Option Expr) := do
-  let [aj, bj] := argJs | return none
-  if name != "add" && name != "subtract" then return none
-  let sub := name == "subtract"
-  let a ← parse aj
+months. `none` for other calls, which `mkCall` reads. `a` is `aj`, parsed, and `bj` is
+parsed only for a DATE, whose call ends here: the caller parses no operand a second time,
+or a sum would take twice as long for each term (#6901). -/
+def temporalArith (parse : Json → J Expr) (cols : List Kind) (sub : Bool) (a : Expr)
+    (aj bj : Json) (out : Kind) : J (Option Expr) := do
   let ka := argKind cols aj a
   -- A time of day plus a constant interval wraps around midnight, both ways
   -- (`duckdb-time-plus-interval`): `timeOfDay` of the sum, the interval
@@ -2168,6 +2166,7 @@ def temporalArith (parse : Json → J Expr) (cols : List Kind) (name : String) (
   if ka == .date && out == .time then
     throw "a date plus an interval typed as a timestamp is not supported"
   let iv ← intervalLit? bj
+  if ka == .time && (iv.all fun (m, _) => m == 0) then return none
   -- A month interval literal is not an expression of its own.
   let b ← match iv with
     | some (_, us) => pure (Expr.lit (.int us))
@@ -2181,7 +2180,6 @@ def temporalArith (parse : Json → J Expr) (cols : List Kind) (name : String) (
     | some (m, us) => (if sub then -m else m, if us == 0 then none else some (Expr.lit (.int us)))
     | none => (0, some b)
   if ka == .time then
-    if months == 0 then return none
     let x := Expr.un (.addMonths months true) a
     return some (match rest with
       | none => x
@@ -2208,10 +2206,10 @@ def temporalArith (parse : Json → J Expr) (cols : List Kind) (name : String) (
 -- A time of day plus months or years is refused, so no call of the model adds months to a
 -- TIME and none reads `time_interval_months` (`optionApplies`).
 #guard letI := Boxes.Ambient.none
-  match temporalArith (fun _ => pure (.field 0)) [.tod] "add"
-    [Json.mkObj [("selection", Json.null)],
-     Json.mkObj [("literal", Json.mkObj [("intervalYearToMonth",
-       Json.mkObj [("months", Json.num 1)])])]] .tod with
+  match temporalArith (fun _ => pure (.field 0)) [.tod] false (.field 0)
+    (Json.mkObj [("selection", Json.null)])
+    (Json.mkObj [("literal", Json.mkObj [("intervalYearToMonth",
+      Json.mkObj [("months", Json.num 1)])])]) .tod with
   | .error e => e == "a time of day plus months or years is not supported"
   | .ok _ => false
 
@@ -2762,18 +2760,19 @@ def meet (cols : List Kind) (name : String) (args : List Expr) : J Unit :=
 /-- Parse an expression over input columns of kinds `cols`. -/
 partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat) (j : Json) :
     J Expr := do
-  -- List literals: their elements are literals (without the `literal` key).
+  -- List literals: their elements are literals (without the `literal` key). A value doesn't say
+  -- that it's an instant, so one would lose its time zone (#6817).
+  let part (e : Json) : J Value := do
+    if ["precisionTimestampTz", "timestampTz"].any (field? e · |>.isSome) then
+      throw (instantRefusal "a constant with a time zone in a list or struct")
+    return (← parseExpr fns [] [] (Json.mkObj [("literal", e)])).eval []
   if let some l := field? j "literal" then
     if let some lj := field? l "list" then
-      let vs ← (← arrD lj "values").mapM fun e => do
-        return (← parseExpr fns [] [] (Json.mkObj [("literal", e)])).eval []
-      return .lit (.list vs)
+      return .lit (.list (← (← arrD lj "values").mapM part))
     if (field? l "emptyList").isSome then return .lit (.list [])
     -- A struct is its fields, in order (#923).
     if let some sj := field? l "struct" then
-      let vs ← (← arrD sj "fields").mapM fun e => do
-        return (← parseExpr fns [] [] (Json.mkObj [("literal", e)])).eval []
-      return .lit (.struct vs)
+      return .lit (.struct (← (← arrD sj "fields").mapM part))
   -- An instant literal: the conversion at UTC of the timestamp literal (D53, `UnFn.atUtc`).
   if let some l := field? j "literal" then
     if let some t := field? l "precisionTimestampTz" then
@@ -2857,7 +2856,13 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     let out := match (field? outTy "precisionTimestamp").bind (·.getObjValAs? Nat "precision" |>.toOption) with
       | some p => if p ≤ 6 then Kind.time else .other
       | none => typeKind outTy
-    if let some e ← temporalArith (parseExpr fns cols bits) cols (baseName name) argJs out then return e
+    let mut head := []
+    if ["add", "subtract"].contains (baseName name) then
+      if let [aj, bj] := argJs then
+        let a ← parseExpr fns cols bits aj
+        if let some e ← temporalArith (parseExpr fns cols bits) cols (baseName name == "subtract")
+            a aj bj out then return e
+        head := [a]
     if comparisonFns.contains (baseName name) then
       for a in argJs do
         if let some l := field? a "literal" then
@@ -2867,7 +2872,7 @@ partial def parseExpr (fns : List (Nat × String)) (cols : List Kind) (bits : Li
     -- Typed decimal NULLs have their declared decimal kind where no other argument gives the
     -- call one, so a call of only such NULLs (`negate(null::dec?<38,0>)`) is a decimal call
     -- (#2026): `DECIMAL(p, s)` of NULL is NULL. Next to a decimal argument they are left alone.
-    let raw ← argJs.mapM (parseExpr fns cols bits)
+    let raw := head ++ (← (argJs.drop head.length).mapM (parseExpr fns cols bits))
     let parsed := if raw.any (·.kind cols matches .dec _ _) then raw else
       (argJs.zip raw).map fun (a, e) =>
         match (field? a "literal").bind (field? · "null") with

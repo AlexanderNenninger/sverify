@@ -17,6 +17,15 @@ from typing import Any
 
 from sverify._checker import _REBUILD, CheckerVersionError
 
+#: What a contract's answer says of the plan, each a promise where it is true.
+_FLAGS = (
+    "deterministic",
+    "class_determined",
+    "windows_total",
+    "sequence_determined",
+    "guard_free",
+)
+
 
 def malformed(mode: str, what: str) -> CheckerVersionError:
     """The error for an answer to `mode` that sverify can't read."""
@@ -49,6 +58,36 @@ def _rows(mode: str, out: Mapping[str, Any], key: str, count: int, at: str = "")
                 raise malformed(mode, f"{where}.{flag} is {_shown(r[flag])}, not a boolean")
 
 
+def _issues(mode: str, rows: Any) -> None:
+    """Refuse the issues `rows` unless each is an object that names its kind, says
+    whether it is an error and, where it says so, whether a run checks it: a row that
+    says neither would let an error that may happen pass."""
+    if not isinstance(rows, list):
+        raise malformed(mode, f"issues is {_shown(rows)}, not a list")
+    for i, r in enumerate(rows):
+        if not isinstance(r, Mapping):
+            raise malformed(mode, f"issues[{i}] is {_shown(r)}, not an object")
+        if not isinstance(r.get("kind"), str):
+            raise malformed(mode, f"issues[{i}].kind is {_shown(r.get('kind'))}, not text")
+        for flag, x in (("error", r.get("error")), ("assumed", r.get("assumed", False))):
+            if not isinstance(x, bool):
+                raise malformed(mode, f"issues[{i}].{flag} is {_shown(x)}, not a boolean")
+
+
+def _transferred(mode: str, found: Any, at: str = "") -> None:
+    """Refuse the transfer check `found` unless it is `{"ok": bool,
+    "failures": [...]}` where a no names at least one failure and a yes none:
+    its readers take no failures for a proof."""
+    if not isinstance(found, Mapping) or not isinstance(ok := found.get("ok"), bool):
+        raise malformed(mode, f"{at or 'it'} is {_shown(found)}, whose ok is not a boolean")
+    failures = found.get("failures")
+    dot = f"{at}." if at else ""
+    if not isinstance(failures, list) or not all(isinstance(f, dict) for f in failures):
+        raise malformed(mode, f"{dot}failures is {_shown(failures)}, not a list of objects")
+    if ok != (not failures):
+        raise malformed(mode, f"{dot}ok is {_shown(ok)} with {len(failures)} failure(s)")
+
+
 def _shown(x: Any) -> str:
     return json.dumps(x, default=str)[:60]
 
@@ -56,7 +95,8 @@ def _shown(x: Any) -> str:
 def contract(request: Mapping[str, Any], out: Any) -> dict[str, Any]:
     """`out`, the checker's parsed answer to the `--contract` `request`, once
     it has one result per postcondition and per key asked for, each saying
-    `true` or `false`, under an engine's own profile (`meaning`) too.
+    `true` or `false`, under an engine's own profile (`meaning`) too, each issue
+    says whether it is an error, and each transfer check in it says why it fails.
 
     Raises:
         CheckerVersionError: It doesn't.
@@ -70,6 +110,8 @@ def contract(request: Mapping[str, Any], out: Any) -> dict[str, Any]:
     }
     for key, count in asked.items():
         _rows(mode, out, key, count)
+    if "issues" in out:  # who reads it raises where it is missing
+        _issues(mode, out["issues"])
     if (meaning := out.get("meaning")) is not None:
         if not isinstance(meaning, Mapping):
             raise malformed(mode, f"meaning is {_shown(meaning)}, not an object")
@@ -77,6 +119,15 @@ def contract(request: Mapping[str, Any], out: Any) -> dict[str, Any]:
             raise malformed(mode, f"meaning.ok is {_shown(meaning.get('ok'))}, not a boolean")
         for key, count in asked.items():
             _rows(mode, meaning, key, count, "meaning.")
+    # Under Substrait's profile the proof stands only if it carries over (`underProfile`).
+    if request.get("profile") == "substrait" or out.get("transfer") is not None:
+        _transferred(mode, out.get("transfer"), "transfer")
+    for engine, row in (out.get("engines") or {}).items():
+        for source, check in (row.get("transfer") or {}).items():
+            _transferred(mode, check, f"engines.{engine}.transfer.{source}")
+    for flag in _FLAGS:
+        if not isinstance(out.get(flag, False), bool):
+            raise malformed(mode, f"{flag} is {_shown(out[flag])}, not a boolean")
     for i, r in enumerate(out.get("robust") or ()):
         if isinstance(r, Mapping) and not isinstance(r.get("robust", False), bool):
             raise malformed(mode, f"robust[{i}].robust is {_shown(r['robust'])}, not a boolean")
@@ -109,16 +160,10 @@ def transfer(text: str) -> dict[str, Any]:
         found = json.loads(text)
     except json.JSONDecodeError:
         raise malformed(mode, "it is not JSON") from None
-    if not isinstance(found, dict) or not isinstance(ok := found.get("ok"), bool):
-        raise malformed(mode, f"it is {_shown(found)}, whose ok is not a boolean")
-    failures = found.get("failures")
-    if failures is None:
-        failures = [found["failure"]] if found.get("failure") else []
-    if not isinstance(failures, list) or not all(isinstance(f, dict) for f in failures):
-        raise malformed(mode, f"failures is {_shown(failures)}, not a list of objects")
-    if ok != (not failures):
-        raise malformed(mode, f"ok is {_shown(ok)} with {len(failures)} failure(s)")
-    return {"ok": ok, "failures": failures}
+    if isinstance(found, dict) and found.get("failures") is None:
+        found["failures"] = [found["failure"]] if found.get("failure") else []
+    _transferred(mode, found)
+    return {"ok": found["ok"], "failures": found["failures"]}
 
 
 def saved_verdict(doc: Mapping[str, Any], fmt: int) -> dict[str, Any]:
