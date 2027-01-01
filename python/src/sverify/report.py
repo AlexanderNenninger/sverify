@@ -4310,6 +4310,12 @@ def _raw_source(table: ir.Table) -> tuple[Any, str]:
     return backend, str(ibis.to_sql(table, dialect=backend.name))
 
 
+def reads_duckdbs_sql(backend: Any) -> bool:
+    """Whether an Ibis backend of the caller's is DuckDB, by SQLGlot's dialect: no other one is
+    known to compute as the proof does (ruling 686 L4, N1)."""
+    return getattr(getattr(backend, "dialect", None), "__name__", None) == "DuckDB"
+
+
 def _readable_there(table: ir.Table, cond: Condition) -> Condition:
     """`cond` in a form that the Ibis backend of `table` reads as the proof does. A condition
     written as SQL is DuckDB's: SQLite reads `n/2` as integer division, and has no `DATE '…'`.
@@ -4320,7 +4326,7 @@ def _readable_there(table: ir.Table, cond: Condition) -> Condition:
     if not isinstance(cond, str):
         return cond
     backend: Any = ibis.get_backend(table)
-    if getattr(backend.dialect, "__name__", None) == "DuckDB":  # SQLGlot's dialect
+    if reads_duckdbs_sql(backend):
         return cond
     if isinstance(cond, Inferred | InCalendar) and (bound := cond.over(table)) is not None:
         return bound

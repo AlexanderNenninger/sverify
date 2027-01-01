@@ -195,6 +195,7 @@ from sverify.report import (
     column_facts,
     condition_query,
     proved_not_null,
+    reads_duckdbs_sql,
     render_fact,
     violating_rows,
     violations,
@@ -3605,6 +3606,19 @@ def is_bound(table: ir.Table) -> bool:
     return True
 
 
+def _computed_elsewhere(table: ir.Table) -> bool:
+    """Whether `table` is a query, or another transform's result, that a backend of the caller's
+    other than DuckDB computes. Its operations needn't be the proof's: SQLite goes on with NULL
+    where `4 / n` or a date overflows (#6991)."""
+    op = table.op()
+    return (
+        not (_is_base(op) and _lookup(op) is None)
+        and is_bound(table)
+        and connection_of(table) is None
+        and not reads_duckdbs_sql(ibis.get_backend(table))
+    )
+
+
 class CompositionError(_VerificationError):
     """A contracted transformation's precondition on an input is not implied
     by what the contracted transformation producing that input guarantees.
@@ -4209,6 +4223,7 @@ class ContractedTransform:
     ) -> bool:
         """Establish preconditions on a bound input, from its metadata where
         possible (`discharge`), adding how to `found`; False if it is not bound.
+        The type that Ibis gives a column that another backend computes is no metadata.
         The conditions mean what they meant under `semantics` (#4623). With
         the checked request `contract`, each row precondition runs as its
         checked plan; a link's check has none until slice 7 (ruling 482, H8)."""
@@ -4219,7 +4234,7 @@ class ContractedTransform:
             param,
             conds,
             self.check_engine,
-            table_facts(table),
+            None if _computed_elsewhere(table) else table_facts(table),
             f"row(s) of {param}",
             semantics,
             contract,
@@ -4230,7 +4245,7 @@ class ContractedTransform:
         self,
         values: Sequence[ir.Table],
         body: ir.Table,
-        report: Report,
+        report: Report | None,
         requires: Mapping[str, Sequence[Condition]],
         ensures: Sequence[Condition],
         unread: Mapping[str, ibis.Schema] | None = None,
@@ -4252,7 +4267,8 @@ class ContractedTransform:
         computed |= any(step_names_time(s.query, s.dialect) for s in op.find(SQLModel))
         # The plans say it of a SQL step and of the conditions.
         column = next(columns, None)
-        if column is None and not computed and not names_time(report._checked_request(), schemas):
+        computed |= report is not None and names_time(report._checked_request(), schemas)
+        if column is None and not computed:
             return
         for backend in {id(b): b for b in map(ibis.get_backend, tables)}.values():
             if keeps_times_as_text(backend):
@@ -4363,6 +4379,18 @@ class ContractedTransform:
             inner, known = _abstract(value), []
             if self.check_requires:
                 self._check_ranges(inner.body, inner.assumptions)
+        if _computed_elsewhere(value):
+            # Nothing is proved of it: it is an input like a table, whose conditions are checked
+            # on the data and whose values `_check_computed` holds to their types (ruling 686 N1).
+            self._refuse_text_times([value], inner.body, None, inner.assumptions, conds)
+            return _Abstraction(
+                value,
+                {param: conds},
+                inner.external,
+                inner.unproved_links + [f"{self.name}: {_label(c)} on {param}" for c in conds],
+                inner.policies,
+                {c: t.copy(nullable=True) for c, t in value.schema().items()},
+            )
         have = {condition_key(k) for k in known}
         needed = [c for c in conds if condition_key(c) not in have]
         # The placeholder's dates and timestamps are taken to lie in the
@@ -4695,6 +4723,8 @@ class ContractedTransform:
                     on_data.append((value, param, conds))
                 continue
             link = self._link(param, value, conds, found, entry, counterexamples)
+            if self.check_requires and _computed_elsewhere(value):
+                on_data.append((value, param, conds))
             _merge(external, link.external)
             _merge_policies(policies, link.policies)
             unproved_links += link.unproved_links
@@ -4709,7 +4739,7 @@ class ContractedTransform:
                 taken.add(name)
                 placeholders[op] = (name, link.assumptions[param])
                 table_params[name] = param
-                if prov is None:
+                if prov is None or _computed_elsewhere(value):
                     plain[name] = (param, value)
         abstraction = _abstract(result, placeholders, taken, outputs)
         assumptions = {**abstraction.assumptions}
