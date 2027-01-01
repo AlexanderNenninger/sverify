@@ -1497,12 +1497,12 @@ def _divide(lf: Any, node: Any, sub: Any, scope: Any) -> E:
     quotient = fn("sverify_decimal_div", [num.json, whole.json], out)
     if avg or b.constant or node.meta.get(_NOT_ZERO):
         return E(quotient, out)
-    # The quotient by 0 is NULL in the plan: `b % b` raises there.
+    # The quotient by 0 is NULL in the plan: `b % b` raises there. It is NULL only where `b` is,
+    # which the prover sees of `IS NULL`, as it doesn't see that `b % b` is 0 (#6873).
     raises = [{"name": "on_division_by_zero", "preference": ["ERROR"]}]
     rest = fn("modulus", [whole.json, whole.json], whole.type, raises)
-    zero = lf.to(E(literal(0, dt.int64), dt.int64, 0), whole.type)
-    divides = fn("equal", [rest, zero.json], dt.boolean)
-    return E(_if_then([(divides, quotient)], literal(None, out)), out)
+    no_divisor = fn("is_null", [rest], dt.boolean)
+    return E(_if_then([(no_divisor, literal(None, out))], quotient), out)
 
 
 def _extremum(lf: Any, node: Any, sub: Any, scope: Any) -> E:
