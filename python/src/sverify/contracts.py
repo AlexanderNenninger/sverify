@@ -118,6 +118,7 @@ from sverify._plugins import (
     sql_front_end,
 )
 from sverify._quarantine import Policy, check_policy
+from sverify._scan import quote
 from sverify._text_conditions import declared_text
 from sverify._unsupported import ConditionError as _ConditionError
 from sverify._unsupported import ConditionFailure as _ConditionFailure
@@ -127,6 +128,7 @@ from sverify._user_text import did_you_mean
 from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
+    InCalendar,
     Inferred,
     TableCondition,
     condition_key,
@@ -509,7 +511,7 @@ def _implied_sql(raw: Sequence[dict], schemas: Mapping[str, Any]) -> dict[str, s
             conj = []
             for b in bounds:
                 col = names[b["col"]]
-                ref = '"' + col.replace('"', '""') + '"'
+                ref = quote(col)
                 for op, v in ((">=", b["lo"]), ("<=", b["hi"])):
                     if v is None or (schema[col].is_integer() and int(v) in _INT64_ENDS):
                         continue  # no bound, or only the type's own range
@@ -3449,17 +3451,17 @@ def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
     operation is refused (#6925). Once one is supported (#2318), it needs the range."""
     out = {}
     for c, t in schema.items():
-        q = '"' + c.replace('"', '""') + '"'
         if not _calendar_typed(t):
             continue
         if isinstance(t, dt.Timestamp) and (t.scale or 0) > 6:
+            q = quote(c)
             out[c] = f"{q} IS NULL OR {q} IS NOT NULL"
             continue
         if t.is_date():
             lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
         else:
             lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
-        out[c] = f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}"
+        out[c] = InCalendar(c, lo, hi)
     return out
 
 

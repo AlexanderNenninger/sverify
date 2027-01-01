@@ -583,11 +583,6 @@ def _name(key: str, dialect: str) -> str:
     return keyed_table(key, dialect).name.lower()
 
 
-def quote(name: str) -> str:
-    """A quoted SQL identifier."""
-    return '"' + name.replace('"', '""') + '"'
-
-
 class SQLError(SverifyError, ValueError):
     """A SQL producer refused a query."""
 

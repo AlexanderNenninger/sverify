@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, cast, get_args
 import ibis.expr.operations as ops
 import ibis.expr.types as ir
 
+from sverify._scan import quote
 from sverify.conditions import (
     Inferred,
     TableCondition,
@@ -30,7 +31,7 @@ def names(col: str) -> tuple[str, str]:
     """How a condition names `col`: as an Ibis deferred (`_.col`, or
     `_["col"]` where it is no identifier) and as a quoted SQL identifier."""
     ref = f"_.{col}" if col.isidentifier() and not keyword.iskeyword(col) else f"_[{col!r}]"
-    return ref, '"' + col.replace('"', '""') + '"'
+    return ref, quote(col)
 
 
 def null_passes(col: str, cond: Inferred) -> Inferred:
