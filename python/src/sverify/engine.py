@@ -268,6 +268,23 @@ class Connection:
         if tables is None:
             return _Refusal(self.engine)()  # raises
         backend = tables.backend
+        if not hasattr(backend, "_sverify_connection"):
+            # The connection's own instance: what reads a table through Ibis compiles it here.
+            compile_ = backend.compile
+
+            def compile(expr: Any, *args: Any, **kwargs: Any) -> Any:
+                refuse_hidden_tables(expr)
+                return compile_(expr, *args, **kwargs)
+
+            backend.compile = compile
+            # `create_table` and `cache` write their SQL without `compile`, after these hooks.
+            hooks = backend._run_pre_execute_hooks
+
+            def run_hooks(expr: Any) -> None:
+                refuse_hidden_tables(expr)
+                hooks(expr)
+
+            backend._run_pre_execute_hooks = run_hooks
         backend._sverify_connection = self
         return backend
 
@@ -405,6 +422,53 @@ def connect(engine: Engine | None = None) -> Connection:
         ValueError: `engine` is unknown.
     """
     return Connection(engine)
+
+
+_NUMBERED = re.compile(r"t\d+", re.IGNORECASE)
+
+
+def refuse_hidden_tables(expr: Any, later: bool = False) -> None:
+    """Refuse `expr` where Ibis's SQL for it reads a CTE in place of a table (IB-35, #7005).
+
+    Ibis names the CTE of a relation that is read twice `t0`, `t1` and so on, and that of
+    `alias(name)` as the user does, and doesn't look whether the query reads a table of that
+    name. With `later`, any table named `t<number>` beside such a CTE counts: a step added to
+    `expr` gives the CTEs other numbers."""
+    from sverify._unsupported import UnsupportedError
+
+    op = expr.op()
+    tables = {t.name.lower(): t.name for t in op.find(ops.PhysicalTable) if not _schema_of(t)}
+    texts = op.find((ops.SQLQueryResult, ops.SQLStringView))
+    for text in texts:
+        own = getattr(text.parent, "name", None) if isinstance(text, ops.SQLStringView) else None
+        named = sg.parse_one(text.query, read=ibis.get_backend(expr).dialect).find_all(sge.Table)
+        tables.update((t.name.lower(), t.name) for t in named if not t.db and t.name != own)
+    if not (any(map(_NUMBERED.fullmatch, tables)) or (tables and op.find(ops.AliasedRelation))):
+        return  # no compilation, for nearly every query
+    backend = ibis.get_backend(expr)
+    compiler = getattr(backend, "compiler", None)
+    if not hasattr(compiler, "to_sqlglot"):
+        return  # a backend without SQL, such as Polars's
+    ctes = {c.alias.lower() for c in compiler.to_sqlglot(expr).ctes}
+    numbered = later and any(map(_NUMBERED.fullmatch, ctes))
+    for key, name in tables.items():
+        if key in ctes or (numbered and _NUMBERED.fullmatch(key)):
+            own = hasattr(backend, "_sverify_connection")
+            raise UnsupportedError(
+                f"the table {name!r} has the name of a CTE that Ibis writes into the SQL of this "
+                "query, or may write once a step is added, and would be read as that CTE: "
+                + (
+                    "put it under another name, or run the plan with Report.run"
+                    if own
+                    else f"read it with its schema, as con.table({name!r}, database=...), "
+                    "or rename it"
+                )
+            )
+
+
+def _schema_of(table: Any) -> str | None:
+    """The schema a table is read from, where its name says one: no CTE hides that table."""
+    return getattr(getattr(table, "namespace", None), "database", None)
 
 
 def connection_of(table: ir.Table) -> Connection | None:
