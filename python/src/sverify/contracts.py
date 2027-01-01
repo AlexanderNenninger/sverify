@@ -4262,9 +4262,7 @@ class ContractedTransform:
         tables = [t for v in values for t in _callers_tables(v)]
         if not tables:
             return
-        # As the columns that it keeps: a relation without names reads every one.
-        named: Any = body.op().replace(_drop_as_select)
-        mentioned = _mentioning(named.to_expr(), requires, ensures)
+        mentioned = _mentioning(body, requires, ensures)
         schemas = {**leaf_tables(body), **(unread or {})}
         columns = (c for s in schemas.values() for c, t in s.items() if mentioned(c) and is_time(t))
         from sverify.ibis_substrait import SQLModel
@@ -4915,21 +4913,26 @@ def _marked_checked(report: Report) -> Report:
 
 
 def _drop_as_select(node: Any, changed: Mapping[str, Any] | None) -> Any:
-    """For `Node.replace`: a `drop` as the select of the columns that it keeps, which are then
-    the ones it names."""
+    """For `Node.replace`: a `drop` as the select of the columns that it keeps, which names
+    them. `mentions` takes a `drop` to read every column."""
     node = node.__recreate__(changed) if changed else node
     if not isinstance(node, ops.DropColumns):
         return node
-    return ops.Project(node.parent, {c: ops.Field(node.parent, c) for c in node.schema.names})
+    parent: Any = node.parent
+    kept: Any = node.schema
+    return ops.Project(parent, {c: ops.Field(parent, c) for c in kept.names})
 
 
 def _mentioning(
     body: ir.Table, requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Condition]
 ) -> Callable[[str], bool]:
-    """Whether a column's name is one that `body` or a condition mentions (`_mentioned_names`)."""
+    """Whether a column's name is one that `body` or a condition mentions (`_mentioned_names`),
+    where a `drop` mentions the columns that it keeps."""
     from sverify.ibis_substrait.prune import EVERYTHING
 
-    names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
+    op: Any = body.op()
+    kept = op.replace(_drop_as_select).to_expr()
+    names = {n.casefold() for n in _mentioned_names(kept, requires, ensures)}
     return lambda column: EVERYTHING in names or column.casefold() in names
 
 
