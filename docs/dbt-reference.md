@@ -148,7 +148,7 @@ A number has at most 38 digits, and a Snowflake integer column may hold all of t
 
 A model may stamp its rows with `current_timestamp()`, `getdate()` or `localtimestamp`. The stamp is an output only: a test that compares it isn't checked, and a model that filters on it, casts it or sorts by it is refused. A model that groups its rows takes the stamp in a `SELECT` after the grouping. `current_date` is read as a date. `sysdate()` is refused.
 
-A model may also pass on a `TIMESTAMP_LTZ` column, such as another model's stamp. A `VARIANT` column, or one of another type sverify doesn't read, may be in a source, but a model that selects it into its result is refused. So is a model that selects a number whose type is given without precision and scale.
+A model may also pass on a column of type `TIMESTAMP_TZ`, `TIMESTAMP_LTZ`, `TIME`, `VARIANT`, `OBJECT`, `ARRAY` or `BINARY`, and test it with `IS NULL`. `COUNT` of it is read too, but not of a `VARIANT`, `OBJECT` or `ARRAY`. Its `not_null` test can be proved. A JSON null in a `VARIANT` isn't NULL to that test, in sverify as in Snowflake. A column of another type sverify doesn't read, such as `GEOGRAPHY`, may be in a source, but a model that selects it into its result is refused. So is a model that selects a number whose type is given without precision and scale.
 
 ## How a project becomes contracts
 

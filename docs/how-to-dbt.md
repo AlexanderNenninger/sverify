@@ -100,7 +100,7 @@ A model is refused if its SQL uses one of these. A model that reads a refused on
 - date functions such as `TO_DATE`, `LAST_DAY`, `EXTRACT`, `DATE_PART`, `WEEKOFYEAR` and `YEAROFWEEK`, `DATEDIFF` in another unit than days, `DATEADD` other than of a constant number of days to a `DATE`, and `SYSDATE()`. `DATE_TRUNC` of a `DATE` is read to a month or a week only, and of a timestamp from a second to a year, but not to a week. `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` are read, and `DAYOFWEEK`, `WEEK` and `WEEKISO` of a `DATE`. `CURRENT_DATE` is read, and so is `CURRENT_TIMESTAMP` as a load stamp: an output column that the model doesn't filter on, cast or sort by, in a `SELECT` without `GROUP BY` or `DISTINCT` ([details](dbt-reference.md#what-is-read));
 - a function or a cast to `DATE` of a `TIMESTAMP_NTZ` or `TIMESTAMP` column without a precision, which has nanoseconds. Such a column may be passed on, compared with another one, grouped by, counted, or be the argument of `MIN` and `MAX`. A `DATE` column doesn't have this limit. A column that a source's YAML gives as `timestamp_ntz(6)` doesn't either;
 - casts of a text column to a number, date or timestamp, `TRY_CAST`, and a cast to `VARCHAR(20)` or another length;
-- `VARIANT`, `OBJECT`, `ARRAY` and `FLATTEN`, and columns of type `TIME` or `TIMESTAMP_TZ`. A `TIMESTAMP_LTZ` column may only be passed on;
+- `FLATTEN`, a path into a `VARIANT` such as `payload:id`, and functions, casts and comparisons of a `VARIANT`, `OBJECT`, `ARRAY`, `BINARY`, `TIME`, `TIMESTAMP_TZ` or `TIMESTAMP_LTZ` column. A model may pass such a column on and test it with `IS NULL`;
 - `DECODE`, `NVL2` and `IS DISTINCT FROM`;
 - `PIVOT`, `TABLESAMPLE`, recursive CTEs, `ASOF JOIN` and user-defined functions.
 

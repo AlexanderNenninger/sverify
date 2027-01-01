@@ -185,11 +185,42 @@ def test_a_column_named_like_a_type_is_not_the_one_refused(tmp_path: Path) -> No
     """The refusal of `v` names its type, `TIME`, which is also a column here."""
     [stg] = _check(
         tmp_path,
-        [_model("stg_orders", "select v from RAW.PUBLIC.orders", SRC)],
+        [_model("stg_orders", "select v = v as e from RAW.PUBLIC.orders", SRC)],
         catalog={"TIME": "NUMBER", "V": "TIME"},
         yaml={},
     ).values()
     assert "the column V of" in stg.refused and "TIME (NUMBER)" not in stg.refused
+
+
+def test_a_model_passes_on_a_column_that_is_not_read(tmp_path: Path) -> None:
+    """Its `not_null` holds through two models, and its types are the listed ones."""
+    columns = {"ID": "NUMBER(38,0)", "PAYLOAD": "VARIANT", "SEEN": "TIMESTAMP_TZ(9)"}
+    down = "model.shop.down"
+    res = _check(
+        tmp_path,
+        [
+            _model("stg_orders", "select * from RAW.PUBLIC.orders where seen is not null", SRC),
+            _model("down", "select id, payload, seen from ANALYTICS.PUBLIC.stg_orders", STG),
+        ],
+        [
+            _test(SRC, "not_null", "payload"),
+            _test(STG, "not_null", "payload"),
+            _test(STG, "not_null", "seen"),
+            _test(down, "not_null", "payload"),
+            _test(down, "not_null", "seen"),
+            _test(down, "unique", "seen"),
+        ],
+        catalog=columns,
+        yaml={},
+    )
+    assert res["down"].types == {
+        "ID": "DECIMAL(38, 0)",
+        "PAYLOAD": "VARIANT",
+        "SEEN": "TIMESTAMP_TZ(9)",
+    }
+    assert [t.status for t in res["stg_orders"].tests] == ["proved"] * 2
+    assert [(t.status, t.skippable) for t in res["down"].tests[:2]] == [("proved", True)] * 2
+    assert res["down"].tests[2].status != "proved"
 
 
 def test_a_number_without_its_scale_may_stay_unused(tmp_path: Path) -> None:
@@ -667,8 +698,9 @@ def test_a_contract_of_another_number_keeps_the_tests_in_dbt_build(
     compared, converted = stg.notes
     assert f"column AMOUNT: sverify does not compare the declared {declared} " in compared
     assert f"Snowflake converts AMOUNT to {declared}" in converted
-    if declared == "variant":
-        assert "the column AMOUNT of STG_ORDERS is of type variant" in down.refused
+    if declared == "variant":  # passed on, and a test of its value is not read
+        [t] = down.tests
+        assert down.types["AMOUNT"] == "variant" and t.status != "proved"
         return
     # The table's column has the declared type.
     want = {"number": "DECIMAL(38, 0)"}.get(declared, declared.upper().replace("NUMBER", "DECIMAL"))
@@ -1041,8 +1073,8 @@ def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: 
 WIDE = {"id": "number(38,0)", "status": "varchar", "doc": "variant", "placed": "date"}
 
 
-def _refused(root: Path, sql: str, **kw: Any) -> Any:
-    return _check(root, [_model("m", sql, SRC, **kw)], yaml=WIDE, catalog=None)["m"]
+def _refused(root: Path, sql: str, types: dict[str, str] = WIDE, **kw: Any) -> Any:
+    return _check(root, [_model("m", sql, SRC, **kw)], yaml=types, catalog=None)["m"]
 
 
 def test_a_refused_model_lists_every_reason(tmp_path: Path) -> None:
@@ -1068,8 +1100,9 @@ def test_a_column_that_only_a_star_reads_is_a_reason_too(tmp_path: Path) -> None
         tmp_path,
         "with src as (select * from RAW.PUBLIC.orders) select * from src"
         " where split_part(status, '-', 1) = 'a'",
+        WIDE | {"place": "geography"},
     )
-    assert ["SPLIT_PART" in m.blockers[0], "the column DOC of" in m.blockers[1]] == [True, True]
+    assert ["SPLIT_PART" in m.blockers[0], "the column PLACE of" in m.blockers[1]] == [True, True]
     assert len(m.blockers) == 2
 
 
