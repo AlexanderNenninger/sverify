@@ -822,8 +822,6 @@ def _open(model: Any, option: str = "case_mapping") -> None:
 @pytest.mark.parametrize(
     ("sql", "column"),
     [
-        ("select id, upper(status) as up from RAW.PUBLIC.orders", "up"),
-        ("select id, lower(upper(status)) as up from RAW.PUBLIC.orders", "up"),
         ("select id, amount from RAW.PUBLIC.orders where lower(status) = 'a'", "amount"),
         ("select upper(status) as id, count(*) as n from RAW.PUBLIC.orders group by 1", "n"),
         (
@@ -832,14 +830,12 @@ def _open(model: Any, option: str = "case_mapping") -> None:
             "amount",
         ),
     ],
-    ids=["output", "nested", "filter", "group key", "join key"],
+    ids=["filter", "group key", "join key"],
 )
-def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
+def test_upper_or_lower_that_picks_the_rows_leaves_every_test_unproved(
     tmp_path: Path, sql: str, column: str
 ) -> None:
-    """Even where the source's values are plain letters, or the test reads neither function:
-    sverify-dbt decides for the whole model (`_engine_open`). A proof of `id` alone would
-    hold: a call that raises fails the statement, which stores no row (ruling 641 B1)."""
+    """Even where the source's values are plain letters, or the test reads neither function."""
     tests = [
         *KEYS,
         _test(SRC, "accepted_values", "status", values=["a", "b"]),
@@ -847,13 +843,99 @@ def test_a_model_with_upper_or_lower_is_read_and_proves_nothing(
         _test(SRC, "not_null", "amount"),
         *(_test(STG, "not_null", c) for c in ("id", column)),
         _test(STG, "unique", "id"),
-        _test(STG, "accepted_values", column, values=["A", "B"]),
     ]
-    if column != "up":  # an accepted value is a text
-        tests.pop()
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, counterexamples=50).values()
     assert stg.tests
     _open(stg)
+    assert not any("No proved test depends" in n for n in stg.notes)
+
+
+@pytest.mark.parametrize("up", ["upper(status)", "lower(upper(status))"])
+def test_upper_or_lower_as_an_output_leaves_the_other_columns_tests_proved(
+    tmp_path: Path, up: str
+) -> None:
+    """#6507: each test has the checker's verdict on its own conditions under Snowflake's
+    profile. A call that raises fails the statement, which stores no row (ruling 641 B1)."""
+    tests = [
+        *KEYS,
+        _test(SRC, "accepted_values", "status", values=["a", "b"]),
+        _test(SRC, "not_null", "status"),
+        _test(STG, "not_null", "id"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "up"),
+        _test(STG, "accepted_values", "up", values=["A", "B"]),
+    ]
+    sql = f"select id, {up} as up from RAW.PUBLIC.orders"
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests, counterexamples=50).values()
+    on_id, on_up = stg.tests[:2], stg.tests[2:]
+    assert [(t.status, t.skippable) for t in on_id] == [("proved", True)] * 2
+    for t in on_up:
+        assert (t.status, t.reason, t.skippable) == ("not_proved", "profile_open", False)
+        assert "case_mapping" in t.why and t.counterexample is None and not t.would_hold
+    [note] = [n for n in stg.notes if "No proved test depends" in n]
+    assert "case_mapping" in note and "the model's build fails" in note
+    assert stg.may_fail == [] and stg.needed == [] and not stg.deterministic
+
+
+def test_the_tests_have_the_checkers_verdicts(tmp_path: Path) -> None:
+    """sverify-dbt adds no rule of its own for an option that reaches the whole plan: a
+    `DISTINCT` of a double leaves every test unproved, by the checker's rows alone."""
+    import sverify as sv
+
+    yaml = {"id": "number(9,0)", "f": "float", "status": "text"}
+    tests = [*KEYS, *(_test(STG, k, "id") for k in ("not_null", "unique"))]
+    for i, (sql, proved) in enumerate(
+        (
+            ("select distinct f, id from RAW.PUBLIC.orders", False),
+            ("select f, id from RAW.PUBLIC.orders where f = f", False),
+            ("select f, id, upper(status) as up from RAW.PUBLIC.orders", True),
+        )
+    ):
+        root = tmp_path / str(i)
+        root.mkdir()
+        [stg] = _check(
+            root, [_model("stg_orders", sql, SRC)], tests, yaml=yaml, catalog=None
+        ).values()
+        r = sv.verify(
+            sql.replace("RAW.PUBLIC.orders", "orders"),
+            tables={"orders": {"id": "decimal(9,0)", "f": "double", "status": "varchar"}},
+            requires={"orders": ["id is not null", sv.unique("id")]},
+            ensures=["id is not null", sv.unique("id")],
+            dialect="snowflake",
+            semantics="snowflake",
+            counterexamples=0,
+        )
+        assert r.meaning is not None and r.meaning.open and all(c.portable for c in r.ensures)
+        rows = [c.meaning is not None and c.meaning.proved for c in r.ensures]
+        assert rows == [t.status == "proved" for t in stg.tests] == [proved] * 2
+
+
+def test_a_source_test_the_model_needs_is_named_beside_an_open_option(tmp_path: Path) -> None:
+    """A test no open option reaches still waits for the source tests without which the
+    model may fail."""
+    sql = "select id, amount + 1 as more, upper(status) as up from RAW.PUBLIC.orders"
+    tests = [*KEYS, _test(STG, "not_null", "id"), _test(STG, "unique", "id")]
+    yaml = {**YAML, "status": "text", "amount": "number(38,0)"}
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml=yaml, catalog=None
+    ).values()
+    assert stg.refused is None and stg.needed
+    assert [t.status for t in stg.tests] == ["not_proved"] * 2
+
+
+def test_a_sum_that_may_overflow_keeps_the_tests_of_its_key(tmp_path: Path) -> None:
+    """Snowflake's profile leaves open what happens where the `SUM` doesn't fit its type.
+    That reaches the sum's tests, not the key's."""
+    sql = "select id, sum(amount) as total from RAW.PUBLIC.orders group by id"
+    on = [(STG, "not_null", "id"), (STG, "unique", "id"), (STG, "not_null", "total")]
+    tests = [*KEYS, _test(SRC, "not_null", "amount"), *(_test(*t) for t in on)]
+    yaml = {**YAML, "status": "text", "amount": "number(38,0)"}
+    [stg] = _check(
+        tmp_path, [_model("stg_orders", sql, SRC)], tests, yaml=yaml, catalog=None
+    ).values()
+    assert stg.refused is None
+    assert [(t.status, t.skippable) for t in stg.tests[:2]] == [("proved", True)] * 2
+    assert (stg.tests[2].reason, stg.tests[2].skippable) == ("profile_open", False)
 
 
 def test_a_surrogate_keys_model_is_read_and_its_hash_is_never_proved_unique(tmp_path: Path) -> None:
@@ -874,12 +956,19 @@ def test_a_surrogate_keys_model_is_read_and_its_hash_is_never_proved_unique(tmp_
     }
 
 
-def test_a_model_with_substr_is_read_and_proves_nothing(tmp_path: Path) -> None:
+def test_substr_as_an_output_leaves_only_its_own_tests_unproved(tmp_path: Path) -> None:
     sql = "select id, substr(status, 1, 2) as s from RAW.PUBLIC.orders"
-    tests = [*KEYS, _test(STG, "unique", "id")]
+    tests = [
+        *KEYS,
+        _test(SRC, "not_null", "status"),
+        _test(STG, "unique", "id"),
+        _test(STG, "not_null", "s"),
+    ]
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
-    [t] = stg.tests
-    assert stg.refused is None and not t.skippable and "substring_range" in t.why
+    on_id, on_s = stg.tests
+    assert stg.refused is None and (on_id.status, on_id.skippable) == ("proved", True)
+    assert (on_s.status, on_s.reason, on_s.skippable) == ("not_proved", "profile_open", False)
+    assert "substring_range" in on_s.why
 
 
 def test_a_reader_of_a_model_with_upper_is_proved_from_its_tests(tmp_path: Path) -> None:
@@ -1020,16 +1109,77 @@ def test_the_tests_of_a_model_with_a_window(
     assert [t.skippable for t in stg.tests] == proved
 
 
-def test_a_model_with_a_sum_over_a_window_is_read_and_proves_nothing(tmp_path: Path) -> None:
-    """The checker doesn't rule out yet that such a sum passes its digits."""
-    sql = (
-        "select id, sum(amount) over (partition by status order by id"
-        " rows between unbounded preceding and current row) as total from RAW.PUBLIC.orders"
-    )
-    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "id")]
+RUNNING = (
+    "select id, sum(amount) over (partition by status order by id"
+    " rows between unbounded preceding and current row) as total from RAW.PUBLIC.orders"
+)
+
+
+@pytest.mark.parametrize(
+    ("sql", "proved"),
+    [
+        (RUNNING, {"unique"}),
+        (f"select id, total from ({RUNNING}) t where total > 0", set()),
+        (f"select id, rank() over (order by total) as total from ({RUNNING}) t", {"unique"}),
+    ],
+)
+def test_a_sum_over_a_window_leaves_open_the_tests_that_depend_on_it(
+    tmp_path: Path, sql: str, proved: set[str]
+) -> None:
+    """Without bounds on the source, such a sum may pass its digits."""
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "total")]
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
-    assert stg.tests
-    _open(stg, "overflow")
+    for t, kind in zip(stg.tests, ("unique", "not_null"), strict=True):
+        assert (t.status, t.skippable) == (
+            ("proved", True) if kind in proved else ("not_proved", False)
+        )
+        assert kind in proved or (t.reason == "profile_open" and "overflow" in t.why)
+
+
+FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
+
+
+@pytest.mark.parametrize(
+    ("sql", "digits", "given", "proved"),
+    [
+        (RUNNING, "number(18,0)", "range", {"unique", "not_null(id)"}),
+        (RUNNING, "number(18,0)", "rows", {"unique", "not_null(id)"}),
+        (RUNNING, "number(18,0)", "range rows", {"unique", "not_null(id)", "range"}),
+        (FILTERED, "number(18,0)", "range", set()),
+        (FILTERED, "number(18,0)", "rows", set()),
+        (
+            FILTERED,
+            "number(18,0)",
+            "range rows",
+            {"unique", "not_null(id)", "range", "not_null(total)"},
+        ),
+        # So few digits that the row count alone keeps the sum within 38.
+        (FILTERED, "number(12,2)", "rows", {"unique", "not_null(id)", "not_null(total)"}),
+    ],
+)
+def test_a_range_and_a_row_count_bound_a_sum_over_a_window(
+    tmp_path: Path, sql: str, digits: str, given: str, proved: set[str]
+) -> None:
+    """#6826. That the running sum itself is not NULL isn't proved yet."""
+    ranged, counted = (
+        "dbt_utils.accepted_range",
+        "dbt_expectations.expect_table_row_count_to_be_between",
+    )
+    bounds = {
+        "range": _test(SRC, ranged, "amount", min_value=0, max_value=10**6),
+        "rows": _test(SRC, counted, min_value=0, max_value=10**6),
+    }
+    asked = {
+        "unique": _test(STG, "unique", "id"),
+        "not_null(id)": _test(STG, "not_null", "id"),
+        "range": _test(STG, ranged, "total", min_value=0, max_value=10**12),
+        "not_null(total)": _test(STG, "not_null", "total"),
+    }
+    tests = [*KEYS, _test(SRC, "not_null", "amount"), *(bounds[b] for b in given.split())]
+    yaml = {**YAML, "amount": digits}
+    model = _model("stg_orders", sql, SRC)
+    [stg] = _check(tmp_path, [model], [*tests, *asked.values()], yaml=yaml).values()
+    assert {k for k, t in zip(asked, stg.tests, strict=True) if t.skippable} == proved
 
 
 def test_a_load_stamp_keeps_a_models_tests(tmp_path: Path) -> None:
@@ -1068,6 +1218,127 @@ def test_a_filter_on_the_clock_is_refused_with_a_form_snowflake_reads(tmp_path: 
     assert "timestamptz" not in stg.refused  # the front-end refuses it
 
 
+# -- what a refusal tells (#6915) -----------------------------------------------
+
+WIDE = {"id": "number(38,0)", "status": "varchar", "doc": "variant", "placed": "date"}
+
+
+def _refused(root: Path, sql: str, types: dict[str, str] = WIDE, **kw: Any) -> Any:
+    return _check(root, [_model("m", sql, SRC, **kw)], yaml=types, catalog=None)["m"]
+
+
+def test_a_refused_model_lists_every_reason(tmp_path: Path) -> None:
+    m = _refused(
+        tmp_path,
+        "with src as (select * from RAW.PUBLIC.orders) select to_varchar(id) as t, doc:colour as c,"
+        " trim(split_part(status, '-', 1)) as p, placed::varchar as d from src"
+        " where split_part(status, '-', 1) = 'a'",
+    )
+    shown = [
+        "TO_VARCHAR(id) is",
+        "doc:colour is",
+        "SPLIT_PART(status, '-', 1) is",
+        "AS VARCHAR) gives string from date",
+    ]
+    assert len(m.blockers) == 4 and m.blockers[0] == m.refused
+    assert all(sum(s in why for why in m.blockers) == 1 for s in shown)
+    assert not any("Ibis" in why for why in m.blockers)
+
+
+def test_a_column_that_only_a_star_reads_is_a_reason_too(tmp_path: Path) -> None:
+    m = _refused(
+        tmp_path,
+        "with src as (select * from RAW.PUBLIC.orders) select * from src"
+        " where split_part(status, '-', 1) = 'a'",
+        WIDE | {"place": "geography"},
+    )
+    assert ["SPLIT_PART" in m.blockers[0], "the column PLACE of" in m.blockers[1]] == [True, True]
+    assert len(m.blockers) == 2
+
+
+_K = "with c as (select id, regexp_substr(status, 'a+') as k from RAW.PUBLIC.orders) "
+
+
+@pytest.mark.parametrize(
+    ("sql", "shown"),
+    [
+        # `||` with a date is refused for a NULL too.
+        ("select split_part(status, '-', 1) || placed as a from t", ["SPLIT_PART"]),
+        # What a NULL breaks: an aggregate, an order, a window without its function.
+        ("select id, sum(regexp_substr(status, 'a+')) as n from t group by id", ["REGEXP_SUBSTR"]),
+        ("select sum(regexp_substr(status, 'a+')) over (order by id) as n from t", ["REGEXP_S"]),
+        ("select max(hash(id)) as n from t", ["HASH(id)"]),
+        ("select id from t order by regexp_substr(status, 'a+')", ["REGEXP_SUBSTR"]),
+        ("select id, ntile(4) over (order by id) as q from t", ["NTILE(4)"]),
+        ("select id from t qualify ntile(4) over (order by id) = 1", ["NTILE(4)"]),
+        # The same through a column.
+        (_K + "select sum(k) as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select id from c order by k", ["REGEXP_SUBSTR"]),
+        (_K + "select k + 1 as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select -k as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select round(k, 1) as n from c", ["REGEXP_SUBSTR"]),
+        (_K + "select year(k) as n from c", ["REGEXP_SUBSTR"]),
+        ("select z + 1 as n from (select hash(id) from t) as c(z)", ["HASH(id)"]),
+        (
+            "select k + 1 as n from (select id as k from t union all select hash(id) from t)",
+            ["HASH(id)"],
+        ),
+        # What the query has besides is found behind them.
+        (
+            "select id, sum(regexp_substr(status, 'a+')) as n, sha1(status) as h from t"
+            " group by id, status having max(hash(id)) > 1",
+            ["REGEXP_SUBSTR", "SHA1(status)", "HASH(id)"],
+        ),
+        (
+            "select ntile(4) over (order by id) as a, ratio_to_report(id) over () as b from t",
+            ["NTILE(4)", "RATIO_TO_REPORT(id)"],
+        ),
+        (_K + "select sha1(k) as n, sum(k) as s from c group by k", ["SHA1(k)", "REGEXP_SUBSTR"]),
+        (
+            "select hash(status) as status, sha1(status) as h from t",
+            ["HASH(status)", "SHA1(orders.status)"],
+        ),
+    ],
+)
+def test_the_reasons_are_the_querys_own(tmp_path: Path, sql: str, shown: list[str]) -> None:
+    """A NULL that the search writes causes refusals that the model's SQL doesn't have."""
+    m = _refused(tmp_path, sql.replace("from t", "from RAW.PUBLIC.orders"))
+    assert len(m.blockers) == len(shown), m.blockers
+    for s in shown:
+        assert sum(s in why for why in m.blockers) == 1, m.blockers
+
+
+def test_an_inherited_refusal_names_the_model_where_it_starts(tmp_path: Path) -> None:
+    read = "select t from ANALYTICS.PUBLIC."
+    models = _check(
+        tmp_path,
+        [
+            _model("a", "select to_varchar(id) as t from RAW.PUBLIC.orders", SRC),
+            _model("b", read + "a", "model.shop.a"),
+            _model("c", read + "b", "model.shop.b"),
+            _model("d", read + "c", "model.shop.c"),
+        ],
+        yaml=WIDE,
+        catalog=None,
+    )
+    assert [m.cause for m in models.values()] == [None, *["model.shop.a"] * 3]
+    why = models["a"].refused
+    assert models["b"].refused.startswith(f"ref('a') could not be read ({why}), ")
+    through = f"ref('c') could not be read, as it depends on ref('a') ({why}), "
+    assert models["d"].refused.startswith(through)
+
+
+@pytest.mark.parametrize("materialized", ["table", "incremental"])
+def test_a_model_that_reads_its_own_table(tmp_path: Path, materialized: str) -> None:
+    m = _refused(
+        tmp_path,
+        "select id from RAW.PUBLIC.orders where id > (select max(id) from ANALYTICS.PUBLIC.m)",
+        materialized=materialized,
+    )
+    assert "its rows depend on those of the run before" in m.refused
+    assert ("--full-refresh" in m.refused) is (materialized == "incremental")
+
+
 def test_a_test_with_an_unclear_comparison_stays_with_dbt(tmp_path: Path) -> None:
     """`flag = other is null` is proved in one reading and fails in the other, and
     Snowflake doesn't say which it has: neither the test nor a `where` is read (#6920)."""
@@ -1093,6 +1364,22 @@ def test_a_test_with_an_unclear_comparison_stays_with_dbt(tmp_path: Path) -> Non
     assert [t.status for t in tests] == ["not_checked", "not_checked", "proved"]
     for t in tests[:2]:
         assert "beside each other without parentheses" in str(t)
+
+
+def test_a_bound_that_is_unclear_beside_its_column_stays_with_dbt(tmp_path: Path) -> None:
+    """dbt writes `n >= m is null` for the bound `m is null` (#6928)."""
+    ranged = "dbt_utils.accepted_range"
+    res = _check(
+        tmp_path,
+        [_model("stg_orders", "select id, 0 as n, 1 as m from RAW.PUBLIC.orders", SRC)],
+        [
+            _test(STG, ranged, "n", min_value="m is null"),
+            _test(STG, ranged, "n", max_value="m"),
+            _test(STG, ranged, "n", min_value=0),
+        ],
+    )
+    tests = res["stg_orders"].tests
+    assert [t.status for t in tests] == ["not_checked", "proved", "proved"]
 
 
 # -- the readers of a refused model (ruling 640) ------------------------------

@@ -522,8 +522,45 @@ def _sql(node: sge.Expr) -> str:
     return node.sql(_current().read)
 
 
+#: The key of a call's `meta` that holds the function's name as the query writes it.
+_SPELLED = "spelled"
+
+
+def note_spelling(tree: sge.Expr, query: str) -> None:
+    """Note the name each function in `tree`, parsed from `query`, has there: SQLGlot
+    writes some under another one (`TO_VARCHAR` as `TO_CHAR`), which a user doesn't find in
+    their SQL."""
+    for node in tree.find_all(sge.Func):
+        start, end = node.meta.get("start"), node.meta.get("end")
+        if start is not None and end is not None:
+            name = query[start : end + 1]
+            if name.isidentifier():
+                node.meta[_SPELLED] = name.upper()
+
+
+def _spelled(node: sge.Expr, text: str) -> str:
+    """`text`, the SQL of `node`, with each function named as the query names it, where
+    every call of that name in `text` has one spelling."""
+    names: dict[str, set[str]] = {}
+    for f in node.find_all(sge.Func):
+        if not isinstance(f, sge.Anonymous | sge.AnonymousAggFunc) and _SPELLED in f.meta:
+            head = re.match(r"\w+(?=\()", f.sql(_current().read))
+            if head:
+                names.setdefault(head[0], set()).add(f.meta[_SPELLED])
+    for name, spelled in names.items():
+        if len(spelled) == 1 and (new := next(iter(spelled))) != name:
+            text = re.sub(rf"\b{name}\(", f"{new}(", text)
+    return text
+
+
 def _shown(node: sge.Expr) -> str:
-    text = _sql(node)
+    if isinstance(node, sge.Is) and isinstance(node.expression, sge.Boolean):
+        # SQLGlot leaves the predicate out in a dialect without it.
+        text = f"{_sql(node.this)} IS {'TRUE' if node.expression.this else 'FALSE'}"
+    elif isinstance(node, sge.JSONExtract) and node.meta.get("start") is None:
+        text = f"{_sql(node.this)}:{node.expression.sql(_current().read).strip(chr(39))}"
+    else:
+        text = _spelled(node, _sql(node))
     return text if len(text) <= 60 else text[:57] + "..."
 
 

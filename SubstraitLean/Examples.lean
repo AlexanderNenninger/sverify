@@ -5,6 +5,7 @@ import Sverify.DuckDB.Profile
 import Sverify.DuckDB.AvgSet
 import Sverify.Core.Rewrites
 import Sverify.Analysis.Incremental
+import Sverify.Analysis.PruneAllowed
 import Sverify.Analysis.Weighted
 import Sverify.Analysis.Zone
 import Sverify.Analysis.Terms
@@ -84,6 +85,13 @@ example : ((@Write.declared DuckDB.boxes).map (·.2)).Nodup := nodup_of_nodupB (
 example : (@Write.areas DuckDB.boxes).all fun (fs, lo) =>
     fs.all fun (a, _) => a < 100 || (lo ≤ a && a < lo + 100) := by
   decide +kernel
+
+-- No row has the name of a function that the parser knows; a catalogue with one is refused (#6895).
+#guard match Boxes.combine Parse.knowsName [Boxes.duckdb],
+    Boxes.combine Parse.knowsName [{ aggregates := [
+      { name := "sum", sql := "f({0})", arg := .int, result := .int, sample := .int 0 }] }] with
+  | .ok _, .error why => why == Boxes.nameTaken "sum"
+  | _, _ => false
 
 /-- `orders(id, customer, amount)` -/
 def orders : Table :=
@@ -182,6 +190,30 @@ def idPlan : Rel := .emit joinPlan [0]
 #guard idPlan.readsOnly zsc "orders" [0, 1]
 #guard !idPlan.readsOnly zsc "orders" [0]
 
+-- An aggregate reads its keys, its arguments, its filters and its sort keys (#6584):
+-- `SUM(id) FILTER (WHERE name = 'cy')` over the whole table, and `FIRST(id ORDER BY amount)`.
+private def aggOf (m : Measure) (gs : List Expr := []) : Rel := .aggregate (.read "orders") gs [m]
+#guard (aggOf { fn := .sum, arg := .field 0 }).colsOf zsc "orders" [0] == [0]
+#guard (aggOf { fn := .sum, arg := .field 0, filter := some (.bin .eq (.field 1) (.lit (.str "cy"))) }).readsOnly
+  zsc "orders" [0, 1]
+#guard (aggOf { fn := .pick false, arg := .field 0, sort := [{ col := 2 }] }).colsOf zsc "orders" [0] == [0, 2]
+-- The key decides the rows, so it counts where the output leaves it out.
+#guard (Rel.emit (aggOf { fn := .sum, arg := .field 0 } [.field 1]) [1]).colsOf zsc "orders" [0] == [1, 0]
+-- `COUNT(*)` reads none, and `DISTINCT` over whole rows all of them.
+#guard (aggOf { fn := .count, arg := .lit (.int 1) }).colsOf zsc "orders" [0] == []
+#guard (Rel.emit (.distinct (.read "orders")) [0]).colsOf zsc "orders" [0] == [0, 1, 2]
+#guard (Rel.distinct (.emit (.read "orders") [2])).colsOf zsc "orders" [0] == [2]
+-- A semi join reads its condition's columns on both sides.
+#guard (Rel.emit (.semi (.read "orders") (.read "customers") false
+  (.bin .eq (.field 1) (.field 3))) [0]).colsOf zsc "orders" [0] == [0, 1]
+#guard (Rel.semi (.read "customers") (.read "orders") false
+  (.bin .eq (.field 0) (.field 2))).colsOf zsc "orders" [0] == [1]
+#guard (aggOf { fn := .count, arg := .field 0 }).prunable
+-- A limit, a window, a left join and an `UNNEST` stay at "all" (ruling 658, R8), below another operator too.
+#guard [Rel.fetch (.read "orders") 0 none, .window (.read "orders") [0] [] [],
+  .join (.read "orders") (.read "customers") .left (.bin .eq (.field 1) (.field 3)),
+  .unnest (.read "orders") 1].all fun r => !r.prunable && !(Rel.distinct r).prunable
+
 -- The store without the amount gives the view (`Rel.zeval_prune`).
 #guard (ZSet.consolidate ((idPlan.pruneRead "orders" [0, 1] 3).zeval
          (zcat₂.prune "orders" [0, 1]))).isPerm (ZSet.consolidate (idPlan.zeval zcat₂))
@@ -270,6 +302,9 @@ elab "#print_axioms_of_module " m:ident : command => do
 #print axioms Substrait.Rel.incremental_sound
 #print axioms Substrait.Rel.zeval_lift
 #print axioms Substrait.Rel.zeval_prune
+#print axioms Substrait.Rel.allowedI_prune
+#print axioms Substrait.Rel.allowedI_mask
+#print axioms Substrait.ZSet.expand_prune_perm
 #print axioms Substrait.Rel.incremental_sound_prune
 #print axioms Substrait.Rel.incrementalK_sound
 #print axioms Substrait.Rel.delta_evalK_eq

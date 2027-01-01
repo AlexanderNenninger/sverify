@@ -1111,6 +1111,8 @@ _UNCLEAR = [
     "a = b = c",
     "id > 0 or a = b in (true)",
     "coalesce(a = b in (true), false)",
+    "a between 1 and b is null",
+    "a not between 1 and b is not null",
 ]
 
 
@@ -1143,9 +1145,146 @@ def test_comparisons_read_with_parentheses_and_where_nothing_is_unclear() -> Non
         "a > 0 or b is null": "a > 0 OR b IS NULL",
         "(a is null)": "(a IS NULL)",
         "a = (b in (1, 2))": "a = (b IN (1, 2))",
+        "(a not between 1 and b) is null": "(NOT a BETWEEN 1 AND b) IS NULL",
+        "a between 1 and (b is null)": "a BETWEEN 1 AND (b IS NULL)",
         "a between 1 and 2 or (a) is null": "a BETWEEN 1 AND 2 OR (a) IS NULL",
         "not a = b and a + 1 < b": "NOT a = b AND a + 1 < b",
     }.items():
         assert mapping._fragment(text, "snowflake") == want
     assert mapping._fragment("a = b is null", "spark") == "(a = b) IS NULL"
     assert mapping._fragment("a = b is null", "duckdb") == "a = b is null"
+
+
+_BOUNDED = [
+    ("dbt_utils.accepted_range", "min_value", "c >= {}"),
+    ("dbt_utils.accepted_range", "max_value", "c <= {}"),
+    ("dbt_expectations.expect_column_values_to_be_between", "max_value", "c <= {}"),
+    ("dbt_expectations.expect_column_value_lengths_to_be_between", "min_value", "length(c) >= {}"),
+    ("dbt_expectations.expect_column_value_lengths_to_equal", "value", "length(c) = {}"),
+]
+
+
+@pytest.mark.parametrize(("kind", "argument", "want"), _BOUNDED)
+def test_a_bound_is_read_with_its_column(kind: str, argument: str, want: str) -> None:
+    """dbt writes `c >= m is null`, whose precedence Snowflake doesn't document, though
+    `m is null` is clear alone (#6928)."""
+
+    def mapped(bound: str | int) -> mapping.Mapped:
+        test = Test("test.p.x", "x", kind, {argument: bound}, "model.p.m", "c", ["model.p.m"])
+        test = dataclasses.replace(test, dialect="snowflake")
+        return mapping.test_conditions(test, side="ensures", table_of=lambda _: None)
+
+    for bound in (3, "3", "m", "m + 1", "(m is null)"):
+        [cond] = mapped(bound).conditions
+        assert want.format(str(bound).replace("is null", "IS NULL")) in cond
+    refused = mapped("m is null")
+    assert not refused.conditions
+    assert "beside each other without parentheses" in str(refused)
+    assert "sverify_column" not in str(refused)
+
+
+@pytest.mark.parametrize("dialect", ["snowflake", "spark"])
+def test_a_string_is_read_only_by_escapes_that_the_engine_states(dialect: str) -> None:
+    """SQLGlot reads `'\1'` as U+0001 for Snowflake and as `1` for Spark, whatever the
+    engine does (#6936)."""
+    for text, value in {
+        r"'it\'s'": "'it''s'",
+        r"'a\tb\\n'": "'a\tb\\n'",
+        r"'\u00e9'": "'é'",
+        r"'\\u00e9'": r"'\u00e9'",
+        "'100%'": "'100%'",
+    }.items():
+        assert mapping._fragment(f"s = {text}", dialect) == f"s = {value}"
+    for text in (r"'\1'", r"'a\xe9'", r"'\x4'", r"'\u00e'", r"'\ud83d'", r"'\0'", r"'\d'"):
+        with pytest.raises(ValueError, match="doesn't read one of its escapes"):
+            mapping._fragment(f"a = 1 and s in ('b', {text})", dialect)
+
+
+_DBT_WRITES = [
+    ("dbt_utils.accepted_range", "min_value", "1 = 2 or not c >= {}"),
+    ("dbt_utils.accepted_range", "max_value", "1 = 2 or not c <= {}"),
+    (
+        "dbt_expectations.expect_column_values_to_be_between",
+        "min_value",
+        "not ((1=1 and c >= {}) = true)",
+    ),
+    (
+        "dbt_expectations.expect_column_value_lengths_to_be_between",
+        "max_value",
+        "not ((1=1 and length(s) <= {}) = true)",
+    ),
+    (
+        "dbt_expectations.expect_column_value_lengths_to_equal",
+        "value",
+        "not ((length(s) = {}) = true)",
+    ),
+]
+_ALONE = ("3", "m", "m + 1", "(m is null)::int", "(0 or m > 5)::int")
+_OPERATORS = ("0 or m > 5", "0 and m > 5", "m and not m > 5", "0 or m is null", "0 is not null")
+
+
+@pytest.mark.parametrize(("kind", "argument", "failing"), _DBT_WRITES)
+def test_a_bound_with_an_operator_passes_the_rows_that_dbt_passes(
+    kind: str, argument: str, failing: str
+) -> None:
+    """dbt writes a bound without parentheses, so its `or` ends the `not` of
+    `accepted_range`, and its `and` can fail a row with a NULL (#6974)."""
+    duckdb = pytest.importorskip("duckdb")
+    con = duckdb.connect()
+    con.execute(
+        "create table r as select c, repeat('x', c) as s, m from "
+        "(values (NULL), (0), (1), (3), (9)) a(c), (values (NULL), (0), (1), (3), (9)) b(m)"
+    )
+
+    def rows(where: str) -> list:
+        return con.execute(f"select c, m from r where {where} order by all").fetchall()
+
+    column = "s" if "lengths" in kind else "c"
+    for bound in _ALONE + _OPERATORS:
+        mapped = mapping.test_conditions(
+            t(kind, column, **{argument: bound}), side="ensures", table_of=lambda _: None
+        )
+        if "accepted_range" in kind and bound in _OPERATORS:
+            assert not mapped.conditions
+            assert "put the bound in parentheses" in str(mapped)
+            continue
+        [cond] = mapped.conditions
+        passed = rows(f"not coalesce({failing.format(bound)}, FALSE)")
+        assert rows(f"coalesce(({cond}), FALSE)") == passed, bound
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "snowflake", "spark"])
+def test_a_bound_of_accepted_range_has_no_operator_outside_parentheses(dialect: str) -> None:
+    for bound in ("0 or m > 5", "0 and m > 5", "not m"):
+        test = dataclasses.replace(t("dbt_utils.accepted_range", min_value=bound), dialect=dialect)
+        mapped = mapping.test_conditions(test, side="requires", table_of=lambda _: None)
+        assert not mapped.conditions
+        assert "put the bound in parentheses" in str(mapped)
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        t("dbt_utils.expression_is_true", expression="= 1) or (m > 5"),
+        t("dbt_utils.expression_is_true", None, expression="c = 1) or (m > 5"),
+        t("dbt_utils.expression_is_true", None, expression="c = 1", condition="m = 1) or (c > 5"),
+        t("dbt_expectations.expect_column_value_lengths_to_equal", value="1) or (m > 5"),
+        t("accepted_values", values=["1) or (m in (5)"], quote=False),
+        dataclasses.replace(t("not_null"), where="m = 1) or (m > 5"),
+    ],
+    ids=lambda test: f"{test.kind} {test.where or next(iter(test.kwargs))}",
+)
+def test_text_that_closes_dbts_own_parenthesis_stays_with_dbt(test: Test) -> None:
+    """dbt writes `not(c = 1) or (m > 5)`, and not `not((c = 1) or (m > 5))`."""
+    for dialect in ("duckdb", "snowflake"):
+        mapped = mapping.test_conditions(
+            dataclasses.replace(test, dialect=dialect), side="ensures", table_of=lambda _: None
+        )
+        assert not mapped.conditions
+
+
+def test_a_parenthesis_in_a_string_or_a_comment_is_none() -> None:
+    for text in ("c <> ')'", "c > 1 /* ) */", "(c > 1) or (c < 0)"):
+        assert mapping._fragment(text, "duckdb") == text
+    with pytest.raises(ValueError, match="do not match"):
+        mapping._fragment("(c > 1", "duckdb")

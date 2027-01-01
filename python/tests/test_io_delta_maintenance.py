@@ -140,7 +140,7 @@ def test_compact_every_compacts_and_a_restart_resumes(tmp_path, engine):
     stored.refresh(engine=engine)
     history = list(DeltaTable(uri).history())
     assert [c["operation"] for c in history[:3]] == ["VACUUM END", "VACUUM START", "OPTIMIZE"]
-    # The maintenance commits carry no contract (#5766) and add no transaction.
+    # The maintenance commits have no contract (#5766) and add no transaction.
     contract = DeltaSource(uri).contract()
     assert contract is not None and contract.sources == {"orders": 2}
     assert not any(METADATA_KEY in c for c in history[:3])

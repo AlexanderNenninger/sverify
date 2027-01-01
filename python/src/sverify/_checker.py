@@ -268,6 +268,48 @@ def checker_build() -> Hashable:
     return (build, manifests) if manifests else build
 
 
+def installed_at() -> Hashable:
+    """What an answer that sverify derives from the installed engines depends on beside
+    the question, for a memo's key: the records registered now (`_Registry.at`, another
+    object after each change, so also for a record equal to one that left), the
+    checker and the contents of the manifests (`checker_build`)."""
+    return _plugins._registry().at, checker_build()  # noqa: SLF001
+
+
+def per_install[**P, R](maxsize: int) -> Callable[[Callable[P, R]], _PerInstall[P, R]]:
+    """`functools.lru_cache(maxsize)` for a function that reads an engine's record, its
+    SQL front-end, or one of the checker's tables: it is asked again once an engine, a
+    manifest or the checker has changed (`installed_at`). A plain cache there keeps an answer
+    of an engine that is gone, and a lifted plan kept that way was called proved.
+
+    Don't call the function while the engine's own module loads: it looks up the installed
+    engines, which loads that module again. It is for functions, not for methods: `self`
+    isn't bound, and the call raises `TypeError`.
+
+    Args:
+        maxsize: How many calls to keep, as `functools.lru_cache` takes it.
+
+    Returns:
+        A decorator. The function it gives has `cache_clear`.
+    """
+    return lambda f: _PerInstall(f, maxsize)
+
+
+class _PerInstall[**P, R]:
+    def __init__(self, f: Callable[P, R], maxsize: int) -> None:
+        functools.update_wrapper(self, f)
+
+        @functools.lru_cache(maxsize)
+        def kept(at: Hashable, *args: P.args, **kwargs: P.kwargs) -> R:
+            return f(*args, **kwargs)
+
+        self._kept = kept
+        self.cache_clear = kept.cache_clear
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
+        return self._kept(installed_at(), *args, **kwargs)
+
+
 def _checker_source() -> tuple[Path, str]:
     """The checker in use and where it comes from: `"env"`, the engine
     whose profile names it, or `"bundled"`."""
@@ -792,12 +834,13 @@ class EngineEntry:
 
 
 def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
-    """What the checker in use states of `plugin`'s engine; of an engine without
-    a profile, nothing. Where that checker doesn't know the engine, the snapshot
-    its package was released with answers (`_released_entry`). The entry says what
-    the engine runs and assumes. A verdict, a route (`Report.route`), a report's run
-    and a refresh need the checker itself (`need_profile`); a direct
-    `sverify.engines.run`, which claims nothing about the plan, does not ask.
+    """What the checker in use states of `plugin`'s engine; nothing of an engine whose
+    record names nothing that states it (`_plugins.unstated`). Where that checker
+    doesn't know the engine, the snapshot its package was released with answers
+    (`_released_entry`). The entry says what the engine runs and assumes. A verdict, a
+    route (`Report.route`), a report's run and a refresh need the checker itself
+    (`need_profile`); a direct `sverify.engines.run`, which claims nothing about the
+    plan, does not ask.
 
     Raises:
         EngineMissingError: The record has a profile that the checker in use
@@ -805,9 +848,9 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
         PluginConflictError: The checker states a function or a guard that
             sverify does not know.
     """
-    if _knows(plugin.engine):
+    if knows(plugin.engine):
         return _entry(plugin.engine, tables_at())
-    if plugin.profile is None:
+    if _plugins.unstated(plugin):
         return EngineEntry()
     if (released := _released_entry(plugin.engine)) is not None:
         return released
@@ -816,13 +859,24 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
 
 def need_profile(engine: str) -> None:
     """Raise `EngineMissingError` where `engine` has a profile that the checker
-    in use doesn't know: before a report's route or run, and before a refresh."""
+    in use doesn't know: before a report's route or run, and before a refresh. A record
+    that names nothing to state it has none, and `routes.choose` refuses it."""
     plugin = _plugins.find(engine)
-    if plugin is not None and plugin.profile is not None and not _knows(plugin.engine):
+    if plugin is not None and not _plugins.unstated(plugin) and not knows(plugin.engine):
         raise _no_profile(plugin.engine)
 
 
-def _knows(engine: str) -> bool:
+def has_profile(engine: str, plugin: _plugins.EnginePlugin) -> bool:
+    """Whether `engine`'s record brings a profile: with a manifest, one that has a `table`;
+    a record that names nothing to state it (`_plugins.unstated`), one only where the checker
+    in use knows its engine."""
+    if plugin.profile is None or plugin.profile.manifest is None:
+        return plugin.profile is not None and (not _plugins.unstated(plugin) or knows(engine))
+    return engine in _options()["profiles"]
+
+
+def knows(engine: str) -> bool:
+    """Whether the checker in use states anything of `engine`."""
     found = _options()
     return engine in found["functions"] or engine in found["profiles"]
 

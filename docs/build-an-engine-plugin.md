@@ -1,6 +1,6 @@
 # Build an engine plugin
 
-In this tutorial you build `sverify-toysql`, a package that gives sverify a new engine. The engine reads its own SQL dialect, Toy SQL, and runs plans on DuckDB behind a token. Once you install the package, `sverify.sql(query, dialect="toysql")` reads Toy SQL into a plan, the checker verifies it, and `Report.run` runs it on the engine.
+In this tutorial you build `sverify-toysql`, a package that gives sverify a new engine. The engine reads its own SQL dialect, Toy SQL, and runs plans on DuckDB, for which it requires a token. Once you install the package, `sverify.sql(query, dialect="toysql")` reads Toy SQL into a plan, the checker verifies it, and `Report.run` runs it on the engine.
 
 You need Python 3.12 or later. In a new environment, install sverify and pytest:
 
@@ -56,7 +56,7 @@ The entry point's name, `toysql`, is the engine's name: sverify skips a record w
 
 A front-end turns the dialect's text into a plan. Sverify parses the text with SQLGlot first, to find the tables a query reads, so the dialect needs a SQLGlot class. SQLGlot has none for Toy SQL, so subclass the closest one, DuckDB's. SQLGlot registers the class `Toysql` as the dialect `toysql`.
 
-The lift, `lift_toysql(query, schemas, semantics)`, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a `Lifted`: the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB's SQL, so the lift hands the text to DuckDB's front-end. The lift refuses every other construct, `/` among them, since Toy SQL's `/` differs from DuckDB's.
+The lift, `lift_toysql(query, schemas, semantics)`, takes the query, the Ibis schemas of the tables it reads and the name of the semantics to read it under. It returns a `Lifted`: the plan, with its output schema. Toy SQL reads a short list of constructs. Each of them means in Toy SQL what it means in DuckDB's SQL, so the lift passes the text to DuckDB's front-end. The lift refuses every other construct, `/` among them, since Toy SQL's `/` differs from DuckDB's.
 
 Write `src/sverify_toysql/dialect.py`:
 
@@ -178,7 +178,7 @@ Install the package, in the environment you run sverify in:
 pip install -e .
 ```
 
-Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with engines.installed(PLUGIN):` the record counts as installed, engine lists included. In a new Python process, check that sverify finds the plugin:
+Sverify reads the entry points once per process. To try a record in a running process, such as a notebook, register it for a block instead: inside `with engines.installed(PLUGIN):` the record counts as installed, engine lists included. Sverify keeps a lifted query until a record, a manifest file or the checker changes, so a lift gives one plan for one query, schema and semantics. In a new Python process, check that sverify finds the plugin:
 
 ```python
 from sverify import engines
@@ -225,7 +225,7 @@ except UnsupportedError as e:
 
 ## Running plans on the engine
 
-A runner runs plans on the engine, and a store keeps an incremental pipeline's state there. An engine that keeps no state names no store, and sverify refuses a refresh on it. Toy SQL takes DuckDB's store, and DuckDB's runner with two fields of its own: the function that runs a plan and the secrets the function takes. It keeps DuckDB's version: an engine that runs on another reports that engine's version, and sverify compares it with the versions the profile's facts were probed at before each verified run.
+A runner runs plans on the engine, and a store keeps an incremental pipeline's state there. An engine that keeps no state names no store, and sverify refuses a refresh on it. Toy SQL uses DuckDB's store, and DuckDB's runner with two fields of its own: the function that runs a plan and the secrets the function takes. It keeps DuckDB's version: an engine that runs on another reports that engine's version, and sverify compares it with the versions the profile's facts were probed at before each verified run.
 
 A runner takes no secret as a value. It lists each in `credentials`, by the name the configuration looks it up by. Each run passes `run` a `Secret`, which it reads when it connects ([credentials](how-to-credentials.md)). A name the configuration does not list is an environment variable, so `toysql-token` reads `TOYSQL_TOKEN`.
 
@@ -233,7 +233,7 @@ Write `src/sverify_toysql/runner.py`:
 
 ```python
 # src/sverify_toysql/runner.py
-"""Toy SQL's runner: DuckDB's, behind a token."""
+"""Toy SQL's runner: DuckDB's, which also requires a token."""
 
 from collections.abc import Mapping
 from dataclasses import replace
@@ -255,8 +255,8 @@ def run_toysql(
     return DUCKDB.runner.run(con, plan_json, session, **run)
 
 
-#: DuckDB's runner behind a token. It reports DuckDB's version, which the profile's facts were
-#: probed at.
+#: DuckDB's runner, which also requires a token. It reports DuckDB's version, which the profile's
+#: facts were probed at.
 RUNNER = replace(
     DUCKDB.runner,
     run=run_toysql,
@@ -445,7 +445,7 @@ tests/test_toysql.py .........                                           [100%]
 ============================== 9 passed in 2.05s ===============================
 ```
 
-Toy SQL takes DuckDB's store. If your plugin brings a store of its own, test it with [`sverify.testing.assert_store`](https://alexandernenninger.github.io/sverify/reference/):
+Toy SQL uses DuckDB's store. If your plugin brings a store of its own, test it with [`sverify.testing.assert_store`](https://alexandernenninger.github.io/sverify/reference/):
 
 ```python
 from sverify import engines
@@ -471,7 +471,7 @@ It runs the operations that group, match and read rows on small tables with NaN,
 
 ## Next
 
-You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it behind a token. From here:
+You have an engine package that reads its own SQL, verifies it under the portable semantics and its own profile, and runs it once a token is set. From here:
 
 - [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) explains the Lean package a profile of your engine's own needs;
 - the [API reference](https://alexandernenninger.github.io/sverify/reference/)'s Plugin API section states every field of `EnginePlugin`, `Profile`, `Runner`, `Store`, `Setting` and `SQLFrontEnd`;

@@ -160,7 +160,7 @@ def expr(
             return d.replace(x, d.str_lit(pattern), d.str_lit(replacement))
         case Bin(op="repeat", left=a, right=b):
             sa = self.operand(a, "str", ref, cols, "repeat")
-            n = self.int_operand(b, ref, cols, "repeat")
+            n = self.bind(self.int_operand(b, ref, cols, "repeat"))
             # A count past the bound gives '' of '' and raises of anything
             # else, so the engine never sees one (Spark casts it to INT, #4492
             # Y34).
@@ -180,7 +180,7 @@ def expr(
             return d.case_when(big, fail, r)
         case Bin(op="substr", left=a, right=b, length=length, param=start):
             sa = self.operand(a, "str", ref, cols, "substring")
-            offset = sb = self.int_operand(b, ref, cols, "substring")
+            offset = sb = self.bind(self.int_operand(b, ref, cols, "substring"))
             lit = b.value if isinstance(b, Lit) and isinstance(b.value, int) else None
             if start != "LEFT_OF_BEGINNING" and not (lit is not None and lit >= 0):
                 # `Text.substrWrap`: a negative start counts from the end.

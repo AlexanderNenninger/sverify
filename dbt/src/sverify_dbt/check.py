@@ -12,6 +12,7 @@ whenever it runs: they are its preconditions, proved or not.
 from __future__ import annotations
 
 import dataclasses
+import re
 import warnings
 from collections import Counter
 from collections.abc import Callable, Container, Iterable, Sequence
@@ -25,8 +26,10 @@ from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
 from sverify_dbt import adapters, mapping
 from sverify_dbt.adapters import first_line as _first_line
+from sverify_dbt.blockers import blockers
 from sverify_dbt.manifest import Column, Hook, Project, Relation, Test, load, writers_named
 from sverify_dbt.result import (
+    CANNOT,
     CheckResult,
     ContractIssue,
     ModelResult,
@@ -523,6 +526,15 @@ class _Checker:
         """The name the engine gives the column `c` of a YAML."""
         return self.engine.name(c.name, quoted=c.quoted)
 
+    def _blockers(self, sql: str, inputs: list[Relation], e: BaseException) -> list[str]:
+        """The reasons sverify can't read `sql`, which it refused with `e`, the first."""
+        found: list[Any] = [e]
+        if isinstance(e, UnsupportedError):
+            tables = self.engine.ibis_tables([self.names[r.unique_id] for r in inputs])
+            found = blockers(e, sql, tables, self.dialect, self.engine.read)
+        whys = [self._digits_wanted(inputs, b) or _refusal(b, self.engine) for b in found]
+        return list(dict.fromkeys(whys))
+
     def _digits_wanted(self, inputs: list[Relation], e: Exception) -> str | None:
         """The refusal of a model that uses a column whose type lacks its digits: it lists
         every such column of the table, so that the user can write them at once. None where
@@ -749,18 +761,23 @@ class _Checker:
         inputs = self._inputs(m)
         unordered = self._read_by_name(tree, inputs)
         inputs += unordered
+        unread = []
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
+                unread.append(why)
                 parent = self.results.get(r.unique_id)
-                if parent is not None and parent.refused:
+                if res.cause is None and parent is not None and parent.refused:
                     res.cause = parent.cause or r.unique_id
-                return self._refuse(res, m, why)
+                continue
             if r.unique_id in self.file_typed:
                 res.notes.append(
                     f"{r.ref} has the column types {self.engine.title} reads from "
                     f"{r.relation_name}, since its YAML gives none"
                 )
+        if unread:
+            res.blockers = unread
+            return self._refuse(res, m, unread[0])
         if why := self._finer(inputs, tree):
             return self._refuse(res, m, why)
         res.notes += self._rests_on_precision(inputs, tree)
@@ -769,6 +786,7 @@ class _Checker:
                 m.compiled_code,
                 {r.relation_name: self.names[r.unique_id] for r in inputs if r.relation_name},
                 own=m.relation_name,
+                incremental=m.materialized == "incremental",
                 dialect=self.dialect,
                 tree=tree,
                 fold=self.engine.name,
@@ -782,8 +800,9 @@ class _Checker:
             res.sql = None
             return self._refuse(res, m, str(e))
         except (UnsupportedError, ValueError) as e:  # the front-end's lift refuses it
+            res.blockers = self._blockers(res.sql, inputs, e)
             res.sql = None
-            return self._refuse(res, m, self._digits_wanted(inputs, e) or _refusal(e, self.engine))
+            return self._refuse(res, m, res.blockers[0])
         res.types = _contract_order(selected, m)
         override = self.p.materializations.get(m.materialized or "view")
         if override and list(res.types) != list(selected):
@@ -800,7 +819,7 @@ class _Checker:
         tables = {n: self.engine.columns(n) for n in names}
         requires, res.not_assumed = self._requires(inputs)
         ensures = self._ensures(m, res)
-        report = self._verify(res, tables, requires, ensures)
+        report = self._verify(res, tables, requires, ensures, inputs)
         if report is not None:
             self._read(report, m, res, ensures)
             self._blame_nulls(res, inputs, tables, requires, ensures)
@@ -1011,7 +1030,7 @@ class _Checker:
         except UnsupportedError:
             return None
         proved = all(c.portable for c in report.ensures) and not report.needs
-        return extra if proved and self._engine_open(report) is None else None
+        return extra if proved and self._engine_open(report, report.ensures) is None else None
 
     def _profile_open(self, report: Any) -> tuple[str, ...] | None:
         """The options the engine's own profile leaves open on the model; None
@@ -1019,16 +1038,17 @@ class _Checker:
         m = report.meaning
         return None if m is None or m.semantics != self.engine.semantics else m.open
 
-    def _engine_open(self, report: Any) -> str | None:
-        """Why the engine's own profile leaves the model's tests unproved,
-        though the portable route proves them; None when it does not. A test
+    def _engine_open(self, report: Any, checked: Sequence[Any]) -> str | None:
+        """Why the engine's own profile leaves a test unproved, whose conditions the
+        report proves as `checked`, some of `report.ensures`; None when it does not. A test
         is proved only from the verdict on its adapter's engine (F375, #3696).
         Under `semantics="duckdb"` the report's verdict is the engine's own,
         per condition. Under Spark's it is the portable route's, and the
         engine's own is `Report.meaning`: where it leaves no option open,
         every option the plan reads has a basis, and the portable verdict of
         each condition is the engine's (the checker's `profileMeaning`).
-        Where it leaves one open, no test is proved."""
+        Where it leaves one open, the checker's verdict on each condition decides
+        (`Postcondition.meaning`, F685), and without one the test is not proved."""
         if report.semantics == self.engine.semantics:
             return None
         opened = self._profile_open(report)
@@ -1039,7 +1059,11 @@ class _Checker:
             )
         if not opened:
             return None
-        opts = f" ({', '.join(opened)})"
+        own = [c.meaning for c in checked]
+        if all(r is not None and r.proved for r in own):
+            return None
+        reached = {o for r in own if r is not None for o in r.tainted_by}
+        opts = f" ({', '.join([o for o in opened if o in reached] or opened)})"
         return (
             f"it holds in sverify's portable semantics, but {self.engine.title}'s own profile "
             f"leaves options open{opts} that the proof does not cover yet"
@@ -1098,7 +1122,14 @@ class _Checker:
                     out.append((tr, conditions))
         return out
 
-    def _verify(self, res: ModelResult, tables: dict, requires: dict, ensures: list) -> Any:
+    def _verify(
+        self,
+        res: ModelResult,
+        tables: dict,
+        requires: dict,
+        ensures: list,
+        inputs: list[Relation] | None = None,
+    ) -> Any:
         """`sv.verify` of the model; a condition sverify cannot read is
         dropped with its reason, and a model it cannot read is refused."""
 
@@ -1126,7 +1157,8 @@ class _Checker:
             except (UnsupportedError, *_AS_WRITTEN) as e:
                 report = self._isolate(go, res, requires, ensures, e)
                 if report is None:
-                    res.refuse(_refusal(e, self.engine))
+                    res.blockers = self._blockers(res.sql or "", inputs or [], e)
+                    res.refuse(res.blockers[0])
                 return report
 
     @staticmethod
@@ -1208,7 +1240,6 @@ class _Checker:
                 "A test that depends on it is not proved"
             )
         res.assumed = [i.shown or i.expr for i in report.assumed]
-        engine_open = self._engine_open(report)
         for tr, cs in ensures:
             if tr.status == "not_checked":
                 continue
@@ -1220,7 +1251,8 @@ class _Checker:
             # model may fail first. One whose proof used an inferred bound
             # says so (#701).
             bad = [c for c in checked if not c.portable]
-            if not bad and engine_open:
+            engine_open = None if bad else self._engine_open(report, checked)
+            if engine_open:
                 tr.status, tr.why, tr.reason = "not_proved", engine_open, "profile_open"
             elif not bad and not needed:
                 tr.status = "proved"
@@ -1255,6 +1287,12 @@ class _Checker:
                         continue
                     tests = tr.would_hold.setdefault(_user_table(n.table, self), [])
                     tests.append(mapping.needed_test(n))
+        if not own and opened and any(tr.status == "proved" and tr.conditions for tr, _ in ensures):
+            res.notes.append(
+                f"{self.engine.title}'s own profile leaves options open ({', '.join(opened)}). "
+                f"No proved test depends on them. If {self.engine.title} raises an error there, "
+                "the model's build fails"
+            )
         if rest := [t for t in res.tests if t.must_run]:
             self.unchecked.update(t.test for t in rest if t.test)
             res.notes.append(_unchecked([t.label for t in rest], report.assumed))
@@ -1610,6 +1648,7 @@ def _rewrite(
     *,
     dialect: str,
     own: str | None = None,
+    incremental: bool = False,
     tree: sg.exp.Expr | None = None,
     fold: Callable[..., str] = str,
 ) -> str:
@@ -1659,10 +1698,17 @@ def _rewrite(
             )
         name = wanted.get(_parts(t, fold))
         if name is None and own_parts and _parts(t, fold) == own_parts:
+            if not incremental:
+                raise _Unreadable(
+                    "it reads its own table, `{{ this }}`, so its rows depend on those of the "
+                    "run before, which sverify does not read"
+                )
             raise _Unreadable(
-                "it reads its own table, `{{ this }}`: this compile rendered the "
-                "`is_incremental()` branch, since the model has run; compile with "
-                "`dbt compile --full-refresh`"
+                "it reads its own table, `{{ this }}`. If this compile rendered the "
+                "`is_incremental()` branch, as one does once the model has run, compile with "
+                "`dbt compile --full-refresh`. If you did, the model reads `{{ this }}` outside "
+                "that branch too, so its rows depend on those of the run before, which sverify "
+                "does not read"
             )
         if name is None:
             unknown.append(t.sql(dialect))
@@ -1790,12 +1836,24 @@ def _refusal(e: BaseException, engine: adapters.Engine) -> str:
     never its message's words (#4945). Another exception keeps all of its
     message."""
     if not isinstance(e, UnsupportedError):
-        return f"sverify cannot check it: {' '.join(str(e).split()) or type(e).__name__}"
+        return f"{CANNOT}{' '.join(str(e).split()) or type(e).__name__}"
     # The lift's hint for a clock function, in dbt's terms; `random()` and
     # `uuid()` keep the lift's own.
     hint = engine.clock_hint if e.reads_clock else e.hint
     why = " ".join(e.why.split()) or type(e).__name__
-    return f"sverify cannot check it: {why}" + (f"; {' '.join(hint.split())}" if hint else "")
+    hint = _in_sql(" ".join(hint.split())) if hint else None
+    return f"{CANNOT}{why}" + (f"; {hint}" if hint else "")
+
+
+#: The part of a refusal's hint that names Ibis, with the word that joins it to the rest.
+_IBIS = re.compile(
+    r"(?:^|(?:; until then)?,? (?:or )?)(?:write|compute|cast)(?: \w+){1,3} in Ibis(?:, or )?"
+)
+
+
+def _in_sql(hint: str) -> str:
+    """`hint` without the advice to use Ibis, since a dbt model is SQL."""
+    return _IBIS.sub("", hint)
 
 
 _WHY = {
@@ -1851,8 +1909,7 @@ _CASE_ERROR = "text the engines' case mapping treats differently"
 def _portable_only(found: Any, opened: tuple[str, ...]) -> bool:
     """Whether `found`, an `Issue` or a `Needed`, speaks of the error that the portable
     semantics has at `UPPER` and `LOWER`, where the engine's own profile leaves
-    `case_mapping` open: the report doesn't name it (ruling 641 R5). No test of such a
-    model is proved."""
+    `case_mapping` open: the report doesn't name it (ruling 641 R5)."""
     if "case_mapping" not in opened:
         return False
     if (kind := getattr(found, "kind", None)) is not None:

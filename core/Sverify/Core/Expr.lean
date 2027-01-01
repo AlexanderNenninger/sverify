@@ -1227,9 +1227,9 @@ def Expr.cols : Expr → List Nat
   -- A lambda's body reads its parameter as field 0 and the row from 1 (D28).
   | .hof _ l b => l.cols ++ b.cols.filterMap fun i => if i = 0 then none else some (i - 1)
 
-/-- An expression's value depends only on the columns it reads. -/
-theorem Expr.eval_congr_cols {r r' : Row} :
-    ∀ e : Expr, (∀ i ∈ e.cols, r.getD i .null = r'.getD i .null) → e.eval r = e.eval r'
+/-- An expression's value depends only on the columns it reads, whichever functions `I` it uses. -/
+theorem Expr.eval_congr_cols {r r' : Row} {I : Impl} :
+    ∀ e : Expr, (∀ i ∈ e.cols, r.getD i .null = r'.getD i .null) → e.eval r I = e.eval r' I
   | .lit _, _ => rfl
   | .field i, h => h i (List.mem_singleton_self i)
   | .un _ a, h => by simp only [Expr.eval, Expr.eval_congr_cols a h]

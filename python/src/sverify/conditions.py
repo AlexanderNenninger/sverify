@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._plugins import Store
-    from sverify.report import Condition, Needed, UnprovedReason
+    from sverify.report import Condition, ConditionMeaning, Needed, UnprovedReason
 
 
 _Rows = Callable[[str], list[dict]]
@@ -245,8 +245,7 @@ class Key:
     def conditions(self) -> list[Condition]:
         """The conditions it stands for: the `unique` key, then each
         column's NOT NULL, as SQL."""
-        quoted = ['"' + c.replace('"', '""') + '"' for c in self.cols]
-        return [Unique(self.cols), *(f"{q} IS NOT NULL" for q in quoted)]
+        return [Unique(self.cols), *map(NotNull, self.cols)]
 
 
 def key(*cols: str) -> Key:
@@ -1385,6 +1384,10 @@ class Postcondition:
     semantics alone (`semantics="duckdb"`), for a condition on the rows or a
     key. It may be False where nothing is assumed, so ask
     `not report.assumed or p.without_assumed`."""
+    meaning: ConditionMeaning | None = field(default=None, repr=False, compare=False)
+    """The verdict on this condition under the engine's own profile, where the report has one
+    (`Report.meaning`). None without one, and for a condition on the table other than
+    `unique`."""
     depends: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
     """The components of an observation the condition's value depends on,
     as the checker computes them from the columns it reads (`Expr.depends`,
@@ -1717,6 +1720,24 @@ class Inferred(str):
             return col.notnull()
         holds = _COMPARE[op](col, _constant(value, col.type()))
         return col.isnull() | holds if " IS NULL OR " in self else holds
+
+
+class NotNull(str):
+    """The SQL condition that `column` is never NULL, which a `key` stands for."""
+
+    column: str
+
+    def __new__(cls, column: str) -> NotNull:
+        out = super().__new__(cls, '"' + column.replace('"', '""') + '" IS NOT NULL')
+        out.column = column
+        return out
+
+    def __getnewargs__(self) -> tuple[str]:
+        return (self.column,)
+
+    def over(self, table: ir.Table) -> ir.BooleanValue:
+        """It on `table` in Ibis, as `Inferred.over`."""
+        return table[self.column].notnull()
 
 
 class InCalendar(str):

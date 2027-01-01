@@ -46,7 +46,7 @@ def test_windows_over_a_total_sort_are_the_reference_rows(spark):
 
 def test_a_top_n_over_ties_takes_rows_the_sort_allows(spark):
     got = run(spark, TIES, T.order_by(["k", "a"]).limit(2))
-    # The two smallest by (k, a): both rows of (1, 1), whichever v they carry.
+    # The two smallest by (k, a): both rows of (1, 1), whichever v they have.
     assert sorted((r["k"], r["a"]) for r in got) == [(1, 1), (1, 1)]
     assert {r["v"] for r in got} == {10, 20}
 

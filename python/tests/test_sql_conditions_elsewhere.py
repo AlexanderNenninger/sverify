@@ -6,11 +6,12 @@ import pickle
 from typing import Any
 
 import ibis
+import pyarrow as pa
 import pytest
 
 import sverify as sv
-from sverify.conditions import InCalendar, Inferred
-from sverify.errors import PreconditionError, UnsupportedError
+from sverify.conditions import InCalendar, Inferred, NotNull
+from sverify.errors import PostconditionError, PreconditionError, UnsupportedError
 from sverify.report import violating_rows, violations
 
 REFUSED = "is DuckDB's SQL, which sqlite can read differently. Write it in Ibis"
@@ -100,3 +101,38 @@ def test_the_calendars_range_keeps_its_text_and_has_an_ibis_form():
         t = table(make(), (1, None), (2, "9999-12-31"), (3, "0001-01-01"))
         assert violations(t, InCalendar("d", lo, hi)) == 0
         assert violations(t, InCalendar("d", lo, "DATE '2000-01-01'")) == 1
+
+
+@pytest.mark.parametrize("name", ["n", 'a "b"'])
+@pytest.mark.parametrize("backend", ["sqlite", "duckdb", "polars"])
+def test_a_key_is_checked_on_every_backend(backend, name):
+    """It stands for `unique` and a NOT NULL, whose text sverify writes and not the user."""
+    pytest.importorskip(backend if backend != "sqlite" else "sqlite3")
+
+    def made(*values):
+        con = getattr(ibis, backend).connect()
+        rows = pa.table({name: pa.array(values, pa.int64())})
+        if backend == "polars":
+            return con.create_table("t", rows)
+        # Given the rows, Ibis drops a view without a name there, which fails.
+        con.create_table("t", schema=ibis.schema({name: "int64"}))
+        con.insert("t", rows)
+        return con.table("t")
+
+    takes = sv.transform(requires=[sv.key(name)])(lambda t: t.select(name))
+    assert takes(made(1, 2)).count().execute() == 2
+    assert takes(made()).count().execute() == 0
+    gives = sv.transform(ensures=[sv.key(name)], on_unproved="check")(lambda t: t.select(name))
+    assert gives(made(1, 2)).count().execute() == 2
+    for broken in (made(1, None), made(1, 1)):
+        with pytest.raises(PreconditionError, match="1 row"):
+            takes(broken)
+        with pytest.raises(PostconditionError):
+            gives(broken)
+
+
+def test_a_not_null_of_a_key_pickles():
+    _unique, held = sv.key('a "b"').conditions
+    again = pickle.loads(pickle.dumps(held))
+    assert type(again) is NotNull and again == '"a ""b""" IS NOT NULL'
+    assert again.column == 'a "b"'

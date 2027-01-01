@@ -1,0 +1,16 @@
+{
+  "id": "F685",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#6507: sverify-dbt proves a test where the checker proves every condition the test maps to under the engine's own profile, rows of `ensures` and `keys` alike, and the portable verdict proves it as before. An open option then leaves unproved only the tests it reaches, by the checker's answer alone: sverify-dbt derives nothing from the options. Without an answer for a condition, one open option leaves the test unproved, as before. A model with an open option and a proved test has one note that names the option and says the build fails if the engine raises there.",
+  "issues": [
+    6507
+  ],
+  "amends": [
+    "F641"
+  ],
+  "source": "fable-ruling-685-6507-a-test-is-proved-on-an-engine-by-its-own-conditions-rows-under-that-engines-table.md",
+  "note": "Applies F384, F579, F486, F631 (D2) and F641 (R5, R6). Amends F641 where it left every test of such a model unproved. Each `Postcondition` has its row of the checker's answer as `meaning`, paired once where the report is made, and one reader serves these and DuckDB's own verdict. An order that reaches the whole plan, or a read the model of the engine doesn't cover, leaves every condition unproved in the checker's rows."
+}

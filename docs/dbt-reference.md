@@ -14,7 +14,7 @@ Sverify-dbt reads a project whose adapter has a SQL front-end in an installed sv
 
 A dbt-spark project needs Spark's front-end beside sverify-dbt (`pip install sverify-dbt sverify-spark`). Its lift runs without a JVM. The Spark lift reads the SQL as Spark 4.3 does, under the settings of [Spark's profile](https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/README.md). It refuses a function that no Spark fact covers yet ([#3499](https://github.com/AlexanderNenninger/sverify/issues/3499)).
 
-A test is proved only from the verdict on its adapter's engine ([F375](ledger.md#f375)). Under DuckDB's profile sverify gives that verdict for each test. Under Spark's and Snowflake's, a test keeps the portable route's verdict where the engine's profile leaves no option of the model open (`Report.meaning`). Where it leaves one open, such as the order of a sum over doubles, each test the portable route proves is not proved, with the reason `profile_open` and the open options ([#3696](https://github.com/AlexanderNenninger/sverify/issues/3696)).
+A test is proved only from the verdict on its adapter's engine ([F375](ledger.md#f375)). Under DuckDB's profile sverify gives that verdict for each test. Under Spark's and Snowflake's, a test keeps the portable route's verdict where the engine's profile leaves no option of the model open (`Report.meaning`). Where it leaves one open, such as the order of a sum over doubles, a test is proved if that option reaches no column the test reads and doesn't decide which rows the model has ([#6507](https://github.com/AlexanderNenninger/sverify/issues/6507)). The other tests are not proved, with the reason `profile_open` and the open options. If the engine raises an error at an open option, the model's build fails, and a note on the model says so.
 
 On Spark and Snowflake, sverify-dbt checks a test's own SQL only within a subset. A test's own SQL is an `expression_is_true` expression, a `where` or a `check` constraint. The subset is columns, literals, comparisons, `AND`, `OR`, `NOT`, `IS`, `IN`, `BETWEEN`, `+`, `-`, `*` and `coalesce`. Those read alike in DuckDB's SQL, the language of sverify's conditions. The engine's SQL front-end reads each condition on a row too, and one it refuses isn't checked, such as a text compared with a number. dbt still runs any other.
 
@@ -59,6 +59,49 @@ WHERE table_schema = 'PUBLIC' AND table_name = 'ORDERS' AND data_type = 'NUMBER'
 ORDER BY ordinal_position
 ```
 
+For a project with many sources, let `dbt docs generate` write the numbers' types in full instead. Put this file into the project's `macros` directory. It replaces the query by which dbt-snowflake reads the columns, for sources and models alike:
+
+```sql
+{% macro snowflake__get_catalog(information_schema, schemas) %}
+  {% set where = snowflake__get_catalog_schemas_where_clause_sql(schemas) %}
+  {{ return(catalog_with_digits(information_schema, where)) }}
+{% endmacro %}
+
+{% macro snowflake__get_catalog_relations(information_schema, relations) %}
+  {% set where = snowflake__get_catalog_relations_where_clause_sql(relations) %}
+  {{ return(catalog_with_digits(information_schema, where)) }}
+{% endmacro %}
+
+{% macro catalog_with_digits(information_schema, where) %}
+  {% set query %}
+    with tables as (
+      {{ snowflake__get_catalog_tables_sql(information_schema) }}
+      {{ where }}
+    ),
+    columns as (
+      select
+        table_catalog as "table_database",
+        table_schema as "table_schema",
+        table_name as "table_name",
+        column_name as "column_name",
+        ordinal_position as "column_index",
+        iff(
+          data_type = 'NUMBER',
+          'NUMBER(' || numeric_precision || ',' || numeric_scale || ')',
+          data_type
+        ) as "column_type",
+        comment as "column_comment"
+      from {{ information_schema }}.columns
+      {{ where }}
+    )
+    {{ snowflake__get_catalog_results_sql() }}
+  {% endset %}
+  {{ return(run_query(query)) }}
+{% endmacro %}
+```
+
+The macros it calls are dbt-snowflake 1.12's. It has not been run on a Snowflake account yet.
+
 The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone is read with nanoseconds, Snowflake's default, and few functions of such a column are read. If a source's column has no digits finer than a microsecond, say so with a `data_type` of `timestamp_ntz(6)` or a lower precision:
 
 ```yaml
@@ -97,9 +140,9 @@ The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, 
 
 `+`, `-`, `*`, `/`, `SUM` and `AVG` of numbers and `TRIM` are read, and `%`, some window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
-`UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So no test of a model that uses one is proved, with the reason `profile_open`, and `dbt build` runs them all. The models that read it are checked as usual, from its tests. The same goes for `SUBSTR`: the profile leaves open what it gives at positions past 32 bits, and sverify doesn't yet rule that out where the positions are small constants.
+`UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So a test is not proved, with the reason `profile_open`, where it reads a column that comes from one, or where a filter, a join or a `GROUP BY` uses one. `dbt build` runs those tests. The other tests of the model are checked as usual. The models that read it are checked as usual, from its tests. The same goes for `SUBSTR`: the profile leaves open what it gives at positions past 32 bits, and sverify doesn't yet rule that out where the positions are small constants.
 
-No test of a model with a `SUM(…) OVER (…)` is proved either, since sverify doesn't yet rule out that such a sum has too many digits. The reason is `profile_open` too. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
+A `SUM(…) OVER (…)` could have too many digits, so it needs two bounds on the table it reads: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on the column it adds up, and a `dbt_expectations.expect_table_row_count_to_be_between` with a `max_value`. Where the column's type has few digits, such as `number(12,2)`, the row count is enough. Without them, a test that reads the sum is not proved, and no test is where a filter or a join uses it. The reason is `profile_open` too. With them, an `accepted_range` of the sum can be proved, but its `not_null` isn't yet unless a filter drops the NULLs. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
 
 A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits. `/` and `AVG` have 6 more digits after the point than the number divided, so `quantity / 2` needs such a bound too.
 
@@ -130,13 +173,13 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `accepted_values` | `c IS NULL OR c IN (...)` |
 | `dbt_expectations.expect_column_values_to_be_in_set` | `c IN (...)`, a NULL fails it |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE |
+| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE. A bound of `accepted_range` with an `AND`, `OR` or `NOT` outside parentheses stays with dbt, whose query negates only a part of it |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''`; with `trim_whitespace: false`, `c IS NULL OR c <> ''` |
 | `dbt_expectations.expect_column_values_to_match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any: `OR`, all: `AND`) |
 | `dbt_expectations.expect_column_values_to_match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined the same way |
 | `dbt_expectations.expect_column_values_to_not_match_regex[_list]`, `…_not_match_like_pattern[_list]` | `c IS NULL OR NOT (a AND b …)` for `match_on: any`, `NOT (a OR b …)` for `all`, where `a`, `b` are the regex or `LIKE` atoms |
-| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set |
+| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set; `coalesce(..., TRUE)` for a bound that is a column or expression |
 | `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)`; `>=` for the first where `or_equal` is set |
 | `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)`, on the rows that meet its `condition` (dbt-utils before 1.0) |
 | `unique`, `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |
@@ -155,7 +198,7 @@ The `unique` test of a hash, such as a key from `dbt_utils.generate_surrogate_ke
 ## Materializations
 
 - A table or view is checked.
-- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
+- An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. It also refuses a model that reads `{{ this }}` elsewhere, since its rows depend on those of the run before. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - The tests of a model that reads an incremental model, directly or through other models, are never skippable ([#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)). An incremental run inserts into the table that is there, which keeps its old column types under `on_schema_change: ignore` (dbt's default) and `append_new_columns`. Sverify-dbt proves the reader's tests over the types of the incremental model's current SQL, or of its contract, so a proved test can fail on the older table. The tests are listed as proved of the reader's SELECT, with a note that names the incremental model, and `dbt build` still runs them. The same goes for the readers of a model whose materialization is overridden or is one sverify-dbt doesn't know: only the default `table` and `view` make the relation anew in each build.
 - A model that reads a refused model is checked over the types the project states for the refused one: the types of its enforced contract if it's a `table`, else those in `target/catalog.json`, else the YAML's `data_type`s if every column has one. Of the refused model's tests, only the ones whose failure stops `dbt build` are assumed ([#6497](https://github.com/AlexanderNenninger/sverify/issues/6497)).
@@ -187,6 +230,8 @@ The `unique` test of a hash, such as a key from `dbt_utils.generate_surrogate_ke
   - sverify cannot read its SQL, such as `WITH RECURSIVE`;
   - it reads a table that is no `ref` or `source`;
   - its inputs have no column types.
+
+  The report lists the reasons it finds. To look for the next one, sverify-dbt reads the SQL again with a `NULL` in place of what it couldn't read. It leaves out a reason that only its own `NULL`s may cause, and it stops where it can't go on without them, at a refusal of a join, say. So there may be more.
 - Sverify tracks a column's strings while they are few (up to 64). It learns them from constants, `IN` lists, `=` and `<>` filters, `CASE`, `COALESCE` and `UNION ALL`, and proves `accepted_values` from them. Sverify does not track what is inside a string (`LIKE`, regexes, lengths). Those tests are proved where the same test holds upstream and the column passes through ([the contracts guide](how-to-contracts.md#contracts)).
 - Sverify reads no regex flags, so a regex test with `flags` is not checked.
 

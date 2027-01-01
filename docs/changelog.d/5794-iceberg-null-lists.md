@@ -18,8 +18,6 @@ sverify now refuses instead, with an error that names the column:
   such a `NULL` aren't affected. Polars reads the files of most tables itself and keeps the
   `NULL`, so a node can load such a table and then stop at the first change whose files hold
   such a `NULL`.
-- A `distinct()` in Ibis reads every column of the table, also after a `select`. Without the
-  column, write it as `SELECT DISTINCT id FROM t`, or as `t.group_by("id").aggregate(n=t.count())`.
 
 The refusal ends by itself once you install a pyiceberg release with the fixes, which are on its
 main branch. Nodes over an Iceberg table with such a column are computed again once. Rows

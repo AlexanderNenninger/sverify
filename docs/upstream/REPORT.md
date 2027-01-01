@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 181 entries ([README](README.md)). 46 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 182 entries ([README](README.md)). 46 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -119,6 +119,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 | [SG-15](bugs/SG-15.json) | SQLGlot | filed | [tobymao/sqlglot#9426](https://github.com/tobymao/sqlglot/issues/9426) |  | The SQL lift refuses `t.*` in a SELECT with a USING or NATURAL join, and `*` over a chain of joins that `qu... |
 | [SG-16](bugs/SG-16.json) | SQLGlot | filed | [tobymao/sqlglot#9430](https://github.com/tobymao/sqlglot/issues/9430) |  | The SQL lift adds the 1 back for negative indices (`sql_lift/nested.py`). |
 | [SG-18](bugs/SG-18.json) | SQLGlot | filed | [tobymao/sqlglot#9428](https://github.com/tobymao/sqlglot/issues/9428) |  | Spark's lift refuses `a = b < c` and `a <> b < c`, an equality whose right operand is an unparenthesised or... |
+| [IB-33](bugs/IB-33.json) | Ibis | fixed upstream | [ibis-project/ibis#12001](https://github.com/ibis-project/ibis/pull/12001) | 13.0.0 (unreleased) | The check of a computed column's type on the caller's own connection (`check_values_there`) asks DuckDB's `... |
 | [DL-1](bugs/DL-1.json) | delta-rs | fixed upstream | [delta-io/delta-rs#4797](https://github.com/delta-io/delta-rs/pull/4797), [delta-io/delta-rs#4978](https://github.com/delta-io/delta-rs/issues/4978), [delta-io/delta-rs#5005](https://github.com/delta-io/delta-rs/pull/5005) | 1.7.0 | Test against moto in another process (`moto_server`). |
 | [DL-3](bugs/DL-3.json) | delta-rs | fixed upstream | [delta-io/delta-rs#4927](https://github.com/delta-io/delta-rs/pull/4927), [delta-io/delta-rs#5114](https://github.com/delta-io/delta-rs/issues/5114) | 1.7.0 (the pyarrow readers refuse a column-mapped table) | `DeltaSource` reads a column-mapped table through `QueryBuilder` (delta-rs's own reader inside the `deltala... |
 | [PI-1](bugs/PI-1.json) | pyiceberg | fixed upstream | [apache/iceberg-python#4401](https://github.com/apache/iceberg-python/pull/4401), [apache/iceberg-python#4396](https://github.com/apache/iceberg-python/issues/4396), [apache/iceberg-python#4130](https://github.com/apache/iceberg-python/issues/4130) | unreleased (main after 0.12.0, apache/iceberg-python#4401) | `IcebergSource` reads file statistics into preconditions (`io/_common.py`, `stats_facts`) and drops a doubl... |
@@ -147,13 +148,13 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Polars | 5 | 0 | 2 | 5 | 4 | 0 | 9 | 25 |
 | Spark | 8 | 2 | 0 | 1 | 0 | 0 | 4 | 15 |
 | SQLGlot | 6 | 5 | 9 | 1 | 1 | 0 | 0 | 22 |
-| Ibis | 15 | 0 | 0 | 8 | 0 | 0 | 9 | 32 |
+| Ibis | 15 | 0 | 1 | 8 | 0 | 0 | 9 | 33 |
 | delta-rs | 3 | 0 | 2 | 2 | 0 | 0 | 1 | 8 |
 | pyiceberg | 0 | 1 | 2 | 0 | 0 | 0 | 1 | 4 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 16 | 0 | 20 |
-| total | 46 | 22 | 32 | 25 | 12 | 16 | 28 | 181 |
+| total | 46 | 22 | 33 | 25 | 12 | 16 | 28 | 182 |
 
 The classes:
 
@@ -167,7 +168,7 @@ The classes:
 
 filed: [DD-3](bugs/DD-3.json), [DD-4](bugs/DD-4.json), [DD-5](bugs/DD-5.json), [DD-8](bugs/DD-8.json), [DD-9](bugs/DD-9.json), [DD-24](bugs/DD-24.json), [SP-1](bugs/SP-1.json), [SP-2](bugs/SP-2.json), [SG-8](bugs/SG-8.json), [SG-14](bugs/SG-14.json), [SG-15](bugs/SG-15.json), [SG-16](bugs/SG-16.json), [SG-18](bugs/SG-18.json), [PI-4](bugs/PI-4.json), [DF-1](bugs/DF-1.json), [DF-4](bugs/DF-4.json), [DF-8](bugs/DF-8.json), [DF-9](bugs/DF-9.json), [DF-10](bugs/DF-10.json), [ST-13](bugs/ST-13.json), [ST-14](bugs/ST-14.json), [ST-15](bugs/ST-15.json).
 
-fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [DD-27](bugs/DD-27.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [PI-3](bugs/PI-3.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
+fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [DD-27](bugs/DD-27.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [IB-33](bugs/IB-33.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [PI-3](bugs/PI-3.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
 
 not-a-bug: [DD-2](bugs/DD-2.json), [DD-15](bugs/DD-15.json), [PL-1](bugs/PL-1.json), [PL-3](bugs/PL-3.json), [PL-4](bugs/PL-4.json), [PL-13](bugs/PL-13.json), [SG-2](bugs/SG-2.json), [DF-5](bugs/DF-5.json), [DF-7](bugs/DF-7.json), [DF-23](bugs/DF-23.json), [DF-24](bugs/DF-24.json), [DF-25](bugs/DF-25.json).
 

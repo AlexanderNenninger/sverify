@@ -1,8 +1,8 @@
 # Proved theorems
 
 Each of sverify's guarantees rests on Lean theorems, given here under their
-Lean names. They moved here from [How it works](how-it-works.md#what-is-proved),
-so that its explanation keeps the user's terms.
+Lean names. [How it works](how-it-works.md#what-is-proved) keeps to the user's
+terms.
 [The proof map](proofs.md#the-guarantees-and-their-theorems) names every
 guarantee with its theorem, its layer and its module. The sections below
 explain the main ones.
@@ -57,12 +57,13 @@ at most `strCap` (64), the `AVal` lists them; past that it allows any string.
 - `Rel.optimize_sound` ([`Semantic.lean`](../analysis/Sverify/Analysis/Semantic.lean)): the
   rewrites a contract's keys and facts allow keep a plan's rows, on data that
   meets the preconditions. The rewrites are these:
-  - A `DISTINCT` or measure-less `GROUP BY` over a key goes, and so does the
+  - A `DISTINCT` or measure-less `GROUP BY` over a key is removed, and so is the
     `DISTINCT` of `COUNT(DISTINCT id)` with `id` a key.
-  - A filter the preconditions imply goes; one they rule out empties the plan.
+  - A filter the preconditions imply is removed; one they rule out empties the
+    plan.
   - A left join on a NOT NULL foreign key (`sv.references`) becomes an inner
     join, and so does one under a filter that rejects its padded rows.
-  - A join whose condition hits a key of the right side goes when nothing
+  - A join whose condition hits a key of the right side is removed when nothing
     reads the right side's columns (for an inner join, given a NOT NULL
     foreign key).
   - A `GROUP BY` column that the other grouping columns determine moves into
@@ -257,6 +258,10 @@ refresh maintains.
   row of the view its weight. The plan reads the pruned table through one
   `emit` that puts NULL in the dropped columns. `Rel.incremental_sound_prune`
   carries the delta rule to that store (#1329).
+- `Rel.allowedI_mask`: setting the columns a plan doesn't read to NULL changes no
+  result it allows, under any engine's table. It covers aggregates, `DISTINCT`,
+  semi and anti joins too (`Rel.prunable`), and `Rel.allowedI_prune` says the same
+  of a store without those columns (#6584).
 
 Equivalence is `List.Perm`, which never cancels `+1` against `-1`. That makes it
 stronger than Z-set equality, so the results also hold under consolidation.

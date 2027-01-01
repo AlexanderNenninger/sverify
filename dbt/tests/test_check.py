@@ -1707,6 +1707,8 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     from types import SimpleNamespace
     from typing import Any, cast
 
+    from sverify.types import ConditionMeaning
+
     from sverify_dbt.check import _Checker
 
     me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
@@ -1715,19 +1717,25 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     def report(meaning: Any) -> Any:
         return SimpleNamespace(semantics="portable", meaning=meaning)
 
+    def why(meaning: Any, row: Any = None) -> str | None:
+        return _Checker._engine_open(me, report(meaning), [SimpleNamespace(meaning=row)])
+
     spark = SimpleNamespace(semantics="spark", open=())
-    assert _Checker._engine_open(me, report(spark)) is None
+    opened = SimpleNamespace(semantics="spark", open=("sum_order", "zero_sign"))
+    assert why(spark) is None
     for meaning in (None, SimpleNamespace(semantics="polars", open=())):
-        assert "no verdict under Spark's own profile" in (
-            _Checker._engine_open(me, report(meaning)) or ""
-        )
-    opened = SimpleNamespace(semantics="spark", open=("sum_order",))
-    assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
+        assert "no verdict under Spark's own profile" in (why(meaning) or "")
+    # With an option open, the condition's own verdict decides (F685); without one, none is proved.
+    assert why(opened, ConditionMeaning(True)) is None
+    assert "(zero_sign)" in (why(opened, ConditionMeaning(False, ("zero_sign",))) or "")
+    for row in (ConditionMeaning(False), None):
+        assert "(sum_order, zero_sign)" in (why(opened, row) or "")
     # What `deterministic` asks too: only a verdict under this profile with nothing open (#5203).
     opens = [_Checker._profile_open(me, report(m)) for m in (spark, None, opened)]
-    assert opens == [(), None, ("sum_order",)]
+    assert opens == [(), None, ("sum_order", "zero_sign")]
     me.engine.semantics = "duckdb"
-    assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
+    duckdb = SimpleNamespace(semantics="duckdb", meaning=None)
+    assert _Checker._engine_open(me, duckdb, [SimpleNamespace(meaning=None)]) is None
 
 
 def test_a_model_is_deterministic_only_by_a_verdict_under_its_engines_profile() -> None:
@@ -2418,3 +2426,43 @@ def test_a_suggestion_with_a_multiline_reason_stays_a_comment(make_project) -> N
     for own in (None, set()):  # pasteable, and a comment that says where it would go
         data = yaml.safe_load(suggestions_yaml([s], own))
         assert data is None or isinstance(data, dict)
+
+
+@pytest.mark.parametrize(
+    ("hint", "kept"),
+    [
+        ("write this step in Ibis", ""),
+        ("compute it in Ibis", ""),
+        ("tracked in #1 (u); until then, write this step in Ibis", "tracked in #1 (u)"),
+        ("cast it to a NUMBER, or compute it in Ibis", "cast it to a NUMBER"),
+        ("use INTERVAL 7 DAY or INTERVAL 3 MONTH, or write it in Ibis",)
+        + ("use INTERVAL 7 DAY or INTERVAL 3 MONTH",),
+        ("write the step in Ibis, or compute it from other aggregates",)
+        + ("compute it from other aggregates",),
+        ("cast a string constant, or cast the column in Ibis", "cast a string constant"),
+        ("leave the column out", "leave the column out"),
+    ],
+)
+def test_no_refusal_of_a_model_points_to_ibis(hint: str, kept: str) -> None:
+    from sverify.errors import UnsupportedError
+
+    from sverify_dbt import adapters
+    from sverify_dbt.check import _refusal
+
+    got = _refusal(UnsupportedError("x", hint=hint, why="why"), adapters.engine("duckdb"))
+    assert got == "sverify cannot check it: why" + (f"; {kept}" if kept else "")
+
+
+def test_every_reason_of_a_refusal_on_duckdb(make_project) -> None:
+    """#6915: DuckDB plans the SQL, so it is the check that refuses it."""
+    root = make_project(
+        {
+            "models/_sources.yml": SOURCES,
+            "models/m.sql": (
+                "select damerau_levenshtein(kind, 'y') as a, jaccard(kind, 'x') as b"
+                " from {{ source('raw', 'ledger') }}\n"
+            ),
+        }
+    )
+    m = sverify_dbt.check(root, counterexamples=0)["m"]
+    assert len(m.blockers) == 2 and m.refused == m.blockers[0]

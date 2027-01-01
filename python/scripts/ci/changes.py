@@ -44,7 +44,7 @@ _TESTS = r"python/tests"
 #: the root package and the packages it requires, so not float-bounds' (the
 #: `floats` job's), the regen scripts' under `python/` or the outside engine
 #: template's (`outside-engine.yml`). The root's `SubstraitCheckExamples`
-#: library lives under `docs/templates/engine/` and is one. So is a file a
+#: library is under `docs/templates/engine/` and is one. So is a file a
 #: Lean source embeds with `include_str` (`test_lean_reads_only_lean_inputs`).
 LEAN = (
     r"^(?!(float-bounds|python|docs/templates/engine/outside)/)"

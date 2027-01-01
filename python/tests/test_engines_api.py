@@ -147,6 +147,8 @@ def test_the_plan_layer_is_its_own_module():
         "RANGE_GUARD",
         # the error of a check at an engine's limit (#6141)
         "stop_message",
+        # the cache of what a package reads of an installed engine or the checker (#6831)
+        "per_install",
     }
     for name in [*plan.__all__, "create_table", "table_rows", "Unsupported"]:
         assert not hasattr(sverify.engines, name), name

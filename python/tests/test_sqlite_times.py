@@ -247,11 +247,36 @@ def test_a_time_that_only_a_condition_names_is_refused(conditions):
 
 def test_a_time_in_an_argument_is_refused():
     """It failed with SQLite's own error before: the bound that sverify inferred was written as
-    DuckDB's SQL. The check of the column's values may find the text first."""
+    DuckDB's SQL."""
     t = sqlite("TIMESTAMP", "2024-01-01 11:00:00")
     go = transform(lambda t: t.filter(t.y > NOON), [lambda t: t.y > NOON])
-    with pytest.raises(UnsupportedError, match=f"{REFUSED}|values that SQLite keeps as text"):
+    with pytest.raises(UnsupportedError, match=REFUSED):
         go(t.select(y=t.y + HOUR))
+
+
+@pytest.mark.parametrize("check", [True, False])
+@pytest.mark.parametrize("rows", [[], [None], ["2024-01-01 12:30:00"]])
+@pytest.mark.parametrize(
+    "argument",
+    [
+        lambda t: t.filter(t.y > NOON).select("n"),
+        lambda t: t.select("n", z="y"),
+        lambda t: t.filter(t.y.notnull()).drop("y"),
+    ],
+)
+def test_a_time_that_an_argument_reads_is_refused(argument, rows, check):
+    """Whatever the rows, and not with the advice to filter the text out, which each one is."""
+    go = transform(lambda t: t.filter(t.n > 0), [lambda t: t.n > 0], check_requires=check)
+    with pytest.raises(UnsupportedError, match=f"{REFUSED}.* reads y"):
+        go(argument(sqlite("TIMESTAMP", *rows)))
+
+
+def test_a_time_that_is_dropped_is_no_reason():
+    t = sqlite("TIMESTAMP", "2024-01-01T00:00:00", None)
+    go = transform(lambda t: t.filter(t.n > 0), [lambda t: t.n > 0])
+    assert go(t.drop("y")).count().execute() == 2
+    inside = transform(lambda t: t.drop("y").filter(_.n > 0), [lambda t: t.n > 0])
+    assert inside(t).count().execute() == 2
 
 
 def test_an_unused_time_and_other_types_run_as_before():

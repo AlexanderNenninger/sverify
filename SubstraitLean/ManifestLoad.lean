@@ -270,6 +270,10 @@ private def evidenceOf (e : Evidence) (rows : ObsTable) : ObsTable :=
       "table.choices[0]: no.group: a group this sverify does not know",
     expect "an unknown behaviour" (fun m => whyClaims <| edited m (choices := ((none, "overflow", .oneOf ["NO_SUCH"]) :: ·)))
       "table.choices[0]: NO_SUCH: a behaviour of overflow this sverify does not know",
+    expect "no behaviour" (fun m => whyClaims <| edited m (choices := ((none, "overflow", .oneOf []) :: ·)))
+      "table.choices[0]: overflow: no behaviour",
+    expect "no probed version" (fun m => whyClaims { m with header := { m.header with versions := [] } })
+      "header.versions: no version",
     expect "an unknown function" (fun m => whyClaims { m with profile := m.profile.map fun p =>
         { p with missing := ("no_such", []) :: p.missing } })
       "profile.missing[0]: no_such: a function this sverify does not know",

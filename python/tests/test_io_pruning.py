@@ -508,7 +508,7 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     """A CHECK the checker cannot read proves nothing, and the others still
     prove theirs. It is read once per schema, and a precondition left to the
     data lists it (ruling 380, T5)."""
-    monkeypatch.setattr(contracts, "_unread", {})
+    contracts._told.cache_clear()
     con = sv.connect()
     con.put("t", pa.table({"a": [1, 2], "c": ["1234", "5678"], "b": [0, 1]}))
     t = con.table("t")
@@ -521,7 +521,7 @@ def test_an_unreadable_check_drops_alone(monkeypatch):
     a, b = discharge(t, "t", [_.a >= 0, _.b >= 0], None, facts, "rows")
     assert (a.source, a.trusted) == ("Delta constraint", True)
     assert b.source == f"checked on data; unread: {unread} (Delta constraint)"
-    assert list(contracts._unread) == [(str(t.schema()), unread)]
+    assert list(contracts._told()[1]) == [(str(t.schema()), unread)]
     # The schema stage, then the constraints: read, then again without it.
     assert len(calls) == 3
     calls.clear()
