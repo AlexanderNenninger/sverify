@@ -1169,7 +1169,7 @@ def test_a_quotient_is_null_only_where_an_operand_is(divisor: str) -> None:
             with_tables(json.loads(plan), {"t": [(r["a"], r["k"]) for r in rows]})
         )
         if want is None:
-            with pytest.raises(LeanRaised, match="ivi"):
+            with pytest.raises(LeanRaised, match="divByZero"):
                 lean_values(given_rows)
             with pytest.raises(Exception, match="(?i)division by zero"):
                 run_plan(con, plan, "duckdb")
