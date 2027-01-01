@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -124,6 +125,22 @@ def test_json_is_sverifys_envelope() -> None:
     assert [i["status"] for i in doc["items"]] == ["proved", "not_proved", "refused"]
     assert {f["code"] for f in doc["findings"]} >= {"may_be_false", "unsupported"}
     assert doc["dbt_version"] == "unknown" and doc["adapter"] == "unknown"
+
+
+def test_a_model_with_nothing_to_prove_is_not_proved() -> None:
+    """#6915: a model without tests, constraints or an enforced contract is `ok`."""
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads((Path(sverify.__file__).parent / "schemas" / "cli.schema.json").read_text())
+    result = _result()
+    bare = ModelResult(name="bare", unique_id="model.p.bare", path=None, ref="ref('bare')")
+    agrees = dataclasses.replace(bare, name="agrees", contract=[])
+    result.models = [bare]
+    doc = result.to_dict()
+    jsonschema.validate(doc, schema)
+    assert (doc["status"], [i["status"] for i in doc["items"]]) == ("ok", ["ok"])
+    result.models = [bare, agrees]
+    doc = result.to_dict()
+    assert (doc["status"], [i["status"] for i in doc["items"]]) == ("proved", ["ok", "proved"])
 
 
 def _project_test() -> TestResult:

@@ -466,7 +466,8 @@ structure Report where
   preconditions. -/
   bounds : List (Issue × Expr × Infer.Bounds) := []
   /-- The ranges of `bounds` that follow from the operations alone, merged
-  per base-table column. -/
+  per base-table column. Like the three fields below, without the issues in `restsOnSums`: the
+  run checks those. -/
   inferred : List (String × Nat × Bound) := []
   /-- The values `bounds` rule out per base-table column (a divisor's 0). -/
   inferredNes : List (String × Nat × Int) := []
@@ -2099,7 +2100,8 @@ theorem Request.classDeterminedIn_eq (R : Request) (K : KnowledgeEnv) :
         cases T.root.allFixed R.cat K.cols K.facts K.keys <;> simp [h₁]
 
 /-- The analyses of a parsed request, given each postcondition's abstract
-values (`ensureEnv`), but for the postconditions' verdicts (`Request.check`). -/
+values (`ensureEnv`), but for the postconditions' verdicts and the preconditions inferred
+from `bounds` (`Request.check`). -/
 def Request.analyses (R : Request) (envs : List (List AVal))
     (raises : List (List (List (Issue × Expr)))) (kenv : KnowledgeEnv)
     (keys : List (List Nat × Bool)) (issues : List (Issue × Expr)) (guardFree : Bool) :
@@ -2233,14 +2235,6 @@ def Request.analyses (R : Request) (envs : List (List AVal))
     rows
     relations
     bounds
-    -- Only for the issues the caps leave.
-    inferred := Infer.merged A (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
-    inferredNes :=
-      Infer.mergedNes (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
-    inferredNotNull :=
-      Infer.mergedNotNull (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
-    inferredText :=
-      Infer.mergedText (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
     guardFree
     constant
     underAndOr := issuesUnderAndOr transform issues
@@ -2291,6 +2285,12 @@ def Request.check (R : Request) : Except String Report :=
       let raises := raises.flatten
       let rep := { rep with ensures, raises, tiePlaces, deterministic, keys, issues, guardFree }
       let rep := { rep with restsOnSums := R.restsOnSumsIn K issues }
+      -- No precondition for what a `SUM`'s own check covers (#6964), or the caps rule out.
+      let open' := rep.bounds.filter fun (i, e, _) =>
+        i.isError && issues.contains (i, e) && !rep.restsOnSums.contains (i, e)
+      let rep := { rep with
+        inferred := Infer.merged K.cols open', inferredNes := Infer.mergedNes open'
+        inferredNotNull := Infer.mergedNotNull open', inferredText := Infer.mergedText open' }
       .ok { rep with optimized, rewrites, fkJoins, inputChecks := R.inputChecksJson }
 
 /-- Check a `--contract` request. -/
