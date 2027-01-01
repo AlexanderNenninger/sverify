@@ -192,6 +192,16 @@ def test_an_operand_that_only_an_arm_has_stays_there():
     assert run(t, [(1.0, 0)]) == [(0.0,)]
 
 
+def test_an_arm_of_a_case_in_the_condition_is_not_computed_on_every_row():
+    """`log10(x)` stands in an arm of the inner `CASE` and in one of the outer: `x = -1` takes
+    neither."""
+    long = T.x.log10()
+    for _ in range(4):
+        long = (long + 1.0).abs()
+    t = T.select(q=ibis.ifelse(ibis.ifelse(T.x > 0, long > 1, T.k > 5), long, 7.0))
+    assert run(t, [(-1.0, 1)]) == [(7.0,)]
+
+
 def test_chains_give_the_same_rows_as_their_steps():
     rows = [(None, None, None), (7, "  aBcdef ", "2024-02-28 23:59:59"), (-7, "", "1969-12-31")]
     con = duckdb.connect()

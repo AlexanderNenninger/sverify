@@ -2422,6 +2422,14 @@ def _reads_all(e: Expr) -> bool:
     return False
 
 
+def _computed(e: Expr) -> list[Expr]:
+    """The operands of `e` that every row computes it is computed on: of a `CASE` its first
+    condition alone, also where the reference computes the arms of a Boolean one (D19)."""
+    if isinstance(e, If):
+        return [e.cond]
+    return list(_operands(e)) if _reads_all(e) else []
+
+
 _ARITHMETIC: dict[str, Callable[[int, int], int]] = {
     "add": operator.add, "sub": operator.sub, "mul": operator.mul,
 }  # fmt: skip
@@ -2494,15 +2502,15 @@ class _Numbers:
                 in_arms.add(n)
                 todo += _operands(x)
         found: dict[int, Expr] = {}
-        todo = list(_operands(e.cond)) if _reads_all(e.cond) else []
+        todo = _computed(e.cond)
         while todo:
             x = todo.pop()
             if isinstance(x, Lit | Field):
                 continue
             if (n := self.of(x)) in in_arms:
                 found[n] = x
-            elif _reads_all(x):
-                todo += [x.cond] if isinstance(x, If) else _operands(x)
+            else:
+                todo += _computed(x)
         return list(found.values())
 
 
