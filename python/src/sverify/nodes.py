@@ -2825,8 +2825,7 @@ class Group:
             try:
                 entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
             except RefusedAtRun as e:
-                ended = zip(order, done, strict=False)
-                before = [d.node for m, d in ended if isinstance(m, _Stored) and not d.held]
+                before = [d.node for d in done if d.write and d.write.mode != "skipped"]
                 written = f". Written before it in this refresh: {', '.join(before)}"
                 raise RefusedAtRun(
                     f"{n.name}: {e.why}. Nothing of it was written{written if before else ''}"

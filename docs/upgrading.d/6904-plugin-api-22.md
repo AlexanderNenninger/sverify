@@ -2,7 +2,11 @@ If you maintain an engine package, build it for plugin interface 22. `PLUGIN_API
 skips a package built for an older one, with an `EnginePluginWarning`. The engine's manifest now states its
 versions, its functions and its choices, and the Python record no longer repeats them
 ([#6904](https://github.com/AlexanderNenninger/sverify/issues/6904)). If you use sverify's own engine packages, update
-them with sverify. You don't need to change anything else.
+them with sverify.
+
+`sverify-snowflake` no longer has a checker of its own, so `sverify_snowflake.checker()` is gone and sverify ignores
+`$SVERIFY_SNOWFLAKE_CHECKER`. If you set that variable to run another build of the checker, set `SVERIFY_CHECKER`
+instead. Nothing else changes for you.
 
 Set `built_for=22`, and move each field that is gone:
 

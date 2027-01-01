@@ -389,6 +389,11 @@ def test_a_later_node_refused_at_its_run_resumes(
     assert "Written before it in this refresh: first" in str(refused.value)
     assert [r["x"] for r in rows("one", "first")] == [1, 2]
     assert not (tmp_path / "one" / "second").exists()
+    with monkeypatch.context() as m:
+        _asks_the_runner(m, no_null_values, ran)
+        with pytest.raises(sv.errors.UnsupportedError, match="second: this runner") as again:
+            node.refresh(engine="duckdb")
+    assert "Written before it" not in str(again.value)  # `first` had nothing new
     job("one").refresh(engine="duckdb")
     job("fresh").refresh(engine="duckdb")
     assert rows("one", "second") == rows("fresh", "second") != []

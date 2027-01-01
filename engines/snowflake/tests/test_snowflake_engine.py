@@ -22,9 +22,15 @@ import duckdb
 import pyarrow as pa
 import pytest
 
+import sverify_snowflake
+
+#: The versions are in the package's manifest (`poe snowflake-manifest`).
+needs_manifest = pytest.mark.skipif(
+    sverify_snowflake.manifest() is None, reason="no Snowflake manifest built"
+)
+
 
 def test_the_package_registers_snowflake() -> None:
-    import sverify_snowflake
     from sverify.engines import plugins
     from sverify_snowflake.dialect import SNOWFLAKE
 
@@ -209,10 +215,10 @@ class _Connection:
         return (self.version,)
 
 
+@needs_manifest
 def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
     """`Runner.run_version` (#4276): on a caller's connection each time; on
     this package's, opened for the run and read once."""
-    import sverify_snowflake
     from sverify import routes
     from sverify_snowflake import engine
 
@@ -249,7 +255,6 @@ class _Parameters:
 
 def test_the_settings_are_read_where_no_connection_is_open_yet(monkeypatch) -> None:
     """Ruling 687: the reader opens this package's connection, as the version's does."""
-    import sverify_snowflake
     from sverify_snowflake import engine
 
     monkeypatch.setattr(engine, "connection", _Parameters)
@@ -551,6 +556,7 @@ def test_an_error_names_the_table_as_the_user_does() -> None:
         engine.run(plan, {"orders": pa.table({"v": [b"a"]})}, _Session())
 
 
+@needs_manifest
 def test_the_version_error_names_only_versions_it_accepts() -> None:
     """#4359 U65: the error names the range the profile states, and no other."""
     import re
