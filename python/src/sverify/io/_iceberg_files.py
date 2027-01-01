@@ -128,7 +128,5 @@ def refuse_lost_in(t: Table, files: Iterable[DataFile]) -> None:
             column,
             f"{'.'.join(t.name())}: the installed pyiceberg {what}. "
             "Install a pyiceberg release with the fix once there is one. Until then, store "
-            "a node that selects the other columns, and read that one. A `distinct()` in "
-            "Ibis reads every column of the table: without this one, write it as SQL's "
-            "SELECT DISTINCT, or as a `group_by` with a count.",
+            "a node that selects the other columns, and read that one.",
         )

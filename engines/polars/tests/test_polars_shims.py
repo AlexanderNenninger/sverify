@@ -254,7 +254,7 @@ def test_first_and_last_skip_nulls_through_the_plan():
     # Each measure's block is its helper without NULLs alone: the guard never
     # reads the native measure, so the plan doesn't compute it (ruling 365).
     assert _measure_counts(json.loads(engine_plan(plan, "polars"))) == [2]
-    # DuckDB's table keeps the NULL too, so its plan carries the shim as well.
+    # DuckDB's table keeps the NULL too, so its plan has the shim as well.
     assert _measure_counts(json.loads(engine_plan(plan, "duckdb"))) == [2]
 
 

@@ -9,7 +9,7 @@ build directory, after Great Docs writes `_quarto.yml` and before Quarto reads i
 It puts the links `MENUS` names into a menu each, at the place of the first, and adds
 the pages it names by file. A menu needs two entries that exist; otherwise its link
 stays as it is, so a release's tree, with fewer sections, gets the menus it can fill.
-Each entry carries a line under its name (`ABOUT`), which `assets/brand.css` styles.
+Each entry has a line under its name (`ABOUT`), which `assets/brand.css` styles.
 `poe docs-navbar` runs it on `great-docs/`, the build directory of `poe docs-build`.
 """
 

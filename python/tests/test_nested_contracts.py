@@ -58,7 +58,7 @@ def test_an_element_in_range_is_not_null():
 
 
 def test_a_position_in_a_list_depends_on_the_order_of_its_elements():
-    """An element access (`xs[0]`) reads where an element sits: `[b, a]` and `[a, b]`
+    """An element access (`xs[0]`) reads where an element is: `[b, a]` and `[a, b]`
     are equal under the default lens (`elements="multiset"`), so the postcondition
     is not proved there; with `elements="sequence"` it is, and a length read
     through `cardinality` is (#2005)."""

@@ -29,7 +29,7 @@ def script():
 
 
 def _on_main(text: str) -> str:
-    """A release branch carries the READMEs pinned to its tag: main's form."""
+    """A release branch has the READMEs pinned to its tag: main's form."""
     return re.sub(r"/(blob|tree)/v[0-9][^/]*/", r"/\1/main/", text)
 
 
