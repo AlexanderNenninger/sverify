@@ -315,20 +315,45 @@ def _register(view: str, table: Any, typed: Any, spark: SparkSession) -> bool:
 LOCAL_RELATION_BYTES = 1 << 20
 
 
+_SETTINGS_LOCK = threading.Lock()
+#: By session and setting: the value from before the first `setting` block that runs, and
+#: the values of the blocks that run, the last one in force.
+_SETTINGS: weakref.WeakKeyDictionary[Any, dict[str, tuple[str | None, list[str]]]]
+_SETTINGS = weakref.WeakKeyDictionary()
+
+
+@holding(lambda *_: _SETTINGS_LOCK)
+def _set(spark: SparkSession, key: str, value: str) -> None:
+    held = _SETTINGS.setdefault(spark, {})
+    before, values = held.get(key) or (spark.conf.get(key, None), [])
+    spark.conf.set(key, value)
+    held[key] = (before, [*values, value])
+
+
+@holding(lambda *_: _SETTINGS_LOCK)
+def _reset(spark: SparkSession, key: str, value: str) -> None:
+    before, values = _SETTINGS[spark].pop(key)
+    values.remove(value)
+    if values:
+        _SETTINGS[spark][key] = (before, values)
+        before = values[-1]
+    if before is None:
+        spark.conf.unset(key)
+    else:
+        spark.conf.set(key, before)
+
+
 @contextlib.contextmanager
 def setting(spark: SparkSession, key: str, value: str) -> Iterator[None]:
     """The session's setting `key` at `value` for the block, then as it was, also
     when the block raises. The session is shared: a query that runs at the same
-    time sees the setting too."""
-    before = spark.conf.get(key, None)
-    spark.conf.set(key, value)
+    time sees the setting too. Of blocks that overlap, in threads, the last to end
+    puts back what was there before the first (#5847)."""
+    _set(spark, key, value)
     try:
         yield
     finally:
-        if before is None:
-            spark.conf.unset(key)
-        else:
-            spark.conf.set(key, before)
+        _reset(spark, key, value)
 
 
 def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:

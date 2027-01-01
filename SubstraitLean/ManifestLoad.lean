@@ -185,6 +185,44 @@ def Loaded.of (builtin : List String) (answers : List Answer) : List Answer × L
   (answers, { manifests := ms.mergeSort fun a b => decide (a.header.engine ≤ b.header.engine)
               refused := refused.eraseDups })
 
+/-! ## Manifests without a Lean build (ruling 683) -/
+
+/-- The manifest of the engine `name` that runs on `base`, printed by the build `b` whose manifests are
+`printed`: `base`'s entry under the new name, without the kind of exactness decision it selects, whose claim
+is about `base`. The theorems it names are among those of `base`'s, so it
+rests on the same axioms. `keys` are the tables' (`Loaded.taken?`). -/
+def Manifest.derive (entries : List EngineEntry) (printed : List Manifest) (b : Manifest.Build)
+    (keys : List String) (base name : String) : Except String Manifest := do
+  let some e := entries.find? (·.name == base)
+    | throw s!"{base}: no engine of this checker's; it has {", ".intercalate (entries.map (·.name))}"
+  if let some why := Loaded.taken? (entries.map (·.name)) keys name then throw why
+  let m : Manifest := Manifest.ofEntry b (e.renamed name)
+  let axioms := (printed.find? (·.header.engine == base)).bind (·.header.axioms)
+  let m : Manifest := { m with
+    header := { m.header with axioms := axioms }
+    lowering := m.lowering.map fun (l : Manifest.LoweringTable) => { l with decisions := [] } }
+  return { m with
+    theorems := m.theorems.map fun (t : Manifest.Theorems) =>
+      { t with cited := (m.cites.map (·.2)).eraseDups } }
+
+open Lean (Json toJson) in
+/-- Seal a manifest written by hand, which no build speaks for: the header says so, whatever the file
+says there. It names no theorem, so its rows are at most tested. Why not otherwise, by the key that is
+wrong. -/
+def Manifest.sealWritten (model : Option Manifest.Model) (builtin keys : List String) (text : String) :
+    Except String Manifest := do
+  let j ← (Json.parse text).mapError fun e => s!"not JSON, or cut short: {e}"
+  let .obj hs ← (j.getObjVal? "header").mapError fun _ => "header: missing" | throw "header: not an object"
+  let unbuilt := ["model", "toolchain", "axioms", "source"].foldl (fun hs k => hs.insert k .null)
+    ((hs.erase "seal").insert "generated_proofs" (.bool false))
+  let contents := j.setObjVal! "header" (.obj unbuilt)
+  let whole := contents.setObjVal! "header" (.obj (unbuilt.insert "seal" (toJson (Manifest.sealOf contents))))
+  let m ← Manifest.decode whole.compress
+  if let some why := Loaded.taken? builtin keys m.header.engine then throw why
+  if let some (key, thm) := m.cites.head? then
+    throw s!"{key}: {thm}: a manifest written by hand names no theorem; count it as tested"
+  Manifest.load whole.compress model
+
 open Lean (Json toJson) in
 def Loaded.Answer.json (a : Answer) : Json :=
   Json.mkObj [("engine", toJson a.engine), match a.result with
@@ -348,6 +386,45 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     ["floor", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
       (fun n => (load [text n]).1 == [(some n, false)]) &&
     (load [text "my_db2"]).2.1 == ["my_db2"]
+
+-- An engine that runs on one of sverify's own, under a name of its own: its manifest loads, and is the
+-- base's but for the name, the theorem of its soundness and what is about the base alone.
+#guard letI := Boxes.Ambient.none
+  let ms := builtinManifests aBuild
+  ms.all fun b => match Manifest.derive builtinEntries ms aBuild ["floor"] b.header.engine "mydb" with
+    | .error _ => false
+    | .ok m => whyNot m == "" && m.header == { b.header with engine := "mydb" } &&
+        m.lowering == b.lowering.map ({ · with decisions := [] }) && m.functions == b.functions && m.table == b.table && m.rows == b.rows &&
+        m.settings == b.settings && m.lift.isNone &&
+        m.profile == b.profile.map ({ · with exactRuns := none, exactKeys := none }) &&
+        m.theorems.any fun t => t.sound == "Engine.renamed_sound" && t.guardFree.isNone && t.marks.isNone
+#guard
+  let ms := builtinManifests aBuild
+  let refused (base name part : String) : Bool :=
+    match Manifest.derive builtinEntries ms aBuild ["floor"] base name with
+    | .ok _ => false
+    | .error why => (why.splitOn part).length > 1
+  refused "mydb" "other" "mydb: no engine of this checker's" &&
+    refused "duckdb" "polars" "an engine of sverify's own" && refused "duckdb" "MyDB" "lower-case letters" &&
+    refused "duckdb" "floor" "a name sverify keeps"
+
+-- A manifest written by hand is sealed where nothing in it is proved, and says that no build made it.
+#guard
+  let ms := (builtinManifests aBuild).map (asEngine "mydb")
+  let sealed (m : Manifest) := Manifest.sealWritten (some aModel) ["duckdb"] ["floor"] m.print.pretty
+  let says (m : Manifest) (part : String) : Bool := match sealed m with
+    | .ok _ => false
+    | .error why => (why.splitOn part).length > 1
+  ms.all fun m =>
+    let bare := withoutProof m
+    (match sealed bare with
+      | .ok s => whyNot s == "" && s.header.model.isNone && s.header.toolchain.isNone && s.header.source.isNone &&
+          { s with header := bare.header } == bare
+      | .error _ => false) &&
+    says { bare with rows := bare.rows.map (·.map fun (g, o, r) =>
+        (g, o, { r with evidence := .proved "Rel.polars_sound" [] })) }
+      "rows[0].evidence: Rel.polars_sound: a manifest written by hand names no theorem" &&
+    says { bare with header := { bare.header with engine := "duckdb" } } "an engine of sverify's own"
 
 -- The proofs of a manifest from outside count where its build checked the generated ones and states
 -- axioms of sverify's trusted base alone, and otherwise as tests that grant nothing.

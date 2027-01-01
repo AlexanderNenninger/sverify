@@ -340,32 +340,32 @@
     },
     "test_sort_by_multiple_nested_keys[key0]": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 6
     },
     "test_sort_by_multiple_nested_keys[key1]": {
       "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 6
     },
     "test_sort_by_multiple_nested_keys[key2]": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 6
     },
     "test_sort_by_nested_categorical_keys[key0]": {
       "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Categorical(Categories(…))), the plan expects List(String); run it with engine=… (see the open coverage issue",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 5
     },
     "test_sort_by_nested_categorical_keys[key1]": {
       "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Categorical(Categories(…)), shape=(N,)), the plan expects List(String); run it with engine=… (see the open c",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 5
     },
     "test_sort_by_nested_categorical_keys[key2]": {
       "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Struct({…: Categorical(Categories(…))}), the plan expects Struct({…: String}); run it with engine=… (see the open ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 5
     },
     "test_sort_by_nulls_last_agg_map_batches": {
@@ -881,17 +881,17 @@
     },
     "test_sort_maintain_order_nested_keys_28586[key0]": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 2
     },
     "test_sort_maintain_order_nested_keys_28586[key1]": {
       "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 2
     },
     "test_sort_maintain_order_nested_keys_28586[key2]": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 2
     },
     "test_sort_multicolumn_null": {
@@ -925,7 +925,7 @@
     },
     "test_sort_nested_multi_column": {
       "outcome": "refused",
-      "construct": "run: sort keys with lists or structs are not supported on Polars (#3004, #3098); run it with engine=… (see the open coverage issues, ",
+      "construct": "run: refused on polars: polars sorts a NULL inside a list or a struct below every value, where the portable semantics sorts it above: sort keys with lists or st",
       "collects": 1
     },
     "test_sort_reverse_head_returns_top_values_not_nulls_27917": {

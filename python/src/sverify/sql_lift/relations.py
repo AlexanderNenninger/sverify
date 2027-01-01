@@ -733,20 +733,35 @@ def _own_input(col: sge.Column, sel: sge.Select) -> bool:
     )
 
 
+def _is_left_outside(col: sge.Column, sel: sge.Select) -> bool:
+    """Whether `col`, in `sel`'s QUALIFY, is named with its table outside a window and an
+    aggregate: `eliminate_qualify` keeps the table's name in the outer filter, where there is
+    no such table (SG-23, #6981)."""
+    return (
+        bool(col.table)
+        and col.find_ancestor(sge.Select, sge.Window) is sel
+        and not _in_group_aggregate(col)
+    )
+
+
 def _name_inputs(sel: sge.Select) -> None:
-    """Give an input column that QUALIFY names with its table, and an output alias of `sel`
-    repeats, an alias of its own: `eliminate_qualify` reads the name as the output's."""
+    """Give an input column that QUALIFY names with its table an alias of its own, where an
+    output alias of `sel` repeats its name, which `eliminate_qualify` reads as the output's,
+    or where it stands outside a window."""
     outputs = {e.alias.lower(): e.this for e in sel.expressions if isinstance(e, sge.Alias)}
     found = [
         col
         for col in sel.args["qualify"].find_all(sge.Column)
-        if (out := outputs.get(col.name.lower())) is not None
-        and not _is_output(col, out)
-        and _own_input(col, sel)
+        if _is_left_outside(col, sel)
+        or (
+            (out := outputs.get(col.name.lower())) is not None
+            and not _is_output(col, out)
+            and _own_input(col, sel)
+        )
     ]
-    carried: dict[tuple[str, str], str] = {}
+    carried: dict[tuple[str, ...], str] = {}
     for col in found:
-        key = (col.table.lower(), col.name.lower())
+        key = tuple(i.sql() if i.quoted else i.name.lower() for i in col.parts)
         if key not in carried:
             carried[key] = f"{_QUALIFY_INPUT}{len(carried)}"
             sel.select(sge.alias_(col.copy(), carried[key]), copy=False)

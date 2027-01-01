@@ -72,6 +72,12 @@ def _col(name: str) -> pl.Expr:
     return cs.by_name(name).as_expr()
 
 
+def _typed(frame: pl.LazyFrame, names: Sequence[str], schema: pa.Schema) -> pl.LazyFrame:
+    """The columns `names` of `frame`, by position in the names and types of `schema`."""
+    columns = zip(names, schema, strict=True)
+    return frame.select([_col(n).cast(_dtype(f)).alias(f.name) for n, f in columns])
+
+
 def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
     """A key column as the model compares it: `-0.0` as `0.0` (Polars's joins
     already make every NaN one value, polars-nan-equality)."""
@@ -126,10 +132,13 @@ class PolarsBackend(Backend):
 
         from sverify_polars import engine
 
-        names = frame.collect_schema().names()
-        frame = frame.select(
-            [_col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
-        )
+        if "://" in path:  # the directory is made, listed and deleted with `os`
+            raise ValueError(
+                f"SVERIFY_STATE_LOCATION names a URI ({path.rsplit('/', 2)[0]}), and on Polars a "
+                "view's state is kept in a local directory: name a directory, or refresh on "
+                "Spark (#5829)"
+            )
+        frame = _typed(frame, frame.collect_schema().names(), schema)
         os.makedirs(path)
         file = os.path.join(path, "part.parquet")
         with self.sized():
@@ -163,9 +172,7 @@ class PolarsBackend(Backend):
             for f, rounds in zip(held, lost, strict=True):
                 if rounds:
                     raise ValueError(misfit(f))
-        frame = frame.select(
-            [_col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
-        )
+        frame = _typed(frame, names, schema)
         # The Arrow schema carries NOT NULL and Iceberg's field ids
         # (`PARQUET:field_id`) into the file, in Polars's own Arrow types.
         own = pl.DataFrame(schema=frame.collect_schema()).to_arrow().schema

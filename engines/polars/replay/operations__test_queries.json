@@ -34,7 +34,7 @@
     },
     "test_group_by_agg_equals_zero_3535": {
       "outcome": "refused",
-      "construct": "UnsupportedError: substrait-check --contract refuses the plan: sum of FLOAT (fp32) values is not modelled; cast them to DOUBLE first. Lean's model does not cove",
+      "construct": "ProducerUnsupported: sum() of a float32, FLOAT (fp32), is not supported; write …; sverify has no single-precision arithmetic yet (#417)",
       "collects": 1
     },
     "test_group_by_followed_by_limit": {
