@@ -116,7 +116,10 @@ def test_a_proved_condition_holds_of_the_rows():
 
     con = sv.connect("duckdb")
     con.put("orders", pa.table({"k": pa.array([3, 30], pa.int32())}))
-    for table in (con.table("orders"), connect("duckdb").table("orders")):
+    mine = con.table("orders")
+    for table in (mine, connect("duckdb").table("orders")):
         out = few(table)
         assert few.report and few.report.verdict == "proved"
         assert out.to_pyarrow()["k"].to_pylist() == [3]
+        if table is mine:  # the plan, which was right before too
+            assert few.report.run(con)["k"].to_pylist() == [3]
