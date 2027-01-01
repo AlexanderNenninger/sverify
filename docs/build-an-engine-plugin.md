@@ -456,7 +456,17 @@ assert store is not None
 assert_store(store)
 ```
 
-It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify's model. It doesn't run `merge`: refresh a node on the engine to test that.
+It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify's model.
+
+`assert_store` doesn't run `merge`, which adds each change to the state. [`sverify.testing.assert_refresh`](https://alexandernenninger.github.io/sverify/reference/) does: it refreshes small pipelines on the engine through inserts, deletes and updates, and compares each with a full recompute. It takes the engine's name or a session of it, since a refresh needs the whole plugin:
+
+```python
+from sverify.testing import assert_refresh
+
+assert_refresh("toysql")
+```
+
+Its error names each pipeline that differs and the change that it got wrong.
 
 ## Fixing common errors
 

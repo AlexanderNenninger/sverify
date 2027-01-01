@@ -16,6 +16,8 @@
   (with a diff when it is not).
 * `assert_engines_agree` runs a node on every installed engine
   (`installed_engines`) and asserts that they give the same rows.
+* `assert_refresh` asserts that refreshes on a plugin's engine give the rows of
+  a full recompute, for the tests of an engine's package.
 * `assert_store` asserts that a plugin's store groups, matches and reads rows
   as sverify's model does, for the tests of an engine's package.
 * `cases` is a Hypothesis strategy of input tables meeting a node's
@@ -82,6 +84,7 @@ __all__ = [
     "LeanRaised",
     "assert_contract",
     "assert_engines_agree",
+    "assert_refresh",
     "assert_store",
     "cases",
     "installed_engines",
@@ -802,8 +805,8 @@ def assert_store(store: type[Store[Any]]) -> None:
     of such rows: the nine a store must implement beside `merge`, `with_keys`,
     `without_keys`, and `read` where the store has one, on Parquet files with
     deleted rows, renamed columns and partition values. `content_digest` and
-    `filter_rows` are checked where they give an answer. It doesn't run `merge`,
-    which a refresh on the engine tests.
+    `filter_rows` are checked where they give an answer. It doesn't run `merge`:
+    `assert_refresh` does.
 
     Args:
         store: The class a plugin names (`sverify.engines.EnginePlugin.store`).
@@ -826,6 +829,43 @@ def assert_store(store: type[Store[Any]]) -> None:
     if problems := _store_checks.problems(store()):
         raise AssertionError(
             f"{store.__name__} differs from sverify's model:\n" + "\n".join(problems)
+        )
+
+
+def assert_refresh(engine: Any) -> None:
+    """Assert that refreshes on a plugin's engine give the rows of a full recompute.
+
+    An incremental pipeline trusts its engine's store to add each change to the
+    state it keeps (`sverify.engines.Store.merge`). This refreshes small
+    pipelines on the engine, among them joins, totals per group and a `DISTINCT`,
+    through one change after another: rows added and deleted, one of two equal
+    rows deleted, an old row updated, and a table emptied and filled again, with
+    NULL, NaN and -0.0 among the values. After each change it compares the
+    pipeline's rows with its plan run from scratch on the same engine.
+
+    Args:
+        engine: The engine, as `Node.refresh` takes it: its name, or a session
+            of it. Its plugin is installed, or registered for a block with
+            `sverify.engines.installed`.
+
+    Raises:
+        AssertionError: A refresh fails or gives other rows. The message names
+            each such pipeline, the first change that went wrong, and the rows
+            that the refresh lacks or has too many.
+
+    Examples:
+        ```python
+        from sverify.testing import assert_refresh
+
+        assert_refresh("duckdb")
+        ```
+    """
+    __tracebackhide__ = True
+    from sverify import _refresh_checks
+
+    if problems := _refresh_checks.problems(engine):
+        raise AssertionError(
+            f"refreshes on {engine} differ from a full recompute:\n" + "\n".join(problems)
         )
 
 

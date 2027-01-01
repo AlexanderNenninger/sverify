@@ -104,7 +104,7 @@ LAYERS: list[tuple[str, list[str]]] = [
         ],
     ),
     ("io", ["io"]),
-    ("nodes", ["steps", "nodes", "sql_model", "partition", "asof"]),
+    ("nodes", ["steps", "nodes", "sql_model", "partition", "asof", "_refresh_checks"]),
     ("integrations", ["odcs", "openlineage"]),
     (
         "public",

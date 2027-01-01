@@ -5,7 +5,10 @@ Polars or Spark one, or a pyarrow one) must pass here first."""
 
 from __future__ import annotations
 
+import json
 import math
+import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -14,12 +17,13 @@ import pyarrow as pa
 import pytest
 
 from _arrow_store import ArrowStore
-from sverify import _plugins, _store_checks
+from sverify import _plugins, _refresh_checks, _store_checks
 from sverify._keys import value_key
-from sverify._weighted import WEIGHT
-from sverify.engines import Store
+from sverify._weighted import WEIGHT, arrow_of
+from sverify.engines import PLUGIN_API, EnginePlugin, Store, installed
 from sverify.incremental import arrow_rows
-from sverify.testing import assert_store, installed_engines
+from sverify.testing import assert_refresh, assert_store, installed_engines
+from test_load_manifests import _copy
 
 
 @pytest.mark.parametrize(
@@ -228,3 +232,99 @@ def test_a_store_that_accepts_a_where_it_cannot_filter_is_named():
 def test_a_store_that_reads_no_files_passes_without_a_reader():
     assert ArrowStore.read is Store.read
     assert_store(ArrowStore)
+
+
+@pytest.mark.parametrize(
+    "engine", [*installed_engines(), pytest.param("spark", marks=pytest.mark.backend("spark"))]
+)
+def test_an_engine_s_refreshes_equal_a_recompute(engine):
+    if engine == "spark":
+        pytest.importorskip("pyspark")
+    assert_refresh(engine)
+
+
+class DropsDeletions(ArrowStore):
+    """Its merge adds the rows a change inserts and forgets those it deletes."""
+
+    def merge(self, plan, schema, a, b, *, keep):
+        b = arrow_of(b)
+        kept = pa.array([w > 0 for w in b[WEIGHT].to_pylist()], pa.bool_())
+        return super().merge(plan, schema, a, b.filter(kept), keep=keep)
+
+
+class LosesUpdates(ArrowStore):
+    """Its merge forgets a change that both deletes and inserts rows."""
+
+    def merge(self, plan, schema, a, b, *, keep):
+        b = arrow_of(b)
+        signs = {w > 0 for w in b[WEIGHT].to_pylist()}
+        return super().merge(plan, schema, a, b.slice(0, 0) if len(signs) == 2 else b, keep=keep)
+
+
+@pytest.fixture
+def refresh_with(tmp_path, monkeypatch):
+    """`assert_refresh` on an engine from outside that runs on DuckDB and keeps its state
+    in the store given."""
+    duckdb = _plugins.plugins()["duckdb"]
+    assert duckdb.profile is not None
+    manifest = tmp_path / "mydb.json"
+    manifest.write_text(json.dumps(_copy("duckdb", "mydb")), encoding="utf-8")
+    profile = replace(duckdb.profile, manifest=manifest, translation="DuckDB's")
+
+    def check(store: type[Store[Any]]) -> None:
+        plugin = EnginePlugin(
+            engine="mydb",
+            runner=duckdb.runner,
+            store=store,
+            profile=profile,
+            built_for=PLUGIN_API,
+        )
+        with installed(plugin):
+            assert_refresh("mydb")
+
+    return check
+
+
+def test_a_store_that_adds_changes_up_passes(refresh_with):
+    refresh_with(ArrowStore)
+
+
+@pytest.mark.parametrize(
+    ("store", "change", "rows"),
+    [
+        (DropsDeletions, "rows deleted", r"lacks \{\} and has \{\(6, 80\): 1\}"),
+        (LosesUpdates, "an old row updated", r"lacks \{\(9, 44\): 1\} and has \{\(9, 42\): 1\}"),
+    ],
+)
+def test_a_merge_that_goes_wrong_is_named(refresh_with, store, change, rows):
+    """#6903: a store whose `merge` drops deletions passed `assert_store`."""
+    with pytest.raises(AssertionError, match="refreshes on mydb differ") as failed:
+        refresh_with(store)
+    lines = str(failed.value).splitlines()[1:]
+    # A line for each pipeline at most, and every pipeline that keeps rows has one.
+    names = [line.split()[0] for line in lines]
+    assert len(names) == len(set(names))
+    assert {"filter_project", "inner_join", "double_rows"} <= set(names)
+    assert re.search(rf"filter_project \({change}\): the refresh {rows} too many", lines[0])
+
+
+def test_a_merge_that_raises_is_named(refresh_with):
+    class Raises(ArrowStore):
+        def merge(self, plan, schema, a, b, *, keep):
+            raise RuntimeError("no connection")
+
+    with pytest.raises(
+        AssertionError, match=r"filter_project \(.*\) failed: RuntimeError: no conn"
+    ):
+        refresh_with(Raises)
+
+
+def test_every_change_is_one_a_source_can_make():
+    """Each deletes rows that are there, and each table that a pipeline reads changes."""
+    held = {t: Counter(map(value_key, rows)) for t, rows in _refresh_checks.START.items()}
+    for step, changed in _refresh_checks.STEPS.items():
+        for t, (added, deleted) in changed.items():
+            gone = Counter(map(value_key, deleted))
+            assert gone <= held[t], (step, t)
+            held[t] = held[t] - gone + Counter(map(value_key, added))
+    assert {t for changed in _refresh_checks.STEPS.values() for t in changed} == set(held)

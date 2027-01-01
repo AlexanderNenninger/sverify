@@ -21,7 +21,7 @@ checks that the table below lists the same modules, in the same order.
 | transform | `proposers`, `contracts` | The proposers `infer` and `search`, and the conditions `infer` writes; `verify`, inferred preconditions, composition and provenance, `transform` |
 | incremental | `_state`, `_retention`, `_exact_sum`, `_linear`, `_semi`, `_touched`, `_joins`, `_needs`, `_lineage`, `incremental`, `_store_checks` | Incremental views and their state, with the exact state of a maintained aggregate of doubles |
 | io | `io` | Delta and Iceberg sources and sinks |
-| nodes | `steps`, `nodes`, `sql_model`, `partition`, `asof` | Pipelines: nodes, steps, SQL steps, partitioned and as-of nodes |
+| nodes | `steps`, `nodes`, `sql_model`, `partition`, `asof`, `_refresh_checks` | Pipelines: nodes, steps, SQL steps, partitioned and as-of nodes |
 | integrations | `odcs`, `openlineage` | Data contracts (ODCS) and OpenLineage events |
 | public | `cli`, `testing`, `pytest_plugin`, `display`, `engines`, `errors`, `types`, `sverify` | The public modules and the `sverify` command |
 
