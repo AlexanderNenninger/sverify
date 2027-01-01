@@ -1,0 +1,54 @@
+{
+  "id": "duckdb-column-with-its-schema",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "A column written with its schema is read from that table, looked up from the nearest SELECT outwards",
+  "verdict": "`s.t.c` is the column `c` of a table `s.t` without an alias in the nearest SELECT that has one, and before that a field of a source or a column `s` of a nearer SELECT",
+  "area": "relations",
+  "constructs": [
+    "qualified column",
+    "subquery",
+    "struct column"
+  ],
+  "settings": {},
+  "description": [
+    "In each SELECT, from the nearest outwards, `s.t.c` is first the column `c` of a table in FROM with the whole name `s.t`. A table of the same name in another schema isn't read, also where it is nearer. Only then is it the field `c` of a struct `t` of a source with the alias `s`, or a field of a struct column `s`.",
+    "A table with an alias, a CTE and a derived table have no schema: `s.t.c` doesn't find them, and a BinderException follows where nothing else does.",
+    "The default catalog and schema may be left out on either side, and names are compared without case. With a struct column `t` in the table `t`, `t.t.c` and `main.t.t.c` read its field `c`."
+  ],
+  "reference": "Not part of the reference, which has no names: a plan refers to columns by position. The lift checks such a name itself, since SQLGlot drops the schema, and refuses it where SQLGlot would read another column (`sql_lift/scopes.py`, `resolve_schema_names`).",
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "SQL lane, #7036 (duckdb 2.0.1, Python 3.12, macOS arm64)",
+      "evidence": [
+        {
+          "sql": "CREATE SCHEMA a; CREATE SCHEMA b; CREATE TABLE a.t AS SELECT 1 AS k; CREATE TABLE b.t AS SELECT 2 AS k; SELECT (SELECT 10 * a.t.k + b.t.k FROM b.t) FROM a.t",
+          "observed": "12"
+        },
+        {
+          "sql": "CREATE SCHEMA a; CREATE TABLE a.t AS SELECT 1 AS k; CREATE TABLE u AS SELECT {'k': 5} AS t; SELECT a.t.k FROM a.t, u AS a",
+          "observed": "1"
+        },
+        {
+          "sql": "CREATE SCHEMA a; CREATE TABLE a.t AS SELECT 1 AS k; CREATE TABLE u AS SELECT {'k': 5} AS t; SELECT (SELECT a.t.k FROM u AS a) FROM a.t",
+          "observed": "5"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT 7 AS k, {'k': 8} AS t; SELECT t.t.k, main.t.t.k FROM t",
+          "observed": "(8, 8)"
+        },
+        {
+          "file": "python/tests/test_sql_lift_schema_names.py",
+          "note": "the names that are refused and those that are read, run on DuckDB"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    7036
+  ]
+}

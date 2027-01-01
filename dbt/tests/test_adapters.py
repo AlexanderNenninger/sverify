@@ -552,3 +552,56 @@ def test_the_clocks_hint_names_forms_the_adapter_reads(adapter: str, time: str) 
     hint = adapters.engine(adapter).clock_hint
     assert time in hint
     assert "`'{{ run_started_at.date() }}'::date`" in hint and "`{{ var() }}`" in hint
+
+
+def _two_orders(root: Path, sql: str) -> sverify_dbt.ModelResult:
+    """A model over the tables `orders` of two schemas, of which only `old`'s has a test."""
+    model, old, cur = "model.shop.m", "source.shop.old.orders", "source.shop.cur.orders"
+    names = {"old": "db.old.orders", "cur": "db.cur.orders"}
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": {
+            model: _node(
+                "model",
+                "m",
+                relation_name="db.main.m",
+                compiled_code=sql.format(**names),
+                depends_on={"nodes": [old, cur]},
+                config={"materialized": "table"},
+            ),
+            "test.shop.src": _test(
+                "src", old, "dbt_utils.accepted_range", "k", min_value=0, max_value=1000
+            ),
+            "test.shop.v": _test("v", model, "dbt_utils.accepted_range", "v", min_value=0),
+        },
+        "sources": {
+            uid: _node(
+                "source",
+                "orders",
+                source_name=schema,
+                relation_name=names[schema],
+                columns={"k": {"data_type": "bigint"}},
+            )
+            for uid, schema in ((old, "old"), (cur, "cur"))
+        },
+    }
+    (root / "target").mkdir(parents=True)
+    (root / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return sverify_dbt.check(root, counterexamples=0)["m"]
+
+
+def test_a_column_written_through_source_is_not_read_from_another_schema(tmp_path: Path) -> None:
+    """`{{ source('cur', 'orders') }}.k` was read from `old.orders`, whose test proved the
+    model's, and `dbt build` left that out, though it fails at a negative `cur.orders.k`
+    (#7036). No engine plans a Spark project's SQL first, as DuckDB does."""
+    sql = "select (select max({cur}.k + {old}.k) from {old} where {old}.k > 0) as v from {cur}"
+    m = _two_orders(tmp_path, sql)
+    [t] = m.tests
+    assert (t.status, t.skippable) == ("not_checked", False)
+    assert "cannot tell which table" in (m.refused or "")
+
+
+def test_the_same_columns_with_aliases_are_read(tmp_path: Path) -> None:
+    sql = "select (select max(o.k) from {old} as o where o.k > 0) as v from {cur} as c"
+    [t] = _two_orders(tmp_path, sql).tests
+    assert (t.status, t.skippable) == ("proved", True)

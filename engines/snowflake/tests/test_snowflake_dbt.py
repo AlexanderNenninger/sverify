@@ -1466,3 +1466,42 @@ def test_a_refused_models_timestamp_has_the_yamls_precision(tmp_path: Path) -> N
     )
     assert _skips(labels) == [("proved", False)]
     assert any("placed_at of ref('packed') has no digits finer" in n for n in labels.notes)
+
+
+# -- a column written with its schema ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("select", "status"),
+    [
+        (
+            "select (select max(RAW.PUBLIC.orders.id + RAW.OLD.orders.id) from RAW.OLD.orders) as v"
+            " from RAW.PUBLIC.orders",
+            ("not_checked", False),
+        ),
+        (
+            "select (select max(o.id) from RAW.OLD.orders as o) as v from RAW.PUBLIC.orders as c",
+            ("proved", True),
+        ),
+    ],
+    ids=["full names", "aliases"],
+)
+def test_a_column_written_through_ref_is_not_read_from_another_schema(
+    tmp_path: Path, select: str, status: tuple[str, bool]
+) -> None:
+    """`{{ source('raw', 'orders') }}.id` was read from the `orders` of the other schema, whose
+    test proved the model's, and `dbt build` left that out, though it fails at a negative id
+    (#7036)."""
+    old = _model("old_orders", SELECT, SRC, relation_name="RAW.OLD.orders")
+    m = _check(
+        tmp_path,
+        [old, _model("m", select, SRC, "model.shop.old_orders")],
+        [
+            _test("model.shop.old_orders", "dbt_utils.accepted_range", "id", min_value=0),
+            _test("model.shop.m", "dbt_utils.accepted_range", "v", min_value=0),
+        ],
+        yaml=YAML | {"id": "number(9,0)"},
+    )["m"]
+    [t] = m.tests
+    assert (t.status, t.skippable) == status, m.refused
+    assert ("cannot tell which table" in (m.refused or "")) == (status[0] == "not_checked")
