@@ -26,7 +26,7 @@ import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
 from sverify._meta import WEIGHT
-from sverify._to_schema import to_schema
+from sverify._to_schema import times_in_micros, to_schema
 
 if TYPE_CHECKING:
     from sverify._scan import Native
@@ -259,15 +259,23 @@ def instants_schema(schema: pa.Schema) -> pa.Schema:
     )
 
 
-def instants_in_utc(table: pa.Table) -> pa.Table:
-    """`table` with its instants labelled UTC (`instants_schema`): a native
-    relabelling of the type, no loop over the values."""
-    schema = instants_schema(table.schema)
+def modelled_schema(schema: pa.Schema) -> pa.Schema:
+    """`schema`, an engine's, with the types of the model: instants labelled UTC
+    (`instants_schema`), and times of day in microseconds, which Polars and Spark give in
+    nanoseconds (#7061)."""
+    fields = [f.with_type(times_in_micros(f.type)) for f in instants_schema(schema)]
+    return pa.schema(fields, metadata=schema.metadata)
+
+
+def modelled(table: pa.Table) -> pa.Table:
+    """`table` with the types of the model (`modelled_schema`): a native cast, no loop over the
+    values. It raises `pa.ArrowInvalid` where a time has digits below a microsecond."""
+    schema = modelled_schema(table.schema)
     return table if schema.equals(table.schema) else to_schema(table, schema)
 
 
 def arrow_of(z: pa.Table | Native) -> pa.Table:
-    return instants_in_utc(z if isinstance(z, pa.Table) else z.to_arrow())
+    return modelled(z if isinstance(z, pa.Table) else z.to_arrow())
 
 
 def _pairs(rows: pa.Table, rounded: Sequence[str]) -> tuple[Any, Any] | None:

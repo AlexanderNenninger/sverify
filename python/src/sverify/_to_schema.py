@@ -14,6 +14,24 @@ def _is_list(t: pa.DataType) -> bool:
     return pa.types.is_list(t) or pa.types.is_large_list(t)
 
 
+def times_in_micros(t: pa.DataType) -> pa.DataType:
+    """`t` with its times of day in nanoseconds in microseconds, nested ones too, and `t`'s own
+    fields otherwise."""
+    if pa.types.is_time64(t):
+        return pa.time64("us")
+    if pa.types.is_struct(t):
+        return pa.struct([f.with_type(times_in_micros(f.type)) for f in t])
+    if pa.types.is_map(t):
+        key, item = (f.with_type(times_in_micros(f.type)) for f in (t.key_field, t.item_field))
+        return pa.map_(key, item, t.keys_sorted)
+    if _is_list(t) or pa.types.is_fixed_size_list(t):
+        held = t.value_field.with_type(times_in_micros(t.value_type))
+        if pa.types.is_fixed_size_list(t):
+            return pa.list_(held, t.list_size)
+        return pa.large_list(held) if pa.types.is_large_list(t) else pa.list_(held)
+    return t
+
+
 def to_schema(table: pa.Table, schema: pa.Schema) -> pa.Table:
     """`table` cast to `schema`: every cast of rows to a source's or a view's schema.
 
