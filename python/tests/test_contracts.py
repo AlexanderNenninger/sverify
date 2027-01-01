@@ -1021,7 +1021,7 @@ def test_an_overflowing_predicate_discharges_no_precondition():
     """Metadata that pins `x` to its largest value proves no precondition
     whose own arithmetic overflows there (`_prove_from`, ruling 475 K4)."""
     t = ibis.table({"x": "int64"}, name="orders")
-    contracts._proved_from.clear()
+    contracts._told.cache_clear()
     assert contracts._prove_from(t, ["x IS NOT NULL", *_AT_MAX], [_.x + 1 > 0, _.x > 0]) == (
         False,
         True,

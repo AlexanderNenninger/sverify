@@ -77,8 +77,8 @@ file; touch the shared `_base.py` only for what the area files say lives there.
   row to `scalarRows` or `aggregateRows` of DuckDB's black-box catalogue
   (`engines/duckdb/Sverify/DuckDB/Boxes.lean`) with its types, NULL handling, whether it
   raises, its laws, DuckDB's SQL for it (`sql`, with `{0}`, `{1}`, … for the
-  arguments) and a `sample` the laws allow (`Boxes.duckdb_wf` checks it by
-  `decide`); a row Lean evaluates also gets samples in `evaluated`. Then run
+  arguments), a `sample` the laws allow (`Boxes.duckdb_wf` checks it by
+  `decide`) and a name that `Parse.knowsName` doesn't know; a row Lean evaluates also gets samples in `evaluated`. Then run
   `python -m sverify_dev.lean_tables --write`: Python reads the table from that
   snapshot (`sverify.black_box.TABLE`). Its anchor is 700 plus its index, under
   the black boxes' URN; the parser, the lift (`sql_lift/blackbox.py`), the

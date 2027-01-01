@@ -15,6 +15,7 @@ import sverify as sv
 from _engines import PROFILED
 from sverify.errors import VerificationError
 from sverify.io import DeltaSink, from_query
+from sverify.nodes import SinkKept
 from sverify.report import PostconditionError, PreconditionError
 
 pytest.importorskip("deltalake")
@@ -229,3 +230,98 @@ def test_without_a_condition_nothing_is_proved(tmp_path: Path) -> None:
     with pytest.raises(PostconditionError):
         job.refresh()
     assert held(tmp_path / "below") == [1, 2, 3]
+
+
+class Sums:
+    """`k`'s sum over a capped source, `ensures` proved from the cap, in jobs that may restart."""
+
+    def __init__(self, at: Path, most: int, ensures: Any, semantics: str, engine: str) -> None:
+        self.at, self.most, self.ensures = at / "sums", most, ensures
+        self.semantics, self.engine = semantics, engine
+        self.source = Rows()
+        self.start()
+
+    def start(self) -> None:
+        def summed(events: Any) -> Any:
+            return events.group_by("k").aggregate(s=events.k.sum(), n=events.count())
+
+        node = sv.transform(
+            requires={"events": [CAP, ibis._.k.between(0, self.most)]},
+            ensures=self.ensures,
+            semantics=self.semantics,  # type: ignore[arg-type]
+        )(summed)
+        events = from_query(
+            self.source.since, cursor_on="n", name="events", schema=self.source.since(None).schema
+        )
+        self.node = node(events).write(DeltaSink(str(self.at), name="sums"))
+
+    def refresh(self, *ns: int) -> list[int]:
+        """The stored sums, after a refresh while the source returns the rows `ns`."""
+        self.source.rows = [(n, self.most) for n in ns]
+        self.node.refresh(engine=self.engine)
+        return self.stored()
+
+    def stored(self) -> list[int]:
+        from deltalake import DeltaTable
+
+        return [r["s"] for r in DeltaTable(str(self.at)).to_pyarrow_table().to_pylist()]
+
+
+#: A sum that the cap keeps in its type, and one that it keeps in a bound the node ensures.
+CAPPED_SUMS = {"type": (2**61, []), "bound": (100, [ibis._.s <= 300, ibis._.n <= 3])}
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["portable", "own"])
+@pytest.mark.parametrize("kind", CAPPED_SUMS)
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_stored_sum_that_outgrows_the_cap_stops(
+    tmp_path: Path, engine: str, kind: str, own: bool
+) -> None:
+    """The cap bounds the rows a source still returns, and a stored sum may cover more (#6826,
+    ruling 684, amendment D): no read passes the cap, the rows together do, and the refresh
+    stops before it writes a sum that the cap doesn't bound."""
+    most, ensures = CAPPED_SUMS[kind]
+    sums = Sums(tmp_path, most, ensures, engine if own else "portable", engine)
+    assert sums.refresh(1, 2) == [2 * most]
+    assert sums.refresh(2, 3) == [3 * most]
+    for _again in range(2):
+        # The stored rows count towards the cap, which no read passes.
+        with pytest.raises(PreconditionError, match="max_rows"):
+            sums.refresh(3, 4)
+        assert sums.stored() == [3 * most]
+    # Started again, the job can't tell a stored sum of rows that are gone from a wrong one.
+    sums.start()
+    with pytest.raises(SinkKept):
+        sums.refresh(3, 4)
+    assert sums.stored() == [3 * most]
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["portable", "own"])
+@pytest.mark.parametrize("kind", CAPPED_SUMS)
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_restarted_job_adds_to_no_sum_of_rows_that_are_gone(
+    tmp_path: Path, engine: str, kind: str, own: bool
+) -> None:
+    """So no sum passes the cap by restarts either, though each run counts only the rows that
+    the source returns."""
+    most, ensures = CAPPED_SUMS[kind]
+    sums = Sums(tmp_path, most, ensures, engine if own else "portable", engine)
+    assert sums.refresh(1, 2) == [2 * most]
+    for ns in ((2, 3), (3, 4)):
+        sums.start()
+        with pytest.raises(SinkKept):
+            sums.refresh(*ns)
+        assert sums.stored() == [2 * most]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_refresh_refuses_a_source_past_the_cap_its_verdict_rests_on(
+    tmp_path: Path, engine: str
+) -> None:
+    """Under the engine's own semantics too, whose verdict reads the cap (#6826)."""
+    most, ensures = CAPPED_SUMS["bound"]
+    sums = Sums(tmp_path, most, ensures, engine, engine)
+    assert sums.refresh(1, 2, 3) == [3 * most]
+    with pytest.raises(PreconditionError, match="max_rows"):
+        sums.refresh(1, 2, 3, 4)
+    assert sums.stored() == [3 * most]

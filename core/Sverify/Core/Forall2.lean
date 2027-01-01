@@ -125,6 +125,28 @@ theorem Forall2.length_eq {α β : Type} {R : α → β → Prop} :
   | _, _, .nil => rfl
   | _, _, .cons _ t => by simp [Forall2.length_eq t]
 
+theorem Forall2.map_eq {α β γ : Type} {R : α → β → Prop} {f : α → γ} {g : β → γ}
+    (h : ∀ a b, R a b → f a = g b) :
+    ∀ {l : List α} {l' : List β}, Forall2 R l l' → l.map f = l'.map g
+  | _, _, .nil => rfl
+  | _, _, .cons r t => by simp [h _ _ r, Forall2.map_eq h t]
+
+theorem Forall2.any_eq {α β : Type} {R : α → β → Prop} {p : α → Bool} {p' : β → Bool}
+    (h : ∀ a b, R a b → p a = p' b) :
+    ∀ {l : List α} {l' : List β}, Forall2 R l l' → l.any p = l'.any p'
+  | _, _, .nil => rfl
+  | _, _, .cons r t => by simp [h _ _ r, Forall2.any_eq h t]
+
+theorem Forall2.pairwise {α β : Type} {R : α → β → Prop} {P : α → α → Prop} {Q : β → β → Prop}
+    (h : ∀ a b a' b', R a a' → R b b' → P a b → Q a' b') :
+    ∀ {l : List α} {l' : List β}, Forall2 R l l' → l.Pairwise P → l'.Pairwise Q
+  | _, _, .nil, _ => .nil
+  | _, _, .cons r t, hp => by
+    rw [List.pairwise_cons] at hp ⊢
+    refine ⟨fun b' hb' => ?_, Forall2.pairwise h t hp.2⟩
+    obtain ⟨b, hb, hbb⟩ := Forall2.mem_right t hb'
+    exact h _ _ _ _ r hbb (hp.1 b hb)
+
 theorem Forall2.weaken {α β : Type} {R S : α → β → Prop} (h : ∀ a b, R a b → S a b) :
     ∀ {l : List α} {l' : List β}, Forall2 R l l' → Forall2 S l l'
   | _, _, .nil => .nil

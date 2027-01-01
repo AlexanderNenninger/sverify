@@ -175,22 +175,6 @@ end
 section
 variable {cat : Catalog} {caps : String → Option Nat}
 
-omit [Boxes.Ambient] in
-theorem Rel.capReads_wf : ∀ {r : Rel}, r.WF cat → (r.capReads caps).WF cat
-  | .read t, h => by unfold capReads; split <;> trivial
-  | .values _ _, h => h
-  | .filter r _, h | .project r _, h | .emit r _, h | .window r _ _ _, h | .orderBy r _, h
-  | .aggregate r _ _, h | .unnest r _, h => by
-    simp only [capReads, WF, capReads_arity] at h ⊢
-    exact ⟨capReads_wf h.1, h.2⟩
-  | .fetch r _ _, h | .distinct r, h => by
-    simp only [capReads, WF] at h ⊢
-    exact capReads_wf (r := r) h
-  | .cross a b, h => ⟨capReads_wf h.1, capReads_wf h.2⟩
-  | .unionAll a b, h | .semi a b _ _, h | .join a b _ _, h => by
-    simp only [capReads, WF, capReads_arity] at h ⊢
-    exact ⟨capReads_wf h.1, capReads_wf h.2.1, h.2.2⟩
-
 theorem Rel.capReads_small (hcap : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
     ∀ {r : Rel}, r.Small cat → (r.capReads caps).Small cat
   | .read t, h => by unfold capReads; split <;> trivial
@@ -218,21 +202,6 @@ omit [Boxes.Ambient] in
 theorem sumWraps_ne_infinite {e e' : Expr}
     (h : ((Issue.sumWraps, e) : Issue × Expr) = (.infinite, e')) :
     False := by simp only [Prod.mk.injEq, reduceCtorEq, false_and] at h
-
-omit [Boxes.Ambient] in
-/-- Capping reads commutes with loosening: `FETCH` stops `Rel.loose`. -/
-theorem Rel.capReads_loose (caps : String → Option Nat) :
-    ∀ r : Rel, (r.capReads caps).loose cat = (r.loose cat).capReads caps
-  | .read t => by simp only [capReads, loose]; split <;> rfl
-  | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
-  | .filter r _ | .semi r _ _ _ | .orderBy r _ | .distinct r => by
-    simp only [capReads, loose]; exact capReads_loose caps r
-  | .project r _ | .emit r _ => by simp only [capReads, loose, capReads_loose caps r]
-  | .cross a b | .unionAll a b | .join a b .inner _ => by
-    simp only [capReads, loose, capReads_loose caps a, capReads_loose caps b]
-  | .join a b .left _ => by
-    simp only [capReads, loose, padRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
-  | .unnest r _ => by simp only [capReads, loose, capReads_loose caps r]
 
 theorem Rel.capReads_eval_ite (hcap : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (u : Bool) (r : Rel) :

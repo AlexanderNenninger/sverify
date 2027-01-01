@@ -507,6 +507,8 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     Raises:
         EngineVersionError: The version is outside the range.
     """
+    from sverify import _plugins
+
     prof = profiles().get(engine)
     if prof is None or not prof.versions:
         return None
@@ -519,12 +521,15 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     if not _in_range(version, prof.versions, stated):
         # Nobody installs the version of a service, whose profile states its range.
         fix = f"needs a version of {engine}" if stated else f"install a version of {engine}"
+        if not stated and engine not in _plugins._engine_extras():
+            # An engine from outside may run on another and report that one's version (ruling 683).
+            fix = f"needs the version that {engine}'s runner reports to be"
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
             f"whose facts were probed at {probed}: {fix} in "
             f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
-            f"needs its facts probed again (engines/{engine}/facts/)"
+            f"needs its facts probed again ({_plugins.facts_of(engine)})"
         )
     # A stated range reaches past the last probed version: that one is the nearest known.
     known = (
@@ -963,6 +968,25 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     play; a held double the plan computes, or rows that depend on one, are
     its problems (`no_profile_doubles`, #4171)."""
     return (report._engines or {}).get(engine)
+
+
+def outdated(report: Report, engine: str) -> str | None:
+    """Why the report's answers on `engine` no longer count (ruling 689), or None: they
+    come from the manifest the report names by its seal, and another one is loaded now,
+    or one where there was none, or none where there was one. The portable verdict and the
+    other engines' answers stand."""
+    from sverify import _checker, _plugins
+
+    made: Mapping[str, Any] = (report._checker.get("manifests") or {}).get(engine) or {}
+    if not made and engine not in _plugins.manifests():
+        return None  # an engine the checker holds itself
+    was = made.get("seal")
+    now = _checker._loaded_manifests().get(engine, {}).get("seal")
+    if was == now:
+        return None
+    then = f"the manifest of {engine} with seal {was}" if was else f"no manifest of {engine}"
+    loaded = f"the one loaded now has seal {now}" if now else "none is loaded now"
+    return f"the report was made with {then}, and {loaded}: run `sv.verify` on the plan again"
 
 
 def epsilon_on(report: Report, engine: str) -> Mapping[str, Mapping[str, Any]]:
@@ -1919,6 +1943,8 @@ def choose(
                 suggested=cap.suggested if cap else {},
             )
         return refuse(not_verified(report))
+    if (changed := outdated(report, e)) is not None:
+        return refuse(changed)
     rerun_evidence: Evidence | None = None
     if reproducible is not None:
         problems, rerun_evidence = reproducibility(report, e, reproducible)

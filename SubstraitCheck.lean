@@ -149,18 +149,18 @@ def delta (plan : Plan) : IO UInt32 := do
   IO.println (Write.writeDeltaPlan plan d.writeSorts).compress
   return 0
 
-/-- `--reads`: the columns of each table the plan needs. `Rel.zeval_prune`
-proves a store keeping a superset of them, consolidated, gives the view: the
-set printed is `S` with `Rel.readsOnly` true, for a well-formed incremental
-plan. -/
+/-- `--reads`: the columns of each table the plan needs. `Rel.allowedI_prune`
+proves that a store keeping a superset of them allows the same results: the
+set printed is `S` with `Rel.readsOnly` true, for a well-formed plan of
+`Rel.prunable`, and `"all"` for any other. -/
 def reads (plan : Plan) : IO UInt32 := do
   if let some (code, msg) := checkPlan plan then
     IO.eprintln msg; return code
   let cat := plan.catalog
   let r := plan.root
   let cols (t : String) : Lean.Json :=
-    -- `isIncremental_iff`: this decides `Rel.Incremental`, which the theorem needs.
-    if r.isIncremental then
+    -- What `Rel.allowedI_prune` and `Rel.allowedI_mask` ask of the plan.
+    if r.prunable then
       .arr ((r.colsOf cat t (List.range (r.arity cat))).eraseDups.mergeSort.map
         (fun i => Lean.toJson i)).toArray
     else .str "all"
@@ -525,7 +525,8 @@ open Lean (Json toJson) in
 `u` where every option the transformation reads that `u` moves off the
 reference has a basis (`Rel.allowed_of_basis`, `contract_sound_profile`). Each
 option says its basis: `unreached: issue` (the issue analysis reports none),
-`no double`, `non-empty`, `no list`, or `null` where none applies. An option
+`no double`, `non-empty`, `no list`, or `null` where none applies. The issue analysis reads
+the plan with the request's row caps, which the data keeps (`DataMeets.caps`). An option
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
@@ -540,7 +541,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let some p := R.transform | return Json.null
   let T := p.root
   let os := T.untransferred u
-  let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
+  let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os R.caps
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
   -- An option `AllowedI` does not read the table at says nothing of the engine, so it fails
   -- closed (ruling 289 N2), but where no value of the plan is in its scope (ruling 579 R4).

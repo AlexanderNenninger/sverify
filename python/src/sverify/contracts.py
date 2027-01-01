@@ -93,7 +93,7 @@ from ibis.common.deferred import Deferred
 
 from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
-from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double  # noqa: F401
+from sverify._checker import INF_MAG, MAX_MAG, NAN_MAG, NEG_ZERO, decode_double, per_install  # noqa: F401
 from sverify._checker import _no_profile as _no_profile
 from sverify._enums import listed
 from sverify._hashes import hash_of
@@ -199,6 +199,7 @@ from sverify.report import (
     violating_rows,
     violations,
 )
+from sverify.report import ConditionMeaning as _ConditionMeaning
 from sverify.report import InferredWarning as _InferredWarning
 from sverify.report import Issue as _Issue
 from sverify.report import PostconditionError as _PostconditionError
@@ -353,8 +354,8 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         o["option"] for o in unbased if len(o.get(semantics) or ()) == 1 and "open_scope" not in o
     }
 
-    def lost(own: dict) -> dict:
-        reached = own.get("tainted_by") or opened
+    def lost(own: _ConditionMeaning) -> dict:
+        reached = list(own.tainted_by) or opened
         return {
             "profile_open": reached or ["an option"],
             "profile_why": _user_text.profile_options(
@@ -365,17 +366,19 @@ def _own_verdict(out: dict, semantics: str) -> dict:
         }
 
     ensures = []
-    for ref, own in zip(out["ensures"], meaning["ensures"], strict=True):
-        row = {**ref, "proved": bool(own.get("proved"))}
+    for ref, own in zip(out["ensures"], _ConditionMeaning._rows(meaning, "ensures"), strict=True):
+        row = {**ref, "proved": own.proved}
         if ref.get("proved") and not row["proved"]:
             row.update(lost(own))
         ensures.append(row)
     keys = [
         {
             **{k: v for k, v in own.items() if k != "tainted_by"},
-            **(lost(own) if ref.get("proved") and not own.get("proved") else {}),
+            **(lost(row) if ref.get("proved") and not row.proved else {}),
         }
-        for ref, own in zip(out["keys"], meaning["keys"], strict=True)
+        for ref, own, row in zip(
+            out["keys"], meaning["keys"], _ConditionMeaning._rows(meaning, "keys"), strict=True
+        )
     ]
     portable = all(e.get("proved") for e in [*out["ensures"], *out["keys"]])
     # Where the plan orders values as the portable profile does and this one doesn't, its
@@ -2227,10 +2230,7 @@ def _prove_once(
     # Whatever the assumed issues do, the engine's own rows meet these (ruling 631): said only
     # under its own profile, the portable one raises there.
     own = meaning if (meaning or {}).get("profile") == asked else None
-    without_assumed = {
-        k: iter([_reply.is_yes(r, "without_assumed") for r in (own or {}).get(k) or ()])
-        for k in ("ensures", "keys")
-    }
+    own_rows = {k: iter(_ConditionMeaning._rows(own, k)) for k in ("ensures", "keys")}
     result = _result_schema(transform, schemas, semantics)
     typed = _typed_lists(transform, schemas, semantics)
     dtypes = _checker_decimals(dict(result.items()), out.get("outputKinds"), typed)
@@ -2281,7 +2281,7 @@ def _prove_once(
 
     key_open: list[str] = []
     key_allowed = [False]
-    key_without_assumed = [False]
+    key_meaning: list[_ConditionMeaning | None] = [None]
     key_why: list[str] = []
 
     def next_key() -> tuple[bool, Counterexample | None]:
@@ -2289,7 +2289,7 @@ def _prove_once(
         ok = row["proved"]
         key_open[:] = row.get("profile_open") or []
         key_allowed[0] = row.get("allowed") is True
-        key_without_assumed[0] = next(without_assumed["keys"], False)
+        key_meaning[0] = next(own_rows["keys"], None)
         key_why[:] = [row["profile_why"]] if row.get("profile_why") else []
         cols = next(key_iter)
         return ok, None if ok or key_open else find(cols)
@@ -2300,11 +2300,15 @@ def _prove_once(
     checked = []
     for c in ensures:
         if isinstance(c, TableCondition):
-            key_allowed[0] = key_without_assumed[0] = False
+            key_allowed[0], key_meaning[0] = False, None
             checked.append(c._ensured(out, next_key))
+            if (row := key_meaning[0]) is not None:
+                checked[-1] = replace(checked[-1], meaning=row)
             if key_allowed[0] and checked[-1].proved:
                 checked[-1] = replace(
-                    checked[-1], allowed=True, without_assumed=key_without_assumed[0]
+                    checked[-1],
+                    allowed=True,
+                    without_assumed=row is not None and row.without_assumed,
                 )
             if key_open and not checked[-1].proved:
                 checked[-1] = replace(
@@ -2314,6 +2318,7 @@ def _prove_once(
                 )
         else:
             e = next(rows)
+            row = next(own_rows["ensures"], None)
             p = next(ens_iter)
             rb = next(robust, None) or {}
             holds_on_engines = _reply.is_yes(rb, "robust") or rb is True
@@ -2342,7 +2347,8 @@ def _prove_once(
                     ties=ties,
                     depends=None if depends is None else tuple(depends),
                     allowed=e.get("allowed") is True,
-                    without_assumed=next(without_assumed["ensures"], False),
+                    without_assumed=row is not None and row.without_assumed,
+                    meaning=row,
                     robust=holds_on_engines,
                     robust_on=proved_on,
                     _checker_ignores=None if (ig := e.get("ignores")) is None else tuple(ig),
@@ -3413,11 +3419,12 @@ def table_facts(table: ir.Table) -> list[Fact] | None:
     return None if con is None else con._facts.get(op.name)
 
 
-_proved_from: dict[tuple, tuple[bool, ...]] = {}
-_unread: dict[tuple[str, str], str] = {}
-"""The facts the checker cannot read, by the table's schema and the fact's
-SQL, with why: each is read once per snapshot, and drops alone (ruling 380,
-T5)."""
+@per_install(maxsize=1)
+def _told() -> tuple[dict[tuple, tuple[bool, ...]], dict[tuple[str, str], str]]:
+    """What `_prove_from` was told by the engines installed: what it proved, and the
+    facts the checker cannot read, by the table's schema and the fact's SQL, with why.
+    Each is read once per snapshot, and drops alone (ruling 380, T5)."""
+    return {}, {}
 
 
 def _prove_from(
@@ -3425,9 +3432,10 @@ def _prove_from(
 ) -> tuple[bool, ...]:
     """For each of `conds`, in order, whether Lean proves it about every row
     of `table` from its schema and `facts`. A fact the checker cannot read
-    proves nothing and drops alone, into `_unread`; the others still count.
+    proves nothing and drops alone, into `_told`; the others still count.
     Memoized by what the conditions state (`condition_key`), never by their
     labels (#3087)."""
+    _proved_from, _unread = _told()
     name = table.op().name  # type: ignore[attr-defined]
     schema = str(table.schema())
     keys = tuple(condition_key(c) for c in conds)
@@ -3560,7 +3568,7 @@ def discharge(
         unread = [
             f"{f.condition} ({f.source})"
             for f in facts
-            if f.rows is None and (schema, f.condition) in _unread
+            if f.rows is None and (schema, f.condition) in _told()[1]
         ]
         if unread:
             on_data = f"{on_data}; unread: {', '.join(unread)}"
@@ -3771,7 +3779,9 @@ def _fused(prov: Provenance) -> list[Provenance]:
     view) is data, whatever chose it."""
     chain = [prov]
     for p in chain:
-        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+        for u in p.upstream:
+            if all(u is not c for c in chain):
+                chain.append(u)
     return chain
 
 

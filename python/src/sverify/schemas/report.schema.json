@@ -573,6 +573,15 @@
   },
   "additionalProperties": true,
   "$defs": {
+    "condition_meaning": {
+      "type": "object",
+      "required": ["proved"],
+      "properties": {
+        "proved": {"description": "It holds in every result the profile allows.", "type": "boolean"},
+        "tainted_by": {"description": "The open options that reach it, where the portable semantics proves it and the profile does not.", "type": "array", "items": {"type": "string"}},
+        "without_assumed": {"description": "It holds whatever happens at the report's assumed issues. Absent: false.", "type": "boolean"}
+      }
+    },
     "labels": {
       "type": "object",
       "additionalProperties": {
@@ -644,6 +653,10 @@
                 "without_assumed": {
                   "description": "It holds whatever happens at the report's assumed issues, under the engine's own semantics (Postcondition.without_assumed). Absent: false.",
                   "type": "boolean"
+                },
+                "meaning": {
+                  "description": "The verdict on this condition under the engine's own profile (Postcondition.meaning). Absent: the report has none for it.",
+                  "$ref": "#/$defs/condition_meaning"
                 },
                 "checked": {
                   "description": "Checked on the output data instead (on_unproved=\"check\").",

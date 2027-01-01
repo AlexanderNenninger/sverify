@@ -188,7 +188,7 @@ class Connection:
       another.
 
     Args:
-        engine: `"duckdb"` or `"polars"`. Default: the engine
+        engine: As `sverify.connect` takes it. Default: the engine
             `SVERIFY_ENGINE` names, or else the only one installed.
 
     Attributes:
@@ -202,7 +202,7 @@ class Connection:
         plugin = _plugins.find(engine if engine is not None else _engines.default())
         if plugin is None or plugin.runner is None or not plugin.runner.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
-                f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
+                _no_engine(engine, plugin)
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
@@ -373,12 +373,28 @@ class Connection:
 _UNASKED: Any = object()
 
 
+def _no_engine(engine: Any, plugin: Any) -> str:
+    """Why nothing runs plans on `engine`: no `plugin` is installed, it brings no runner,
+    or a connection was asked for and its runner isn't local (#6855)."""
+    if plugin is None:
+        why = f"unknown engine {engine!r}"
+    elif plugin.runner is None:
+        why = f"the package of the engine {plugin.engine!r} brings no runner, so it runs no plan"
+    else:
+        why = (
+            f"a connection can't run its plans on {plugin.engine!r} by default, since its runner "
+            f"isn't local (`Runner.local`): name it in a run, `report.run(con, {plugin.engine!r})`"
+        )
+    return f"{why}; expected one of {_engines.LOCAL}"
+
+
 def connect(engine: Engine | None = None) -> Connection:
     """A new, empty connection whose plans run on `engine`.
 
     Args:
-        engine: `"duckdb"` or `"polars"` (see
-            `sverify.engines.ENGINES`). Default: the engine
+        engine: `"duckdb"`, `"polars"`, or an installed engine from outside
+            sverify whose runner is local (`sverify.engines.ENGINES` lists
+            them). Default: the engine
             `SVERIFY_ENGINE` names, or else the only one installed.
 
     Returns:
@@ -668,7 +684,7 @@ def options_table() -> dict:
     return _options()
 
 
-@functools.cache
+@_checker.per_install(maxsize=64)
 def _shims_open(engine: str) -> bool:
     """Does `engine`'s table leave the portable profile's choice at an option the
     aggregate shims decide, so that `Rel.aggShims` may write something into its
@@ -836,16 +852,14 @@ def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
 def _ask_functions(engine: str, plan_json: str) -> str | None:
     """`_ask` of the functions `engine` runs and its plugin refuses, for a runner
     without a dialect; a SQL writer asks for its own (#6021)."""
-    record = _plugins.plugins()[engine]
-    asked = (_support.check, _checker.engine_entry(record), tuple(record.refuses))
-    return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
+    return _ask(_support.check, engine, plan_json, lambda plan: _support.check(plan, engine))
 
 
-#: Each engine's answer for a plan it was asked about, keyed by what was
-#: asked, its name and the plan's bytes (ruling 482, F2): a run of the
-#: plan the route checked, or of the same plan again, writes nothing more to
-#: ask. The reason, or None where it is written.
-_REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+#: Each engine's answer for a plan it was asked about, keyed by the engines
+#: installed (`_checker.installed_at`), what was asked, its name and the plan's
+#: bytes (ruling 482, F2): a run of the plan the route checked, or of the same
+#: plan again, writes nothing more to ask. The reason, or None where it is written.
+_REFUSALS: dict[tuple[Any, Any, str, str], str | None] = {}
 
 
 def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
@@ -853,7 +867,7 @@ def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) 
     a `Dialect.refuse_plan` or a `Runner.refuse_plan`), or None: the one place
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
-    key = (asked, name, plan_json)
+    key = (_checker.installed_at(), asked, name, plan_json)
     # Read in one step: another thread may clear the answers (`run_sharded`).
     known = _REFUSALS.get(key, _UNASKED)
     if known is not _UNASKED:
@@ -1074,9 +1088,7 @@ def _run_plan(
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     if plugin is None or runner is None:
-        raise _engines.not_installed(engine) or ValueError(
-            f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
-        )
+        raise _engines.not_installed(engine) or ValueError(_no_engine(engine, plugin))
     _refuse_unbound_context(con, plan_json)
     written = writer_plan(plan_json, plugin)
     # A session of the caller's (Spark's) runs the plan there; a name, on the

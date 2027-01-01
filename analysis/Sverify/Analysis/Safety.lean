@@ -2049,6 +2049,21 @@ def Rel.loose (cat : Catalog) : Rel → Rel
   | .unnest r c => .unionAll (.unnest (r.loose cat) c) (r.loose cat)
 
 omit [Boxes.Ambient] in
+/-- Capping reads commutes with loosening: `FETCH` stops `Rel.loose`. -/
+theorem Rel.capReads_loose {cat : Catalog} (caps : String → Option Nat) :
+    ∀ r : Rel, (r.capReads caps).loose cat = (r.loose cat).capReads caps
+  | .read t => by simp only [capReads, loose]; split <;> rfl
+  | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
+  | .filter r _ | .semi r _ _ _ | .orderBy r _ | .distinct r => by
+    simp only [capReads, loose]; exact capReads_loose caps r
+  | .project r _ | .emit r _ => by simp only [capReads, loose, capReads_loose caps r]
+  | .cross a b | .unionAll a b | .join a b .inner _ => by
+    simp only [capReads, loose, capReads_loose caps a, capReads_loose caps b]
+  | .join a b .left _ => by
+    simp only [capReads, loose, padRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
+  | .unnest r _ => by simp only [capReads, loose, capReads_loose caps r]
+
+omit [Boxes.Ambient] in
 theorem Rel.loose_arity (cat : Catalog) : ∀ r : Rel, (r.loose cat).arity cat = r.arity cat
   | .read _ | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
   | .filter r _ => by simp [loose, arity, loose_arity cat r]

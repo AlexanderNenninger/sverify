@@ -498,7 +498,7 @@ def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():
     """With no range stated, `verify` infers the bound that keeps
     `on - tolerance` from overflowing, and the run is refused before any
     engine is asked, as on every engine, naming the `requires` line. With that
-    line declared, the plan carries no check, and Polars runs its `join_asof`
+    line declared, the plan has no check, and Polars runs its `join_asof`
     with the tolerance on the matched pair."""
     from sverify.engine import written_plan
     from sverify.report import UnverifiedRunError
@@ -512,7 +512,7 @@ def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():
     out = report.run(con, "polars")
     assert out.num_rows == 50
     assert out.column("ts").to_pylist() == out.column("ts_right").to_pylist()
-    # The run took the form, not a range join: the plan carries no check
+    # The run took the form, not a range join: the plan has no check
     # (`guard_free`), and its translation without checks is `join_asof`.
     assert report._guard_free and report.internal_plan is not None
     tables = {n: con.get(n) for n in ("l", "r")}

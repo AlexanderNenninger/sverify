@@ -460,6 +460,23 @@ theorem Rel.capReads_arity (caps : String → Option Nat) (cat : Catalog) :
   | .aggregate _ _ _ => rfl
   | .unnest r _ => by simp only [capReads, arity, capReads_arity caps cat r]
 
+omit [Boxes.Ambient] in
+theorem Rel.capReads_wf {cat : Catalog} {caps : String → Option Nat} :
+    ∀ {r : Rel}, r.WF cat → (r.capReads caps).WF cat
+  | .read t, h => by unfold capReads; split <;> trivial
+  | .values _ _, h => h
+  | .filter r _, h | .project r _, h | .emit r _, h | .window r _ _ _, h | .orderBy r _, h
+  | .aggregate r _ _, h | .unnest r _, h => by
+    simp only [capReads, WF, capReads_arity] at h ⊢
+    exact ⟨capReads_wf h.1, h.2⟩
+  | .fetch r _ _, h | .distinct r, h => by
+    simp only [capReads, WF] at h ⊢
+    exact capReads_wf (r := r) h
+  | .cross a b, h => ⟨capReads_wf h.1, capReads_wf h.2⟩
+  | .unionAll a b, h | .semi a b _ _, h | .join a b _ _, h => by
+    simp only [capReads, WF, capReads_arity] at h ⊢
+    exact ⟨capReads_wf h.1, capReads_wf h.2.1, h.2.2⟩
+
 /-- **Capping reads changes nothing** on tables within their caps. -/
 theorem Rel.capReads_eval {caps : String → Option Nat} {cat : Catalog}
     (h : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
