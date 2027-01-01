@@ -7,9 +7,9 @@
     "agree": 122,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 52,
-    "unproved": 3,
-    "skipped": 419
+    "refused": 48,
+    "unproved": 6,
+    "skipped": 420
   },
   "results": {
     "test_array_explode_join_19763": {
@@ -57,13 +57,13 @@
       "collects": 2
     },
     "test_empty_join_result_with_array_15474": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>: r",
       "collects": 1
     },
     "test_empty_join_result_with_chunked_array_29093": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>: r",
       "collects": 1
     },
     "test_empty_outer_join_22206": {
@@ -407,7 +407,7 @@
     },
     "test_join_key_downgrade_follows_pushdown_through_projections": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: WindowFunction is not supported yet (see #60, ",
+      "construct": "run: refused on polars: a filter, grouping key or sort on a double, or a projection that rounds, casts or compares one, may keep other rows or give other values",
       "collects": 8
     },
     "test_join_key_downgrade_ignores_the_unreachable_join_side": {
@@ -515,8 +515,8 @@
       "collects": 8
     },
     "test_join_nested_key_nulls_not_equal_28584[dtype1-present1-None-inner_null1]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>: r",
       "collects": 8
     },
     "test_join_nested_key_nulls_not_equal_28584[dtype2-present2-None-inner_null2]": {
@@ -996,9 +996,8 @@
       "reason": "raises"
     },
     "test_join_numeric_key_upcast_order": {
-      "outcome": "refused",
-      "construct": "run: add of Int64 and Int16; run it with engine=… (see the open coverage issues, ",
-      "collects": 8
+      "outcome": "skipped",
+      "reason": "translation: an Int8 1 plus the literal 127: Polars adds in Int8 and wraps to -128; the translator writes the sum in Ibis, which types it int16, so it is 128"
     },
     "test_join_on_and_left_right_on[on_args0]": {
       "outcome": "skipped",
