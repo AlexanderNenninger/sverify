@@ -1126,9 +1126,11 @@ def runs_guard_free(engine: str, theorem: str | None) -> bool:
     """Whether `theorem`, the one the checker names for `engine`
     (`"guard_free_theorem"`), is the one its record names for its writer without the
     per-row checks (`Profile.guard_free_theorem`). An engine whose manifest names a
-    theorem and whose record names none keeps its checks."""
+    theorem keeps its checks where its record names none or its runner has no `run_tables`."""
     plugin = _plugins.find(engine)
     if not theorem or plugin is None or plugin.profile is None:
+        return False
+    if plugin.runner is None or plugin.runner.run_tables is None:
         return False
     return theorem == plugin.profile.guard_free_theorem
 

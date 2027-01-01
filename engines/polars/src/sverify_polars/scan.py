@@ -36,8 +36,8 @@ _FIELD_ID = b"PARQUET:field_id"
 class _Store:
     """Where the scan's files are: local, or in an object store with the
     scan's options, read when the scan is (ruling 445, C1 and Q4). Polars
-    reads the files there itself; a file's footer, which tells its columns by
-    field id, is read in this process through Arrow's S3 filesystem: one read
+    reads the files there itself; a file's footer, which has its columns'
+    field ids, is read in this process through Arrow's S3 filesystem: one read
     of the file's tail per file and run (Q3)."""
 
     def __init__(self, scan: Scan):

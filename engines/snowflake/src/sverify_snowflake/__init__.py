@@ -106,11 +106,8 @@ def _run_version(session: Any) -> str | None:
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     from sverify_snowflake import engine
 
-    # This package's own connection, once opened, has `engine.SESSION`.
-    opened = engine.connection.cache_info().currsize > 0
-    conn = session if session is not None else engine.connection() if opened else None
-    if conn is None:
-        return {}
+    # A verified run has opened this package's own connection before (`_run_version`).
+    conn = session if session is not None else engine.connection()
     values = engine.session_parameters(conn, [n for n in names if n != _BUNDLES_SETTING])
     if _BUNDLES_SETTING in names:
         values[_BUNDLES_SETTING] = engine.enabled_bundles(conn)
@@ -153,7 +150,7 @@ def _restore(setting: Setting) -> str:
 ASSUMES = (
     f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
     "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
-    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, WEEK_START=0, WEEK_OF_YEAR_POLICY=0, "
     "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
 )
 
@@ -182,6 +179,11 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_SMALLINT = classmethod(_whole)
     _from_sqlglot_INT = classmethod(_whole)
     _from_sqlglot_BIGINT = classmethod(_whole)
+
+    @classmethod
+    def _from_sqlglot_DATETIME(cls, scale: Any = None, nullable: Any = None) -> dt.Timestamp:
+        """`DATETIME` is another name of `TIMESTAMP_NTZ`, with its default precision."""
+        return cls._from_sqlglot_TIMESTAMPNTZ(scale, nullable=nullable)
 
     @classmethod
     def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
@@ -224,7 +226,20 @@ def reads(t: Any) -> bool:
 #: each with the entry that Snowflake returns its values unchanged, NULL included, through
 #: a projection, a filter, sort or join on other columns, a limit and a table built from
 #: the SELECT (ruling 635). A column of any other such type is refused as an output.
-CARRIED = {"TIMESTAMPLTZ": "sf-ev-060"}
+#: Of the same columns `IS NULL` is read (ruling 690).
+CARRIED = {
+    "TIMESTAMPLTZ": "sf-ev-060",
+    "TIMESTAMPTZ": "sf-ev-065",
+    "VARIANT": "sf-ev-066",
+    "OBJECT": "sf-ev-067",
+    "ARRAY": "sf-ev-068",
+    "TIME": "sf-ev-069",
+    "BINARY": "sf-ev-070",
+}
+#: Those whose entry says that `COUNT` counts exactly the rows where the column is not NULL.
+#: `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. A `VARIANT` may be one,
+#: and no page says that an `OBJECT` or an `ARRAY` never is.
+COUNTED = frozenset({"TIMESTAMPLTZ", "TIMESTAMPTZ", "TIME", "BINARY"})
 
 
 class Unread(dt.Binary):
@@ -238,13 +253,25 @@ class Unread(dt.Binary):
         return ("" if self.nullable else "!") + self.listed
 
     @property
-    def carried(self) -> bool:
-        """Whether a query may give such a column as an output (`CARRIED`)."""
+    def _kind(self) -> str | None:
+        """SQLGlot's name of the type; None for one it can't parse, and for a structured
+        `ARRAY` or `OBJECT`, which states the types of its elements."""
         try:
             t = sg.parse_one(self.listed, into=sge.DataType, dialect="snowflake")
         except sg.errors.SqlglotError:
-            return False
-        return t.this.name in CARRIED
+            return None
+        name = getattr(t.this, "name", None)
+        return None if name in ("ARRAY", "OBJECT") and t.expressions else name
+
+    @property
+    def carried(self) -> bool:
+        """Whether a query may give such a column as an output (`CARRIED`)."""
+        return self._kind in CARRIED
+
+    @property
+    def counted(self) -> bool:
+        """Whether `COUNT` of such a column is read (`COUNTED`)."""
+        return self._kind in COUNTED
 
     @property
     def number(self) -> bool:
@@ -276,6 +303,9 @@ class SnowflakeColumn(SnowflakeType):
     #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
     #: kind of each type only, and Snowflake converts the values to the declared types.
     _casts_contract = True
+    #: A catalog lists a timestamp without its precision, for sverify-dbt: `TIMESTAMP_NTZ` is
+    #: read at nine digits, the default, though the column may have fewer (F577, C4).
+    _omits_precision = True
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
@@ -385,7 +415,7 @@ COVERAGE = (
 PROFILE = EnginePlugin(
     engine="snowflake",
     title="Snowflake",
-    built_for=20,
+    built_for=21,
     profile=Profile(
         checker=checker(),
         versions=VERSIONS,

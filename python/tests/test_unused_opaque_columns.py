@@ -2,6 +2,7 @@
 as `verify` does (`ibis_substrait.prune`): refresh and a transform with
 `requires` need not model a column no step mentions."""
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -99,3 +100,55 @@ def test_a_sql_condition_ignores_an_opaque_column_it_does_not_read(kind):
         ensures=['"id" IS NOT NULL', '"amt" >= 0'],
     )
     assert report.verdict == sv.Verdict.PROVED
+
+
+FULL_JOINS = [
+    "SELECT a.id, a.v, b.w FROM a FULL JOIN b ON a.id = b.id",
+    "SELECT id, a.v, b.w FROM a FULL JOIN b USING (id)",
+    "SELECT a.v, count(*) AS n FROM a FULL JOIN b ON a.id = b.id GROUP BY a.v",
+    "SELECT a.v, b.w, x.w AS z FROM b LEFT JOIN a ON a.id = b.id FULL JOIN b x ON x.id = a.v",
+    "SELECT q.v, b.w FROM (SELECT id AS k, * FROM a) q FULL JOIN b ON q.k = b.id",
+    "SELECT a.v FROM (SELECT a.id, a.m, a.v FROM a) a FULL JOIN b ON a.id = b.id",
+]
+
+
+@pytest.mark.parametrize("query", FULL_JOINS)
+def test_a_full_join_reads_beside_an_unused_opaque_column(query):
+    """#6911: the left side's opaque columns can't take the NULLs of an unmatched row."""
+    tables = {
+        "a": pa.table({"b": [b"x", None], "id": [1, 2], "m": [b"y", b"z"], "v": [2, 3]}),
+        "b": pa.table({"id": [2, 4], "w": [7, 8]}),
+    }
+    con = sv.connect("duckdb")
+    raw = duckdb.connect()
+    for name, t in tables.items():
+        con.put(name, t)
+        raw.register(name, t)
+    report = sv.verify(query, tables={n: con.table(n).schema() for n in tables})
+    got = report.run(con).to_pylist()
+    want = raw.sql(query).to_arrow_table().to_pylist()
+    assert sorted(map(repr, got)) == sorted(map(repr, want))
+
+
+@pytest.mark.parametrize("output", ["a.id, a.b", "*", "a.id, a.b IS NULL AS n"])
+def test_a_full_join_names_an_opaque_column_it_would_have_to_carry(output):
+    tables = {"a": {"id": "int64", "b": "binary"}, "b": {"id": "int64"}}
+    with pytest.raises(Unsupported, match="a.b has the type binary, which can't be carried"):
+        sv.verify(f"SELECT {output} FROM a FULL JOIN b ON a.id = b.id", tables=tables)
+
+
+LISTS = {
+    "l": {"id": "int64", "bs": "array<binary>", "ms": "array<map<string, int64>>", "v": "int64"},
+    "b": {"id": "int64", "w": "int64"},
+}
+
+
+def test_a_full_join_reads_beside_an_unused_list_of_an_opaque_type():
+    query = "SELECT q.v, b.w FROM (SELECT id, bs, ms, v FROM l) q FULL JOIN b ON q.id = b.id"
+    assert sv.verify(query, tables=LISTS).verdict == sv.Verdict.PROVED
+
+
+@pytest.mark.parametrize("column", ["bs", "ms"])
+def test_a_full_join_names_a_list_of_an_opaque_type(column):
+    with pytest.raises(Unsupported, match=f"l.{column} has the type array<.*can't be carried"):
+        sv.verify(f"SELECT l.{column}, b.w FROM l FULL JOIN b ON l.id = b.id", tables=LISTS)

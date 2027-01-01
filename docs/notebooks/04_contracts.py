@@ -113,7 +113,7 @@ def _(mo):
       everything Lean established about each output column, asked for or not.
     * `amount < 1_000_000_000` is there for `amount * 2`. Doubling the
       largest 64-bit integer overflows, and the portable semantics raises, so the
-      plan needs an upper bound on `amount`. Without one, Sverify works out
+      plan needs an upper bound on `amount`. Without one, sverify works out
       the weakest bound, `amount < 2**62`. It reports the plan as not proved
       until you declare a bound. Like every precondition, the bound is
       checked on your data, or proved from table metadata.
@@ -145,8 +145,8 @@ def _(mo):
     mo.md(r"""
     ## When a proof fails
 
-    A promise that does not follow is refused, together with what Lean could
-    establish. Here the precondition allows `amount = 0`, so `total` can be 1:
+    A promise that does not follow is refused, and the refusal shows what Lean
+    could establish. Here the precondition allows `amount = 0`, so `total` can be 1:
     """)
     return
 
@@ -178,7 +178,7 @@ def _(mo):
     The refusal's "would hold with" line gives a precondition on one input
     column under which Lean proves the promise. Sverify proves the promise
     under that precondition before suggesting it. Each postcondition in
-    `report.ensures` carries these suggestions as `needs`, ready for
+    `report.ensures` has these suggestions as `needs`, ready for
     `requires=`. Take the suggestion and verify again:
     """)
     return
@@ -203,9 +203,9 @@ def _(mo, orders, sv):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Stating the precondition moves the question upstream, where it belongs.
-    Each run now checks `amount >= 5` on the data. An order of 3 is refused
-    at the input, before it can break the promise at the output.
+    Stating the precondition moves the check to the input. Each run
+    now checks `amount >= 5` on the data. An order of 3 is refused at the
+    input, before it can break the promise at the output.
 
     ## Contracts on real data
 
@@ -309,7 +309,7 @@ def _(mo):
     `sv.unique("id")` says the listed columns identify a row. In `requires`
     it is an assumption about an input, checked on the data when the input is
     bound. In `ensures`, Lean proves it. Keys survive filters, projections,
-    and joins whose condition pins down at most one partner on the other
+    and joins whose condition matches at most one partner on the other
     side. Join orders with customers, and use the switch to add or drop a
     key on the customer names.
     """)
@@ -606,7 +606,7 @@ def _(mo):
 
     Say the billing job sums prices with two decimals. A total that rounds
     away a cent still looks right, and nobody gets paged. Every value
-    Sverify models has a kind: an integer, a double, a decimal with its
+    sverify models has a kind: an integer, a double, a decimal with its
     scale, a date, a timestamp. A double never passes for an integer, and a
     decimal keeps its scale through a `SUM`. A plan that mixes kinds the
     checker can't type is refused before it runs. A column it can't read at
@@ -758,7 +758,7 @@ def _(mo):
 
     A contracted transformation has to be proved free of runtime errors.
     Correctness on the inputs that happen to arrive does not count. By
-    default, Sverify works out the precondition `(_.n != 0)` and reports the
+    default, sverify works out the precondition `(_.n != 0)` and reports the
     plan as not proved until you declare it in `requires`. Passing
     `on_inferred="off"` to `ratio` shows the error itself. Once declared,
     the precondition is checked on each batch before the run. `report.run`
@@ -806,7 +806,7 @@ def _(mo):
     is `proved` when every postcondition is proved and the report's
     `errors`, `needs`, `floats_unmet` and `assumed` are all empty. Under
     `semantics="substrait"` the portable profile's proof must also carry
-    over. It is
+    over. The verdict is
     `proved_with_checks` when the proof also rests on the issues in
     `Report.assumed`, which a run checks on the data first.
 
@@ -814,7 +814,7 @@ def _(mo):
     each expression. The timing covers lazy `CASE`, eager `AND`/`OR`,
     merged filters, and the constant conditions DuckDB evaluates while it
     plans the query. A constant that raises, such as `1 // 0 = 1` in a later
-    `WHEN`, makes Sverify report the whole plan as raising, on any data.
+    `WHEN`, makes sverify report the whole plan as raising, on any data.
     The test suite runs plans on random data, extreme values included, and
     checks that they fail only where Lean reported an error.
 
@@ -1049,7 +1049,7 @@ def _(con_w, dt, gyr_keyed, how, ibis, sv, tolerance_ms):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Two things to try.
+    Try two changes:
 
     * Lower the tolerance below 8 ms. The gyroscope samples every 7.7 ms, so
       some accelerometer samples find no partner. With `how="left"` they stay,

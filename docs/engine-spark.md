@@ -37,7 +37,7 @@ Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [fac
 - Decimals follow Hive's result types and round half up ([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)).
 - Regular expressions are `java.util.regex` ([regex](../engines/spark/facts/spark-regex.json)).
 
-The profile stands beside the others; it refines neither DuckDB's nor Polars's nor the portable semantics ([Engine profiles](engine-profiles.md#spark-as-a-profile)).
+The profile is a sibling of the others, and it refines neither DuckDB's nor Polars's nor the portable semantics ([Engine profiles](engine-profiles.md#spark-as-a-profile)).
 
 ## Shims
 

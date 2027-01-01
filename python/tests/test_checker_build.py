@@ -104,7 +104,7 @@ def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch) -> None:
     assert checker == {
         "sverify": VERSION,
         "generated_proofs": True,
-        "sha256": _proof_cache.binary_hash(str(path)),
+        "sha256": _proof_cache.binary_hash(_proof_cache.build(str(path))),
         "source": "bundled",
         **_proof_cache.host_record(),
     }

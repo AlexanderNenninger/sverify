@@ -10,7 +10,7 @@ says what each means). This module combines them in `AREAS` order, which is
 the order of the table in `docs/coverage.md`.
 
 A new case goes at the end of its area's `CASES`; a new area is a new module
-added to `AREAS`. Areas live in separate files so that pull requests for
+added to `AREAS`. Areas are in separate files so that pull requests for
 different areas do not touch the same lines.
 """
 

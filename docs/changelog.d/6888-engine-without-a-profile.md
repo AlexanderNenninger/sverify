@@ -1,0 +1,3 @@
+### A plan whose rows depend on a computed double is refused on an engine without a profile
+
+For an engine without a profile, nothing says how it rounds a double. sverify took `+`, `-`, `*`, `/` and `sqrt` as exact there, and a sum's bound from the tables of other engines. So a verified run of `WHERE x / 49 >= 1` could lose a row on an engine that multiplies by the reciprocal. This claim is removed. sverify now refuses a plan on such an engine where its rows depend on a double that the plan computes, or where a postcondition reads one or asks for exact doubles or a tolerance on one. Stored doubles may still decide rows ([#6888](https://github.com/AlexanderNenninger/sverify/issues/6888)).

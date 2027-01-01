@@ -72,11 +72,11 @@ A run sends START, then one of these:
 - ABORT, for the nodes an earlier failure kept from running.
 
 The run's inputs are the node's sources and the stored nodes it reads, at
-their versions. Each input carries the `schema`, `dataSource` and
+their versions. Each input has the `schema`, `dataSource` and
 `version` facets, and the preconditions checked on its rows as
 `dataQualityAssertions`.
 
-The run's output is the node's sink. It carries `schema`, `dataSource`,
+The run's output is the node's sink. It has `schema`, `dataSource`,
 `version` and `outputStatistics`, the postconditions checked on the data as
 `dataQualityAssertions`, and two more facets:
 
@@ -95,7 +95,7 @@ The run's output is the node's sink. It carries `schema`, `dataSource`,
   served on the docs site at
   `https://alexandernenninger.github.io/sverify/schemas/openlineage-contract-facet/<format>.json`.
 
-A COMPLETE run, and the FAIL run of a held node, also carry OpenLineage's
+A COMPLETE run, and the FAIL run of a held node, also have OpenLineage's
 standard `test` facet ([TestRunFacet](https://openlineage.io/docs/spec/facets/run-facets/test_run)),
 the shape dbt's integration uses for its tests. The facet holds one test
 per postcondition, named by its label. A proved postcondition passes. One
@@ -130,7 +130,7 @@ source:
 - `producer`, the job that wrote it.
 - `requires`: the postconditions of its `sverify_contract` facet that
   sverify proves again, for a downstream transform's `requires`. The facet
-  counts as proved only where it carries its exported plan and the checker
+  counts as proved only where it has its exported plan and the checker
   proves that plan's postconditions (`sv.Report.from_substrait`). The facet
   writes each claim as a SQL condition over the dataset's `schema`, and a
   claim becomes a precondition only where the checker proves it of that
@@ -228,7 +228,7 @@ dbt-ol puts the facet on child jobs of the model's job. For those,
 `queries()` takes the datasets of the parent run, and the select inside the
 `create table as` or `create view as` that the query wraps. A statement
 with no select over an input (`BEGIN`, `alter view`, a catalog lookup) is
-not a query. Spark's events do not reliably carry SQL, so Spark jobs are
+not a query. Spark's events do not reliably contain SQL, so Spark jobs are
 not read.
 
 ### Checking a scheduler's queries
@@ -255,8 +255,8 @@ for q in openlineage.read("events.jsonl").queries():
 ```
 
 [The recorded events of a dbt-duckdb project](../python/tests/openlineage_events/dbt_duckdb_project/)
-and [the tests that verify them](../python/tests/test_openlineage.py) show the
-shape: two models and two tests, each a query that proves.
+and [the tests that verify them](../python/tests/test_openlineage.py) show an
+example: two models and two tests, each a query that sverify proves.
 
 ## Using Marquez and DataHub
 

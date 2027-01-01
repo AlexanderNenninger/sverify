@@ -1,0 +1,38 @@
+{
+  "id": "SG-22",
+  "project": "sqlglot",
+  "kind": "bug",
+  "version": "30.35.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on 30.41.0, the latest release. A search of tobymao/sqlglot's issues found only #7780, closed, on strings without a blank between them in BigQuery.",
+  "title": "DuckDB, T-SQL: two strings on one line, `'a' 'b'`, are joined",
+  "summary": "SQLGlot's parser joins strings that stand side by side into one `Concat`, in every dialect and whatever stands between them. DuckDB, like PostgreSQL, joins them only across a line break and rejects `'a' 'b'` on one line, so `x IN ('a' 'b')`, with a forgotten comma, parses as a list of one string.",
+  "repro": "```python\nimport sqlglot\nsqlglot.parse_one(\"SELECT 'a' 'b'\", read='duckdb').sql('duckdb')\n# SELECT CONCAT('a', 'b')\n```\nDuckDB 2.0.1 gives a parser error.",
+  "handling": "The lift compares the tokens with what the dialect joins (`sql_lift.parse._check_strings`, `Surface.joins_strings`) and refuses the others. Fabric's preamble reader writes its query back from the tree, so it looks at the tokens itself. Not caught: Ibis's `con.sql` or `t.alias(…).sql` with a `dialect` other than the backend's, where Ibis transpiles the text through SQLGlot before sverify sees it. Ibis runs that text too.",
+  "found_by": "the review of #6934",
+  "issues": [
+    6937
+  ],
+  "facts": [
+    "duckdb-adjacent-strings"
+  ],
+  "files": [
+    "python/src/sverify/sql_lift/parse.py",
+    "engines/duckdb/src/sverify_duckdb/sql.py",
+    "engines/fabric/src/sverify_fabric/preamble.py",
+    "python/tests/test_sql_lift_relations.py",
+    "engines/spark/tests/test_sql_lift_spark.py",
+    "engines/fabric/tests/test_sql_lift_tsql.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2026-12-31",
+      "against": {
+        "sqlglot": "30.41.0",
+        "duckdb": "2.0.1"
+      },
+      "note": "the repro, on 30.35.0 (pinned) and 30.41.0 (latest)"
+    }
+  ],
+  "upstream": []
+}

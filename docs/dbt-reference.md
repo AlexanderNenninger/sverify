@@ -47,7 +47,7 @@ sources:
             data_type: number(12,2)
 ```
 
-A model that uses a column without a full type is refused. The refusal names the column, and lists every column of the table that lacks one. A model may still select such a column in a CTE and leave it out of its result. Every other type comes from the catalog, and a full type there wins over the YAML's.
+A model that uses a column without a full type is refused. The refusal names the column, and lists every column of the table that lacks one. A model may still select such a column in a CTE and leave it out of its result. Every other type but a timestamp's precision comes from the catalog, and a full type there wins over the YAML's.
 
 This query prints the YAML of a table's numbers. Run it in the table's database, with your schema and table:
 
@@ -59,7 +59,23 @@ WHERE table_schema = 'PUBLIC' AND table_name = 'ORDERS' AND data_type = 'NUMBER'
 ORDER BY ordinal_position
 ```
 
-Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing compares them with the table.
+The catalog also leaves out the precision of a timestamp. `TIMESTAMP_NTZ` alone is read with nanoseconds, Snowflake's default, and few functions of such a column are read. If a source's column has no digits finer than a microsecond, say so with a `data_type` of `timestamp_ntz(6)` or a lower precision:
+
+```yaml
+          - name: placed_at
+            data_type: timestamp_ntz(6)
+```
+
+The proofs are wrong if the column does hold finer digits. Two times that Snowflake tells apart would then be one in the proof, so a test of a model that compares, joins or groups on the column may be reported as proved and still fail. The report names this assumption on each model that reads the column, and gives a test to add to it:
+
+```yaml
+            data_tests:
+              - dbt_utils.expression_is_true: {arguments: {expression: "= cast(placed_at as timestamp_ntz(6))"}}
+```
+
+With this test in place, a run of `dbt build` stops at such a value, and the report no longer names the assumption. If the catalog gives a finer precision than the YAML, a model that uses the column is refused.
+
+Sverify-dbt trusts the types you write, as it trusts the catalog. Nothing else compares them with the table.
 
 ### Contracts
 
@@ -75,19 +91,21 @@ A contract's column name is in upper case unless it has `quote: true`. A table w
 
 ### Parameters
 
-The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, `QUOTED_IDENTIFIERS_IGNORE_CASE`, `DEFAULT_NULL_ORDERING` and `TIMESTAMP_TYPE_MAPPING`, and with no collation on the columns. Sverify-dbt can't see your account's parameters. To check them, run `SHOW PARAMETERS` in the session dbt uses. Where one of the project's hooks (`on-run-start`, `on-run-end`, `pre-hook` or `post-hook`) names one of these parameters or `DEFAULT_DDL_COLLATION`, and doesn't just set it to the default, every model is refused. Sverify-dbt reads a hook's text as written, so it misses a parameter that a macro sets.
+The front-end reads the SQL under Snowflake's defaults for `DATE_INPUT_FORMAT`, `QUOTED_IDENTIFIERS_IGNORE_CASE`, `DEFAULT_NULL_ORDERING`, `TIMESTAMP_TYPE_MAPPING`, `WEEK_START` and `WEEK_OF_YEAR_POLICY`, and with no collation on the columns. Sverify-dbt can't see your account's parameters. To check them, run `SHOW PARAMETERS` in the session dbt uses. Where one of the project's hooks (`on-run-start`, `on-run-end`, `pre-hook` or `post-hook`) names one of these parameters or `DEFAULT_DDL_COLLATION`, and doesn't just set it to the default, every model is refused. Sverify-dbt reads a hook's text as written, so it misses a parameter that a macro sets.
 
 ### What is read
 
-`+`, `-`, `*`, `SUM` of numbers and `TRIM` are read, and `/`, `%`, `AVG`, most window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
+`+`, `-`, `*`, `/`, `SUM` and `AVG` of numbers and `TRIM` are read, and `%`, some window functions, other text functions and semi-structured data are refused by name so far ([#3262](https://github.com/AlexanderNenninger/sverify/issues/3262)). `sverify-dbt check` lists each refused model with its reason.
 
 `UPPER` and `LOWER` are read, but which character they give for each letter is not stated in sverify's profile of Snowflake yet. So no test of a model that uses one is proved, with the reason `profile_open`, and `dbt build` runs them all. The models that read it are checked as usual, from its tests. The same goes for `SUBSTR`: the profile leaves open what it gives at positions past 32 bits, and sverify doesn't yet rule that out where the positions are small constants.
 
-A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits.
+No test of a model with a `SUM(…) OVER (…)` is proved either, since sverify doesn't yet rule out that such a sum has too many digits. The reason is `profile_open` too. `COUNT`, `MIN`, `MAX` and the ranking functions over a window don't have this limit.
+
+A number has at most 38 digits, and a Snowflake integer column may hold all of them. So the tests of a model with `quantity + 1` are proved only where a bound rules out a 39th digit: a `dbt_utils.accepted_range` with a `min_value` and a `max_value` on `quantity`, or a column type of fewer digits. `/` and `AVG` have 6 more digits after the point than the number divided, so `quantity / 2` needs such a bound too.
 
 A model may stamp its rows with `current_timestamp()`, `getdate()` or `localtimestamp`. The stamp is an output only: a test that compares it isn't checked, and a model that filters on it, casts it or sorts by it is refused. A model that groups its rows takes the stamp in a `SELECT` after the grouping. `current_date` is read as a date. `sysdate()` is refused.
 
-A model may also pass on a `TIMESTAMP_LTZ` column, such as another model's stamp. A `VARIANT` column, or one of another type sverify doesn't read, may be in a source, but a model that selects it into its result is refused. So is a model that selects a number whose type is given without precision and scale.
+A model may also pass on a column of type `TIMESTAMP_TZ`, `TIMESTAMP_LTZ`, `TIME`, `VARIANT`, `OBJECT`, `ARRAY` or `BINARY`, and test it with `IS NULL`. `COUNT` of it is read too, but not of a `VARIANT`, `OBJECT` or `ARRAY`. Its `not_null` test can be proved. A JSON null in a `VARIANT` isn't NULL to that test, in sverify as in Snowflake. A column of another type sverify doesn't read, such as `GEOGRAPHY`, may be in a source, but a model that selects it into its result is refused. So is a model that selects a number whose type is given without precision and scale.
 
 ## How a project becomes contracts
 
@@ -132,12 +150,19 @@ A NULL passes each test, as in dbt, except `not_null`, `primary_key` and dbt-exp
 
 dbt's `unique` lets NULLs repeat, while a key counts them as one value. A `unique` test is therefore a precondition only on a column that a `not_null` test covers too. dbt_constraints' `unique_key` groups its columns, so NULLs are one key there, as in a key. It needs no `not_null` test.
 
+The `unique` test of a hash, such as a key from `dbt_utils.generate_surrogate_key`, isn't proved by a test of the columns it is computed from: two values can have the same hash. Its reason says so, and names those columns where the model has them all. A test of those columns may be proved, but it doesn't replace the key's own.
+
 ## Materializations
 
 - A table or view is checked.
 - An incremental model is checked as its full refresh, as `dbt compile --full-refresh` renders it. Sverify-dbt takes its `is_incremental()` block to only filter that query. A plain `dbt compile` after a `dbt run` renders the block, which reads `{{ this }}`. Sverify-dbt refuses that model and asks for `--full-refresh`. A filter that does not read `{{ this }}` it cannot see, so always compile with `--full-refresh`.
 - An incremental model's tests are never skippable (`--selectors`). An incremental run, whatever its strategy, can write rows the full refresh does not give: a `merge` that updates some columns, a NULL in a `delete+insert` key, rows of an older model version ([#3694](https://github.com/AlexanderNenninger/sverify/issues/3694)). Its proved tests are listed as proved of its SELECT, and `dbt build` still runs them.
 - The tests of a model that reads an incremental model, directly or through other models, are never skippable ([#6481](https://github.com/AlexanderNenninger/sverify/issues/6481)). An incremental run inserts into the table that is there, which keeps its old column types under `on_schema_change: ignore` (dbt's default) and `append_new_columns`. Sverify-dbt proves the reader's tests over the types of the incremental model's current SQL, or of its contract, so a proved test can fail on the older table. The tests are listed as proved of the reader's SELECT, with a note that names the incremental model, and `dbt build` still runs them. The same goes for the readers of a model whose materialization is overridden or is one sverify-dbt doesn't know: only the default `table` and `view` make the relation anew in each build.
+- A model that reads a refused model is checked over the types the project states for the refused one: the types of its enforced contract if it's a `table`, else those in `target/catalog.json`, else the YAML's `data_type`s if every column has one. Of the refused model's tests, only the ones whose failure stops `dbt build` are assumed ([#6497](https://github.com/AlexanderNenninger/sverify/issues/6497)).
+  - Over an enforced contract on a `table`, the reader's proved tests are skippable, since dbt creates the table with the contract's types. This holds where the adapter is known to do so, on DuckDB and Snowflake.
+  - Over the catalog or the YAML, the reader's tests, and those of every model after it, are listed as proved of its SELECT, and `dbt build` still runs them. The catalog describes the last build, and nothing checks the YAML. An enforced contract on a `table` in between ends this for the models after it.
+  - A catalog that lacks a column of the refused model's YAML is too old, and isn't used.
+  - If the project states no types, or the refused model is ephemeral, its readers are refused too.
 - The tests of a model that reads a seed or a snapshot, directly or through other models, are never skippable either, with or without `target/catalog.json` ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)). A plain `dbt build` loads a seed into the table that is there, which keeps its old column types when `column_types` changes, and dbt never makes a snapshot's table anew. A catalog describes the table of an earlier build.
 - On DuckDB, two settings of a seed bring the skips back for its readers: `full_refresh: true` in its config, and a type in `column_types` for each column of its CSV, by the CSV's exact names. dbt then makes the table anew in each build, and sverify-dbt reads the types from `column_types`, before the catalog's. A project or package that overrides dbt's `seed` materialization, or the macros that create a seed's table, gets no skips back this way. For a whole project, set `+full_refresh: true` under `seeds:` in `dbt_project.yml`. On Snowflake and Spark this doesn't bring them back yet, and nothing does for a snapshot but a contract on a model in between.
 - The tests of a model that reads a source over a table the project builds itself, with a seed, a model or a snapshot, are never skippable either, nor are those of the models after it ([#6511](https://github.com/AlexanderNenninger/sverify/issues/6511)). dbt's graph has no edge from the node that writes the table to the source, so dbt may test the source on the old table and build the new one afterwards. Read the table with `ref()` instead. Sverify-dbt compares the names of the database, the schema and the table without their case, and takes one that is missing as equal, for the target the project was compiled for.

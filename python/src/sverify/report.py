@@ -50,7 +50,7 @@ from sverify._checker import decode_double, need_profile, run_checker
 from sverify._dialect import DialectDifference
 from sverify._enums import listed, refuse_unread
 from sverify._lean_tables import issue_name
-from sverify._plan_read import objects
+from sverify._plan_read import column_names, objects, without_last
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
@@ -1219,7 +1219,7 @@ class Report:
     black_boxes: Mapping[str, tuple[Law, ...]] = field(
         default_factory=dict, repr=False, compare=False
     )
-    """The black boxes the transformation calls, in the order of first call,
+    """The black boxes the transformation and its conditions call, in the order of first call,
     each with the laws its row declares, as `sverify.black_box.Law` tuples
     (`("non_null",)`, `("at_least", 0)`), from the checker (#1484). The proofs
     trust a black box for these laws, its signature and its strictness, and
@@ -2288,7 +2288,7 @@ class Report:
         plan = _renamed(plan, renamed)
         # The flags read the values the guards would stop at, so the check
         # runs without the guard against `±∞` (`finite`): its verdict is a value.
-        out = run_plan(con, json.dumps(plan), engine, finite=False)
+        out = run_plan(con, json.dumps(_over_held(con, plan)), engine, finite=False)
         what = "the check of the assumed preconditions"
         row = strict_row(out, len(issues), what)
         # A site's verdict is 1, 0, or NULL where it has no rows (`Site.verdict`);
@@ -2690,6 +2690,9 @@ class Report:
             and kind == "translated"
             and self.semantics == "portable"
             and self._guard_free
+            # `Runner.run_tables` runs on the engine's own session, whose settings the route
+            # didn't read where the caller passes one (#6847).
+            and isinstance(target, str)
             and runs_guard_free(run_engine, theorem)
         )
 
@@ -4604,6 +4607,25 @@ def strict_row(result: pa.Table, columns: int, what: str) -> list[Any]:
     return list(result.to_pylist()[0].values())
 
 
+def _over_held(con: Connection, plan: dict) -> dict:
+    """The check `plan` over the columns that `con` holds of its tables. A job that resumed
+    over a table which has gained columns since holds the rows without them, and its checks
+    are of the table with them (#6041). The last ones that `plan` doesn't read are left out.
+    Where it reads one it stays as it is, and the engine refuses it."""
+    more: dict[str, set[int]] = {}
+    for o in objects(plan):
+        names = (o.get("namedTable") or {}).get("names") or ()
+        if len(names) == 1 and con.has(names[0]):
+            read, held = column_names(o["baseSchema"]), con.schema(names[0]).names
+            more.setdefault(names[0], set()).add(
+                len(read) - len(held) if read[: len(held)] == held else 0
+            )
+    for table, n in more.items():
+        if len(n) == 1 and (last := n.pop()):
+            plan = without_last(plan, {table: last}, bare=False) or plan
+    return plan
+
+
 def table_holds(
     con: Connection, contract: Mapping[str, Any], table: str, engine: str
 ) -> dict[int, pa.ChunkedArray]:
@@ -4620,7 +4642,7 @@ def table_holds(
         Exception: The plan raised on the data, as the engine raised it.
     """
     plan, indices = table_check(contract, table)
-    result = run_plan(con, json.dumps(plan), engine)
+    result = run_plan(con, json.dumps(_over_held(con, plan)), engine)
     if result.num_columns != len(indices):
         raise PreconditionError(
             f"the check of {table}'s preconditions gave {result.num_columns} column(s), not "
@@ -4663,11 +4685,12 @@ def table_broken(
         out: dict[int, tuple[int, str | None]] = {}
         for i in dict.fromkeys(indices):
             try:
-                run_plan(con, written_plan(json.dumps(contract["requires"][i])), engine)
+                alone = json.loads(written_plan(json.dumps(contract["requires"][i])))
+                run_plan(con, json.dumps(_over_held(con, alone)), engine)
             except SverifyError:
                 raise
-            except Exception as alone:
-                out[i] = (0, str(alone) or type(alone).__name__)
+            except Exception as own:
+                out[i] = (0, str(own) or type(own).__name__)
         error = f"the check plan of {table} raised: {str(e) or type(e).__name__}"
         return {i: out.get(i, (0, error)) for i in indices}
     return {i: (_not_true(h), None) for i, h in holds.items()}

@@ -14,13 +14,12 @@ from __future__ import annotations
 import dataclasses
 import warnings
 from collections import Counter
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Container, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
 import sqlglot as sg
 from sqlglot.optimizer.scope import Scope, traverse_scope
-from sqlglot.tokens import TokenType
 from sverify import label, references
 from sverify.errors import ConditionError, ConditionTypeError, UnsupportedError
 
@@ -142,11 +141,23 @@ class _Checker:
         self.incomplete: dict[str, dict[str, str]] = {}
         """Per relation, its columns whose type the project states without the digits
         sverify needs (`NUMBER`), each with that type."""
+        self.precision: dict[str, dict[str, str]] = {}
+        """Per source, the timestamp columns read at the precision its YAML states, each with
+        that type: nothing else says that they hold no finer digits (F684)."""
+        self.written: dict[tuple[str, str], str] = {}
+        """The name of such a column, by its source and the engine's name, as SQL writes it."""
+        self.too_fine: dict[str, dict[str, tuple[str, str]]] = {}
+        """Per source, the timestamp columns whose type in catalog.json is finer than the one
+        its YAML states: the catalog's type and the YAML's."""
         self.converted: dict[str, str] = {}
         """Per model, why its contract's table may hold other values than its SELECT."""
         self.older: dict[str, list[Relation]] = {}
         """Per model whose readers may meet other column types than `_ensure_relation`
-        gives them, the relations dbt does not make anew that they come from (`_mark`)."""
+        gives them, the relations dbt does not make anew that they come from (`_mark`), and
+        the refused models among them (`_stated_types`)."""
+        self.stated: dict[str, tuple[str, str]] = {}
+        """Per refused model whose readers are checked over types that dbt does not enforce,
+        where the project states them, and what would make dbt enforce them."""
         self.settings = _changed_settings(project, self.engine)
         """Why no model is read: a hook changes a setting the reading assumes."""
         self.file_typed: set[str] = set()
@@ -311,7 +322,10 @@ class _Checker:
         if r.is_model:
             res = self.results.get(r.unique_id)
             if res is None or res.sql is None:
-                why = f"{r.ref} could not be read" + (f" ({res.refused})" if res else "")
+                types = self._stated_types(r)
+                failure = f"{self.engine.title} does not know the column types of {r.ref}"
+                if types is None or (why := self.engine.create(name, types, failure)):
+                    why = self._not_read(r, res, why)
             else:
                 types = self.engine.built(res.sql, res.types, self._cast_to(r, res))
                 why = self.engine.create(name, types, f"{self.engine.title} cannot plan {r.ref}")
@@ -344,11 +358,63 @@ class _Checker:
         self.created[r.unique_id] = why
         return why
 
+    def _stated_types(self, r: Relation) -> dict[str, str] | None:
+        """The column types the project states of the refused model `r`, over which its
+        readers are checked as over a source; None where it states none, and for an ephemeral
+        model, of which dbt builds no table. dbt creates a table with the types of its enforced
+        contract. Nothing holds the table to the types of the catalog or of the YAML alone, so
+        the readers' tests run (`_mark`, ruling 640)."""
+        if r.materialized == "ephemeral":
+            return None
+        ends = f"An enforced contract on {r.ref}, materialized as a table, removes this"
+        if r.contract and r.materialized == "table" and r.language == "sql":
+            full = {self._name(c): c.data_type for c in r.columns.values()}
+            types = {c: t for c, t in full.items() if t and not self.engine.incomplete(t)}
+            if not self._contract_table(r):
+                ends = (
+                    f"The contract of {r.ref} doesn't remove this, as "
+                    f"`{self.p.materializations['table']}` overrides its materialization"
+                )
+            elif len(types) < len(full):
+                lack = ", ".join(c for c in full if c not in types)
+                ends = (
+                    f"The contract of {r.ref} removes this once its YAML gives the full type of "
+                    f"{lack}, a number's with its precision and scale"
+                )
+            elif types and self.engine.creates_contract:
+                return types
+        stated = self._declared(r)
+        if stated is not None:
+            self.older[r.unique_id] = [r]
+            listed = r.catalog and stated.keys() <= r.catalog.keys()
+            self.stated[r.unique_id] = ("target/catalog.json" if listed else "its YAML", ends)
+        return stated
+
+    def _not_read(self, r: Relation, res: ModelResult | None, why: str | None) -> str:
+        """Why no model can read the refused model `r`, whose stated types the engine does not
+        take (`why`) or are missing: with the reason of the model where the refusals start."""
+        text = f"{r.ref} could not be read"
+        if res is not None and res.refused:
+            root = self.results[res.cause] if res.cause else res
+            text += "" if root is res else f", as it depends on {root.ref}"
+            text += f" ({root.refused})"
+        if r.materialized == "ephemeral":
+            return text
+        if why:
+            return f"{text}, and {why}"
+        return (
+            f"{text}, and the project does not state its column types. To check the models that "
+            "read it, give each of its columns a data_type in its YAML, or run `dbt docs "
+            "generate` once it is built"
+        )
+
     def _declared(self, r: Relation) -> dict[str, str] | None:
         """The column types the project states of `r`, by the engine's column names. A type
         catalog.json gives without its digits (`NUMBER`) states no scale, so the YAML's
         stands for it, where that is complete. A seed that each build makes anew has the
-        types of its `column_types`, whatever table the catalog describes."""
+        types of its `column_types`, whatever table the catalog describes. A source's
+        timestamp, or a refused model's, is read at the YAML's precision where the catalog
+        gives none (F684)."""
         if r.resource_type == "seed" and self._made_anew(r):
             r = dataclasses.replace(r, catalog=None)
         types = r.declared_types()
@@ -361,8 +427,82 @@ class _Checker:
             if c not in (r.catalog or {}):  # the YAML's name, or a CSV header's
                 c = self.engine.name(c, quoted=col is not None and col.quoted)
             out[c] = self.engine.complete(t, col.data_type if col else None)
+            if r.resource_type in ("source", "model") and col is not None and col.data_type:
+                out[c] = self._at_precision(r, c, out[c], col)
         self.incomplete[r.unique_id] = {c: t for c, t in out.items() if self.engine.incomplete(t)}
         return out
+
+    def _at_precision(self, r: Relation, c: str, t: str, col: Column) -> str:
+        """The type of the column `c` of the source `r`, `col` in its YAML: `t`, the catalog's
+        or the YAML's own, or the YAML's where that states six digits or fewer of a timestamp
+        whose precision the catalog leaves out."""
+        declared = col.data_type or ""
+        digits = self.engine.precision(declared)
+        if digits is None or digits > 6:
+            return t
+        listed = self.engine.precision(t)
+        if listed is not None and listed > digits:
+            self.too_fine.setdefault(r.unique_id, {})[c] = (t, declared)
+        if self.engine.listed_bare(t) or t == declared:
+            self.precision.setdefault(r.unique_id, {})[c] = declared
+            self.written[r.unique_id, c] = mapping.ident(c) if col.quoted else col.name
+            return declared
+        return t
+
+    def _rests_on_precision(self, inputs: list[Relation], tree: Any) -> list[str]:
+        """A note on each source of `inputs` whose timestamps the model reads at the YAML's
+        precision, with the test that checks it: the proofs are wrong where such a column
+        holds finer digits (F684). None on a column that has the test."""
+        notes = []
+        for r in inputs:
+            columns = _used(tree, self.precision.get(r.unique_id, {}), self.engine.name)
+            tested = [
+                c
+                for t in self.tests_by.get(r.unique_id, [])
+                if t.blocks
+                if (c := self._precision_tested(t))
+            ]
+            for c in columns:
+                if c in tested:
+                    continue
+                name = self.written[r.unique_id, c]
+                notes.append(
+                    f"it assumes that {name} of {r.ref} has no digits finer than a microsecond, "
+                    f"as its YAML says ({self.precision[r.unique_id][c]}). If it has, a proof "
+                    "that compares, joins or groups on it is wrong. This test on the column "
+                    f"checks it: {_precision_test(name)}"
+                )
+        return notes
+
+    def _precision_tested(self, t: Test) -> str | None:
+        """The column of a source whose precision the test `t` checks, as `_precision_test`
+        writes it; None for another test."""
+        if t.kind != "dbt_utils.expression_is_true" or t.where is not None or t.on is None:
+            return None
+        written = _squeezed(str(t.kwargs.get("expression", "")))
+        for c in self.precision.get(t.on, {}):
+            name = self.written[t.on, c]
+            if (t.column or "").strip('"').lower() == name.strip('"').lower() and (
+                written == _squeezed(_precision_condition(name))
+            ):
+                return c
+        return None
+
+    def _finer(self, inputs: list[Relation], tree: Any) -> str | None:
+        """Why a model isn't checked that uses a source's timestamp whose precision is finer
+        in catalog.json than in the YAML."""
+        for r in inputs:
+            finer = self.too_fine.get(r.unique_id, {})
+            if used := _used(tree, finer, self.engine.name):
+                listed = ", ".join(
+                    f"{c} is {finer[c][0]} in target/catalog.json and {finer[c][1]} in its YAML"
+                    for c in used
+                )
+                return (
+                    f"sverify cannot check it: of {r.ref}, {listed}. The table may hold "
+                    "finer digits than the YAML says; write the table's type in the YAML"
+                )
+        return None
 
     def _cast_to(self, m: Relation, res: ModelResult) -> dict[str, str | None] | None:
         """The types of an enforced contract dbt creates `m`'s table with, by the model's
@@ -373,6 +513,11 @@ class _Checker:
             return None
         declared = {self._name(c): c.data_type for c in m.columns.values()}
         return {c: declared.get(c) for c in res.types}
+
+    def _spelled(self, names: Sequence[str], m: Relation) -> list[str]:
+        """The model's result columns `names` as its YAML writes them, where it does."""
+        written = {self._name(c): c.name for c in m.columns.values()}
+        return [written.get(n, n) for n in names]
 
     def _name(self, c: Column) -> str:
         """The name the engine gives the column `c` of a YAML."""
@@ -484,6 +629,8 @@ class _Checker:
                         else "not proved"
                     )
                     skipped.append(f"{r.ref}: {t.short} (severity {sev}, {why})")
+                    continue
+                if self._precision_tested(t):  # what the column's type says (F684)
                     continue
                 got = mapping.test_conditions(
                     t, side="requires", table_of=table_of, not_null=nn, siblings=held
@@ -605,12 +752,18 @@ class _Checker:
         for r in inputs:
             why = self._ensure_relation(r)
             if why:
+                parent = self.results.get(r.unique_id)
+                if parent is not None and parent.refused:
+                    res.cause = parent.cause or r.unique_id
                 return self._refuse(res, m, why)
             if r.unique_id in self.file_typed:
                 res.notes.append(
                     f"{r.ref} has the column types {self.engine.title} reads from "
                     f"{r.relation_name}, since its YAML gives none"
                 )
+        if why := self._finer(inputs, tree):
+            return self._refuse(res, m, why)
+        res.notes += self._rests_on_precision(inputs, tree)
         try:
             res.sql = _rewrite(
                 m.compiled_code,
@@ -697,7 +850,9 @@ class _Checker:
             if not self._hooks_beside([m.unique_id]) and (
                 m.contract or any(t.status == "proved" for t in res.tests)
             ):
-                res.notes += _older_types(older, self.writers, self.file_writers, self.engine)
+                res.notes += _older_types(
+                    older, self.writers, self.file_writers, self.engine, self.stated
+                )
         if not self._made_anew(m):
             self.older[m.unique_id] = [m]
         elif older and not (
@@ -1089,6 +1244,8 @@ class _Checker:
                 c = bad[0]
                 tr.status = "not_proved"
                 tr.why = _why(c, self.engine.title)
+                if c.hash_of is not None:
+                    tr.why = _hash_why(self._spelled(c.hash_of, m))
                 tr.reason = c.reason
                 if c.counterexample and not unread:
                     tr.counterexample = str(c.counterexample)
@@ -1178,11 +1335,13 @@ def _older_types(
     writers: dict[str, Relation],
     file_writers: list[Relation],
     engine: adapters.Engine,
+    stated: dict[str, tuple[str, str]],
 ) -> list[str]:
     """Why a model that reads `older`, directly or through other models, keeps its tests in
     `dbt build` (`_Checker._mark`), and what ends that on `engine`: one note for the sources
     over a table the project builds (`writers`), one for the sources that read a file where
-    the project writes files (`file_writers`), and one for the other relations."""
+    the project writes files (`file_writers`), one for the refused models with their types from
+    where `stated` says and what ends that, and one for the other relations."""
     contract = (
         "An enforced contract on a model in between that is materialized as a table removes this"
     )
@@ -1198,7 +1357,7 @@ def _older_types(
             "stated types, and dbt build keeps running this model's tests. Read the table with "
             f"{refs} instead of source() to remove this"
         )
-    others = [r for r in older if r.unique_id not in writers]
+    others = [r for r in older if r.unique_id not in writers and r.unique_id not in stated]
     if files := [r for r in others if r.resource_type == "source"]:
         shown = ", ".join(r.ref for r in file_writers[:3]) + (
             f" and {len(file_writers) - 3} more" if len(file_writers) > 3 else ""
@@ -1225,8 +1384,50 @@ def _older_types(
             "that table anew in each build, so it may have older types, and dbt build keeps "
             "running this model's tests"
         )
-    notes[-1] = ". ".join([notes[-1], *ends])
+    if notes:
+        notes[-1] = ". ".join([notes[-1], *ends])
+    if refused := [r for r in older if r.unique_id in stated]:
+        refs = ", ".join(r.ref for r in refused)
+        places = list(dict.fromkeys(stated[r.unique_id][0] for r in refused))
+        ends = [stated[r.unique_id][1] for r in refused] if engine.creates_contract else []
+        notes.append(
+            f"it reads {refs}, directly or through other models, which sverify could not read. "
+            f"The proofs assume the column types {' or '.join(places)} gives, and dbt build "
+            + ". ".join(["keeps running this model's tests", *ends])
+        )
     return notes
+
+
+def _used(tree: Any, columns: Iterable[str], fold: Callable[..., str]) -> list[str]:
+    """The `columns` of a table that the query `tree` may use: those whose name it has
+    anywhere, as in `USING (c)`, or all of them where it may read one that it doesn't name.
+    `fold` gives a name's spelling in the engine."""
+    if (
+        any(not isinstance(s.parent, sg.exp.Count) for s in tree.find_all(sg.exp.Star))
+        or any(
+            (j.args.get("method") or "").upper() == "NATURAL" for j in tree.find_all(sg.exp.Join)
+        )
+        # `orders AS o (a, b)` gives the columns other names.
+        or any(t.args.get("alias") and t.args["alias"].columns for t in tree.find_all(sg.exp.Table))
+    ):
+        return list(columns)
+    named = {fold(i.name, quoted=i.args.get("quoted")) for i in tree.find_all(sg.exp.Identifier)}
+    return [c for c in columns if c in named]
+
+
+def _precision_condition(column: str) -> str:
+    """The condition of `_precision_test`, after the column's name. A cast to fewer digits
+    cuts, so the two are equal only where the value has no finer ones."""
+    return f"= cast({column} as timestamp_ntz(6))"
+
+
+def _precision_test(column: str) -> str:
+    """The YAML of the test that a timestamp has no digits finer than a microsecond."""
+    return mapping.dbt_test(column, None, None, _precision_condition(column))
+
+
+def _squeezed(text: str) -> str:
+    return "".join(text.split()).lower()
 
 
 def _writers(relations: Iterable[Relation], dialect: str) -> dict[str, Relation]:
@@ -1378,15 +1579,10 @@ def _quoted(name: str, dialect: str) -> str:
 
 
 def _parse(sql: str, dialect: str) -> sg.exp.Expr:
-    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, is not
+    """`sql` parsed in `dialect`; `_Unreadable` if it does not parse, or is not
     one query (DuckDB would run the statements after the first where it describes
-    the model), or uses pipe syntax, whose steps SQLGlot's tree has in another
-    order (SG-19)."""
+    the model)."""
     try:
-        if any(t.token_type == TokenType.PIPE_GT for t in sg.tokenize(sql, read=dialect)):
-            raise _Unreadable(
-                "it uses pipe syntax (|>), which sverify does not read; write each step as a CTE"
-            )
         tree = sg.parse_one(sql, read=dialect)
     except sg.errors.SqlglotError as e:  # a ParseError, or a TokenError
         raise _Unreadable(f"the compiled SQL does not parse: {_first_line(e)}") from e
@@ -1624,6 +1820,23 @@ def _why(c: Any, engine: str) -> str:
         return c.why
     why = _WHY.get(c.reason)
     return why.format(engine=engine) if why else f"sverify only knows it is {c.value}"
+
+
+def _hash_why(columns: Sequence[str]) -> str:
+    """Why the `unique` test of a hash is not proved, with the test to add on the model's
+    `columns` that the hash is computed from, if the model has them all."""
+    why = (
+        "it is a hash: two values can have the same one, so no test of the columns it is "
+        "computed from proves it unique"
+    )
+    if not columns:
+        return why
+    names = ", ".join(columns)
+    test = "unique" if len(columns) == 1 else "dbt_utils.unique_combination_of_columns"
+    return (
+        f"{why}. A {test} test of {names} may be proved. "
+        "Keep this one too: rows that differ there can still have the same hash"
+    )
 
 
 def _user_table(name: str, checker: _Checker) -> str:

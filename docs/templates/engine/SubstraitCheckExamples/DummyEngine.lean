@@ -31,8 +31,9 @@ open scoped Substrait.DuckDB
 section
 variable [Boxes.Ambient]
 
-/-- The engine: Spark's, under another name and version. A real engine states
-its own profile, table, rows, translation and functions. -/
+/-- The engine: Spark's, under another name. Its version is a placeholder, since no run
+reads it. A real engine states the versions its facts were probed at, its own profile,
+table, rows, translation and functions. -/
 def Engine.dummy : Engine :=
   { Engine.spark with
     name := "dummy", table := { Profile.spark.table with name := "dummy", version := "0.1.0" },
@@ -100,12 +101,21 @@ run_cmd do
 #guard_msgs in
 #check_engine_profiles [{ dummy with shims := [] }]
 
--- A rerun claim of the reruns table fails the build when the theorem it
--- cites is missing (#4277). A tested one owes no issue of sverify's tracker (ruling 586).
-/-- error: dummy's reruns table at date_range: no theorem NoSuchTheorem -/
+-- A rerun claim of the reruns table fails the build when it cites a theorem that sverify doesn't list
+-- for its option: a missing one, a definition, or a theorem about something else (#4277, #6862). An
+-- engine's own theorem is none of them. A tested one owes no issue of sverify's tracker (ruling 586).
+/-- error: dummy: profile.reruns[0]: date_range of time.arith: NoSuchTheorem: no theorem that sverify lists for this option; count it as tested -/
 #guard_msgs in
 #check_engine_profiles [{ dummy with
   reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .proved "NoSuchTheorem" [])] }]
+/-- error: dummy: profile.reruns[0]: date_range of time.arith: DummyEngine.Engine.dummy: no theorem that sverify lists for this option; count it as tested -/
+#guard_msgs in
+#check_engine_profiles [{ dummy with
+  reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .proved "DummyEngine.Engine.dummy" [])] }]
+/-- error: dummy: profile.reruns[0]: date_range of time.arith: Shim.sum_empty_null: no theorem that sverify lists for this option; count it as tested -/
+#guard_msgs in
+#check_engine_profiles [{ dummy with
+  reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .proved "Shim.sum_empty_null" [])] }]
 #check_engine_profiles [{ dummy with
   reruns := [(some "time.arith", "date_range", .upTo Obs.exact, .tested ["fact-1"] none)] }]
 

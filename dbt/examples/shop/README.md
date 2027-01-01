@@ -1,6 +1,6 @@
 # shop: a sample dbt project for sverify-dbt
 
-A small DuckDB project over the catalogue's `app` data
+This is a small DuckDB project over the catalogue's `app` data
 ([`catalogue/schemas.toml`](https://github.com/AlexanderNenninger/sverify/blob/main/catalogue/schemas.toml)), with models
 written from its dbt queries ([`catalogue/queries/modelling.toml`](https://github.com/AlexanderNenninger/sverify/blob/main/catalogue/queries/modelling.toml)):
 a conditional pivot (`dbt-pivot-conditional`), a pivot of counts

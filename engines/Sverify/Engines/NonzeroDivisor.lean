@@ -53,9 +53,26 @@ def Expr.divisorsNonzero (u : ProfileTable) : Expr → Bool
   | .lit _ | .field _ => true
   | .un _ a => a.divisorsNonzero u
   | .bin f a b => a.divisorsNonzero u && b.divisorsNonzero u &&
-      (!extraAtB u (.bin f) "on_division_by_zero" || (b.isConst && (b.eval []).nonzeroDivisor))
+      (!extraAtB u (.bin f) "on_division_by_zero" || (b.isConst && b.evaluable && (b.eval []).nonzeroDivisor))
   | .ifThen c t e => c.divisorsNonzero u && t.divisorsNonzero u && e.divisorsNonzero u
   | .hof _ l b => l.divisorsNonzero u && b.divisorsNonzero u
+
+-- A row of a catalogue that doesn't say where the checker computes it: a constant call may raise, and
+-- isn't a nonzero divisor, whatever its `eval` gives (#6852). One that says so is computed.
+#guard
+  let row : BlackBox.Scalar :=
+    { name := "f", sql := "f({0})", args := [.int], result := .int, raises := .sometimes,
+      sample := .int 7, eval := fun _ => .int 7 }
+  let call : Expr := .un (.bbox "f") (.lit (.int 1))
+  let quotient : Expr := .bin .idiv (.field 0) call
+  let says (row : BlackBox.Scalar) : List (Issue × Expr) × Bool × Bool :=
+    match h : Boxes.check { scalars := [row] } with
+    | true =>
+      letI : Boxes.Ambient := ⟨{ scalars := [row] }, Boxes.wf_of_check h⟩
+      (call.constIssues, call.evaluable, quotient.divisorsNonzero .anyByZero)
+    | false => ([], false, false)
+  says row == ([(.domain, call)], false, false) &&
+    says { row with evaluates := fun _ => true } == ([], true, true)
 
 /-- The check over a plan: every expression, and no aggregate or window aggregate `u`
 gives an extra behaviour there. -/
@@ -169,7 +186,7 @@ theorem Expr.not_hits_of_divisorsNonzero {u : ProfileTable} {os : List String}
     · exact not_hits_of_divisorsNonzero hos he.1.1 h
     · exact not_hits_of_divisorsNonzero hos he.1.2 h
     · obtain ⟨hr, hz⟩ := ExtraIn.divZero hos h
-      rcases he.2 with hn | ⟨hc, hv⟩
+      rcases he.2 with hn | ⟨⟨hc, _⟩, hv⟩
       · rw [hn] at hr; exact Bool.false_ne_true hr
       · rw [Expr.eval_of_isConst hc row, divisorZero_of_nonzeroDivisor hv] at hz
         exact Bool.false_ne_true hz

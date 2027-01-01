@@ -279,14 +279,15 @@ class LeanRaised(Exception):
     goes on with a value (`NULL`, or an integer outside the type)."""
 
 
-def _raised(plan_json: str) -> str | None:
+def lean_raises(plan_json: str) -> str | None:
     """The first error the portable semantics raises anywhere in the plan (`--raises`:
     filters, projections, joins on the pairs the hash join tests, and
     aggregates); None where it finds none. That is no proof that the plan does not
     raise: a join condition that raises only on a pair without matching keys is
-    missed (#4441 W27), where an engine may skip the pair too (ruling 164)."""
-    code, out, _ = run_checker(("--raises",), plan_json)
-    return (out.strip() or None) if code == 0 else None
+    missed (#4441 W27), where an engine may skip the pair too (ruling 164).
+    A plan the checker refuses to evaluate raises here: a refusal is not "no
+    error" (#6850)."""
+    return _checked(plan_json, ("--raises",)).strip() or None
 
 
 def lean_assumed(plan_json: str) -> str | None:
@@ -320,7 +321,7 @@ def lean_values(plan_json: str, rows_only: bool = False, codes: bool = False) ->
     condition is checked on the pairs the checker's hash join tests only, so a
     raise on a pair without matching keys can be missed. Every error it raises
     is the portable profile's. `rows_only` leaves that check out."""
-    if not rows_only and (err := _raised(plan_json)) is not None:
+    if not rows_only and (err := lean_raises(plan_json)) is not None:
         raise LeanRaised(err)
     flags = ("--rows-codes",) if codes else ("--rows",)
     return parse_rows(_checked(plan_json, flags), doubles=not codes)
@@ -537,7 +538,7 @@ def parse_rows(output: str, doubles: bool = False) -> list[tuple]:
     """The rows section of `substrait-check` output (`renderCell` in `Main.lean`)."""
     # Lines end at `\n` only: a string may hold U+0085 or U+2028, which
     # `str.splitlines` also breaks at. The section is the last line `rows (N):`
-    # and the N lines after it: a cell holding `rows (` sits on a row's line,
+    # and the N lines after it: a cell holding `rows (` is on a row's line,
     # indented, and a plan's text before the section can hold it too (#4354, T30).
     lines = output.split("\n")
     heads = [i for i, line in enumerate(lines) if _ROWS_HEADER.fullmatch(line)]

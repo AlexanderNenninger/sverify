@@ -45,15 +45,6 @@ def semantics_engine(semantics: str) -> str | None:
     return semantics if own is None else own.get("engine")
 
 
-def exact_runs(engine: str) -> tuple[str, str | None] | None:
-    """The theorems that cover `engine`'s run on its exact route end to end, as its
-    entry names them: the postconditions' and the reported keys', which may be missing
-    (`exact_runs`, `EngineProfile.exactRuns` and `exactKeys`; ruling 478 amendment H,
-    R2). None where no theorem covers it."""
-    got = (export("options")["profiles"].get(engine) or {}).get("exact_runs")
-    return (got["posts"], got["keys"]) if got else None
-
-
 @functools.cache
 def own_verdicts() -> tuple[str, ...]:
     """The engines whose own run a verdict under their own semantics stands for: their

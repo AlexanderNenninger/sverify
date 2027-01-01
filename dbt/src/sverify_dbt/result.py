@@ -109,6 +109,9 @@ class ModelResult:
     ref: str
     refused: str | None = None
     """Why the model was not checked at all."""
+    cause: str | None = None
+    """The unique id of the refused model this one's refusal comes from, through any number
+    of models between them; None where the reason is the model's own."""
     enforced: bool = False
     """Whether the model has an enforced contract."""
     tests: list[TestResult] = field(default_factory=list)

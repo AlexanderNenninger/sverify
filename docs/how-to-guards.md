@@ -1,6 +1,6 @@
 # Runtime errors and guards
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
 import ibis
@@ -119,14 +119,14 @@ print(per_line.run(gcon).to_pylist())
 ```
 
 In `(n != 0) & (total // n > 1)`, the guard protects the division after
-it: sverify's SQL and Ibis frontends read `p AND q` so that `q` runs only
+it. Sverify's SQL and Ibis frontends read `p AND q` so that `q` runs only
 where `p` is not FALSE, and `p OR q` so that `q` runs only where `p` is not
-TRUE, for the top three levels of a nest and, deeper, in a filter
+TRUE. They do so for the top three levels of a nest and, deeper, in a filter
 condition with no subquery
 ([errors under `AND` and `OR`](portable-semantics.md#null)).
 `semantics="duckdb"` keeps DuckDB's reading, which evaluates both operands. A guard in one
 column of a `SELECT` doesn't protect a division in another. The report then
-needs the precondition `n != 0`, and says where the error sits:
+needs the precondition `n != 0`, and says where the error is:
 
 ```python
 mixed = sv.verify(lines.select(lines.id, ok=lines.n != 0, per=lines.total // lines.n))
