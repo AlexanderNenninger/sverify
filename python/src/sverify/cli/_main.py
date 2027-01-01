@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from sverify._hooks import memory_limit
-from sverify.cli import _contract, _explain, _findings, _formats
+from sverify.cli import _contract, _explain, _findings, _formats, _manifest
 from sverify.cli._common import (  # noqa: F401  (re-exported)
     ExitCode,
     UsageError,
@@ -987,6 +987,7 @@ def parser() -> argparse.ArgumentParser:
     e.add_argument("code", help="a code from check's output, such as may_be_false")
     e.set_defaults(run=cmd_explain, full=False)
     _contract.add_parser(sub)
+    _manifest.add_parser(sub)
     return p
 
 
