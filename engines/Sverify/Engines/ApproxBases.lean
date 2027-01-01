@@ -282,6 +282,28 @@ theorem Rel.not_hitsAllI_of_nonEmpty {vt : ProfileTable} (hap : vt.Approx) {cat 
             Rel.facts_sound_allI hap hcat hF hT hwf.1 hi row (mem_of_mem_aggGroups hgrp hrow)⟩) hp hh
 
 
+theorem Rel.mem_nonzeroAtA {r : Rel} {cat : Catalog} {A : String → List AVal}
+    {F : String → List Fact} {T : WindowKeys} {u : ProfileTable} {os : List String} {o : String}
+    (h : o ∈ r.nonzeroAtA cat A F T u os) : o ∈ nonzeroOptions ∧ r.nonzeroSecond u o
+      (Rel.showsNonzero o (·.checkWF cat) (·.aeval cat A F T false true) (·.facts cat F T)) = true := by
+  simpa only [Rel.nonzeroAtA, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] using
+    (List.mem_filter.mp h).2
+
+/-- `Rel.not_hitsAll_of_nonzero`, over the results an approximate table allows. -/
+theorem Rel.not_hitsAllI_of_nonzero {vt : ProfileTable} (hap : vt.Approx) {cat : Catalog}
+    (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
+    (hA : ∀ tb, ∀ row ∈ (cat tb).rows, EnvMem (A tb) row)
+    (hF : ∀ tb, ∀ row ∈ (cat tb).rows, FactsHold (F tb) row) {T : WindowKeys}
+    (hT : T.SoundAllI vt cat) {u : ProfileTable} {r : Rel} {os : List String}
+    (h : ∀ o ∈ os, o ∈ nonzeroOptions ∧ r.nonzeroSecond u o
+      (Rel.showsNonzero o (·.checkWF cat) (·.aeval cat A F T false true) (·.facts cat F T)) = true) :
+    ¬r.HitsAllI vt cat (ExtraIn u os) :=
+  Rel.not_hitsAllI_each fun o ho => Rel.not_hitsAllI_of_nonzeroSecond (h o ho).1
+    (fun hi row hrow => Rel.showsNonzero_clear (h o ho).1 fun hw =>
+      have hwf := Rel.checkWF_iff.mp hw
+      ⟨Rel.aeval_sound_approx hap hcat hA hF hT (sz := false) hwf (by simp) hi row hrow,
+        Rel.facts_sound_allI hap hcat hF hT hwf hi row hrow⟩) (h o ho).2
+
 /-! ## The decision, toward the approximate table -/
 
 /-- The options `r` reads at which `u` allows a behaviour `approx u` does not, or refuses the read
@@ -292,8 +314,8 @@ def Rel.untransferredA (u : ProfileTable) (r : Rel) : List String :=
 /-- `Rel.absorbers`, with the analysis over the approximate results: the issue analysis
 with `approx := true` and C2's loose rows (`Rel.looseSubI`), and the non-empty
 absorber's (`Rel.nonEmptyAbsorbsA`), the no-list basis for a plan none of whose measures
-may take any value (`Rel.anyValueFree`, ruling 361), and the nonzero-divisor basis, which
-reads no result (ruling 458). -/
+may take any value (`Rel.anyValueFree`, ruling 361), and the basis of a nonzero divisor or start
+(`Rel.nonzeroAtA`). -/
 def Rel.absorbersA (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable) (os : List String) : Absorbers where
   issues := r.mayIssuesA cat A F T true false == [] && r.looseSubI &&
@@ -301,7 +323,7 @@ def Rel.absorbersA (r : Rel) (cat : Catalog) (A : String → List AVal) (F : Str
   noDouble := r.noDoubleOptions cat tk os
   nonEmpty := r.nonEmptyAbsorbsA cat A F T
   noList := !r.mayList cat tk && r.anyValueFree
-  nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero u
+  nonzero := r.nonzeroAtA cat A F T u os
 
 /-- **The decision is sound, toward the approximate table**: where every option `r` reads
 that `u` moves off `approx u` has a basis read on `approx u`'s results, a result `u` allows
@@ -324,9 +346,12 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
   let osD := a.byNoDouble os
   let osE := a.byNonEmpty os
   let osL := a.byNoList os
-  let osZ := a.byNonzeroDiv os
+  let osZ := a.byNonzero os
   have hD : ∀ o ∈ osD, o ∈ r.noDoubleOptions cat tk os := fun o ho => by
     have h : o ∈ a.noDouble := by simpa using (List.mem_filter.mp ho).2
+    exact h
+  have hZ : ∀ o ∈ osZ, o ∈ r.nonzeroAtA cat A F T u os := fun o ho => by
+    have h : o ∈ a.nonzero := by simpa using (List.mem_filter.mp ho).2
     exact h
   have hsub : ∀ o ∈ os, o ∈ osI ++ (osD ++ (osE ++ (osL ++ osZ))) := fun o ho => by
     have hs := List.all_eq_true.mp hb o ho
@@ -357,25 +382,23 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
     have e4 : (a.noList && decide (o ∈ listOptions)) = false := by
       cases h : a.noList <;> simp_all
     rw [e4] at hs; simp only [Bool.false_eq_true, ↓reduceIte] at hs
-    by_cases h5 : a.nonzeroDiv = true ∧ o = "on_division_by_zero"
-    · refine List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
-        (List.mem_append_right _ ?_)))
-      simp only [osZ, Absorbers.byNonzeroDiv, h5.1, ↓reduceIte]
-      exact List.mem_filter.mpr ⟨ho, by simp [h5.2]⟩
-    have e5 : (a.nonzeroDiv && o == "on_division_by_zero") = false := by
-      cases h : a.nonzeroDiv <;> simp_all
-    rw [e5] at hs; simp at hs
+    by_cases h5 : o ∈ a.nonzero
+    · exact List.mem_append_right _ (List.mem_append_right _ (List.mem_append_right _
+        (List.mem_append_right _ (List.mem_filter.mpr ⟨ho, by simpa using h5⟩))))
+    rw [ite_eq_right h5] at hs; simp at hs
   have hos : ScopedOnly (osI ++ (osD ++ (osE ++ (osL ++ osZ)))) := fun o ho => by
     simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
-      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append] at ho
+      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzero, List.mem_append] at ho
     have key : o ∈ issueOptions ∨ o ∈ doubleOptions ∨ o = "empty_group_aggregates" ∨
-        o ∈ listOptions ∨ o = "on_division_by_zero" := by
+        o ∈ listOptions ∨ o ∈ nonzeroOptions := by
       rcases ho with ho | ho | ho | ho | ho
       · split at ho <;> simp_all
       · exact .inr (.inl (Rel.mem_noDoubleOptions (hD o ho)).1)
-      all_goals split at ho <;> simp_all
-    rcases key with h | h | rfl | h | rfl <;>
-      (try simp only [issueOptions, doubleOptions, listOptions, List.mem_cons, List.not_mem_nil,
+      · split at ho <;> simp_all
+      · split at ho <;> simp_all
+      · exact .inr (.inr (.inr (.inr (Rel.mem_nonzeroAtA (hZ o ho)).1)))
+    rcases key with h | h | rfl | h | h <;>
+      (try simp only [issueOptions, doubleOptions, listOptions, nonzeroOptions, List.mem_cons, List.not_mem_nil,
         or_false] at h) <;>
       (try rcases h with rfl | rfl | rfl | rfl | rfl | rfl) <;> (try subst h) <;> decide
   have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ osZ))) → u.LeAt u.approx p :=
@@ -420,13 +443,8 @@ theorem Rel.allowedI_approx_of_basis {u : ProfileTable}
         (Rel.anyValueIn_of_free _ hlst.2)
     · have : osL = [] := by simp [osL, Absorbers.byNoList, hlst]
       rw [this]; exact Rel.not_hitsAllI_nil
-  have hnZ : ¬r.HitsAllI u.approx cat (ExtraIn u osZ) := by
-    by_cases hz : a.nonzeroDiv = true
-    · simp only [a, Rel.absorbersA, Bool.and_eq_true] at hz
-      exact Rel.not_hitsAllI_of_divisorsNonzero
-        (fun o ho => by simp [osZ, Absorbers.byNonzeroDiv, a, Rel.absorbersA, hz] at ho; exact ho.2.2) hz.2
-    · have : osZ = [] := by simp [osZ, Absorbers.byNonzeroDiv, hz]
-      rw [this]; exact Rel.not_hitsAllI_extra u Rel.not_hitsAllI_nil
+  have hnZ : ¬r.HitsAllI u.approx cat (ExtraIn u osZ) :=
+    Rel.not_hitsAllI_of_nonzero hap hcat hA hF hT fun o ho => Rel.mem_nonzeroAtA (hZ o ho)
   exact Rel.allowedI_target_of_unreached (ProfileTable.approx_unreached hos) hl
     (Rel.not_hitsAllI_append (Rel.not_hitsAllI_extra u hnI)
       (Rel.not_hitsAllI_append (Rel.not_hitsAllI_extra u hnD)

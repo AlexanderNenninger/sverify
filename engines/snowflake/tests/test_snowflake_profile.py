@@ -106,6 +106,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
+        "substr_from_one",
         "canon_key",
         "null_order",
         "sort on the keys",
@@ -612,3 +613,24 @@ def test_nothing_is_proved_from_upper_or_lower() -> None:
     assert all(c.proved for c in r.ensures)
     with pytest.raises(RouteError, match="does not run UPPER on non-literal"):
         verify([], [], on_inferred="ignore").to_sql("snowflake")
+
+
+@pytest.mark.parametrize("divisor", ["NUMBER(9,0)", "NUMBER(9,2)"])
+def test_a_quotient_of_columns_without_nulls_is_proved_not_null(divisor: str) -> None:
+    """The prover couldn't rule out the NULL that the plan had for a zero divisor (#6873)."""
+
+    def proved(*requires: str) -> bool:
+        report = sv.verify(
+            "SELECT a / k AS v FROM t",
+            tables={"t": {"a": "NUMBER(12,2)", "k": divisor}},
+            requires={"t": list(requires)},
+            ensures=["v IS NOT NULL"],
+            dialect="snowflake",
+            semantics="snowflake",
+            on_inferred="ignore",
+        )
+        return report.verdict == sv.Verdict.PROVED
+
+    assert proved("a IS NOT NULL", "k >= 1")  # a `k >= 1` that holds has a `k`
+    assert not proved("k IS NOT NULL", "k >= 1")
+    assert not proved("a IS NOT NULL", "k IS NOT NULL")

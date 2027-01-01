@@ -101,6 +101,8 @@ def Profile.substrait.table : ProfileTable where
     -- `substring`'s three (two without a length); its offsets are `i32`, so
     -- no offset leaves the range.
     (none, "negative_start", yaml ["WRAP_FROM_END", "LEFT_OF_BEGINNING", "ERROR"]),
+    -- The YAMLs count positions from 1 and say nothing of a start of 0.
+    (none, "zero_start", openAt "zero_start"),
     (none, "substring_range", .oneOf ["COMPUTE"]),
     (none, "non_ascii_text", .oneOf ["COMPUTE"]),
     (none, "case_mapping", .oneOf ["COMPUTE"]),

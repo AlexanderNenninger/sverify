@@ -64,8 +64,9 @@ reason where it isn't; the verdict has no `exceptions` (#6093). 31: a plain
 `greatest` or `least` without a signature is refused where a front end's plan is read, and a
 contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568). 32: a
 manifest of schema 2 is read, and `--options` gives a refused function as an object, with what tracks it
-(#6904, ruling 688). -/
-def protocol : Nat := 32
+(#6904, ruling 688). 33: an engine's `picks_read`, whether the plan reads a picked value whose zero or
+NaN the engine may change, and an engine states `zero_sign` of `agg.first` itself (#6996, ruling 655). -/
+def protocol : Nat := 33
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -476,11 +477,11 @@ def writeEngine (es : List (EngineProfile × Option ExactKind)) (input : String)
     printWritten plan (root.enginePlan e.table plan.catalog)
 
 /-- The options at which `u` may order the values of a sort key of `p`, or two lists it compares,
-otherwise than the reference (`Epsilon.kindReads`). The core has one order under every table, so no
+otherwise than the reference (`Epsilon.orderReads`). The core has one order under every table, so no
 statement sees them: where there is one, nothing is proved of `p` under `u` (#3004, #5628, ruling
 561). -/
 def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
-  (Epsilon.kindReads (Write.planSchemas p) p.catalog p.root).filter
+  (Epsilon.orderReads (Write.planSchemas p) p.catalog p.root).filter
     (!u.withinB Profile.reference.table ·)
 
 -- Polars and Spark order a list's NULL element otherwise than the reference, and NaN and the zeros as

@@ -1,0 +1,13 @@
+{
+  "id": "F655.F",
+  "date": "2027-01-01",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A `first` or `last` over a list or a struct that may hold a double, over a value of no known kind, or over a `FLOAT` in an order reads the option `zero_sign` of `agg.first`. DuckDB states a rerun there up to the class, Polars and Spark exactly. The route is refused where the postcondition reads the members, and under every postcondition where an operator above the pick may tell them apart (`Rel.pickReadUpToClass`).",
+  "issues": [
+    6996
+  ],
+  "source": "fable-ruling-655-6545-agg-nulls-may-be-described-for-the-own-verdict-as-tested-and-the-core-should-say-what-keep-computes.md",
+  "note": "Amendments F, G and H3, H5 of ruling 655. The theorem is `Rel.MemberRun.allowed`."
+}

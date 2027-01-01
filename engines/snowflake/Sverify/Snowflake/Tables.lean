@@ -32,7 +32,7 @@ def Profile.snowflake.stated : List String :=
    "rounding", "float_to_int", "nan_creation", "float_overflow", "zero_sign", "round_zero_sign",
    "pow_one_inf", "nan_kind", "nan_order", "nan_equality", "list_null_order", "sum_order",
    "window_sum_algo", "stat_algo", "quantile_interp", "avg_int_result", "empty_group_aggregates",
-   "null_order", "clustered", "tie_order", "tie_pick", "negative_start", "case_sensitivity",
+   "null_order", "clustered", "tie_order", "tie_pick", "negative_start", "zero_start", "case_sensitivity",
    "string_positions", "decimal_rescale", "null_handling"]
 
 /-- Snowflake's choices, for the SQL `sverify_snowflake.dialect` writes, under
@@ -83,6 +83,7 @@ def Profile.snowflake.table : ProfileTable where
     (none, "tie_order", .oneOf ["ANY"]),
     (none, "tie_pick", .oneOf ["ANY_ROW"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
+    (none, "zero_start", .oneOf ["AS_FIRST"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
     (none, "decimal_rescale", .oneOf ["TIE_AWAY_FROM_ZERO"]),
@@ -194,6 +195,9 @@ def Profile.snowflake.obs : ObsTable := [
   -- The writer passes `SUBSTR` a start of at least 1, and `LIKE` its escape (`Lowering.substring`,
   -- `Dialect.like`), as on the other engines.
   (none, "negative_start", (ObsRow.native ["sf-ev-040"]).tracking 3854),
+  (none, "zero_start", ((ObsRow.shimmed "substr_from_one"
+    "a substring taken from position 1 where its start is before it" ["sf-ev-040"]).valueBy
+    "Shim.substr_from_one").tracking 3854),
   (none, "case_sensitivity", (ObsRow.native ["sf-ev-024"]).tracking 3854),
   (none, "string_positions", (ObsRow.native ["sf-ev-039", "sf-ev-040"]).tracking 3854),
   -- The lowering refuses the casts of a double to an integer (`Snowflake.trueWhereReached`),
@@ -300,7 +304,7 @@ def Profile.snowflake.rows : EngineProfile :=
     functions := snowflakeFunctions, settings := snowflakeSettings,
     shims := [("int_range_check", .expression), ("int_sum_exact", .expression),
       ("int_div_mod", .expression), ("int_avg_mod", .expression), ("float_to_int", .expression),
-      ("canon_key", .expression),
+      ("substr_from_one", .expression), ("canon_key", .expression),
       ("null_order", .argument), ("sort on the keys", .sort)],
     sameLibm := [],
     elemUlps := [("exp", 1.0 + 1.0), ("ln", 0.504 + 1.0), ("log10", 1.98 + 2.0),

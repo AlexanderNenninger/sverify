@@ -92,6 +92,8 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         # `first` and `last` without NULLs (D78), tracked until #2902 (ruling 348).
         "agg_nulls",
         "collect_nulls_empty",
+        # A start of 0 reads as 1 on Spark (D83).
+        "substr_from_one",
         # The writer's own sort in an ordered `first`, `last` and `array_agg`: a named
         # exception, tested and not proved (#2824).
         "writer_sort",
@@ -104,6 +106,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_sum_decimal": "Spark.partial_sums_fit",
         "int_avg_decimal": "Shim.avg_trunc",
         "null_order": "Shim.null_order",
+        "substr_from_one": "Shim.substr_from_one",
         "decimal_negate_sub": "Spark.decimal_negate_sub",
         "collect_nulls_empty": "Rel.AllowedI.aggShims",
     }

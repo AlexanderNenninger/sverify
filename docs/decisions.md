@@ -1025,6 +1025,7 @@ never narrower; one not pinned down yet is every call.
 | `nan_kind` | an argument or the reference result is NaN |
 | `on_domain_error`, `on_log_zero`, `substring_range`, `cast_failure`, `date_range` | the reference reports the issue at the call (a domain error, a failed cast, a date out of range) |
 | `negative_start` | a negative start |
+| `zero_start` | a start of 0 ([D83](#d83-a-substrings-start-of-0-is-an-option)) |
 | `null_handling` | an argument is NULL |
 | `empty_group_aggregates` | a `SUM`, `array_agg` or integer `AVG` of no values (`emptyReads`; a double `AVG` is narrowed out, 2026-12-12, ruling 414) |
 | `avg_int_result` | an `AVG` with an integer result (`AggFn.iavg`); a `SUM` never meets it |
@@ -1309,6 +1310,7 @@ each is:
 | `decimal_rescale` | `TIE_AWAY_FROM_ZERO` when a result scale is smaller than the exact one | this decision |
 | `round_zero_sign` | `ANY`: either zero, observed up to `canon`; `eval` gives IEEE's zero | D34 (scope); the ruling of 2026-11-09 in duckdb-R15-round, amended by [D75](#d75-the-reference-keeps-ieees-zero-under-rounding) |
 | `negative_start` | `LEFT_OF_BEGINNING` where the plan asks (`Text.substr`), `WRAP_FROM_END` otherwise (`Text.substrWrap`); `ERROR` is not modelled | #209 |
+| `zero_start` | `LEFT_OF_BEGINNING`: position 0 is before the first character | [D83](#d83-a-substrings-start-of-0-is-an-option) |
 | `char_set` | `UTF8`; `ASCII_ONLY` is refused | this decision |
 | `float_to_int` | `TRUNCATE` | D40 gives only its scope; the value is this decision |
 | `cast_failure` | `THROW_EXCEPTION`, also for an unspecified `failureBehavior`; `RETURN_NULL` where the plan asks | this decision |
@@ -2755,3 +2757,22 @@ Why: the engines disagree there, and where engines disagree the reference raises
 raised at results of 2⁶³ − 1 and −(2⁶³ − 1), which are its infinities, so no shim reaches a value
 there. DuckDB and Spark raised at a subtracted count of −2⁶³, and Polars gave the value. The probe
 did not cover a timestamp with a time zone, an interval from a column, or Spark with ANSI off.
+
+### D83. A substring's start of 0 is an option
+
+Decided 2027-01-01 by the theory advisor (ruling 692,
+[#6943](https://github.com/AlexanderNenninger/sverify/issues/6943)).
+
+`substring` at a start of 0 is an option, `zero_start`, in the group `str.sub`, with the scope of a
+call whose start is 0. The reference counts position 0 as the one before the first character
+(`LEFT_OF_BEGINNING`, the name `negative_start` has for a start left of the first), so
+`substring(s, 0, n)` gives the first `n - 1` characters. An engine may count it as the first
+(`AS_FIRST`), and gives `n`: Spark does
+([spark-substring](../engines/spark/facts/spark-substring.json)).
+
+Recomputes sinks: no. The reference keeps the value it had, which is DuckDB's.
+
+Why: without the option, no table could state what Spark computes there, and a plan under Spark's
+own semantics was proved by a value Spark doesn't give. Such a plan is now unproved until the start
+is shown not to be 0. On the portable route, the written query takes the substring from position 1
+(`Shim.substr_from_one`).

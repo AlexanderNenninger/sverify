@@ -249,7 +249,8 @@ class Meaning:
     that reads the option meets a double), `"non-empty"` (no group of the
     aggregate is empty), `"no list"` (only
     lists and structs read the option), `"nonzero divisor"` (every division
-    where the profile allows more has a nonzero constant as its divisor) or
+    where the profile allows more has a nonzero constant as its divisor),
+    `"nonzero start"` (no `substring` starts at 0) or
     `"unreached: issue (assumed, checked on the data)"` (the plan raises
     nowhere there on data that passes the assumed checks,
     `Verdict.PROVED_WITH_CHECKS`). An option that the plan reads in several places may
