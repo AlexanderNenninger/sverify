@@ -1,0 +1,3 @@
+### sverify-dbt: tests beside an open engine option
+
+On Spark and Snowflake, sverify-dbt proves a test that an open engine option can't affect ([#6507](https://github.com/AlexanderNenninger/sverify/issues/6507)). An example is a `unique` test on a model's key, beside a column with a sum of doubles or an `UPPER`. Before, one such option left every test of the model unproved, so more tests are skippable now. A note on the model names the option and says that the build fails if the engine raises an error there. In Python, each postcondition of a report has its verdict under the engine's own profile as `Postcondition.meaning`.

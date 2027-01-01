@@ -1707,6 +1707,8 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     from types import SimpleNamespace
     from typing import Any, cast
 
+    from sverify.types import ConditionMeaning
+
     from sverify_dbt.check import _Checker
 
     me = cast(Any, SimpleNamespace(engine=SimpleNamespace(semantics="spark", title="Spark")))
@@ -1715,19 +1717,25 @@ def test_a_verdict_under_another_profile_is_open() -> None:
     def report(meaning: Any) -> Any:
         return SimpleNamespace(semantics="portable", meaning=meaning)
 
+    def why(meaning: Any, row: Any = None) -> str | None:
+        return _Checker._engine_open(me, report(meaning), [SimpleNamespace(meaning=row)])
+
     spark = SimpleNamespace(semantics="spark", open=())
-    assert _Checker._engine_open(me, report(spark)) is None
+    opened = SimpleNamespace(semantics="spark", open=("sum_order", "zero_sign"))
+    assert why(spark) is None
     for meaning in (None, SimpleNamespace(semantics="polars", open=())):
-        assert "no verdict under Spark's own profile" in (
-            _Checker._engine_open(me, report(meaning)) or ""
-        )
-    opened = SimpleNamespace(semantics="spark", open=("sum_order",))
-    assert "(sum_order)" in (_Checker._engine_open(me, report(opened)) or "")
+        assert "no verdict under Spark's own profile" in (why(meaning) or "")
+    # With an option open, the condition's own verdict decides (F685); without one, none is proved.
+    assert why(opened, ConditionMeaning(True)) is None
+    assert "(zero_sign)" in (why(opened, ConditionMeaning(False, ("zero_sign",))) or "")
+    for row in (ConditionMeaning(False), None):
+        assert "(sum_order, zero_sign)" in (why(opened, row) or "")
     # What `deterministic` asks too: only a verdict under this profile with nothing open (#5203).
     opens = [_Checker._profile_open(me, report(m)) for m in (spark, None, opened)]
-    assert opens == [(), None, ("sum_order",)]
+    assert opens == [(), None, ("sum_order", "zero_sign")]
     me.engine.semantics = "duckdb"
-    assert _Checker._engine_open(me, SimpleNamespace(semantics="duckdb", meaning=None)) is None
+    duckdb = SimpleNamespace(semantics="duckdb", meaning=None)
+    assert _Checker._engine_open(me, duckdb, [SimpleNamespace(meaning=None)]) is None
 
 
 def test_a_model_is_deterministic_only_by_a_verdict_under_its_engines_profile() -> None:
