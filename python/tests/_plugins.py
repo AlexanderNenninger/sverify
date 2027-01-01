@@ -67,9 +67,9 @@ def state_engine(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     (`_checker.EngineEntry`) until the test ends, for a record whose checker
     no test builds."""
     stated: dict[str, _checker.EngineEntry] = {}
-    asked, knows = _checker.engine_entry, _checker._knows
+    asked, knows = _checker.engine_entry, _checker.knows
     monkeypatch.setattr(_checker, "engine_entry", lambda p: stated.get(p.engine) or asked(p))
-    monkeypatch.setattr(_checker, "_knows", lambda e: e in stated or knows(e))
+    monkeypatch.setattr(_checker, "knows", lambda e: e in stated or knows(e))
 
     def state(engine: str, **fields: Any) -> None:
         stated[engine] = _checker.EngineEntry(**fields)
