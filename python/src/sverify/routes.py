@@ -778,6 +778,8 @@ def _tested_because(v: Mapping[str, Any]) -> tuple[str, ...]:
     gives the codes (`"tested_because"`)."""
     codes = [*(v.get("tested_because") or ()), *(v.get("realized") or {}).get("tested_because", ())]
     unknown = ", ".join(_where(d["group"], d["option"]) for d in v.get("without_row", ()))
+    if new := sorted({*codes} - {*_BECAUSE, "without_row"}):
+        raise ValueError(f"the checker gave a reason sverify doesn't know: {', '.join(new)}")
     words = {**_BECAUSE, "without_row": f"no recorded fact says what the engine does at {unknown}"}
     return tuple(dict.fromkeys(words[c] for c in codes))
 
@@ -1678,7 +1680,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             f"sverify has no profile of {engine}, so nothing states what two runs on it give; "
             "run on an engine with a profile"
         )
-    where = _where(p.get("group"), p["option"])
+    where = _where(p.get("group"), p.get("option", "this plan"))
     if code == "rerun_missed":
         return (
             f"{where}: two runs on {engine} agree only up to {from_json(p['observed'])}, and a "

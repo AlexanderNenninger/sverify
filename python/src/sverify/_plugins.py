@@ -116,9 +116,6 @@ class Setting:
 
 #: The entry-point group a package registers its profile under.
 GROUP = "sverify.engines"
-#: The group before 0.13 (#5004), read only to say so (`_old_group`). It goes
-#: when `PLUGIN_API_OLDEST` next moves.
-_OLD_GROUP = "sverify.profiles"
 
 #: The name of the state, the first of the two weighted tables a merge plan
 #: adds up (`Store.merge`).
@@ -1134,29 +1131,6 @@ class _Registry(dict[str, EnginePlugin]):
 
 
 @functools.cache
-def _old_group() -> dict[str, str]:
-    """The packages that register an engine only under the group sverify no
-    longer reads, by the engine's name: read from the metadata, nothing is
-    loaded. A package under both groups, for a release that also works with
-    0.12, is not among them. Warns once per process, at the registry's first
-    use."""
-    new = {ep.name.lower() for ep in entry_points(group=GROUP)}
-    old = entry_points(group=_OLD_GROUP)
-    found = {ep.name.lower(): _dist(ep) for ep in old if ep.name.lower() not in new}
-    for name, dist in found.items():
-        warnings.warn(f"{_moved(name, dist)}; it is skipped", EnginePluginWarning, stacklevel=3)
-    return found
-
-
-def _moved(name: str, dist: str) -> str:
-    return (
-        f"{dist} registers the engine {name!r} under the entry-point group "
-        f"{_OLD_GROUP!r}, which sverify no longer reads: install a release of it that "
-        f"registers under {GROUP!r}"
-    )
-
-
-@functools.cache
 def plugins() -> dict[str, EnginePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
     point that loads no `EnginePlugin` warns and is skipped, and so does a
@@ -1177,7 +1151,6 @@ def plugins() -> dict[str, EnginePlugin]:
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
     failed: set[str] = set()
-    _old_group()
     eps = list(entry_points(group=GROUP))
     if not any(_builtin(ep) for ep in eps):
         warnings.warn(MISSING_BUILTINS, EnginePluginWarning, stacklevel=2)
@@ -1289,15 +1262,11 @@ def facts_of(engine: str) -> str:
 def not_installed(name: object) -> EngineMissingError | None:
     """The error for a name of an engine sverify installs as an extra, where
     the engine's package or a module it runs on is missing: it names the
-    extra. An engine registered only under the old group is missing too, and
-    the error says so. None for any other name."""
+    extra. None for any other name."""
     from importlib.util import find_spec
 
     if not isinstance(name, str):
         return None
-    old = _old_group().get(name.lower())
-    if old is not None and dict.get(plugins(), name.lower()) is None:
-        return EngineMissingError(_moved(name.lower(), old))
     if (module := _engine_extras().get(name.lower())) is None:
         return None
     p = dict.get(plugins(), name.lower())  # a record that did not load is None here

@@ -212,6 +212,12 @@ def test_a_dialect_has_its_engine_s_name(install_plugins: Callable[..., None]) -
     assert dialect_of("duckdb").name == "duckdb"
 
 
+def test_floors_is_what_the_choice_table_says() -> None:
+    """`division_type` with `FLOOR` alone, for `//` and `%` (#6904); no record states it."""
+    assert {e for e in ("duckdb", "polars", "spark") if _checker.floors(e)} == {"polars"}
+    assert not _checker.floors("an engine without a table")
+
+
 def test_a_direct_run_refuses_what_the_manifest_declares(
     install_plugins: Callable[..., None], state_engine: Callable[..., None]
 ) -> None:

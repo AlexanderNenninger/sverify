@@ -7,7 +7,6 @@ check and `semantics=` take it in. The Lean side, a checker over `builtinEntries
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
 from dataclasses import replace
 from importlib.metadata import entry_points
@@ -799,61 +798,6 @@ def test_a_skipped_portable_entry_point_leaves_its_value_to_the_next(
         _plugins.plugins.cache_clear()
 
 
-def test_an_engine_under_the_old_group_is_skipped_and_named(monkeypatch) -> None:
-    """#5004: sverify no longer reads the group `sverify.profiles`. It loads
-    nothing from there, warns once, and a call that names the engine says why
-    it is missing."""
-
-    class Old:
-        name, value = "acme", "acme_pkg:PLUGIN"
-
-        def load(self) -> None:
-            raise AssertionError("the old group is not loaded")
-
-    old = {_plugins.GROUP: list(entry_points(group=_plugins.GROUP)), "sverify.profiles": [Old()]}
-    monkeypatch.setattr(_plugins, "entry_points", lambda group: old[group])
-    _plugins._old_group.cache_clear()
-    _plugins.plugins.cache_clear()
-    try:
-        with pytest.warns(_plugins.EnginePluginWarning, match="'acme'.*no longer reads") as seen:
-            assert "acme" not in _plugins.plugins()
-            _plugins.plugins.cache_clear()
-            _plugins.plugins()
-        assert len([w for w in seen if "acme" in str(w.message)]) == 1
-        t = ibis.table({"x": "int64"}, name="t")
-        with pytest.raises(EngineMissingError, match="under 'sverify.engines'"):
-            sv.verify(t.select(t.x), semantics="acme")
-    finally:
-        _plugins._old_group.cache_clear()
-        _plugins.plugins.cache_clear()
-
-
-def test_a_package_under_both_groups_loads_without_a_warning(monkeypatch) -> None:
-    """#5004: a release that works with sverify 0.12 and 0.13 registers its
-    engine under both groups. It loads from the new one, and is not said to be
-    skipped."""
-
-    class Both:
-        name, value = "acme", "acme_pkg:PLUGIN"
-
-        def load(self) -> EnginePlugin:
-            return EnginePlugin(engine="acme", built_for=PLUGIN_API)
-
-    new = [*entry_points(group=_plugins.GROUP), Both()]
-    groups = {_plugins.GROUP: new, "sverify.profiles": [Both()]}
-    monkeypatch.setattr(_plugins, "entry_points", lambda group: groups[group])
-    _plugins._old_group.cache_clear()
-    _plugins.plugins.cache_clear()
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", _plugins.EnginePluginWarning)
-            assert "acme" in _plugins.plugins()
-        assert _plugins.not_installed("acme") is None
-    finally:
-        _plugins._old_group.cache_clear()
-        _plugins.plugins.cache_clear()
-
-
 def test_a_writers_refusal_without_a_message_still_refuses() -> None:
     """#4277: a `refuse_plan` that raises `ValueError()` refuses the SQL too."""
     from sverify.sql import dialect_of
@@ -1199,6 +1143,15 @@ def test_a_misspelt_name_in_a_profile_is_refused(
     with pytest.raises(PluginConflictError, match=f"the engine 'typo' lists {named}"):
         _checker.engine_entry(EnginePlugin(engine="typo", built_for=PLUGIN_API))
     _checker._entry.cache_clear()
+
+
+def test_a_value_sverify_does_not_know_is_refused_by_name() -> None:
+    """Ruling 688, D10: neither a `KeyError` nor read as one it knows."""
+    setting = {"name": "mode", "expected": ["x"], "action": "log", "affects": "", "options": []}
+    with pytest.raises(PluginConflictError, match="'mode' the action 'log'.*'refuse' or 'warn'"):
+        _checker._read_entry("acme", {}, {"settings": [setting]})
+    with pytest.raises(ValueError, match="a reason sverify doesn't know: by_luck"):
+        routes._tested_because({"tested_because": ["by_luck"]})
 
 
 def test_an_engine_whose_checker_is_missing_answers_nothing(

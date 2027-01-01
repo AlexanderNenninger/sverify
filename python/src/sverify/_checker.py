@@ -954,6 +954,12 @@ def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
             f"the profile of the engine {engine!r} lists {', '.join(unknown)}, which sverify "
             "does not know; state each by the name this sverify has for it"
         )
+    for s in profile.get("settings") or ():
+        if s["action"] not in ("refuse", "warn"):
+            raise PluginConflictError(
+                f"the profile of the engine {engine!r} gives the setting {s['name']!r} the action "
+                f"{s['action']!r}, which sverify doesn't know: 'refuse' or 'warn'"
+            )
     settings = tuple(
         Setting(
             s["name"],
