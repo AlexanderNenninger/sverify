@@ -52,6 +52,7 @@ READMES = [
     ROOT / "docs" / "report.md",
     ROOT / "dbt" / "README.md",
     ROOT / "docs" / "engines.md",
+    ROOT / "docs" / "engine-profiles.md",
     ROOT / "docs" / "action-check.md",
     ROOT / "docs" / "image.md",
     ROOT / "docs" / "action-pipelines.md",

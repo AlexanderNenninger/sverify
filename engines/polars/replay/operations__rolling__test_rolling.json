@@ -7,8 +7,8 @@
     "agree": 31,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 31,
-    "unproved": 0,
+    "refused": 30,
+    "unproved": 1,
     "skipped": 288
   },
   "results": {
@@ -764,7 +764,7 @@
     },
     "test_rolling_group_by_extrema[Float32]": {
       "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Float32), the plan expects List(Float64); run it with engine=… (see the open coverage issues, ",
+      "construct": "UnsupportedError: substrait-check --contract refuses the plan: casts to FLOAT (fp32) are not modelled; they round to N bits. Lean's model does not cover it yet:",
       "collects": 8
     },
     "test_rolling_group_by_extrema[Float64]": {
@@ -786,22 +786,22 @@
     },
     "test_rolling_group_by_extrema[dtype10]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, col1_list, is not supported unless it is the time between two timestamps; select a number of one u",
       "collects": 8
     },
     "test_rolling_group_by_extrema[dtype11]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, col1_list, is not supported unless it is the time between two timestamps; select a number of one u",
       "collects": 8
     },
     "test_rolling_group_by_extrema[dtype12]": {
       "outcome": "refused",
-      "construct": "Unsupported: column … of …: type interval(…) is not supported; cast the column to a supported type in the source query; only a column the query never reads is l",
+      "construct": "ProducerUnsupported: an output column that holds an interval, col1_list, is not supported unless it is the time between two timestamps; select a number of one u",
       "collects": 8
     },
     "test_rolling_group_by_extrema[dtype6]": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type List(Datetime(time_unit=…, time_zone=None)), the plan expects List(Datetime(time_unit=…, time_zone=None)); run it ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is large_list<item: timestamp[ms]>, the plan expects list<item: timestamp",
       "collects": 8
     },
     "test_rolling_group_by_extrema[dtype7]": {

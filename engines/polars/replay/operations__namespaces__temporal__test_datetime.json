@@ -122,7 +122,7 @@
     },
     "test_date_parts_out_of_range": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds dates outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds dates outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_date_time_combine[None-None]": {
       "outcome": "skipped",
@@ -414,51 +414,51 @@
     },
     "test_dt_extract_present_out_of_range_27862[day-None]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the reference's calendar covers N–N. Filter them, or read the column a"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the portable profile's calendar covers N–N. Filter them, or read the c"
     },
     "test_dt_extract_present_out_of_range_27862[day-UTC]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_dt_extract_present_out_of_range_27862[hour-None]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the reference's calendar covers N–N. Filter them, or read the column a"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the portable profile's calendar covers N–N. Filter them, or read the c"
     },
     "test_dt_extract_present_out_of_range_27862[hour-UTC]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_dt_extract_present_out_of_range_27862[minute-None]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the reference's calendar covers N–N. Filter them, or read the column a"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the portable profile's calendar covers N–N. Filter them, or read the c"
     },
     "test_dt_extract_present_out_of_range_27862[minute-UTC]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_dt_extract_present_out_of_range_27862[month-None]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the reference's calendar covers N–N. Filter them, or read the column a"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the portable profile's calendar covers N–N. Filter them, or read the c"
     },
     "test_dt_extract_present_out_of_range_27862[month-UTC]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_dt_extract_present_out_of_range_27862[second-None]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the reference's calendar covers N–N. Filter them, or read the column a"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the portable profile's calendar covers N–N. Filter them, or read the c"
     },
     "test_dt_extract_present_out_of_range_27862[second-UTC]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_dt_extract_present_out_of_range_27862[year-None]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the reference's calendar covers N–N. Filter them, or read the column a"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. <value out of range: N>); the portable profile's calendar covers N–N. Filter them, or read the c"
     },
     "test_dt_extract_present_out_of_range_27862[year-UTC]": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds timestamps outside N–N (N, e.g. N-N-N N:N:N.000000Z); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_dt_extract_with_null_tz_aware_27862[day]": {
       "outcome": "skipped",
@@ -1315,7 +1315,7 @@
     },
     "test_out_of_range_date_year_11991": {
       "outcome": "skipped",
-      "reason": "translator: Unsupported:  holds dates outside N–N (N, e.g. <value out of range: -N>); the reference's calendar covers N–N. Filter them, or read the column as te"
+      "reason": "translator: Unsupported:  holds dates outside N–N (N, e.g. <value out of range: -N>); the portable profile's calendar covers N–N. Filter them, or read the colum"
     },
     "test_quarter": {
       "outcome": "skipped",

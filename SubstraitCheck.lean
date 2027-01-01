@@ -1009,10 +1009,12 @@ structure ManifestSource where
   /-- The engines this process has loaded from manifests (`--load-manifests`). -/
   loaded : Loaded := {}
 
+/-- What this build says of itself. -/
+def ManifestSource.build (src : ManifestSource) : Manifest.Build :=
+  { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+
 /-- The manifests, as this build prints them. -/
-def ManifestSource.printed (src : ManifestSource) : List Manifest :=
-  src.manifests
-    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+def ManifestSource.printed (src : ManifestSource) : List Manifest := src.manifests src.build
 
 /-- `--check-manifest`: read an engine's manifest and check it as it is when loaded
 (`Manifest.load`). Prints its engine, schema and seal, or why it is refused. For its author, stderr
@@ -1028,6 +1030,34 @@ def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
     return 0
+  | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
+
+/-- `--lowering-table`: each engine's templates, families, renderings and asks under its name, those of
+`entries` and the loaded ones', and `floor`, the templates of a flooring division on every engine. -/
+def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []) : Lean.Json :=
+  let put (j : Lean.Json) (e : String) (table families : Lean.Json) (rs : List Rendering)
+      (asks : List Manifest.Ask) : Lean.Json :=
+    let j := j.setObjVal! e table |>.setObjVal! s!"{e}_families" families
+      |>.setObjVal! s!"{e}_renderings" (Rendering.json rs)
+    if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
+  let own := entries.foldl (fun j e => match e.lowered with
+    | none => j
+    | some l => put j e.name l.tableJson (Family.json l.families l.mark)
+        l.renderings (l.asks.map Manifest.Ask.of)) (Lean.Json.mkObj [("floor", LoweringExport.floorJson)])
+  loaded.foldl (fun j m => match m.lowering with
+    | none => j
+    | some l => put j m.header.engine l.tableJson (Family.json l.families) l.renderings l.asks) own
+
+/-- The tables' keys, which no engine from outside may have as its name (`Loaded.taken?`). -/
+def takenKeys (entries : List EngineEntry) : List String :=
+  readKeys ++ match loweringTableJson entries with
+    | .obj kvs => kvs.toList.map (·.1)
+    | _ => []
+
+/-- `--seal-manifest`: seal a manifest written by hand (`Manifest.sealWritten`). -/
+def sealManifest (entries : List EngineEntry) (src : ManifestSource) (text : String) : IO UInt32 := do
+  match Manifest.sealWritten src.model (entries.map (·.name)) (takenKeys entries) text with
+  | .ok m => IO.println m.print.compress; return 0
   | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
 
 /-- The modes that read an input: from the file named after the flag, or as a
@@ -1076,28 +1106,14 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--check-manifest", group := .tables, takes := none, arg := "<manifest.json>",
     help := "whether an engine's manifest loads: whole, unchanged and with claims that hold (#5011)", run := checkManifest src },
+  { flag := "--seal-manifest", group := .tables, takes := none, arg := "<manifest.json>",
+    help := "a manifest written by hand, sealed; its rows are at most tested (#6885)", run := sealManifest entries src },
   { flag := "--law-break-selftest", group := .diagnostics, takes := none, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
     run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }] ++
   -- The same under each engine's own profile, for probing its functions.
   entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics .either
     s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
-
-/-- `--lowering-table`: each engine's templates, families, renderings and asks under its name, those of
-`entries` and the loaded ones', and `floor`, the templates of a flooring division on every engine. -/
-def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []) : Lean.Json :=
-  let put (j : Lean.Json) (e : String) (table families : Lean.Json) (rs : List Rendering)
-      (asks : List Manifest.Ask) : Lean.Json :=
-    let j := j.setObjVal! e table |>.setObjVal! s!"{e}_families" families
-      |>.setObjVal! s!"{e}_renderings" (Rendering.json rs)
-    if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
-  let own := entries.foldl (fun j e => match e.lowered with
-    | none => j
-    | some l => put j e.name l.tableJson (Family.json l.families l.mark)
-        l.renderings (l.asks.map Manifest.Ask.of)) (Lean.Json.mkObj [("floor", LoweringExport.floorJson)])
-  loaded.foldl (fun j m => match m.lowering with
-    | none => j
-    | some l => put j m.header.engine l.tableJson (Family.json l.families) l.renderings l.asks) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -1185,9 +1201,7 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
   let builtin := entries.map (·.name)
-  let keys := readKeys ++ match loweringTableJson entries with
-    | .obj kvs => kvs.toList.map (·.1)
-    | _ => []
+  let keys := takenKeys entries
   let answers ← texts.mapM fun text => do
     let found ← IO.mkRef (none : Option Loaded.Answer)
     let (_, _, err) ← capture do
@@ -1319,6 +1333,12 @@ def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
     IO.eprintln s!"error: --manifest: no manifest for {engine}; this checker prints: {names}"
     return 2
 
+/-- `--derive-manifest BASE NAME`: the manifest of an engine from outside that runs on BASE. -/
+def deriveManifest (entries : List EngineEntry) (src : ManifestSource) (base name : String) : IO UInt32 := do
+  match Manifest.derive entries src.printed src.build (takenKeys entries) base name with
+  | .ok m => IO.println m.print.compress; return 0
+  | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
+
 /-- `--model`: the sverify model this checker holds and the manifest schemas it reads, which sverify
 compares a manifest's header with before it passes the file on. -/
 def modelLine (src : ManifestSource) : String :=
@@ -1345,6 +1365,9 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    { flag := "--manifest", group := .tables, takes := none, arg := "ENGINE",
      help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
+   { flag := "--derive-manifest", group := .tables, takes := none, arg := "BASE NAME",
+     help := "the same for an engine NAME from outside that runs on BASE (#6885)",
+     run := fun _ => do IO.eprintln "error: --derive-manifest: name the base and the engine"; return 2 },
    prints "--lowering-table" .tables
      "each engine's lowering templates under its name, as JSON (#241, #271)" fun _ =>
      (loweringTableJson entries).compress ++ "\n",
@@ -1421,6 +1444,7 @@ def checkerMain (entries : List EngineEntry) (args : List String) (src : Manifes
   | [] => IO.eprint (helpPage ms cs); return 2
   | ["--help"] | ["-h"] => IO.print (helpPage ms cs); return 0
   | ["--manifest", engine] => printManifest src engine
+  | ["--derive-manifest", base, name] => deriveManifest entries src base name
   | [arg] =>
     if let some c := cs.find? (·.flag == arg) then return ← c.run ()
     if let some m := ms.find? (·.flag == arg) then

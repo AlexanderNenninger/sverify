@@ -15,14 +15,18 @@ from typing import Any
 import pytest
 
 import sverify as sv
-from _repo import needs_repo
+from _repo import ROOT, needs_repo
 from sverify import _plugins, contracts
 from sverify._checker import run_checker
+from sverify.cli import main
+from sverify.cli._common import ExitCode
 from sverify.engine import checker_path
 
 ENGINES = ["duckdb", "polars", "spark"]
 #: Every key of the built-in manifests, one path a line.
 KEYS = Path(__file__).parent / "data" / "manifest_keys.txt"
+#: The checker's own `--contract` requests.
+CONTRACTS = "tests/contracts"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
@@ -618,3 +622,163 @@ def test_the_tables_of_a_process_that_loaded_nothing_are_the_commands() -> None:
     flags = ["--options", "--realizability", "--lowering-table", "--lift-table"]
     for flag, (code, out, _) in zip(flags, served(*((f, "") for f in flags)), strict=True):
         assert code == 0 and json.loads(out) == json.loads(run(flag).stdout), flag
+
+
+def derived(engine: str, name: str) -> str:
+    done = run("--derive-manifest", engine, name)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_engine_that_runs_on_another_has_its_manifest_derived(
+    tmp_path: Path, engine: str
+) -> None:
+    """The base's manifest under the engine's name, without what is about the base alone (ruling
+    683): the versions its facts were probed at, the build and the axioms stay."""
+    text, base = derived(engine, "mydb"), printed(engine)
+    assert checked(tmp_path, text).returncode == 0
+    manifest = json.loads(text)
+    for k in ("functions", "table", "rows", "settings"):
+        assert manifest[k] == base[k], k
+    unnamed = {"engine": None, "seal": None}
+    assert manifest["header"] | unnamed == base["header"] | unnamed
+    assert manifest["header"]["engine"] == "mydb"
+    assert manifest["profile"] == base["profile"] | {"exactRuns": None, "exactKeys": None}
+    assert manifest["lowering"] == base["lowering"] | {"decisions": []}
+    theorems = manifest["theorems"]
+    assert theorems["sound"] == "Engine.renamed_sound"
+    assert theorems["guardFree"] is None and theorems["marks"] is None
+    assert "lift" not in manifest
+    edited = text.replace("mydb", "mydc", 1)
+    done = checked(tmp_path, edited)
+    assert done.returncode == 1 and "header.seal: " in done.stderr
+
+
+@needs_repo
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_derived_engine_gets_its_bases_verdicts(engine: str) -> None:
+    """On the checker's own requests, each judged under the base's profile and the derived one's."""
+    name = f"{engine}_twin"
+    requests = [
+        json.loads(p.read_text(encoding="utf-8")) for p in sorted((ROOT / CONTRACTS).glob("*.json"))
+    ]
+    assert len(requests) > 10
+    asked = [r | {"profile": e} for r in requests for e in (engine, name)]
+    answers = under([derived(engine, name)], *asked)
+    codes = set()
+    for base, twin in zip(answers[::2], answers[1::2], strict=True):
+        assert base[0] == twin[0]
+        codes.add(base[0])
+        for key in ("ensures", "keys", "rows", "unchecked", "deterministic"):
+            assert base[1][key] == twin[1][key], key
+        # DuckDB's lift makes an overflow to ±∞ a scalar's value (`Request.underReference`). A
+        # derived engine has no lift, so its report keeps that issue.
+        more = [i for i in twin[1]["issues"] if i not in base[1]["issues"]]
+        assert [i for i in twin[1]["issues"] if i not in more] == base[1]["issues"]
+        assert {i["kind"] for i in more} <= (
+            {"overflow to infinity"} if engine == "duckdb" else set()
+        ), more
+    assert len(codes) > 1
+
+
+@pytest.mark.parametrize(
+    ("base", "name", "why"),
+    [
+        ("mydb", "other", "mydb: no engine of this checker's; it has duckdb, polars, spark"),
+        ("duckdb", "spark", "an engine of sverify's own, which a manifest doesn't replace"),
+        ("duckdb", "MyDB", "a name is lower-case letters, digits and _"),
+        ("duckdb", "floor", "a name sverify keeps"),
+    ],
+)
+def test_a_name_no_engine_from_outside_may_have_derives_nothing(
+    base: str, name: str, why: str
+) -> None:
+    done = run("--derive-manifest", base, name)
+    assert (done.returncode, done.stdout) == (1, "")
+    assert why in done.stderr
+
+
+def _written(engine: str, name: str) -> dict[str, Any]:
+    """A manifest as an author writes one: tested rows, no theorem, nothing said of a build."""
+    manifest = json.loads(from_outside(engine, name))
+
+    def tested(evidence: Any) -> Any:
+        if not (isinstance(evidence, dict) and "proved" in evidence):
+            return evidence
+        return {"tested": {"ids": evidence["proved"]["facts"] or ["a-fact"], "issue": 1}}
+
+    for _, (_, row) in manifest["rows"]:
+        for k in ("evidence", "rerunEvidence"):
+            row[k] = tested(row[k])
+    profile = manifest["profile"]
+    profile |= {"exactRuns": None, "exactKeys": None}
+    profile["reruns"] = json.loads(json.dumps(profile["reruns"]), object_hook=tested)
+    manifest["lowering"]["decisions"] = []
+    del manifest["theorems"], manifest["header"]["seal"]
+    manifest.pop("lift", None)
+    return manifest
+
+
+def _seal(tmp_path: Path, manifest: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+    path = tmp_path / "written.json"
+    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return run("--seal-manifest", str(path))
+
+
+def test_a_manifest_written_by_hand_is_sealed(tmp_path: Path) -> None:
+    """No build speaks for it, and it loads whatever sverify's model is."""
+    done = _seal(tmp_path, _written("spark", "mydb"))
+    assert done.returncode == 0, done.stderr
+    assert checked(tmp_path, done.stdout).returncode == 0
+    header = json.loads(done.stdout)["header"]
+    unbuilt = ("source", "toolchain", "model", "axioms")
+    assert {k: header[k] for k in unbuilt} == dict.fromkeys(unbuilt)
+    assert header["generated_proofs"] is False
+
+
+def test_a_proof_is_not_sealed_by_hand(tmp_path: Path) -> None:
+    manifest = _written("spark", "mydb")
+    manifest["rows"][0][1][1]["evidence"] = {"proved": {"thm": "Rel.spark_sound", "facts": []}}
+    done = _seal(tmp_path, manifest)
+    assert (done.returncode, done.stdout) == (1, "")
+    assert "rows[0].evidence: Rel.spark_sound: a manifest written by hand names no theorem" in (
+        done.stderr
+    )
+    own = _written("spark", "mydb")
+    own["header"]["engine"] = "spark"
+    assert "an engine of sverify's own" in _seal(tmp_path, own).stderr
+
+
+def test_the_command_writes_what_the_checker_prints(tmp_path: Path, capsys) -> None:
+    assert main(["manifest", "derive", "spark", "mydb"]) == 0
+    assert capsys.readouterr().out == derived("spark", "mydb")
+    written = tmp_path / "mydb.json"
+    written.write_text(json.dumps(_written("spark", "mydb")), encoding="utf-8")
+    # Sealed in place.
+    assert main(["manifest", "seal", str(written), "-o", str(written)]) == 0
+    assert capsys.readouterr() == ("", "")
+    assert checked(tmp_path, written.read_text(encoding="utf-8")).returncode == 0
+
+
+def test_a_refusal_goes_to_stderr_and_writes_no_file(tmp_path: Path, capsys) -> None:
+    out = tmp_path / "out.json"
+    unread = tmp_path / "unread.json"
+    unread.write_text("{", encoding="utf-8")
+    for args, why in [
+        (["derive", "duckdb", "polars"], "an engine of sverify's own"),
+        (["derive", "mydb", "other"], "no engine of this checker's"),
+        (["seal", str(unread)], "not JSON"),
+        (["seal", str(tmp_path / "none.json")], "none.json"),
+    ]:
+        assert main(["manifest", *args, "-o", str(out)]) == ExitCode.USAGE
+        said = capsys.readouterr()
+        assert said.out == "" and why in said.err, args
+        assert not out.exists()
+
+
+def test_the_command_asks_the_checker_sverify_ships(monkeypatch, capsys) -> None:
+    """Not the one a package or `$SVERIFY_CHECKER` names."""
+    monkeypatch.setenv("SVERIFY_CHECKER", "/no/such/checker")
+    assert main(["manifest", "derive", "duckdb", "mydb"]) == 0
+    assert json.loads(capsys.readouterr().out)["header"]["engine"] == "mydb"

@@ -74,6 +74,8 @@ and `translated` from the default `semantics="portable"`.
 `run(con, node.internal_plan, session)` runs it on one you pass (the `spark` extra). The
 generated SQL assumes the following about the warehouse:
 
+* DuckDB: text columns have no collation such as `NOCASE`, and the settings of
+  [DuckDB's page](engine-duckdb.md#settings) have their defaults.
 * Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no
   collation, and tables and columns have quoted lower-case names. Snowflake
   has no interval type, so interval-valued expressions are refused there.
