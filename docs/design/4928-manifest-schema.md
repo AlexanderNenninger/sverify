@@ -502,6 +502,9 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   - `sql` has each argument as `{0}` or `{1}`, or is empty if the call can't be written from the arguments.
   - `laws` are `["non_null"]`, `["at_least", k]` and `["at_most", k]`. A bound needs a result that is a number,
     a date or a timestamp. `sample` is a value of the result's type that keeps the laws.
+  - A bound, `sample` and `empty` are written alike. A `double` is a whole number or a fraction as a string,
+    such as `"1/2"`, and means the nearest double. A `date` counts days since 1970-01-01, and a `timestamp`
+    microseconds since 1970-01-01 00:00.
   - `evidence` is `tested` or `probed` and names facts. No theorem is about a function that sverify has no
     definition of.
 - A verdict holds for every function that fits the row, and the checker computes none. Under another engine's

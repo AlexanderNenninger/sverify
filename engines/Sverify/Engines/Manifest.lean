@@ -263,36 +263,53 @@ def boxResult (n : String) : Except String BlackBox.Ty := do
   if t == .atom || t == .any then throw s!"result: {n}: stands for several types, and a result has one"
   return t
 
-/-- A value of type `t`, as `--outcomes` prints one: a double by its code. -/
+/-- The code of the double nearest to `q`, as a manifest states one: a whole number or a fraction, `"1/2"`.
+None where `q` is past the largest double. A bound keeps its sense when it is rounded so: no double lies
+between `q` and the nearest one. -/
+def boxDouble (j : Json) : Option Int := do
+  let q : Rat ← match (fromJson? j : Except String Int) with
+    | .ok i => some i
+    | .error _ => (fromJson? j : Except String Rat).toOption
+  guard (q.num.natAbs ≤ (2 ^ 53 - 1) * 2 ^ 971 * q.den)
+  return FloatCode.signedCode (decide (q.num < 0)) (FloatCode.roundRat (q.num.natAbs * 2 ^ 1074) q.den)
+
+#guard (boxDouble 1, boxDouble "1/2", boxDouble "-1/3", boxDouble 0) ==
+  (some (FloatCode.ofFloat 1.0), some (FloatCode.ofFloat 0.5), some (FloatCode.ofFloat (-1.0 / 3.0)), some 0)
+#guard boxDouble (toJson ((2 ^ 53 - 1) * 2 ^ 971 : Int)) == some (FloatCode.ofFloat 1.7976931348623157e308) &&
+  boxDouble (toJson (2 ^ 1024 : Int)) == none && boxDouble "0.5" == none && boxDouble .null == none
+
+/-- A value of type `t`: a double as `boxDouble` reads it, a date in days and a timestamp in microseconds
+since 1970-01-01. -/
 def boxValue (key : String) (t : BlackBox.Ty) (j : Json) : Except String Value :=
   let wrong {α : Type} : Except String α := .error s!"{key}: {j.compress}: no value of type {t.name}"
   let int (f : Int → Value) (j : Json) : Except String Value :=
     match (fromJson? j : Except String Int) with | .ok i => .ok (f i) | .error _ => wrong
+  let dbl (j : Json) : Except String Value := ((boxDouble j).map (.ok <| .float ·)).getD wrong
   let str (j : Json) : Except String Value := match j with | .str s => .ok (.str s) | _ => wrong
   let list (f : Json → Except String Value) : Except String Value := match j with
     | .arr vs => .list <$> vs.toList.mapM fun v => if v == .null then .ok .null else f v
     | _ => wrong
   if j == .null then .ok .null else match t with
     | .int => int .int j
-    | .double => int .float j
+    | .double => dbl j
     | .date => int .date j
     | .timestamp => int .ts j
     | .str => str j
     | .bool => match j with | .bool b => .ok (.bool b) | _ => wrong
     | .ints => list (int .int)
-    | .doubles => list (int .float)
+    | .doubles => list dbl
     | .strs => list str
     | .atom | .any => wrong
 
-/-- A law of a result of type `t`. A bound on a value that has no number would say nothing
+/-- A law of a result of type `t`, its bound as `boxValue` reads a value. A bound on a value that has no number would say nothing
 (`BlackBox.Law.holds`), so it is refused. -/
 def boxLaw (t : BlackBox.Ty) (j : Json) : Except String BlackBox.Law :=
   let bound (k : Json) (f : Int → BlackBox.Law) : Except String BlackBox.Law :=
     if ![.int, .double, .date, .timestamp].contains t then
       .error s!"laws: {j.compress}: a bound, and the result is of type {t.name}"
-    else match (fromJson? k : Except String Int) with
-      | .ok k => .ok (f k)
-      | .error _ => .error s!"laws: {j.compress}: the bound is no whole number"
+    else match boxValue "laws" t k with
+      | .ok (.int k) | .ok (.float k) | .ok (.date k) | .ok (.ts k) => .ok (f k)
+      | _ => .error s!"laws: {j.compress}: the bound is no value of type {t.name}"
   match j with
   | .arr #[.str "non_null"] => .ok .nonNull
   | .arr #[.str "at_least", k] => bound k .atLeast

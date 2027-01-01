@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from sverify import black_box
+from sverify._checker import decode_double
 from sverify.engine import checker_path
 from test_manifest import printed, sealed
 
@@ -92,8 +93,10 @@ def field(i: int) -> dict[str, Any]:
     return {"selection": {"directReference": {"structField": {"field": i}}, "rootReference": {}}}
 
 
-def plan(*columns: tuple[str, int], out: list[int], names: list[str]) -> dict[str, Any]:
-    """`t`'s columns `id` and `s`, and a call of each function on a column; `out` of these."""
+def plan(
+    *columns: tuple[str, int], out: list[int], names: list[str], read: dict[str, Any] = READ
+) -> dict[str, Any]:
+    """`read`'s columns `id` and `s`, and a call of each function on a column; `out` of these."""
     functions = sorted({f for f, _ in columns})
     call = lambda f, i: {  # noqa: E731
         "scalarFunction": {
@@ -103,7 +106,7 @@ def plan(*columns: tuple[str, int], out: list[int], names: list[str]) -> dict[st
     }
     project = {
         "common": {"emit": {"outputMapping": out}},
-        "input": READ,
+        "input": read,
         "expressions": [call(f, i) for f, i in columns],
     }
     own = [f for f in functions if f != "is_null" and f != "is_not_null"]
@@ -160,23 +163,45 @@ def contract(transform: dict[str, Any], **more: object) -> dict[str, object]:
     } | more
 
 
-def calling(name: str) -> dict[str, Any]:
-    return plan((name, 1), out=[0, 2], names=["id", "b"])
+def calling(name: str, read: dict[str, Any] = READ) -> dict[str, Any]:
+    return plan((name, 1), out=[0, 2], names=["id", "b"], read=read)
 
 
-def test_a_law_of_a_loaded_function_is_proved_and_its_value_is_not_computed() -> None:
+def test_a_law_of_a_loaded_function_is_proved() -> None:
     never_null = scalar("mydb_code", laws=[["non_null"]])
-    loaded, [with_law, without, rows] = serve(
+    loaded, [with_law, without] = serve(
         [manifest("mydb", never_null, scalar("mydb_trim"))],
         ("--contract", contract(calling("mydb_code"))),
         ("--contract", contract(calling("mydb_trim"))),
-        ("--rows", calling("mydb_code")),
     )
     assert "seal" in loaded[0], loaded
     assert with_law[0] == 0, with_law
     assert json.loads(with_law[1])["black_boxes"] == [{"name": "mydb_code", "laws": [["non_null"]]}]
     assert without[0] == 4, without
-    assert rows[0] != 0
+
+
+@pytest.mark.parametrize("mode", ["-", "--rows", "--eval-choices", "--outcomes", "--raises"])
+def test_no_mode_gives_a_value_of_a_loaded_function(mode: str) -> None:
+    """Over a row of values, so that there is a call to compute (ruling 682 B8)."""
+    row = {"fields": [{"literal": {"i64": 1}}, {"literal": {"string": "a"}}]}
+    values = {"baseSchema": READ["read"]["baseSchema"], "virtualTable": {"expressions": [row]}}
+    _, [own, loaded] = serve(
+        [manifest("mydb", scalar("mydb_code"))],
+        (mode, calling("base64", {"read": values})),
+        (mode, calling("mydb_code", {"read": values})),
+    )
+    assert own[0] == 0, own
+    assert loaded[0] != 0 and "mydb_code is a black box Lean does not evaluate" in loaded[2], loaded
+
+
+def test_a_bound_on_a_double_is_the_number_it_looks_like() -> None:
+    """A similarity from 0 to 1. As a double's code, 1 would be next to 0."""
+    bounds = [["non_null"], ["at_least", 0], ["at_most", 1]]
+    row = scalar("mydb_like", result="double", sample="1/2", laws=bounds)
+    loaded, [table] = serve([manifest("mydb", row)], ("--black-boxes", ""))
+    assert "seal" in loaded[0], loaded
+    [laws] = [r["laws"] for r in json.loads(table[1]) if r["name"] == "mydb_like"]
+    assert laws[:2] == bounds[:2] and decode_double(laws[2][1]) == 1.0, laws
 
 
 @pytest.mark.parametrize(("profile", "code"), [("mydb", 0), ("duckdb", 1), ("other", 1)])
@@ -242,6 +267,7 @@ def test_two_engines_that_state_one_function_are_both_refused(swapped: bool) -> 
         (scalar("mydb_f", result="varchar"), "mydb_f: result: varchar: a type"),
         (scalar("mydb_f", laws=[["unique"]]), 'mydb_f: laws: ["unique"]: a law'),
         (scalar("mydb_f", sample=None, laws=[["non_null"]]), "mydb_f: sample: null"),
+        (scalar("mydb_f", result="double", sample=0.5), "mydb_f: sample: 0.5"),
         (scalar("mydb_f", evidence="none"), "mydb_f: evidence: names nothing"),
         (scalar("mydb_f", volatile=True), "volatile"),
     ],

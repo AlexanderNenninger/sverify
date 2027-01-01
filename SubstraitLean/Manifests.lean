@@ -273,11 +273,23 @@ private def anAggregate : Manifest.BlackBoxAggregate :=
     why [s, s] == "black_boxes: mydb_soundex: stated twice" &&
     why [s] [{ anAggregate with name := s.name }] == "black_boxes: mydb_soundex: stated twice"
 
--- A list, a date and a double are written as `--outcomes` prints them.
+-- A bound on a double is the number it looks like, and not a double's code.
+#guard
+  let row (k : Json) : Manifest.BlackBoxScalar :=
+    { aScalar with result := "double", sample := "1/2", laws := [.arr #["at_least", 0], .arr #["at_most", k]] }
+  let read (k : Json) := ({ scalars := [row k], aggregates := [] } : Manifest.BlackBoxes).read "mydb"
+  (match read 1 with
+    | .ok B => B.check && B.scalars.map (fun f => (f.laws, f.sample)) ==
+        [([.atLeast 0, .atMost (FloatCode.ofInt 1)], .float (FloatCode.ofFloat 0.5))]
+    | .error _ => false) &&
+  (read "1/3" matches .error _) && (read "x" matches .error _)
+
+-- A list, a date, a timestamp and a double.
 #guard
   let value (t : BlackBox.Ty) (j : Json) : Option Value := (Manifest.boxValue "sample" t j).toOption
   value .ints (.arr #[1, .null]) == some (.list [.int 1, .null]) && value .date 3 == some (.date 3) &&
-    value .timestamp 3 == some (.ts 3) && value .double 0 == some (.float 0) &&
+    value .timestamp 3 == some (.ts 3) && value .double 1 == some (.float (FloatCode.ofInt 1)) &&
+    value .doubles (.arr #["1/2", .null]) == some (.list [.float (FloatCode.ofFloat 0.5), .null]) &&
     value .strs (.arr #["a", 1]) == none && value .bool 1 == none && value .atom 1 == none
 
 -- Each function a lowering refuses has a reason, and a verdict that stands for the engine's own run is

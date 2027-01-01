@@ -46,7 +46,7 @@ theorem fnAreas_rows : Functions.all.all fun r =>
 
 variable [Boxes.Ambient]
 
-/-- Black boxes (#325), scalar and aggregate: anchors 700–799, in the order of
+/-- Black boxes (#325), scalar and aggregate: anchors from 700, in the order of
 the black-box catalogue in scope, under its URN (`BlackBox.blackBoxUrn`). -/
 def blackBoxFns : List (Nat × String) :=
   Boxes.Ambient.boxes.names.zipIdx.map fun (n, i) => (700 + i, n)

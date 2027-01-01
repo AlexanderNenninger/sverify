@@ -145,12 +145,15 @@ def Loaded.catalogue? [Boxes.Ambient] (ms : List Manifest) : Option Boxes.Ambien
   if h : B.check = true then some ⟨B, Boxes.wf_of_check h⟩ else none
 
 /-- The catalogue that a request is answered over: the checker's own black boxes with those of each loaded
-engine whose function the text `input` names, or none where it names no such function. So a plan that calls
+engine whose function the text `input` names, or none where it names no such function. So a plan that names
 none is answered as if no engine were loaded, down to the anchors `Write.blackBoxFns` gives by a row's
-place, and no answer depends on the other engines installed (ruling 682 A5). -/
+place, and no verdict depends on the other engines installed (ruling 682 A5). One with such a name for a
+column has other anchors, which it declares. Every function's name starts with its engine's (`boxNamed`), so
+one search of the text per engine is enough where it names none. -/
 def Loaded.boxesOf? [Boxes.Ambient] (l : Loaded) (input : String) : Option Boxes.Ambient :=
   let named (n : String) : Bool := (input.splitOn n).length > 1
-  Loaded.catalogue? (l.manifests.filter (·.boxNames.any named))
+  Loaded.catalogue? <| l.manifests.filter fun m =>
+    !m.boxNames.isEmpty && named (m.header.engine ++ "_") && m.boxNames.any named
 
 /-- The loaded engine whose own function `name` is, or none. -/
 def Loaded.owner? (l : Loaded) (name : String) : Option String :=
