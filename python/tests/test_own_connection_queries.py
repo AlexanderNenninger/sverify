@@ -126,7 +126,8 @@ def test_another_transforms_result_is_checked_on_the_data_too():
     )
     for t, how in ((sqlite(), "checked on data"), (duckdb(), None)):
         assert then(first(t)).count().execute() == 2
-        found = [d.source for d in (then.report and then.report.preconditions) or ()]
+        assert then.report
+        found = [d.source for d in then.report.preconditions]
         assert found == ([how] if how else [])
 
 
