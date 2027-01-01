@@ -159,8 +159,10 @@ def test_a_struct_only_the_query_has_is_refused(engine: str, query: str) -> None
     t = ibis.table({"a": "int64"}, name="t")
     report = sv.verify(t.select("a", s=ONLY_BUILT[query](t)))
     says = r"loses its field names on Polars \(s\)" if engine == "polars" else "refused on"
-    with pytest.raises(RouteError, match=says):
+    with pytest.raises(RouteError, match=says) as refused:
         report.run(con, engine)
+    if engine == "polars":
+        assert "run it with" not in str(refused.value)  # no other engine runs it
 
 
 @pytest.fixture(params=["state", "delta", "iceberg"])

@@ -2274,7 +2274,7 @@ def _translate(
         # view whose rows are cast by name, where the values became NULL (#6896).
         raise Unsupported(
             f"a struct that the query builds loses its field names on Polars ({', '.join(built)}): "
-            "select its fields as columns of their own"
+            "select its fields as columns of their own (engine='duckdb' and 'spark' refuse it too)"
         )
     return lf.select([pl.col(col(i)).cast(materialize(t)) for i, t in enumerate(dtypes)]), names
 
