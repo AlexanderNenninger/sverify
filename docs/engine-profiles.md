@@ -377,7 +377,7 @@ manifest, of an engine that has MD5 and no `REVERSE`:
 ```json
 {
   "header": {
-    "schema": 1,
+    "schema": 2,
     "engine": "mydb",
     "versions": ["3.1.0", "3.1.2"],
     "version_range": null,
@@ -387,7 +387,9 @@ manifest, of an engine that has MD5 and no `REVERSE`:
     "extra": ["md5"],
     "window": [],
     "guards": [],
-    "refused": [["reverse", "MyDB has no REVERSE"]]
+    "refused": [
+      {"name": "reverse", "reason": "MyDB has no REVERSE", "ids": null, "issue": null}
+    ]
   },
   "lowering": {
     "un": [],
@@ -403,16 +405,21 @@ manifest, of an engine that has MD5 and no `REVERSE`:
 `versions` are the releases you tested the engine at. `extra` and `window` name the functions it runs
 that not every engine runs, in a row and over a window. Sverify takes every other function of a
 portable plan as one that the engine runs, unless `refused` names it with the reason a user reads.
-The names are those a plan uses (`sverify.engines.plan.function_names`). `lowering` states how
+The names are those a plan uses (`sverify.engines.plan.function_names`). `ids` are the facts that show
+the refusal and `issue` is the number of sverify's issue that tracks it. Both are null for a function
+that is refused for good, and then sverify tells the user to rewrite the step. `lowering` states how
 each function is written for the engine and which of them it computes exactly. Left empty, it claims
-neither. Every key is required, also where its list is empty. Seal the file in place, and name it in `Profile.manifest`:
+neither. Refusing a function there says only that nothing is proved of it. A plan that calls it is
+refused only if `refused` names it as well. Every key is required, also where its list is empty. Seal
+the file in place, and name it in `Profile.manifest`:
 
 ```bash
 # skip: seals the file above, as `test_load_manifests.py` does
 sverify manifest seal mydb.json -o mydb.json
 ```
 
-The command refuses a file that the checker couldn't read, and names the key. Such a manifest gives
+The command refuses a file that the checker couldn't read, and names the key. It also names the
+functions that only `lowering` refuses. Such a manifest gives
 verified plans a route to the engine, as tested, but for a plan whose rows depend on a double that it
 computes. Nothing in the file says how the engine rounds.
 
