@@ -79,12 +79,12 @@ theorem Rel.hasIssueAllI_of_hitsAllI {vt : ProfileTable} {cat : Catalog} {os : L
       exact ⟨p, .inr (.inr (.inl ⟨x', hx', y', hy', xr, hxs xr hxr, yr, hys yr hyr, hp⟩))⟩
   | u, .window r _ _ fns, hl, hab, h => by
     simp only [Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hab
-    rcases h with h | ⟨i, -, m, hm, s, -, ⟨rw, hr, gos, hg, o, ho, hoos, -⟩⟩
+    rcases h with h | ⟨i, hi, m, hm, s, ⟨hs, hlen⟩, hh⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos u (r := r) hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · have := hab.2 m hm o (by rw [AggFn.groupOptions_eq hr hg]; exact ho)
-      simp at this
-      exact absurd hoos this
+    · rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr ⟨i, hi, .inl ⟨m, hm, hsum, rfl, s, hs, hlen, hok⟩⟩⟩
+      · exact ⟨_, .inr ⟨i, hi, .inr (.inl ⟨m, hm, rfl, s, hs, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hl, hab, h => by
     simp only [Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hab
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
@@ -196,7 +196,7 @@ theorem Rel.not_hitsAllI_of_noList {vt : ProfileTable} (hap : vt.Approx) {cat : 
       simp only [WinFn.mayList, Measure.mayList, Bool.or_eq_false_iff, Bool.not_eq_true] at hmd
       exact InScope.false_of_noList hos (Measure.inputs_mayList hmd.1.2
         ((Rel.noLists_of_allowedI hap.noAggExtra hap.noMeasureExtra hcat hk hd.1 hav.1 hi).sub
-          hs)) hh
+          hs.1)) hh
   | .aggregate r gs ms, hd, hav, h => by
     simp only [Rel.mayList, Rel.anyValueIn, Bool.or_eq_false_iff, List.any_eq_false] at hd hav
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩

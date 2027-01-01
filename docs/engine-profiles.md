@@ -505,7 +505,9 @@ of one of two kinds:
   The basis says why:
   - `unreached: issue`: the issue analysis reports no issue, so no call is
     in an issue option's scope (`overflow`, `on_domain_error`,
-    `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`);
+    `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`).
+    It reads the row caps in `requires` (`sv.max_rows`), so a capped `SUM` of bounded values, grouped or over a window, leaves
+    `overflow` unreached;
   - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or
     `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort
     that reads the option has an operand or a result that may be one
@@ -522,7 +524,8 @@ Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks
 those issues on the data before it uses the result. On data that passes the
 checks, a plan without choices (`Rel.detPlan`) also leaves the issue options
-unreached. The basis then reads `unreached: issue (assumed, checked on the
+unreached, except those of a window's aggregates, since the theorem on windows asks more than the
+job checks (`Rel.windowsApart`). The basis then reads `unreached: issue (assumed, checked on the
 data)`, and `Meaning.verdict` is PROVED_WITH_CHECKS too
 (`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).
