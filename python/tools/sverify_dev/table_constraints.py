@@ -3,7 +3,7 @@
 Maintainer tooling (`sverify_dev`): not in the wheel, and not part of sverify's
 API.
 
-A `DeltaSource` or `IcebergSource` hands the nodes reading it what the
+A `DeltaSource` or `IcebergSource` gives the nodes reading it what the
 table's metadata says of every row: NOT NULL columns and Iceberg `required`
 fields (the schema), Delta CHECK constraints (`delta.constraints.*`) and
 per-file statistics. A precondition that follows from them is discharged
@@ -35,7 +35,7 @@ The outcome of a case:
   precondition;
 * `wrong`: the run passed, but the data breaks a precondition that was
   discharged from metadata, so the output may break `ensures` with no error.
-  Each carries the `bug` it is.
+  Each names the `bug` it is.
 
 `expressions` records, for CHECK expressions a user may write, what delta-rs
 stores and whether sverify reads the stored text.

@@ -79,7 +79,7 @@ untriaged collect or a test that no longer agrees, as `duckdb-replay` does for D
 below is rewritten on main from the ledgers (`--write-summary`).
 
 <!-- replay:start -->
-Totals over 14804 tests of Polars's `py-2.2.0` suite: 1711 agree, 0 disagree, 6 unattributed, 1159 refused, 250 unproved, 11678 skipped.
+Totals over 14804 tests of Polars's `py-2.2.0` suite: 1715 agree, 0 disagree, 6 unattributed, 1161 refused, 250 unproved, 11672 skipped.
 
 | Module | Agree | Disagree | Unattributed | Refused | Unproved | Skipped |
 |---|---:|---:|---:|---:|---:|---:|
@@ -133,9 +133,9 @@ Totals over 14804 tests of Polars's `py-2.2.0` suite: 1711 agree, 0 disagree, 6 
 | [operations/aggregation/test_implode](../replay/operations__aggregation__test_implode.json) | 1 | 0 | 0 | 1 | 0 | 3 |
 | [operations/aggregation/test_quantile](../replay/operations__aggregation__test_quantile.json) | 24 | 0 | 0 | 0 | 0 | 108 |
 | [operations/aggregation/test_vertical](../replay/operations__aggregation__test_vertical.json) | 7 | 0 | 0 | 1 | 0 | 8 |
-| [operations/arithmetic/test_arithmetic](../replay/operations__arithmetic__test_arithmetic.json) | 45 | 0 | 0 | 83 | 5 | 331 |
+| [operations/arithmetic/test_arithmetic](../replay/operations__arithmetic__test_arithmetic.json) | 49 | 0 | 0 | 84 | 5 | 326 |
 | [operations/arithmetic/test_array](../replay/operations__arithmetic__test_array.json) | 0 | 0 | 0 | 1 | 0 | 116 |
-| [operations/arithmetic/test_list](../replay/operations__arithmetic__test_list.json) | 0 | 0 | 0 | 6 | 0 | 154 |
+| [operations/arithmetic/test_list](../replay/operations__arithmetic__test_list.json) | 0 | 0 | 0 | 7 | 0 | 153 |
 | [operations/arithmetic/test_neg](../replay/operations__arithmetic__test_neg.json) | 8 | 0 | 0 | 2 | 1 | 2 |
 | [operations/arithmetic/test_pos](../replay/operations__arithmetic__test_pos.json) | 1 | 0 | 0 | 0 | 0 | 2 |
 | [operations/arithmetic/test_pow](../replay/operations__arithmetic__test_pow.json) | 0 | 0 | 0 | 0 | 0 | 1 |

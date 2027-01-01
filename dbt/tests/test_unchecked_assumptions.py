@@ -230,7 +230,7 @@ def test_bounds_on_the_inputs_bring_the_skip_back(
 def test_a_warn_test_beside_an_unchecked_assumption_is_not_assumed_downstream(
     tmp_path: Path,
 ) -> None:
-    """`dbt build` goes on where it fails, so only its proof could vouch for it."""
+    """`dbt build` goes on where it fails, so only its proof could justify assuming it."""
     result = _check(tmp_path, "duckdb", *SUM, NOT_NULL, severity="warn")
     assert [t.status for t in result["m"].tests] == ["proved"]
     assert [t.status for t in result["reader"].tests] == ["not_proved"]
@@ -253,7 +253,7 @@ def test_a_constraint_beside_an_unchecked_assumption_is_no_precondition(
     tmp_path: Path, bounded: bool
 ) -> None:
     """dbt runs no test for a constraint, and a view doesn't enforce it: only its proof
-    could vouch for it downstream."""
+    could justify assuming it downstream."""
     columns, _, source = SUM
     sql = "select sum(x) as s from o group by g"
     count = ("dbt_expectations.expect_table_column_count_to_equal", "s", {"value": 1})

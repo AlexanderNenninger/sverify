@@ -683,7 +683,7 @@ The rules for decimals are in [Decimals](#decimals).
 |---|---|---|
 | Aggregates | NULLs are skipped. `COUNT` of no rows is 0, and a [black box](#black-boxes) aggregate gives its row's `empty`; every other aggregate of no rows is NULL. Without grouping keys, an empty input still gives one row; with keys, none. | ✓ |
 | `FIRST` / `LAST` | The first or last non-NULL value in the aggregate's own `ORDER BY`, NULL without one. Rows tied in the order go in list order, so a report is `deterministic` only when the group's and the order's columns contain a key. Without an `ORDER BY` every row ties (any row's value, as in Ibis's `distinct(on=)`), and an engine may take each measure's value from a different row. | ✓ on DuckDB; other engines refuse it |
-| `FIRST` / `LAST` / `list` in SQL | DuckDB's `first(x ORDER BY …)`, `last(x …)` and `list(x …)` (`array_agg`) keep NULLs: the lift aggregates `[x]`, never NULL, and takes `first([x])[1]` or `flatten(array_agg([x]))`. DuckDB then runs its own `first(x)`, which keeps the sign of a zero and of a NaN in a `DOUBLE`. `bool_and` and `bool_or` are `MIN` and `MAX` of booleans. | ✓ on DuckDB; other engines refuse it |
+| `FIRST` / `LAST` / `list` in SQL | DuckDB's `first(x ORDER BY …)`, `last(x …)` and `list(x …)` (`array_agg`) keep NULLs: the lift aggregates `[x]`, never NULL, and takes `first([x])[1]` or `flatten(array_agg([x]))`. DuckDB then runs its own `first(x)`, which keeps the sign of a zero and of a NaN in a `DOUBLE`. Over a list, a struct or a `FLOAT` with an `ORDER BY` DuckDB may give another zero or NaN of the same class, so a run there is refused where the postcondition or the rest of the query tells them apart. `bool_and` and `bool_or` are `MIN` and `MAX` of booleans. | ✓ on DuckDB; other engines refuse it |
 | `STRING_AGG` | The non-NULL strings in the aggregate's own `ORDER BY`, joined by a constant separator; NULL without one. Without an `ORDER BY` every row ties, and the strings may come in any order. It is determined as `FIRST` is: ties go in list order, so a report is `deterministic` only when the group's and the order's columns contain a key. A contract sees some string or NULL, and a postcondition is proved for every order the ties allow ([Tie order and determinism](#tie-order-and-determinism)). | ✓ on DuckDB; other engines refuse it |
 
 ## Windows
@@ -797,8 +797,9 @@ refuses the construct or lists it:
   sverify compares the exact values and doesn't raise; the query as written,
   run in DuckDB, can.
 
-An entry of `Report.dialect_differences` doesn't change the verdict by itself. It is empty for
-an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains`,
+An entry of `Report.dialect_differences` doesn't change the verdict by itself. It covers the
+DuckDB SQL inside an Ibis transformation too: an `sv.sql` step, Ibis's own `Table.sql`, and a
+condition written as SQL. Without any, it is empty. Under `semantics="duckdb"` it holds only `list_contains`,
 `list_null_order` and `decimal_compare_cast`.
 
 ### What the SQL lift reads

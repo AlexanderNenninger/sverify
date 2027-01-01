@@ -186,10 +186,18 @@ def test_the_checker_refuses_an_edited_manifest_alone(engines) -> None:
     assert sv.verify(T.select("id")).verdict == "proved"
 
 
+def _refused(name: str, reason: str, **tracked: Any) -> dict[str, Any]:
+    return {"name": name, "reason": reason, "ids": None, "issue": None} | tracked
+
+
 def test_a_function_the_manifest_refuses_is_refused(install_plugins, tmp_path: Path) -> None:
     """#6842: with the manifest's reason, for a scalar function and an aggregate."""
     manifest = _copy("duckdb", "mydb")
-    manifest["functions"]["refused"] = [["add", "it adds in decimals"], ["sum", "it rounds"]]
+    manifest["functions"]["refused"] = [
+        _refused("add", "it adds in decimals", issue=2849),
+        _refused("sum", "it rounds", ids=["mydb-sum"]),
+        _refused("subtract", "it has none"),
+    ]
     _write(path := tmp_path / "mydb.json", _sealed(manifest))
     install_plugins(("mydb", _run_as("mydb", "duckdb", path)[0]))
     for query, why in ((T.mutate(y=T.x + 1), "in decimals"), (T.agg(s=T.x.sum()), "it rounds")):
@@ -197,11 +205,19 @@ def test_a_function_the_manifest_refuses_is_refused(install_plugins, tmp_path: P
             plan = json.loads(written_plan(to_substrait_json(query)))
             _support.check(plan, "mydb", UnsupportedError)
     assert _support.supported("multiply", "mydb") and not _support.supported("add", "mydb")
+    # What tracks it, by the issue or by the facts; nothing of one refused for good.
+    for name, tracks in {
+        "add": "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849",
+        "sum": "see mydb-sum in its package's facts",
+        "subtract": "",
+    }.items():
+        given = _support.reason(name, "mydb")
+        assert given is not None and given[1] == tracks
 
 
 def test_a_refused_function_sverify_does_not_know_is_named(engines) -> None:
     manifest = _copy("polars", "mydb")
-    manifest["functions"]["refused"] = [["ad", "misspelt"]]
+    manifest["functions"]["refused"] = [_refused("ad", "misspelt")]
     engines(mydb=_sealed(manifest))
     with pytest.raises(PluginConflictError, match="lists the function 'ad', which sverify"):
         _checker.engine_entry(_plugins.plugins()["mydb"])

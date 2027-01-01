@@ -3,7 +3,7 @@ versioned document for CI jobs and tools, in the format of
 `sverify/schemas/report.schema.json`.
 
 Within 1.x the format only gains optional keys, and a reader ignores keys it
-does not know (`docs/stability.md`). Conditions travel as their labels, the
+does not know (`docs/stability.md`). Conditions are written as their labels, the
 same text `str(report)` prints; `from_json` gives back a `Report` with the
 same verdict, postconditions, issues, needs, facts and routes, without the
 plan or the conditions as code.

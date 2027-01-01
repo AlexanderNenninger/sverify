@@ -2,6 +2,8 @@
 (#2646): Polars named them `f0`, `f1`, … Nested structs and structs inside
 lists keep theirs too. A struct whose names only the query has is refused (#6896)."""
 
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +14,7 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.errors import RouteError, UnsupportedError
-from sverify.io import DeltaSink, StaticSource
+from sverify.io import DeltaSink, DeltaSource, StaticSource
 from sverify.plan_json import struct_names
 
 S = pa.struct([("x", pa.int64()), ("y", pa.struct([("z", pa.string())]))])
@@ -329,6 +331,141 @@ def test_polars_runs_a_query_that_only_reads_a_built_struct() -> None:
     assert sv.verify(t.filter(t.s == built).select("a")).run(con, "polars").to_pylist() == [
         {"a": 1}
     ]
+
+
+#: A table whose structs hold each kind of literal, NULL at every level, and a decimal with fewer
+#: digits than its column.
+KINDS = pa.struct(
+    [
+        ("d", pa.decimal128(12, 2)),
+        ("at", pa.timestamp("us")),
+        ("on", pa.date32()),
+        ("f", pa.float64()),
+        ("b", pa.bool_()),
+        ("l", pa.list_(pa.struct([("w", pa.int64())]))),
+    ]
+)
+KIND_ROWS: list[dict[str, Any]] = [
+    {
+        "k": {
+            "d": Decimal("1.50"),
+            "at": datetime(2020, 2, 29, 1, 2, 3, 4),
+            "on": date(1900, 1, 1),
+            "f": float("inf"),
+            "b": True,
+            "l": [{"w": 1}, None, {"w": None}],
+        }
+    },
+    {"k": None},
+    {"k": {"d": None, "at": None, "on": None, "f": None, "b": None, "l": None}},
+    {"k": {"d": Decimal("-1234567890.25"), "at": None, "on": None, "f": -0.5, "b": False, "l": []}},
+]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [T, T.slice(0, 0), T.slice(1, 1), pa.Table.from_pylist(KIND_ROWS, pa.schema([("k", KINDS)]))],
+    ids=["rows", "no rows", "a NULL", "each type"],
+)
+def test_a_memtables_struct_keeps_its_names(table: pa.Table) -> None:
+    """The plan names them, though a literal doesn't (#7039). The names came back as `f0` and
+    `f1`, and were then refused."""
+    pytest.importorskip("sverify_polars")
+    con = sv.connect(engine="polars")
+    out = sv.verify(ibis.memtable(table)).run(con, "polars")
+    for name in table.column_names:
+        assert names(out.schema.field(name).type) == names(table.schema.field(name).type)
+    assert sorted(out.to_pylist(), key=repr) == sorted(table.to_pylist(), key=repr)
+
+
+def test_a_memtables_struct_meets_a_tables() -> None:
+    pytest.importorskip("sverify_polars")
+    con = sv.connect(engine="polars")
+    con.put("t", T)
+    both = ibis.memtable(T).union(con.table("t"))
+    joined = con.table("t").select("a").join(ibis.memtable(T), "a")
+    for query, rows in ((both, ROWS + ROWS), (joined, ROWS)):
+        out = sv.verify(query).run(con, "polars")
+        assert names(out.schema.field("s").type) == names(S)
+        assert sorted(out.to_pylist(), key=repr) == sorted(rows, key=repr)
+
+
+@pytest.mark.parametrize("old", ["names", "nulls"])
+@pytest.mark.parametrize("stored", ["delta", "iceberg"], indirect=True)
+def test_a_memtables_struct_in_a_table_of_an_older_sverify(
+    old: str, stored: tuple[Any, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such a table holds `f0` and `f1`, or NULL in place of each value. After the upgrade, a
+    restart stops at the first without a write, and gives the second its values (#7039)."""
+    deltalake = pytest.importorskip("deltalake")
+    import polars as pl
+
+    from sverify.incremental import ResumeRefused
+    from sverify_polars import engine, expr
+
+    write, read = stored
+    rows = [{"a": i, "s": {"x": i, "y": {"z": "p"}}} for i in (1, 2, 3)]
+    memtable = ibis.memtable(pa.Table.from_pylist(rows, pa.schema([IDS.field("a"), ("s", S)])))
+
+    @sv.transform()
+    def counted(t):
+        total = t.agg(n=t.count())
+        return memtable.join(total, memtable.a <= total.n).select("a", "s")
+
+    source = str(tmp_path / "in")
+
+    def add(*ids: int) -> None:
+        deltalake.write_deltalake(source, _ids(*ids), mode="append")
+
+    def job() -> Any:
+        return write(counted(DeltaSource(source, name="t")))
+
+    def unnamed(self: Any, v: dict, declared: list) -> Any:
+        lf, types = named(self, v, declared)
+        was = [expr.positional_type(t) for t in types]
+        pairs = enumerate(zip(types, was, strict=True))
+        cols = [expr.relabel(pl.col(f"c{i}"), *ts).alias(f"c{i}") for i, ts in pairs]
+        return lf.select(cols), was
+
+    named = engine.Translator.values
+    add(*[1] * (old == "names"))
+    with monkeypatch.context() as before:
+        before.setattr(expr, "positional_name", lambda i: f"f{i}")
+        before.setattr(engine, "unnamed", lambda t: False)
+        before.setattr(engine.Translator, "values", unnamed)
+        node = job()
+        node.refresh(engine="polars")
+        add(1)
+        node.refresh(engine="polars")
+    first = read()
+    held = {r["a"]: r["s"] for r in first.to_pylist()}
+    assert held[1] == ({"f0": 1, "f1": {"f0": "p"}} if old == "names" else {"x": None, "y": None})
+    add(1)
+    if old == "names":
+        with pytest.raises(ResumeRefused, match="holds column 's' as struct<f0"):
+            job().refresh(engine="polars")
+        assert read().equals(first)
+    else:
+        job().refresh(engine="polars")
+        assert sorted(read().to_pylist(), key=lambda r: r["a"]) == rows[:2]
+
+
+@pytest.mark.parametrize("built_first", [True, False])
+@pytest.mark.parametrize("built", [BUILT, None], ids=["a value", "a NULL"])
+def test_a_list_of_a_tables_struct_and_a_built_one(built: Any, built_first: bool) -> None:
+    """It stopped with Polars's own error, a cast of a struct by name (#7035)."""
+    pytest.importorskip("sverify_polars")
+    con = sv.connect(engine="polars")
+    con.put("t", T)
+    t = con.table("t")
+    made = ibis.null().cast(BUILT_TYPE) if built is None else ibis.literal(built, type=BUILT_TYPE)
+    items = [made, t.s] if built_first else [t.s, made]
+    report = sv.verify(t.select("a", v=ibis.array(items)))
+    assert report.verdict == sv.Verdict.PROVED
+    out = report.run(con, "polars")
+    assert names(out.schema.field("v").type) == [names(S)]
+    got = {r["a"]: r["v"] for r in out.to_pylist()}
+    assert got == {r["a"]: [built, r["s"]] if built_first else [r["s"], built] for r in ROWS}
 
 
 def test_names_list_the_fields_of_structs_in_lists_and_maps() -> None:

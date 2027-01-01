@@ -1323,10 +1323,10 @@ class Report:
     integer (the portable semantics truncates, DuckDB rounds) and `corr` of one pair
     or a constant side (NULL, NaN). Each entry has the construct, where it
     is, both readings, an example, and the spellings that mean the same under
-    both semantics. Empty under `semantics="duckdb"` and for an Ibis
-    transformation (`docs/portable-semantics.md`, "DuckDB SQL under the
-    portable semantics"). The verdict is unchanged: the list says what the proof
-    covers."""
+    both semantics. It covers the DuckDB SQL inside an Ibis transformation too, such as
+    an `sv.sql` step, and is empty where there is none (`docs/portable-semantics.md`,
+    "DuckDB SQL under the portable semantics"). The verdict is unchanged: the list says what the
+    proof covers."""
     # What an inferred precondition does (`verify(on_inferred=...)`): an error
     # unless the caller says otherwise (D23).
     _no_facts: str | None = field(default=None, repr=False, compare=False)

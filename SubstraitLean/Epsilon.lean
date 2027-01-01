@@ -7,6 +7,7 @@ import Sverify.Core.NoDouble
 import Sverify.Core.NoList
 import Sverify.Analysis.AsofTolerance
 import Sverify.Analysis.FixedMembers
+import Sverify.Analysis.PickMembers
 import Sverify.Core.ExactBound
 import Sverify.Analysis.EngineSign
 
@@ -3167,10 +3168,107 @@ where
       let cols := rs.flatMap fun r => (Write.relKinds schemas cat r).map Write.WKind.toKind
       es.any (ordersLists cols)
 
-/-- **The options a plan meets by the kinds of what it orders** (`kindOptions`): its sort keys'
-(`sortKeyReads`) and, where it compares lists, `listOrderOptions`. -/
-def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+/-- The options a plan meets by the kinds of what it orders: its sort keys' (`sortKeyReads`) and,
+where it compares lists, `listOrderOptions`. -/
+def orderReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   sortKeyReads schemas cat r ++ if comparesLists schemas cat r then listOrderOptions else []
+
+/-- The value a `first` or `last` picks as the engine's own call reads it: `x` where the measure
+picks `[x]`, which the SQL lift writes for a function that keeps NULLs. The writer calls `first` on
+`x` and builds the list around the result (`_listed` in `sverify/sql/core/_base.py`, by the same
+rule: a one-element constructor). -/
+def pickedExpr : Expr → Expr
+  | .bin (.listFn .prepend) x (.lit (.list [])) => x
+  | e => e
+
+/-- Is `e` NULL on every row: a `NULL`, or a `CASE` of them? It has one member. -/
+def onlyNull : Expr → Bool
+  | .lit v => v == .null
+  | .ifThen _ a b => onlyNull a && onlyNull b
+  | _ => false
+
+/-- May an engine give another member of the class for the value that `m` picks, over columns of the
+kinds `ks` and the widths `bits`? Where it is a list or a struct that may hold a double, or of no
+known kind; and a `FLOAT`, or a double of no known width, where the measure orders its rows, since
+DuckDB's ordered `first` of a `FLOAT` gives the canonical value (duckdb-first-last-ties). -/
+def pickOpen (ks : List Kind) (bits : List Nat) (m : Measure) : Bool :=
+  m.fn matches .pick _ &&
+    let e := pickedExpr m.arg
+    !onlyNull e && match e with
+    | .lit v => v.hasDouble && !v.scalar
+    | _ => match e.kind ks with
+      | .float => !m.sort.isEmpty && e.colBits (.pure ks) bits != 64
+      | k => k.mayDouble
+
+/-- The columns of an aggregate that hold a pick whose member an engine may change (`pickOpen`),
+after its keys. The parser computes a typed `NULL`, in `[NULL]` too, in a projection below
+(`Parse.bindNulls`): a pick of that column is a pick of it. Over a window sverify writes `first_value` and `last_value`, which give a row's
+value. -/
+def pickColumns (schemas : Write.Schemas) (cat : Catalog) : Rel → List Nat
+  | .aggregate r gs ms =>
+    -- The input's kinds, only where there is a pick.
+    if !ms.any (·.fn matches .pick _) then [] else
+      let ks := (Write.relKinds schemas cat r).map Write.WKind.toKind
+      let bits := (schemas.bits cat r).bits.get
+      let nulls : List Nat := match r with
+        | .project r es => es.zipIdx.filterMap fun (e, i) =>
+            if onlyNull (pickedExpr e) then some (r.arity cat + i) else none
+        | _ => []
+      ms.zipIdx.filterMap fun (m, i) =>
+        if pickOpen ks bits m && !nulls.any (m.arg == .field ·) then some (gs.length + i) else none
+  | _ => []
+
+/-- **The option of a pick whose member an engine may change**, where the change can reach the
+result: some output column holds the pick, or an operator above may tell its members apart
+(`Rel.pickCols`, whose theorem is `Rel.MemberRun.allowed`). -/
+def pickReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+  match r.pickCols cat (pickColumns schemas cat) with
+  | some f => if (List.range (r.arity cat)).all f then [] else pickMemberOptions
+  | none => pickMemberOptions
+
+/-- **The options a plan meets by the kinds of what it orders or picks** (`kindOptions`). -/
+def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
+  orderReads schemas cat r ++ pickReads schemas cat r
+
+-- **A pick names its option by the kind of what it picks**: over a list or a struct of doubles, a
+-- kind not known, and a `FLOAT` in an order; over `[x]` it is `x` that counts. A filter on a column
+-- beside the pick changes nothing, and a plan that drops the pick's column has none.
+#guard letI := Boxes.Ambient.none
+  let ty (tag : String) : Json := .mkObj [(tag, .mkObj [])]
+  let list (t : Json) : Json := .mkObj [("list", .mkObj [("type", t)])]
+  let struct (ts : List Json) : Json := .mkObj [("struct", .mkObj [("types", .arr ts.toArray)])]
+  let schemas (k : Json) : Write.Schemas :=
+    { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
+      declaresProjects := fun _ => false }
+  let (c, one) : Expr × Expr := (.field 0, .bin (.listFn .prepend) (.field 0) (.lit (.list [])))
+  let two : Expr := .bin (.listFn .prepend) c one
+  let pick (e : Expr) (sort : List SortKey) : Measure := { fn := .pick true, arg := e, sort }
+  let over (ms : List Measure) : Rel := .aggregate (.read "t") [.lit (.int 1)] ms
+  let reads (k : Json) (r : Rel) : Bool := !(pickReads (schemas k) (fun _ => ⟨1, []⟩) r).isEmpty
+  let key : List SortKey := [{ col := 0 }]
+  let open_ := [list (ty "fp64"), struct [ty "i64", ty "fp64"], list (list (ty "fp32")), ty "unheard_of"]
+  let closed := [ty "fp64", ty "i64", ty "string", list (ty "i64"), struct [ty "i64"]]
+  let forms := [pick c [], pick c key, pick one [], pick one key]
+  (open_.all fun k => forms.all fun m => reads k (over [m])) &&
+    (closed.all fun k => forms.all fun m => !reads k (over [m])) &&
+    [c, one].all (fun e => reads (ty "fp32") (over [pick e key]) && !reads (ty "fp32") (over [pick e []])) &&
+    (let null : Expr := .ifThen c (.lit .null) (.lit .null)
+     let listed (e : Expr) : Expr := .bin (.listFn .prepend) e (.lit (.list []))
+     [null, listed null].all fun e => !reads (ty "fp64") (over [pick e key]) &&
+       !reads (ty "fp64") (.aggregate (.project (.read "t") [e]) [] [pick (.field 1) key])) &&
+    reads (ty "fp64") (.aggregate (.project (.read "t") [one]) [] [pick (.field 1) []]) &&
+    reads (ty "fp64") (over [pick two []]) && !reads (list (ty "fp64")) (over [{ fn := .max, arg := c }]) &&
+    (let r := over [pick c []]
+     reads (list (ty "fp64")) (.filter r (.bin .lt (.field 0) (.lit (.int 3)))) &&
+      !reads (list (ty "fp64")) (.emit r [0]) && reads (list (ty "fp64")) (.emit r [1]) &&
+      reads (list (ty "fp64")) (.emit (.cross r r) [0]) &&
+      !reads (list (ty "fp64")) (.window (.read "t") [] [] [.agg (pick c []) [] .all]))
+
+/-- Does the plan read each pick whose member an engine may change only up to its class
+(`Rel.pickReadUpToClass`)? Where it doesn't, the engine must give a row's value
+(`Realize.picksRead`; ruling 655, F3 and G4). -/
+def picksUpToClass (P : Parse.Plan) : Bool :=
+  P.root.pickReadUpToClass P.catalog (pickColumns (Write.planSchemas P) P.catalog)
 
 -- **Every place an expression stands names a comparison of lists**, by its arguments' kinds, and
 -- `=` of lists, which `list_null_order` doesn't move, is none.
@@ -3190,7 +3288,7 @@ def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
   let schemas (k : Json) : Write.Schemas :=
     { lookup := fun _ _ => .mkObj [("struct", .mkObj [("types", .arr #[k])])]
       declaresProjects := fun _ => false }
-  let named (k : Json) (r : Rel) : List Read := kindReads (schemas k) (fun _ => ⟨1, []⟩) r
+  let named (k : Json) (r : Rel) : List Read := orderReads (schemas k) (fun _ => ⟨1, []⟩) r
   let orders : List Expr := [BinFn.lt, .greatest, .least].flatMap fun f =>
     [.bin f c c, .un .isNull (.bin f c c), .hof .anyMatch (.lit (.list [])) (.bin f (.field 1) (.field 1))]
   let others : List Expr := [.bin .eq c c, .bin .lt c zero, .bin .greatest c (.lit .null), c]

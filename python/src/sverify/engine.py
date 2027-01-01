@@ -61,9 +61,10 @@ from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify._scan import Native, Scan
+from sverify._to_schema import times_in_micros
 from sverify._unsupported import SverifyError, UnsupportedError
-from sverify._weighted import instants_in_utc
-from sverify.ibis_substrait import to_substrait_json
+from sverify._weighted import modelled
+from sverify.ibis_substrait._base import plan_and_differences as ibis_plan
 from sverify.sql_lift.surface import CONTEXT, keyed_table
 
 Engine = str
@@ -503,8 +504,8 @@ def plan_json_over(
 def plan_and_differences(
     schemas: Mapping[str, ibis.Schema], query: ir.Table | str, semantics: str = "portable"
 ) -> tuple[str, tuple[DialectDifference, ...]]:
-    """`plan_json_over`, and for SQL where the portable semantics reads the text
-    differently from DuckDB (`Report.dialect_differences`)."""
+    """`plan_json_over`, and where the portable semantics reads DuckDB's SQL differently from
+    DuckDB (`Report.dialect_differences`): a query's, or the SQL inside an Ibis one."""
     with _stages.stage("lift"):
         if isinstance(query, str):
             lifted = lift_sql_plan(query, schemas, semantics)
@@ -512,7 +513,8 @@ def plan_and_differences(
         # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them
         # (D80); an `ibis.param` stays refused: no report binds it here.
         query, _, _ = _context.of_ibis(query, semantics, first=None)
-        return to_substrait_json(query, semantics), ()
+        plan, differences = ibis_plan(query, semantics)
+        return json.dumps(plan), differences
 
 
 def substrait_json(con: Connection, sql: str, semantics: str = "portable") -> str:
@@ -1178,7 +1180,7 @@ def _run_plan(
     if runner.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runner.credentials, credentials or {})
     out = runner.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
-    return instants_in_utc(out) if isinstance(out, pa.Table) else out
+    return modelled(out) if isinstance(out, pa.Table) else out
 
 
 def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]) -> dict[str, Any]:
@@ -1244,7 +1246,7 @@ def run_guard_free(
     plan_json = writer_plan(plan_json, plugin)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
-    return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+    return modelled(run(plan_json, tables, guard_free=True, finite=finite, **extra))
 
 
 def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
@@ -1944,19 +1946,8 @@ def _check_times(schema: pa.Schema) -> None:
     the nanoseconds (#627)."""
     from sverify.plan_json import Unsupported
 
-    def walk(t: pa.DataType) -> bool:
-        if pa.types.is_time64(t):
-            return t.unit == "ns"
-        if pa.types.is_struct(t):
-            return any(walk(t.field(i).type) for i in range(t.num_fields))
-        if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
-            return walk(t.value_type)
-        if pa.types.is_map(t):
-            return walk(t.key_type) or walk(t.item_type)
-        return False
-
     for f in schema:
-        if walk(f.type):
+        if times_in_micros(f.type) != f.type:
             raise Unsupported(
                 f"column {f.name}: times in nanoseconds ({f.type}) are not supported; "
                 "cast them to microseconds (time64[us])"

@@ -52,7 +52,7 @@ _OVERFLOW = "a row's weight sum leaves 64 bits"
 #: proportion to the file, so a small change's refresh held memory in
 #: proportion to the state (#4125, ruling 453).
 PREFETCH = "POLARS_ROW_GROUP_PREFETCH_SIZE"
-PREFETCH_ROW_GROUPS = 4
+PREFETCH_ROW_GROUPS = "4"
 
 _capping = threading.Lock()
 _capped = 0  # store runs under the store's cap, in every thread
@@ -90,12 +90,14 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
 
 @holding(lambda: _capping)
 def _cap() -> bool:
-    """Cap the read-ahead, unless the user has set it; whether it is capped."""
+    """Cap the read-ahead, unless the user has set it, also while another run is
+    capped; whether it is capped."""
     global _capped
-    mine = _capped > 0 or PREFETCH not in os.environ
+    found = os.environ.get(PREFETCH)
+    mine = found is None or (_capped > 0 and found == PREFETCH_ROW_GROUPS)
     if mine:
         _capped += 1
-        os.environ[PREFETCH] = str(PREFETCH_ROW_GROUPS)
+        os.environ[PREFETCH] = PREFETCH_ROW_GROUPS
     return mine
 
 
@@ -103,7 +105,7 @@ def _cap() -> bool:
 def _uncap() -> None:
     global _capped
     _capped -= 1
-    if not _capped and os.environ.get(PREFETCH) == str(PREFETCH_ROW_GROUPS):
+    if not _capped and os.environ.get(PREFETCH) == PREFETCH_ROW_GROUPS:
         del os.environ[PREFETCH]  # unless the user set it meanwhile
 
 
@@ -174,14 +176,13 @@ class PolarsBackend(Backend):
                     raise ValueError(misfit(f))
         frame = _typed(frame, names, schema)
         # The Arrow schema carries NOT NULL and Iceberg's field ids
-        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types.
+        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types, but for a time:
+        # Polars's has nanoseconds, and a table format's has microseconds (#7061).
         own = pl.DataFrame(schema=frame.collect_schema()).to_arrow().schema
-        arrow = pa.schema(
-            [
-                pa.field(f.name, t.type, f.nullable, f.metadata)
-                for f, t in zip(schema, own, strict=True)
-            ]
-        )
+        types = [
+            f.type if pa.types.is_time(f.type) else o.type for f, o in zip(schema, own, strict=True)
+        ]
+        arrow = pa.schema([f.with_type(t) for f, t in zip(schema, types, strict=True)])
         os.makedirs(directory)
         file = os.path.join(directory, "part-0.parquet")
         frame.sink_parquet(file, engine="streaming", arrow_schema=arrow)

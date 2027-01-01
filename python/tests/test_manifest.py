@@ -16,7 +16,7 @@ import pytest
 
 import sverify as sv
 from _repo import ROOT, needs_repo
-from sverify import _plugins, contracts
+from sverify import _checker, _plugins, _support, contracts
 from sverify._checker import run_checker
 from sverify.cli import main
 from sverify.cli._common import ExitCode
@@ -98,8 +98,8 @@ def _edit(manifest: dict[str, Any], path: str, value: Any) -> dict[str, Any]:
     [
         ("profile.sameLibm", None, "header.seal: "),
         ("header.generated_proofs", None, "header: "),
-        ("header.schema", 99, "header.schema: 99, and this sverify reads schema 1: "),
-        ("header.schema", 0, "header.schema: 0, and this sverify reads schema 1: "),
+        ("header.schema", 99, "header.schema: 99, and this sverify reads schema 2: "),
+        ("header.schema", 1, "header.schema: 1, and this sverify reads schema 2: "),
         ("profile.surprise", 1, "profile.surprise: a key this sverify does not know"),
         ("surprise", {}, "surprise: a key this sverify does not know"),
     ],
@@ -202,23 +202,24 @@ def test_an_axiom_outside_the_trusted_base_makes_the_proofs_tests() -> None:
 @pytest.mark.parametrize("engine", ENGINES)
 def test_the_manifest_refuses_what_the_record_does(engine: str) -> None:
     """A record states why its engine refuses a function (`EnginePlugin.refuses`); the
-    manifest refuses it too."""
-    plugin, manifest = _plugins.plugins()[engine], printed(engine)
-    functions = manifest["functions"]
-    # A function of the model is refused by its entry in the lowering, any other by `functions`.
-    refused = {name for name, _ in functions["refused"] + manifest["profile"]["missing"]}
-    refused |= {
-        "atan2" for f, form in manifest["lowering"]["bin"] if f == "fatan2" and "refused" in form
-    }
-    assert set(plugin.refuses) <= refused
+    manifest refuses the same ones, with the same reason and the same link."""
+    record = _plugins.plugins()[engine]
+    refused = {r["name"] for r in printed(engine)["functions"]["refused"]}
+    assert refused == {n for n in record.refuses if isinstance(n, str)}
+    entry = _checker.engine_entry(record)
+    assert {n: (r.reason, _support._tracker(r, engine)) for n, r in entry.refused.items()} == dict(
+        record.refuses
+    )
 
 
 @needs_repo
 def test_the_facts_a_manifest_names_are_the_engines() -> None:
     root = Path(__file__).resolve().parents[2]
     for engine in ENGINES:
-        profile = printed(engine)["profile"]
-        for fact in [*(profile["sameLibm"] or []), *profile["context"].values()]:
+        manifest = printed(engine)
+        profile = manifest["profile"]
+        shown = [i for r in manifest["functions"]["refused"] for i in r["ids"] or ()]
+        for fact in [*(profile["sameLibm"] or []), *profile["context"].values(), *shown]:
             assert (root / "engines" / engine / "facts" / f"{fact}.json").exists(), fact
 
 
@@ -349,6 +350,28 @@ def test_the_author_is_told_where_no_rerun_is_stated(tmp_path: Path) -> None:
     # A row at `round_zero_sign` with facts is read as the same on every run (`withReruns`).
     assert options == ["zero_sign"]
     assert all(n.startswith("note: profile.reruns: ") and "refused on mydb" in n for n in notes)
+
+
+def test_a_pick_reads_the_engines_own_statement(tmp_path: Path) -> None:
+    """A manifest from before picks read `zero_sign` states it for all groups and not for
+    `agg.first`: a pick of a list is open there, and the author is told (#6996)."""
+    stated = from_outside("duckdb", "mydb")
+    manifest = json.loads(stated)
+    reruns = manifest["profile"]["reruns"]
+    [pick] = [r for r in reruns if r[0] == "agg.first" and r[1][0] == "zero_sign"]
+    reruns.remove(pick)
+    silent = sealed(manifest)
+    done = checked(tmp_path, silent)
+    assert done.returncode == 0 and "zero_sign (agg.first)" in done.stderr
+    asked = request(
+        "SELECT g, first([x, x] ORDER BY n) AS f FROM t GROUP BY g", ensures=[sv.equivalent()]
+    )
+    codes = []
+    for text in (stated, silent):
+        [(_, report)] = under([text], asked)
+        found = report["engines"]["mydb"]["open_members"]
+        codes.append([p["code"] for p in found if p["group"] == "agg.first"])
+    assert codes[1] == ["rerun_unknown"] and codes[0] != codes[1]
 
 
 def from_outside(engine: str, name: str, **choices: str) -> str:
@@ -737,6 +760,78 @@ def test_a_manifest_written_by_hand_is_sealed(tmp_path: Path) -> None:
     assert header["generated_proofs"] is False
 
 
+def test_the_seal_names_a_function_only_the_lowering_refuses(tmp_path: Path) -> None:
+    """The lowering says what sverify proved of a function, so an engine may run one that it
+    refuses (688 F-3): the author is told both ways out, and the file is sealed. One that
+    `functions.extra` lists is passed over: the author has said that the engine runs it."""
+    manifest = _written("duckdb", "mydb")
+    assert _seal(tmp_path, manifest).stderr == ""
+    bin_ = manifest["lowering"]["bin"]
+    at = next(i for i, (f, _) in enumerate(bin_) if f == "fatan2")
+    bin_[at][1] = {"refused": {"reason": "MyDB has no ATAN2"}}
+    done = _seal(tmp_path, manifest)
+    assert done.returncode == 0 and "does not name atan2, which" in done.stderr
+    assert "add it to functions.refused" in done.stderr
+    assert "take its entry out of lowering" in done.stderr
+    extra = _edit(json.loads(json.dumps(manifest)), "functions.extra", ["atan2"])
+    done = _seal(tmp_path, extra)
+    assert (done.returncode, done.stderr) == (0, "")
+    row = {"name": "atan2", "reason": "MyDB has no ATAN2", "ids": None, "issue": None}
+    manifest["functions"]["refused"] = [row]
+    done = _seal(tmp_path, manifest)
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_a_manifest_of_schema_1_says_what_to_change(tmp_path: Path) -> None:
+    """Its author has just run `seal`, so the message can't only say to seal it."""
+    manifest = _edit(_written("polars", "mydb"), "header.schema", 1)
+    manifest["functions"]["refused"] = [["md5", "no MD5"]]
+    done = _seal(tmp_path, manifest)
+    assert (done.returncode, done.stdout) == (1, "")
+    assert "header.schema: 1, and this sverify reads schema 2" in done.stderr
+    assert "set header.schema to 2, write each entry of functions.refused" in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("row", "why"),
+    [
+        (["md5", "no MD5"], "error: manifest: "),
+        ({"name": "md5", "reason": "no MD5"}, "functions.refused[0].ids: missing"),
+        ({"name": "md5", "reason": "no MD5", "ids": [""], "issue": None}, "ids names no fact"),
+        ({"name": "md5", "reason": "no MD5", "ids": None, "issue": 0}, "issue 0 is no issue"),
+    ],
+)
+def test_a_refused_function_states_what_the_schema_asks(tmp_path: Path, row: Any, why: str) -> None:
+    manifest = _written("polars", "mydb")
+    manifest["functions"]["refused"] = [row]
+    done = _seal(tmp_path, manifest)
+    assert (done.returncode, done.stdout) == (1, "")
+    assert why in done.stderr
+
+
+def test_a_black_box_of_the_engines_own_is_refused_by_name(tmp_path: Path) -> None:
+    """The section has its shape, and no checker reads a row yet (688 F-6)."""
+    manifest = _written("duckdb", "mydb")
+    manifest["black_boxes"] = {"scalars": [], "aggregates": []}
+    assert _seal(tmp_path, manifest).returncode == 0
+    manifest["black_boxes"]["scalars"] = [
+        {
+            "name": "mydb_soundex",
+            "sql": "SOUNDEX({0})",
+            "args": ["str"],
+            "result": "str",
+            "strict": True,
+            "raises": "never",
+            "laws": [["non_null"]],
+            "sample": "A100",
+            "evidence": {"tested": {"ids": ["mydb-soundex"], "issue": None}},
+        }
+    ]
+    done = _seal(tmp_path, manifest)
+    assert done.returncode == 1
+    assert "black_boxes: mydb_soundex: this sverify reads no function" in done.stderr
+
+
 def test_a_proof_is_not_sealed_by_hand(tmp_path: Path) -> None:
     manifest = _written("spark", "mydb")
     manifest["rows"][0][1][1]["evidence"] = {"proved": {"thm": "Rel.spark_sound", "facts": []}}
@@ -757,7 +852,10 @@ def test_the_command_writes_what_the_checker_prints(tmp_path: Path, capsys) -> N
     written.write_text(json.dumps(_written("spark", "mydb")), encoding="utf-8")
     # Sealed in place.
     assert main(["manifest", "seal", str(written), "-o", str(written)]) == 0
-    assert capsys.readouterr() == ("", "")
+    said = capsys.readouterr()
+    assert said.out == "" and said.err.startswith(
+        "note: functions.refused: does not name sverify_split_first, which the lowering refuses."
+    )
     assert checked(tmp_path, written.read_text(encoding="utf-8")).returncode == 0
 
 

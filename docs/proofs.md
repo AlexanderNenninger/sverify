@@ -281,6 +281,7 @@ as the guard. Engines-common and the modules below import it as
 |---|---|
 | `WSet.lean` | Relations with weights in any `K`, `Rel.evalK`, delta rules and delta plans over `K` |
 | `Incremental.lean` | Z-sets: `Rel.zeval` as `Rel.evalK` over `Int`, `Rel.zdelta` as the delta plan's output; evaluation sees only weights (`Rel.zeval_weight_congr`); the columns a plan reads (`Rel.colsOf`) and the store pruned to them (`Rel.zeval_prune`) |
+| `PickMembers.lean` | A `first` or `last` whose value an engine replaces by another of its class: where every operator above reads it up to the class (`Rel.pickCols`), the result is one the reference allows, up to the class on the columns that hold it (`Rel.MemberRun.allowed`, `Rel.pickReadUpToClass_sound`) |
 | `PruneAllowed.lean` | The columns a plan doesn't read, set to NULL or left out of the store, change no result a profile allows (`Rel.allowedI_mask`, `Rel.allowedI_prune`), also for aggregates, `DISTINCT`, semi and anti joins; a batch over the masked store (`Rel.masked_change`) |
 | `Weighted.lean` | Z-set plans as bag plans with a weight column |
 | `Zone.lean` | Zones, difference-bound matrices (#959): closing keeps the valuations (`Zone.close_sat`), `Zone.add` adds one constraint (`Zone.add_sat`), and an empty zone admits none (`Zone.empty?_sound`) |

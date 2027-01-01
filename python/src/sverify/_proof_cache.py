@@ -10,7 +10,7 @@ to any of them misses. Each entry is a file, written to a temporary name
 and renamed into place, so processes that share the cache read whole
 entries or none; one that does not parse is a miss.
 
-The cache lives in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`,
+The cache is in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`,
 else `~/.cache/sverify`. `SVERIFY_CACHE=off` (or `0`, `false`, `no`)
 turns it off. Each checker build gets a directory of its own; the
 directories of builds unused for `KEEP_DAYS` are removed.

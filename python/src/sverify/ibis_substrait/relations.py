@@ -69,6 +69,7 @@ from sverify.plan_json import (
     select,
     semantics,
     series,
+    sql_differences,
     values_rel,
 )
 from sverify.plan_json import anchor as _anchor
@@ -987,9 +988,15 @@ def sql_view_schema(parent: Any, query: str) -> Any:
     return _lift(query, tables, *_view_sql(parent)).schema
 
 
-def _splice(plan: Json, views: Mapping[str, Any]) -> Json:
-    """The root relation of a lifted plan, with its function anchors in this
+def _splice(
+    query: str, tables: Mapping[str, Any], semantics: str, dialect: str, views: Mapping[str, Any]
+) -> Json:
+    """The root relation of the lift of `query` (`_lift`), with its function anchors in this
     plan's numbering and reads of `views` replaced by their plans."""
+    lift = _lift(query, tables, semantics, dialect)
+    plan = lift.plan
+    if dialect == SQL_DIALECT:  # the differences are from DuckDB
+        sql_differences().extend(lift.differences)
     names = function_names(plan, Unsupported)
 
     def walk(j: Any) -> Any:
@@ -1056,8 +1063,7 @@ def lifted(op: Any) -> Any:
 def _sql_model(op: Any) -> Json:
     inputs = dict(zip(op.names, op.inputs, strict=True))
     tables = {n: i.schema for n, i in inputs.items()}
-    lift = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
-    return _splice(lift.plan, inputs)
+    return _splice(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT, inputs)
 
 
 def _sql_string_view(op: Any) -> Json:
@@ -1068,8 +1074,7 @@ def _sql_string_view(op: Any) -> Json:
         )
     parent = op.parent
     tables = {**_physical_tables(parent), parent.name: parent.schema}
-    lifted = _lift(op.query, tables, *_view_sql(parent))
-    return _splice(lifted.plan, {parent.name: parent.parent})
+    return _splice(op.query, tables, *_view_sql(parent), {parent.name: parent.parent})
 
 
 def _sql_query_result(op: Any) -> Json:
@@ -1083,7 +1088,7 @@ def _sql_query_result(op: Any) -> Json:
             tables[t.name] = op.source.get_schema(t.name)
         except Exception:  # noqa: BLE001 - a CTE's name, say
             continue
-    return _splice(_lift(op.query, tables, wanted, dialect).plan, {})
+    return _splice(op.query, tables, wanted, dialect, {})
 
 
 register(

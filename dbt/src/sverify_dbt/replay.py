@@ -23,7 +23,7 @@ beside `dbt`, the test's status in dbt's own run (`pass`, `fail`, `error`,
 `unsound`: a soundness bug, fixed first. So is a proof beside a test dbt did not
 run (`skipped`, or no result): the ledger holds no evidence for it. An enforced
 contract's constraints are recorded too (`kind: constraint`), beside dbt's build of
-the model. A record whose dbt status is `error` carries dbt's message as `dbt_error`.
+the model. A record whose dbt status is `error` has dbt's message as `dbt_error`.
 A failed build ends in `error` whether or not it broke a contract, so a proved
 constraint on one is `unsound` until the message is read (ruling 486).
 
@@ -418,7 +418,7 @@ def _records(
     proj: Any, result: Any, statuses: dict[str, str], errors: dict[str, str] | None = None
 ) -> dict[str, Any]:
     """The ledger's records. `errors` is dbt's message for each node it ended in
-    `error` (`_errors`): a record with that status carries it as `dbt_error`."""
+    `error` (`_errors`): a record with that status has it as `dbt_error`."""
     errors = errors or {}
     checked = {t.test: (t, m) for m in result.models for t in m.tests if t.test}
     refused = {m.unique_id: m.refused for m in result.models if m.refused}
