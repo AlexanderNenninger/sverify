@@ -14,7 +14,7 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.errors import RouteError, UnsupportedError
-from sverify.io import DeltaSink, StaticSource
+from sverify.io import DeltaSink, DeltaSource, StaticSource
 from sverify.plan_json import struct_names
 
 S = pa.struct([("x", pa.int64()), ("y", pa.struct([("z", pa.string())]))])
@@ -388,6 +388,65 @@ def test_a_memtables_struct_meets_a_tables() -> None:
         out = sv.verify(query).run(con, "polars")
         assert names(out.schema.field("s").type) == names(S)
         assert sorted(out.to_pylist(), key=repr) == sorted(rows, key=repr)
+
+
+@pytest.mark.parametrize("old", ["names", "nulls"])
+@pytest.mark.parametrize("stored", ["delta", "iceberg"], indirect=True)
+def test_a_memtables_struct_in_a_table_of_an_older_sverify(
+    old: str, stored: tuple[Any, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such a table holds `f0` and `f1`, or NULL in place of each value. After the upgrade, a
+    restart stops at the first without a write, and gives the second its values (#7039)."""
+    deltalake = pytest.importorskip("deltalake")
+    import polars as pl
+
+    from sverify.errors import ResumeRefused
+    from sverify_polars import engine, expr
+
+    write, read = stored
+    rows = [{"a": i, "s": {"x": i, "y": {"z": "p"}}} for i in (1, 2, 3)]
+    memtable = ibis.memtable(pa.Table.from_pylist(rows, pa.schema([IDS.field("a"), ("s", S)])))
+
+    @sv.transform()
+    def counted(t):
+        total = t.agg(n=t.count())
+        return memtable.join(total, memtable.a <= total.n).select("a", "s")
+
+    source = str(tmp_path / "in")
+
+    def add(*ids: int) -> None:
+        deltalake.write_deltalake(source, _ids(*ids), mode="append")
+
+    def job() -> Any:
+        return write(counted(DeltaSource(source, name="t")))
+
+    def unnamed(self: Any, v: dict, declared: list) -> Any:
+        lf, types = named(self, v, declared)
+        was = [expr.positional_type(t) for t in types]
+        cols = [expr.relabel(pl.col(f"c{i}"), *ts) for i, ts in enumerate(zip(types, was))]
+        return lf.select(cols), was
+
+    named = engine.Translator.values
+    add(*[1] * (old == "names"))
+    with monkeypatch.context() as before:
+        before.setattr(expr, "positional_name", lambda i: f"f{i}")
+        before.setattr(engine, "unnamed", lambda t: False)
+        before.setattr(engine.Translator, "values", unnamed)
+        node = job()
+        node.refresh(engine="polars")
+        add(1)
+        node.refresh(engine="polars")
+    first = read()
+    held = {r["a"]: r["s"] for r in first.to_pylist()}
+    assert held[1] == ({"f0": 1, "f1": {"f0": "p"}} if old == "names" else {"x": None, "y": None})
+    add(1)
+    if old == "names":
+        with pytest.raises(ResumeRefused, match="holds column 's' as struct<f0"):
+            job().refresh(engine="polars")
+        assert read().equals(first)
+    else:
+        job().refresh(engine="polars")
+        assert sorted(read().to_pylist(), key=lambda r: r["a"]) == rows[:2]
 
 
 @pytest.mark.parametrize("built_first", [True, False])
