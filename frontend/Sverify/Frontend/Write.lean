@@ -329,6 +329,9 @@ def writeLitBody (k : WKind) (v : Value) : Json :=
   -- virtual table's cell has one, and the parser reads it in its column's unit.
   | .timeNs, .ts ns =>
     obj [("precisionTimestamp", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
+  -- An instant is a constant in a virtual table's cell only; an expression converts one (D53).
+  | .instant, .ts us =>
+    obj [("precisionTimestampTz", obj [("precision", toJson 6), ("value", toJson (toString us))])]
   | .instantNs, .ts ns =>
     obj [("precisionTimestampTz", obj [("precision", toJson 9), ("value", toJson (toString ns))])]
   | .instant, .null | .timeNs, .null | .instantNs, .null => obj [("null", kindType k.toKind)]
