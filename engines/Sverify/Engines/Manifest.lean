@@ -389,13 +389,13 @@ def LoweringTable.refused (l : LoweringTable) : List String :=
   let named := stated.filterMap fun (c, runs) => (Functions.rowOf c).map fun r => (r.name, runs)
   ((named.filter (!·.2)).map (·.1)).eraseDups.filter fun n => !named.contains (n, true)
 
-/-- The functions that the lowering refuses and `functions.refused` and `profile.missing` don't name. A
+/-- The functions that the lowering refuses and `functions` and `profile.missing` don't name. A
 plan that calls one isn't refused for it: the engine may run it all the same, as Polars runs `%` of
 doubles. -/
 def unrefused (m : Manifest) : List String :=
   let missing := (m.profile.map (·.missing.map (·.1))).getD []
   ((m.lowering.map (·.refused)).getD []).filter fun n =>
-    !(m.functions.refused.any (·.name == n) || missing.contains n)
+    !(m.functions.refused.any (·.name == n) || m.functions.extra.contains n || missing.contains n)
 
 /-- The kinds of exactness decision the lowering selects. -/
 def decisions (m : Manifest) : List Decision := (m.lowering.map (·.decisions)).getD []
@@ -736,7 +736,8 @@ def decode (text : String) : Except String Manifest := do
   let version ← (h.getObjVal? "schema").mapError fun _ => "header.schema: missing"
   unless version == toJson schema do
     throw s!"header.schema: {version.compress}, and this sverify reads schema {schema}: print the manifest \
-      again with this sverify, or seal one written by hand again with `sverify manifest seal`"
+      again with this sverify. In one written by hand, set header.schema to {schema}, write each entry of \
+      functions.refused as an object with name, reason, ids and issue, and seal it"
   let some stated := (h.getObjValAs? String "seal").toOption
     | throw "header.seal: missing: a manifest is sealed by the build that prints it"
   let .obj hs := h | throw "header: not an object"

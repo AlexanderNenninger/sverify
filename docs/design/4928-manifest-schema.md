@@ -483,10 +483,11 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
 - The schema is 2. A file of schema 1 is refused with both versions named, and is printed or sealed again.
 - A row of `functions.refused` is an object: `name`, `reason`, `ids` (facts) and `issue` (sverify's). Every
   key is there, null where nothing is given. With neither `ids` nor `issue` the function is refused for good.
-- `functions.refused` names every function that the engine refuses, and it alone refuses one.
+- `functions.refused` names every function that the engine refuses, and the rows of `table` may refuse more.
   `lowering` states what is proved of a function. An engine may run one that its lowering refuses:
   Polars runs `%` of doubles and `LIKE`. `sverify manifest seal` names the functions that only the lowering
-  refuses, and seals the file. This replaces what the sections above say of a refused entry of `lowering` in
+  refuses, and seals the file. Its author adds each one to `functions.refused` if the engine can't run it, or
+  takes its entry out of `lowering` if it can. A function in `functions.extra` isn't named. This replaces what the sections above say of a refused entry of `lowering` in
   an engine without a profile.
 - `black_boxes` is a new section, absent in an engine without functions of its own: `scalars` and
   `aggregates`. A scalar row has `name`, `sql`, `args`, `result`, `strict`, `raises` (`never` or `sometimes`),

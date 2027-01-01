@@ -727,7 +727,8 @@ def test_a_manifest_written_by_hand_is_sealed(tmp_path: Path) -> None:
 
 def test_the_seal_names_a_function_only_the_lowering_refuses(tmp_path: Path) -> None:
     """The lowering says what sverify proved of a function, so an engine may run one that it
-    refuses (688 F-3): the author is told, and the file is sealed."""
+    refuses (688 F-3): the author is told both ways out, and the file is sealed. One that
+    `functions.extra` lists is passed over: the author has said that the engine runs it."""
     manifest = _written("duckdb", "mydb")
     assert _seal(tmp_path, manifest).stderr == ""
     bin_ = manifest["lowering"]["bin"]
@@ -735,10 +736,25 @@ def test_the_seal_names_a_function_only_the_lowering_refuses(tmp_path: Path) -> 
     bin_[at][1] = {"refused": {"reason": "MyDB has no ATAN2"}}
     done = _seal(tmp_path, manifest)
     assert done.returncode == 0 and "does not name atan2, which" in done.stderr
+    assert "add it to functions.refused" in done.stderr
+    assert "take its entry out of lowering" in done.stderr
+    extra = _edit(json.loads(json.dumps(manifest)), "functions.extra", ["atan2"])
+    done = _seal(tmp_path, extra)
+    assert (done.returncode, done.stderr) == (0, "")
     row = {"name": "atan2", "reason": "MyDB has no ATAN2", "ids": None, "issue": None}
     manifest["functions"]["refused"] = [row]
     done = _seal(tmp_path, manifest)
     assert (done.returncode, done.stderr) == (0, "")
+
+
+def test_a_manifest_of_schema_1_says_what_to_change(tmp_path: Path) -> None:
+    """Its author has just run `seal`, so the message can't only say to seal it."""
+    manifest = _edit(_written("polars", "mydb"), "header.schema", 1)
+    manifest["functions"]["refused"] = [["md5", "no MD5"]]
+    done = _seal(tmp_path, manifest)
+    assert (done.returncode, done.stdout) == (1, "")
+    assert "header.schema: 1, and this sverify reads schema 2" in done.stderr
+    assert "set header.schema to 2, write each entry of functions.refused" in done.stderr
 
 
 @pytest.mark.parametrize(
@@ -746,9 +762,11 @@ def test_the_seal_names_a_function_only_the_lowering_refuses(tmp_path: Path) -> 
     [
         (["md5", "no MD5"], "error: manifest: "),
         ({"name": "md5", "reason": "no MD5"}, "functions.refused[0].ids: missing"),
+        ({"name": "md5", "reason": "no MD5", "ids": [""], "issue": None}, "ids names no fact"),
+        ({"name": "md5", "reason": "no MD5", "ids": None, "issue": 0}, "issue 0 is no issue"),
     ],
 )
-def test_a_refused_function_states_every_key(tmp_path: Path, row: Any, why: str) -> None:
+def test_a_refused_function_states_what_the_schema_asks(tmp_path: Path, row: Any, why: str) -> None:
     manifest = _written("polars", "mydb")
     manifest["functions"]["refused"] = [row]
     done = _seal(tmp_path, manifest)

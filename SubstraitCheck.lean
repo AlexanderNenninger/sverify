@@ -1063,8 +1063,8 @@ def sealManifest (entries : List EngineEntry) (src : ManifestSource) (text : Str
   | .ok m =>
     unless m.unrefused.isEmpty do
       IO.eprintln s!"note: functions.refused: does not name {", ".intercalate m.unrefused}, which the \
-        lowering refuses. The lowering says what sverify can prove of a function. If {m.header.engine} \
-        can't run it, name it in functions.refused, so that a plan which calls it is refused with your reason."
+        lowering refuses. For each one: if {m.header.engine} can't run it, add it to functions.refused, so that \
+        a plan which calls it is refused with your reason. If it can, take its entry out of lowering."
     IO.println m.print.compress
     return 0
   | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
