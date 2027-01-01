@@ -1,8 +1,8 @@
 # For enterprise
 
-Your store, your credentials: the tables go to your bucket, and the
+The tables go to your bucket, and the
 workflows reach it through OIDC with short-lived credentials on S3, GCS and
-Azure, so no long-lived key sits in GitHub. R2 takes a stored API token,
+Azure, so no long-lived key is stored in GitHub. R2 takes a stored API token,
 and MinIO a key pair that OpenBao hands out: short-lived only where its
 secrets engine mints the keys. The workflows, the catalog and the data
 branch's role stay the same: the `data` branch keeps only the catalog
@@ -22,7 +22,7 @@ Tables go to `<bucket>/production/<table>` and `<bucket>/staging/pr-<n>/<table>`
 
 Create two GitHub environments (Settings, Environments): `staging` and
 `production`. Each gets its own variables below, so each stage's identity
-is a different role, with the least it needs
+is a different role, with the fewest permissions it needs
 ([#778](https://github.com/AlexanderNenninger/sverify/issues/778)):
 
 - each role reads the pipelines' sources, and nothing else of the lake;
@@ -140,7 +140,7 @@ Tailscale's place if its client can join from a runner.
 
 ## Source tokens
 
-A source behind a login, an API with a token say, gets its token from a
+A source behind a login, such as an API with a token, gets its token from a
 secret of the environment (or of the repository, when both stages may use
 it). `lake.yml` maps each one to an environment variable of the same name,
 one line each, so a job sees only the secrets listed there:
@@ -170,7 +170,7 @@ the write at run time.
 
 ## Coming next: the cloud variants
 
-On a cloud provider the story stays the same: GitHub is the control plane
+On a cloud provider GitHub is still the control plane
 (pull requests, checks, approvals, alerts), and the cloud supplies the rest
 ([#787](https://github.com/AlexanderNenninger/sverify/issues/787)).
 
@@ -192,7 +192,7 @@ in-cloud job is next:
   starts and waits for: set the repository variable
   `SVERIFY_REFRESH_WHERE` to `cloud-job`, or pick `where` when you run the
   workflow by hand. [`scripts/cloud-job.sh`](../scripts/cloud-job.sh) holds
-  that step; it waits for the image
+  that step; it reports an error until the image exists
   ([#770](https://github.com/AlexanderNenninger/sverify/issues/770)).
 - A bucket or catalog reachable only through private endpoints needs the
   in-cloud job, or a self-hosted runner inside the network.
@@ -205,7 +205,7 @@ in-cloud job is next:
 
 GitHub Pages publishes the catalog, and Pages sites can be public even for
 a private repository. For enterprise the pages show the contract, the
-lineage, the freshness and the chart, and carry no rows. Set the
+lineage, the freshness and the chart, and contain no rows. Set the
 variable `SVERIFY_CATALOG_DATA` to `snapshot` to add a copy of each table
 for the query box, or to `none` with everything in your repository to
 leave the data out there too.

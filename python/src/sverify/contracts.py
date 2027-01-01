@@ -3375,11 +3375,20 @@ def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
     profile's calendar, 0001-01-01 to 9999-12-31 (D32), as SQL conditions by column.
     The checker takes a column read to lie there by its type (`typeEnv`), a
     composed input's placeholder too, while a computed one need not: so a
-    link asks its producer to prove it (#4475)."""
+    link asks its producer to prove it (#4475).
+
+    No condition compares a timestamp in nanoseconds with a constant, and none
+    has to: the checker refuses every operation that makes a new one, a cast or
+    `+` say, so each is the value of a column that was read. Its condition holds
+    of any value, and has the producer's plan read, which is where such an
+    operation is refused (#6925). Once one is supported (#2318), it needs the range."""
     out = {}
     for c, t in schema.items():
         q = '"' + c.replace('"', '""') + '"'
         if not _calendar_typed(t):
+            continue
+        if isinstance(t, dt.Timestamp) and (t.scale or 0) > 6:
+            out[c] = f"{q} IS NULL OR {q} IS NOT NULL"
             continue
         if t.is_date():
             lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"

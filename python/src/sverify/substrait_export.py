@@ -17,7 +17,7 @@ conforming consumer of Substrait 0.106:
   to an observation the postconditions allow (`up_to`). Otherwise the
   export is refused with the gap named (`ExportError`).
 
-The contract travels in the plan's `advanced_extensions.optimization` as an
+The contract is in the plan's `advanced_extensions.optimization` as an
 `io.sverify.substrait.v1.Contract` message (`contract.proto`, next to this
 module): the preconditions, declared and inferred, and the postconditions,
 each in the user's terms and as a Substrait plan, and a manifest. A consumer

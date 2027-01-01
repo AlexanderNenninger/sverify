@@ -129,7 +129,7 @@ def engines(root: Path = ROOT) -> list[str]:
 
 #: The engines gate #746 leaves out, each with the ruling that lets it: an
 #: engine without a Lean profile yet, whose facts have no choice table to
-#: settle. Every other engine is gated; the entry goes once its profile lands.
+#: settle. Every other engine is gated; the entry is removed once its profile exists.
 UNGATED = {"fabric": "F370"}
 
 
@@ -372,7 +372,7 @@ def tracking(issues: set[int]) -> dict[str, dict[str, str]]:
 
 
 Key = tuple[str | None, str]
-# The statuses that ask nothing of a row: the engine gives the reference, or did not.
+# The statuses that need nothing from a row: the engine gives the reference, or did not.
 SETTLED = ("no-finding", "fixed")
 
 # A rerun table's entry (`Profile.<engine>.reruns`): its group, its option and its facts,
@@ -504,7 +504,7 @@ def superseded_citations(docs: dict[Path, Fact], root: Path = ROOT) -> list[str]
 DECISIONS = ("decided", "shimmed", "workaround", "deviation")
 
 #: Where a fact counts as acted on: a Lean or Python source, the snapshot of Lean's
-#: tables (which carries the rows' citations), or an upstream bug that reports it. Not
+#: tables (which has the rows' citations), or an upstream bug that reports it. Not
 #: the facts, their replays or the docs.
 USES = ("*.lean", "*.py", "python/src/sverify/_lean_tables/*.json", "docs/upstream/bugs/*.json")
 #: A fact's id as it appears in a source (POSIX ERE, for `git grep`).

@@ -515,7 +515,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | `date` | Days since 1970-01-01, proleptic Gregorian. | ✓ |
 | `timestamp` | Microseconds since 1970-01-01 00:00, no time zone. | ✓ |
 | `timestampTz` (an instant) | A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind ([D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) as an instant, and written back as one; a calendar function in SQL, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused. The Ibis producer reads a calendar function of an instant (`year`, `date`, `truncate`, `strftime`, …) over its UTC wall clock ([D69](decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock); [#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)). The conversion with a naive timestamp at UTC keeps the microseconds (`UnFn.atUtc`), and a literal with an offset is an instant. DuckDB and Polars. | ✓ |
-| `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00, which 64 bits bound to 1677-09-21 to 2262-04-11: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit; calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
+| `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit. DuckDB and Polars count them in 64 bits, which hold 1677-09-21 to 2262-04-11; the checker assumes only the years 1 to 9999 of a column. Calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
 | Timestamp delta | `a.delta(b, unit)` is the number of unit boundaries crossed from `b` to `a` ([D58](decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB, Polars and Spark. | ✓ |
 | Intervals | Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month, or takes the month's last day where it is shorter (2024-01-31 plus one month is 2024-02-29). | ✓ |
 | An integer's count of an interval | `n.as_interval(unit)` and `n.cast("interval(unit)")` of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are `n` times the unit's microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL ([#1926](https://github.com/AlexanderNenninger/sverify/issues/1926)). A column's count of months or years, added to a date or a timestamp, is added as months ([#1925](https://github.com/AlexanderNenninger/sverify/issues/1925)); a cast of an integer to a month or year interval, and other uses of the interval, are refused. | ✓ |
@@ -924,7 +924,13 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY`;
-- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
+- the window functions `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG` and `LEAD`, with an
+  `ORDER BY`;
+- `COUNT`, `SUM`, `MIN` and `MAX` over a window, and `FIRST_VALUE` and `LAST_VALUE` with an
+  `ORDER BY`, each also with a `ROWS` frame. Without a frame, `COUNT` and `SUM` with an
+  `ORDER BY` take the rows up to the current one and its peers, and `FIRST_VALUE` and
+  `LAST_VALUE` the whole partition. `MIN` and `MAX` with an `ORDER BY` need the frame
+  written;
 - logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
   `IFNULL`, `NULLIF`, `ZEROIFNULL`, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
@@ -941,7 +947,19 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
   and decimals;
 - `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
   result is in the years 1 to 9999, and asks for a bound on the column where it knows none;
-- `YEAR` of a date or of a timestamp without a time zone;
+- `DATEDIFF` in days of two dates;
+- `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` of a date or of a timestamp without
+  a time zone, and `QUARTER`, `HOUR`, `MINUTE` and `SECOND` of such a timestamp;
+- `DAYOFWEEK`, `WEEK` and `WEEKISO` of a date, under the defaults of `WEEK_START` and
+  `WEEK_OF_YEAR_POLICY`: Sunday is day 0, and `WEEK` is the ISO week;
+- `DATE_TRUNC` of a date to a month or to a week, which starts on Monday under these
+  defaults. Both are dates. `DATE_TRUNC` of a timestamp without a time zone to a second, a
+  minute, an hour, a day, a month, a quarter or a year;
+- none of these, and no cast to `DATE`, of a `TIMESTAMP_NTZ` or `TIMESTAMP` without a
+  precision, whose nanoseconds sverify's timestamps don't have
+  ([#2318](https://github.com/AlexanderNenninger/sverify/issues/2318)). Such a column can be
+  passed on, compared with another one, grouped by and counted. Store it as a `DATE` or a
+  `TIMESTAMP_NTZ(6)` where a query needs more;
 - `ROUND` of an integer or a decimal to a constant number of places, from 0 to the ones the
   number has, half away from zero;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
@@ -986,9 +1004,16 @@ error in the portable semantics, and a guarantee is proved only where none can o
 `id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`,
 or a column type of fewer digits.
 
+`a / b` and `AVG(a)` of numbers are read at 6 more digits after the point than `a` has,
+rounded half away from zero, so `NUMBER(12,2) / 100` is a `NUMBER(18,8)`. More than 6 digits
+after the point in `a` are refused. The plan raises where `b` is 0, and where the
+division needs more than 38 digits. `DIV0(a, b)` is 0 where `b` is, but a NULL `a` over 0 raises in
+the plan, since sverify doesn't state what Snowflake gives there. `GREATEST` and `LEAST` of
+numbers or dates are NULL where an argument is.
+
 The report names the versions and parameters the reading assumes.
 
-The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming
+The Snowflake frontend refuses the rest, `%` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 ### The Ibis frontend

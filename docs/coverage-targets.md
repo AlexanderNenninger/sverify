@@ -2,11 +2,11 @@
 
 Sverify 1.0 covers the SQL and Ibis constructs that real pipelines use, and
 lists the rest with a reason
-([#743](https://github.com/AlexanderNenninger/sverify/issues/743)):
-each entry with the decision behind it, and the number that tracks the
+([#743](https://github.com/AlexanderNenninger/sverify/issues/743)).
+Each entry has the decision behind it, and a number tracks the
 list. The roadmap
 ([#757](https://github.com/AlexanderNenninger/sverify/issues/757), M4)
-sets the bar: coverage is high, and hard blockers are skipped and listed.
+sets the target: coverage is high, and hard blockers are skipped and listed.
 
 Each construct gets one of three marks:
 
@@ -29,12 +29,12 @@ the tables below give 55 of 62 (89 %) on 2026-12-21.
 A construct is covered when its probe verifies: a DuckDB SQL query that the
 lift reads and the checker accepts, and, where the Ibis API has the same
 construct, the case of [the Ibis coverage table](coverage.md). The targets and their
-probes live in
+probes are in
 [`sverify_dev/coverage_targets/`](../python/tools/sverify_dev/coverage_targets/),
 one file per area, and
 [`tests/test_coverage_targets.py`](../python/tests/test_coverage_targets.py)
-pins what each probe gives. A pull request that covers a target flips its
-`covered` in the area's file and its row on this page. CI prints the number in
+pins what each probe gives. A pull request that covers a target changes its
+`covered` in the area's file and its row in the tables below. CI prints the number in
 the summary of the `test (core 1/3)` job, and
 [M6](https://github.com/AlexanderNenninger/sverify/milestone/6) makes it
 a gate.
@@ -84,15 +84,15 @@ Real queries decide what is in. The sources, measured on 2026-11-05:
   of 1,214 tests in twelve modules, 431 agree (every expression they run is
   proved and gives Ibis's rows), none disagree, 594 are refused, 65 are
   not proved and 124 skipped. Every refused construct names its issue or
-  the reason it is refused by design. Two refusals hold most of them:
+  the reason it is refused by design. Two causes account for most of them:
   float32 columns, which Ibis's `functional_alltypes` has
   ([#1908](https://github.com/AlexanderNenninger/sverify/issues/1908),
   205 tests), and plans that read no table
   ([#1916](https://github.com/AlexanderNenninger/sverify/issues/1916),
   136).
 
-The first measurement found one thing worth stating on its own: the SQL lift
-trailed the Ibis producer. Regex functions, `right`, `lpad`, `string_agg`,
+In the first measurement, the SQL lift covered less than the Ibis producer.
+Regex functions, `right`, `lpad`, `string_agg`,
 `bool_or`, ordered `first` and `last`, `epoch`, `make_date` and RANGE frames
 over intervals verified from Ibis and were refused from SQL. The tables below
 mark each of them covered now. The gap mattered to dbt users, who write SQL.
@@ -288,5 +288,5 @@ different functions (`_Lift`'s sources, and `_AGGREGATES` and `_RANKING`).
 | 8 | nested | [#812](https://github.com/AlexanderNenninger/sverify/issues/812) | `sql_lift/nested.py`, `sql/core/nested.py` |
 
 Batches 6 and 7 both edit `sql_lift/temporal.py`; run them one after the
-other. Each batch ends with its targets' `covered` flipped and this page's
-rows updated.
+other. Each batch ends with its targets' `covered` changed and their
+rows in the tables above updated.

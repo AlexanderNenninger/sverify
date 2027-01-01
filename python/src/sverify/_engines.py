@@ -12,7 +12,7 @@ their own is the checker's (`substrait-check --options`, `"profiles"`);
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import Any
 
 from sverify._plugins import _ON_CHANGE, SQL_DIALECT, plugins
@@ -137,13 +137,15 @@ def default() -> str:
     )
 
 
-def sql_dialect() -> Callable[[], Any]:
-    """The SQL dialect of the engine that runs plans where a call names none,
+def sql_dialect() -> Any:
+    """The SQL `Dialect` of the engine that runs plans where a call names none,
     or where it has none (or no engine is installed), DuckDB's.
 
     Raises:
         EngineMissingError: DuckDB's writer is needed and its extra is not
             installed.
+        PluginConflictError: The engine's record is refused, or its dialect is
+            named as another engine (`_plugins.writes`).
         ValueError: Several engines run plans here and none is the default
             (`default`), as running the plan would.
     """
@@ -152,7 +154,7 @@ def sql_dialect() -> Callable[[], Any]:
     found = _plugins.plugins()
     local = any(p.runner and p.runner.local for p in found.values())
     for engine in (default() if local else None, SQL_DIALECT):
-        if engine in found and (dialect := found[engine].dialect) is not None:
+        if engine in found and (dialect := _plugins.writes(found[engine])) is not None:
             return dialect
     raise not_installed(SQL_DIALECT) or EngineMissingError(
         f"engine {SQL_DIALECT!r} is not installed: pip install 'sverify[{SQL_DIALECT}]'"

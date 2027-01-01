@@ -1390,11 +1390,7 @@ class Translator:
 
         def series(i: int, dt: DType) -> pl.Series:
             cells = [row[i][0] for row in rows]
-            if dt == pl.Time:
-                # A TIME literal counts microseconds and Polars's TIME
-                # nanoseconds (#4359, U32).
-                return pl.Series([None if c is None else c * 1000 for c in cells], dtype=pl.Int64)
-            return pl.Series(cells, dtype=pl.Int64 if dt in INTEGRAL else dt)
+            return pl.Series(cells, dtype=pl.Int64 if dt in (*INTEGRAL, pl.Time) else dt)
 
         data = {col(i): series(i, dt) for i, dt in enumerate(dtypes)}
         lf = pl.LazyFrame(data).with_columns(

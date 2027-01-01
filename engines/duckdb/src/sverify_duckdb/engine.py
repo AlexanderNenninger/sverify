@@ -282,24 +282,34 @@ def _drop(db: duckdb.DuckDBPyConnection, name: str) -> None:
     db.execute(f"DROP TABLE IF EXISTS {DUCKDB.quote(name)}")
 
 
-def _check_calendar(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> None:
+def _check_values(db: Any, name: str, columns: Sequence[tuple[str, str]]) -> None:
     """Refuse a view whose `columns` hold a date or timestamp outside the
     portable profile's calendar, 0001-01-01 to 9999-12-31 (D32), where DuckDB
-    computes and the portable profile raises (duckdb-calendar-range): one range
-    predicate per column."""
+    computes and the portable profile raises (duckdb-calendar-range), or an
+    integer of more than 38 digits (D46): one range predicate per column."""
 
     for column, what in columns:
         if what == "dates":
             lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
+        elif what == "integers":
+            lo, hi = f"-{'9' * 38}", "9" * 38
         else:
             lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
         q = _q(column)
         bad = f"{q} < {lo} OR {q} > {hi}"
+        # As a DECIMAL, DuckDB fails to write -2^127 as text.
+        shown = f"CAST({q} AS HUGEINT)" if what == "integers" else q
         ((count, example),) = database.fetched(
             db,
-            f"SELECT count(*), CAST(min({q}) FILTER (WHERE {bad}) AS VARCHAR) "
+            f"SELECT count(*), CAST(min({shown}) FILTER (WHERE {bad}) AS VARCHAR) "
             f"FROM {_q(name)} WHERE {bad}",
         )
+        if count and what == "integers":
+            raise UnsupportedError(
+                f"{column} holds integers of more than 38 digits ({count}, e.g. {example}); "
+                "sverify reads a HUGEINT as DECIMAL(38, 0). Filter them, or read the column as "
+                "text or DOUBLE."
+            )
         if count:
             raise UnsupportedError(
                 f"{column} holds {what} outside 0001–9999 ({count}, e.g. {example}); the "
@@ -321,7 +331,7 @@ class IbisTables:
     def __init__(self) -> None:
         self._backend: Any = None
         self._tables: dict[str, pa.Table | Native] = {}
-        self._calendar: dict[str, Sequence[tuple[str, str]]] = {}
+        self._ranged: dict[str, Sequence[tuple[str, str]]] = {}
         self._views: dict[str, Callable[[], None]] = {}
         # A connection that goes away without a `drop` still drops its views, which
         # release their secrets (#6238). The finalizer holds the dict, not `self`.
@@ -343,15 +353,15 @@ class IbisTables:
         return self._backend
 
     def put(
-        self, name: str, table: pa.Table | Native, calendar: Sequence[tuple[str, str]] = ()
+        self, name: str, table: pa.Table | Native, ranged: Sequence[tuple[str, str]] = ()
     ) -> None:
         """Add table `name` (no table of that name is held): registered if it
-        is Arrow, viewed where it is if it is a `Native`. The `calendar`
-        columns' rows (`"dates"` or `"timestamps"`, which the files'
-        statistics leave open) are checked over the view for values outside
-        the portable profile's calendar (D32)."""
+        is Arrow, viewed where it is if it is a `Native`. The `ranged`
+        columns' rows (`"dates"`, `"timestamps"` or `"integers"`, which the
+        files' statistics leave open) are checked over the view for values
+        outside the range of their type (`_check_values`)."""
         self._tables[name] = table
-        self._calendar[name] = calendar
+        self._ranged[name] = ranged
         if self._backend is not None:
             self._attach(self._backend.con, name, table)
         elif isinstance(table, Native):
@@ -364,7 +374,7 @@ class IbisTables:
             drop()
         elif isinstance(self._tables.get(name), pa.Table) and self._backend is not None:
             self._backend.con.unregister(name)
-        for held in (self._views, self._calendar, self._tables):
+        for held in (self._views, self._ranged, self._tables):
             held.pop(name, None)
 
     def _attach(self, db: Any, name: str, table: pa.Table | Native) -> None:
@@ -375,7 +385,7 @@ class IbisTables:
                 # an Arrow table of this name (#6151).
                 self._views[name] = lambda: db.execute(f"DROP VIEW IF EXISTS {_q(name)}")
                 self._views[name] = attach(table, db, name)
-                _check_calendar(db, name, self._calendar.get(name, ()))
+                _check_values(db, name, self._ranged.get(name, ()))
         else:
             db.register(name, table)
 

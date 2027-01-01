@@ -37,6 +37,16 @@ def settings_of(engine: str) -> tuple[Setting, ...]:
     return () if p is None else _checker.engine_entry(p).settings
 
 
+class _Unread:
+    """What `differences` gives for a setting nobody read (ruling 687)."""
+
+    def __repr__(self) -> str:
+        return "unread"
+
+
+UNREAD = _Unread()
+
+
 def _norm(v: Any) -> Any:
     if isinstance(v, str):
         low = v.strip().lower()
@@ -66,9 +76,11 @@ def read_once() -> Iterator[None]:
 def current(engine: str, session: Any = None) -> dict[str, Any]:
     """The settings of `engine` that its profile assumes, as a run will see
     them (in `session`, an engine session the caller passes; None: the one
-    the next run uses); empty for an engine without a profile, one whose
-    plugin reads its settings where it runs, and Spark before sverify's
-    session starts (it starts with `SPARK_CONF`)."""
+    the next run uses); empty for an engine without a profile or without a runner.
+
+    Raises:
+        PluginConflictError: The engine's runner reads no settings, and its
+            profile assumes some."""
     if (read := _READ.get()) is None:
         return _current(engine, session)
     key = (engine, id(session))
@@ -80,20 +92,26 @@ def current(engine: str, session: Any = None) -> dict[str, Any]:
 def _current(engine: str, session: Any) -> dict[str, Any]:
     p = _plugins.find(engine)
     settings = settings_of(engine)
-    read = p.runner.read_settings if p is not None and p.runner else None
-    if not settings or read is None:
+    if not settings or p is None or p.runner is None:
         return {}
-    return dict(read([s.name for s in settings], session))
+    names = [s.name for s in settings]
+    if p.runner.read_settings is None:
+        raise _plugins.PluginConflictError(
+            f"the engine {engine!r}: {_plugins.reads_no_settings(names)}; "
+            "install a release of its package that does, or use another engine"
+        )
+    return dict(p.runner.read_settings(names, session))
 
 
 def differences(engine: str, values: Mapping[str, Any] | None = None) -> list[tuple[Setting, Any]]:
     """The settings of `engine` (read now, or `values`) that differ from its
-    profile's, with the value found."""
+    profile's, with the value found. One that nobody read counts as differing, with
+    `UNREAD` for its value: the profile's facts hold under it (ruling 687)."""
     found = current(engine) if values is None else values
     return [
-        (s, found[s.name])
+        (s, found.get(s.name, UNREAD))
         for s in settings_of(engine)
-        if s.name in found and _norm(found[s.name]) not in s.expected
+        if s.name not in found or _norm(found[s.name]) not in s.expected
     ]
 
 
@@ -103,6 +121,13 @@ def relies(setting: Setting, depends: list[dict] | None) -> bool:
     if not setting.options or depends is None:
         return True
     return any(d["option"] in setting.options and not d.get("stated") for d in depends)
+
+
+def fix(engine: str, setting: Setting, value: Any) -> str:
+    """What the user does about a setting that differs, or that nobody read."""
+    if value is UNREAD:
+        return "install a release of the engine's package whose runner reads it"
+    return f"restore it with `{restore(engine, setting)}`"
 
 
 def restore(engine: str, setting: Setting) -> str:
@@ -116,8 +141,13 @@ def restore(engine: str, setting: Setting) -> str:
 def describe(engine: str, setting: Setting, value: Any) -> str:
     """How a check names a setting that differs."""
     want = " or ".join(repr(v) for v in setting.expected)
+    found = (
+        f"{engine}'s runner reported no value for the setting {setting.name}"
+        if value is UNREAD
+        else f"{engine}'s {setting.name} is {value!r}"
+    )
     return (
-        f"{engine}'s {setting.name} is {value!r}, and the facts of "
+        f"{found}, and the facts of "
         f'semantics="{engine}" hold under {want} (the facts in '
         f"engines/{engine}/facts that name {setting.name}): it changes {setting.affects}"
     )

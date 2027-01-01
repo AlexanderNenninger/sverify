@@ -114,7 +114,7 @@ REQUIRES = {
 #: The doubles that comparisons use.
 REALS = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.8", "1.0", "1.4"]
 
-#: What a run with no finding speaks for, printed with its counts.
+#: What a run with no finding covers, printed with its counts.
 COVERS = (
     "sverify on {engine} against DuckDB itself; columns of "
     f"{', '.join(kind.sql for kind in untidy.KINDS)}, with NULL and the types' extreme values. "

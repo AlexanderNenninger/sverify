@@ -182,7 +182,7 @@ def test_the_changes_of_meaning_keep_their_order() -> None:
     assert (
         *("D71", "D74", "#3072", "#3920", "D57", "#4491", "#4441", "#4863"),
         *("#5538", "#5543", "#5504", "#5678", "#6056", "#5996", "#5801", "#5807", "#5870", "#5677"),
-        *("#5794", "#6578", "#6605", "#6612"),
+        *("#5794", "#6578", "#6605", "#6612", "#6816"),
     ) == incremental.MEANING_CHANGES
     assert incremental.BEFORE_NARROW == 8
 
@@ -298,6 +298,10 @@ NARROW = {
     "SELECT cume_dist() OVER (PARTITION BY s ORDER BY i) AS v FROM u": {"#5996"},
     "SELECT percent_rank() OVER (ORDER BY i) AS v FROM u": {"#5996"},
     "SELECT rank() OVER (PARTITION BY s ORDER BY i) AS v FROM u": set(),
+    # A time inside a constant list, at any depth; on its own it was right.
+    "SELECT [TIME '01:02:03'] AS v FROM u": {"#6816"},
+    "SELECT ([[NULL, TIME '01:02:03']])[1] AS v FROM u": {"#6816"},
+    "SELECT TIME '01:02:03' AS v, [i] AS l, [7] AS k FROM u": set(),
     "SELECT avg(x) OVER (PARTITION BY s) AS v FROM u": set(),
     "SELECT x * 0.5::DOUBLE AS v FROM u": set(),
     "SELECT avg(x) AS v FROM u": set(),

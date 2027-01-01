@@ -158,7 +158,7 @@ results from any co-moment within `E` of `C`:
   Without such a lower bound, `CORR` can be any double. With `Sxx` or `Syy`
   near `0`, `C / √(Sxx · Syy)` divides rounding errors by almost nothing.
   The written query raises "overflow to infinity" where an engine's sums of
-  squares can lose their digits or overflow: where a side is not constant and
+  squares can lose their digits or overflow. That is where a side is not constant and
   its spread (the largest value minus the smallest), or the product of the two
   spreads, is below 2⁻⁴⁸⁰ (about 3e-145) or above 2⁴⁶⁸ (about 8e140), or a
   spread overflows. For two sides of equal spread that is below about 6e-73 or
@@ -212,7 +212,8 @@ sequential sum. The bounds cost a few integer operations per measure.
   rounded once lies inside these intervals, so the tolerances add nothing.
   `floatBound` (`Measure.abs`) is the bound above. It keeps the sign where
   the values have no finite bound or nothing bounds a `SUM`'s rows (`signBound`).
-- Casts carry these bounds on. A cast to an integer truncates both ends of
+- The checker bounds a cast from these bounds. A cast to an integer
+  truncates both ends of
   the interval, so `CAST(AVG(cpu) AS BIGINT)` is in `[0, 100]`. A cast to a
   decimal rounds the ends. Both casts are monotone, and `verify` reports no
   failed cast or overflow where the casts of the ends fit. `Rel.issuesCapped`
@@ -271,8 +272,9 @@ the bound the checker proves on that column (`ε`, below).
   A postcondition that reads more (`_.avg <= 100`, proved of the exact mean)
   is refused as for a column with a bound. Its exits are `sv.approx(...)`
   for the claim, or `sv.max_rows(n)` in `requires` and a tolerance in
-  `ensures`. A tolerance stated with `sv.within` finds nothing to meet and
-  refuses the whole plan. The refusal names the column and its exits:
+  `ensures`. Where a tolerance is stated with `sv.within`, the route has no bound
+  to check it against and refuses the whole plan. The refusal
+  names the column and its exits:
   `sv.max_rows(n)` in `requires`, `sv.equivalent(floats="plan")`, or no
   tolerance.
 - A filter, grouping key or sort on a double may keep other rows on an
@@ -320,7 +322,7 @@ the bound the checker proves on that column (`ε`, below).
   DuckDB, a decimal `SUM` whose partial sums leave 128 bits, and on Polars a
   product of decimals past 2^126 - 1 in units of its last place, also in the
   quotient of an `AVG` of a `DECIMAL` with 34 digits
-  ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)). The verdict and `Report.assumed` still speak of the
+  ([#6141](https://github.com/AlexanderNenninger/sverify/issues/6141)). The verdict and `Report.assumed` are still about the
   portable semantics. A kept check writes every guard of its operation today,
   so a quotient also keeps its division-by-zero guard. On `1.0 / avg(x)` per
   group, over 10 million rows in 100,000 groups, the run takes 1 % longer
@@ -353,7 +355,7 @@ the bound the checker proves on that column (`ε`, below).
   A function with a domain, or a divisor, that reads such a double is an error
   of kind `own_raise` there, where the engine's rounded value may leave the
   domain ([#5309](https://github.com/AlexanderNenninger/sverify/issues/5309)).
-  Clamp the argument, as in `sqrt(greatest(0.1 - m, 0))`, or ask first in a
+  Clamp the argument, as in `sqrt(greatest(0.1 - m, 0))`, or test the value first in a
   `CASE` (`CASE WHEN d <> 0 THEN x / d END`, `x / NULLIF(d, 0)`). A `WHERE` on
   the computed value doesn't count.
 
@@ -362,8 +364,9 @@ the bound the checker proves on that column (`ε`, below).
   a mean of 0.7, `CEIL(m * 10)` is 7 on the portable semantics and may be 8 on
   DuckDB. Clamp the double before the cast, as in `CEIL(least(m * 10, 7))`.
   Without a row cap an engine's `AVG` is known to stay within three times the
-  bound of its values, which clears a cast that has room for it, and no domain
-  or divisor. A `SUM` has a size only with a row cap.
+  bound of its values. That is enough to allow a cast whose type has room for that
+  size, but no function with a domain and no divisor.
+  A `SUM` has a size only with a row cap.
 
 [Notebook 05](notebooks/05_pipelines_and_engines.py) ("Averages round")
 runs both.
@@ -468,7 +471,7 @@ Python's `math.fsum`.
 
 ### Through arithmetic
 
-`"epsilon_by_engine"` carries each column's `ε` through the double
+`"epsilon_by_engine"` gives each column's `ε`, computed through the double
 arithmetic between the aggregates and the output (forward mode).
 [`Propagate.lean`](../float-bounds/FloatBounds/Propagate.lean) proves the
 rules. The portable semantics rounds the exact result `z` of its inputs once, and the
@@ -554,8 +557,8 @@ No addition overflows where `3 · 2⁶⁴ · B` is a double's size, as for value
 decimal type (`TreeSum.fitSum`).
 
 The two bounds say nothing of the distance to the exact value, of its sign or of a lower end.
-They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does:
-these theorems about an engine's aggregate speak of no more rows than its 64-bit
+They hold for every tree of additions of up to 2⁶⁴ values, as `TreeSum.avg_away` does.
+These theorems about an engine's aggregate cover no more rows than its 64-bit
 counter holds. The checker uses them for one question: whether an operation on such a
 `SUM` or `AVG` can overflow, so that its run needs no check
 ([#5230](https://github.com/AlexanderNenninger/sverify/issues/5230)).
@@ -588,7 +591,7 @@ model also meets `Grid`, `Mono`, `ExactInts` and `Nearest`, what the theorems he
 beyond the standard model. So these hypotheses can hold together
 ([the list](proofs.md#float-bounds)).
 
-`float-bounds/FloatBridge/Sums.lean` carries the model to the core's sums. A
+`float-bounds/FloatBridge/Sums.lean` applies the model to the core's sums. A
 `FloatSums` sum (`ANY`, `PAIRWISE`, `SEQUENTIAL`) of finite doubles is a
 `TreeSum` of their values (`FloatSums.treeSum`). So it meets the core's
 `SumBound` (`FloatSums.sumBound`), which `Rel.AllowedP` otherwise takes as
@@ -693,7 +696,7 @@ properties of Lean's native two-pass results. `core_var_k`, `core_cov_k` and
 `core_corr_k` cover two-pass on the decoded doubles. `core_stddev` with
 `sd_mono` covers the deviation. Decoding moves a co-moment by
 `2u (√(S_xx Q'_y) + √(S_yy Q'_x)) + 4u² √(Q'_x Q'_y)` (`decode_cov`), which
-the bounds absorb.
+the bounds include.
 
 The bounds are the ones below, with the constants rounded up to cover
 DuckDB's algorithm and the final division. For `CORR`, one witness `R`
@@ -725,7 +728,7 @@ Bounds that scale with the spread are proved for three of the algorithms:
   ([`MergeRel.lean`](../float-bounds/FloatBounds/MergeRel.lean),
   `chanVar_rel`): `|Ŝ − S| ≤ 148 n u √(Q' S) + 3961 n² u² Q' + 793 n u · tiny`.
   DuckDB's merge computes the mean with a fused multiply-add (`dmean_spec`).
-  Where a product feeds a sum in one expression, DuckDB's source leaves it to the compiler to
+  Where one expression adds a product to a sum, DuckDB's source leaves it to the compiler to
   round the product first or to fuse the two. The probed wheels fuse it in the covariance's
   update and not in the variance's. The theorems hold for either, chosen anew at each step: such
   a product is any value between the exact one and the rounded one (`StdModel.TermRound`), at the
@@ -818,8 +821,8 @@ cites `core_var_polars`.
 
 Polars's `COVAR_*` (`CovState`, [`CovSG.lean`](../float-bounds/FloatBounds/CovSG.lean))
 merges with Schubert and Gertz's update too, which falls outside Chan's
-constants. Its `n_b (m_b − m̂)` term carries `u n_b |Δ_x| |Δ_y|`, which
-Chan's merge does not. Any merge that meets `CMergeSpec C` keeps the
+constants. Its `n_b (m_b − m̂)` term has a part `u n_b |Δ_x| |Δ_y|`, which
+Chan's merge does not have. Any merge that meets `CMergeSpec C` keeps the
 covariance invariant at the constants `C` (`cInv_merge_of`). Schubert and
 Gertz's merge meets it at `CConst.sg` (`sgCov_spec`).
 
@@ -886,7 +889,7 @@ fetched. Every theorem depends only on Lean's standard axioms.
 
 ## Alternatives considered
 
-- Mathlib in the core package is the simplest to wire. Every build would
+- Mathlib in the core package is the simplest to set up. Every build would
   then pull Mathlib and follow Mathlib's releases for its toolchain, and cold
   CI builds would get much slower.
 - FloatSpec (a Flocq port) and Flean are more faithful (round to nearest
