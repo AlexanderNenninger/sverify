@@ -106,7 +106,7 @@ SQL |= {
 @pytest.mark.parametrize("form", SQL)
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_typed_null_converts_as_the_dialect_does(form: str, engine: str) -> None:
-    """The cast that DuckDB makes of the value stands in the plan; the `NULL` adds none."""
+    """The cast that DuckDB makes of the value is in the plan; the `NULL` adds none."""
     own = duckdb.connect()
     own.register("t", TABLE)
     report = sv.verify(SQL[form], tables={"t": TABLE.schema})

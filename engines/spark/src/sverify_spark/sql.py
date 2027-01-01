@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import collections
 import dataclasses
-import functools
 import itertools
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -51,7 +50,7 @@ import sqlglot.expressions as sge
 
 from sverify import _decimals
 from sverify.engines import UnsupportedError
-from sverify.engines.plan import DECIMAL_MOD_38, avg_digits, mod_digits, sum_digits
+from sverify.engines.plan import DECIMAL_MOD_38, avg_digits, mod_digits, per_install, sum_digits
 from sverify.plan_json import decimal_dtype as _decimal
 from sverify.sql_lift import (
     IS_PREDICATES,
@@ -87,7 +86,7 @@ PROFILE_OPTIONS: Mapping[str, tuple[str | None, str]] = {
 }
 
 
-@functools.cache
+@per_install(maxsize=1)
 def spark_profile() -> Profile:
     """What Spark's functions do, as the lift reads them: `Profile.spark`'s
     one choice for each field of `PROFILE_OPTIONS`, read from the checker
@@ -369,7 +368,8 @@ def _check_windows(tree: Any) -> Any:
             name = f.sql(dialect="spark")
             if not isinstance(f, WINDOW_FUNCTIONS) and type(f).__name__ not in WINDOW_AGGREGATES:
                 raise SqlUnsupported(
-                    f"{name} over a window is not read in Spark SQL yet; compute it in Ibis",
+                    f"{name} over a window is not read in Spark SQL yet",
+                    "compute it in Ibis",
                     issue=ISSUE,
                     construct="WINDOW",
                 )
@@ -1543,7 +1543,7 @@ def orders(t: Any) -> bool:
     return t.is_integer() or t.is_float64() or t.is_decimal() or t.is_date() or t.is_timestamp()
 
 
-@functools.cache
+@per_install(maxsize=1)
 def spark_sql() -> Surface:
     """Spark's SQL as the lift reads it, with `spark_profile` as its own
     semantics."""

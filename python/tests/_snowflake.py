@@ -1,6 +1,6 @@
 """Snowflake's dialect for sverify's own tests, from `sverify-snowflake`
 (`engines/snowflake/`, #3872). `sverify[all]` does not bring that package (its
-wheel carries a checker of its own), so the wheel tests run without it: a test
+wheel has a checker of its own), so the wheel tests run without it: a test
 that writes Snowflake SQL takes `SNOWFLAKE` from here and skips there. It runs
 under the `snowflake` backend, whose CI job has the package and its checker and
 sets `SVERIFY_REQUIRE_SNOWFLAKE`: a missing one fails that job.

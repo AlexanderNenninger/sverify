@@ -177,21 +177,11 @@ theorem map {R : α → β → Prop} {S : γ → δ → Prop} {f : α → γ} {g
   | _, _, .nil => .nil
   | _, _, .cons r t => .cons (h _ _ r) (map h t)
 
-theorem map_eq {R : α → β → Prop} {f : α → γ} {g : β → γ} (h : ∀ a b, R a b → f a = g b) :
-    ∀ {l : List α} {l' : List β}, Forall2 R l l' → l.map f = l'.map g
-  | _, _, .nil => rfl
-  | _, _, .cons r t => by simp [h _ _ r, map_eq h t]
-
 theorem flatMap {R : α → β → Prop} {S : γ → δ → Prop} {f : α → List γ} {g : β → List δ}
     (h : ∀ a b, R a b → Forall2 S (f a) (g b)) : ∀ {l : List α} {l' : List β}, Forall2 R l l' →
       Forall2 S (l.flatMap f) (l'.flatMap g)
   | _, _, .nil => .nil
   | _, _, .cons r t => by simpa using append (h _ _ r) (flatMap h t)
-
-theorem any_eq {R : α → β → Prop} {p : α → Bool} {p' : β → Bool} (h : ∀ a b, R a b → p a = p' b) :
-    ∀ {l : List α} {l' : List β}, Forall2 R l l' → l.any p = l'.any p'
-  | _, _, .nil => rfl
-  | _, _, .cons r t => by simp [h _ _ r, any_eq h t]
 
 end Forall2
 

@@ -291,7 +291,7 @@ theorem Rel.not_hitsAllI_of_doubleSite {os : List String} (hos : ∀ o ∈ os, o
     rcases h with h | ⟨i, hi, m, hm, s, hsub, hh⟩
     · exact not_hitsAllI_of_doubleSite hos (r := r) hwf.1 (fun o ho => (hs o ho).1) h
     · exact Measure.not_inScope_of_doubleSite hos (fun o ho => (hs o ho).2.2.1 m hm)
-        (fun row hrow => Rel.doubleCols_sound h1 h2 hcat hk hwf.1 hi row (hsub row hrow)) hh
+        (fun row hrow => Rel.doubleCols_sound h1 h2 hcat hk hwf.1 hi row (hsub.1 row hrow)) hh
   | .aggregate r gs ms, hwf, hs, h => by
     simp only [Rel.doubleSite, Bool.or_eq_false_iff, siteAmong_eq_false] at hs
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩

@@ -48,9 +48,15 @@ SAME = {
 #: A column whose type in a new sink #6591 changed (#6733).
 RETYPED = {"untyped": "SELECT k, ([NULL, NULL])[1] AS o FROM w"}
 QUERIES = {**MOVED, **READ, **SAME, **RETYPED}
-#: 0.13.0 stored the int64 7 (#6760).
+#: 0.13.0 stored the int64 7 (#6760, #6775).
 WRONG = {
-    "text": "SELECT k, coalesce(x[1], '007') AS o FROM (SELECT k, [NULL::VARCHAR] AS x FROM w)"
+    name: f"SELECT k, coalesce(x[1], '007') AS o FROM (SELECT k, {x} AS x FROM w)"
+    for name, x in {
+        "text": "[NULL::VARCHAR]",
+        "prepend": "list_prepend(NULL::VARCHAR, NULL::VARCHAR[])",
+        "concat": "list_concat([NULL::VARCHAR], NULL::VARCHAR[])",
+        "flatten": "flatten([[NULL::VARCHAR]])",
+    }.items()
 }
 #: A node over a source that no longer gives its old rows.
 FEEDS = ("feed-date", "feed-untyped-key", "feed-element")

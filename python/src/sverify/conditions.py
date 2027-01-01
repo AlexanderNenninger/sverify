@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._plugins import Store
-    from sverify.report import Condition, Needed, UnprovedReason
+    from sverify.report import Condition, ConditionMeaning, Needed, UnprovedReason
 
 
 _Rows = Callable[[str], list[dict]]
@@ -1385,6 +1385,10 @@ class Postcondition:
     semantics alone (`semantics="duckdb"`), for a condition on the rows or a
     key. It may be False where nothing is assumed, so ask
     `not report.assumed or p.without_assumed`."""
+    meaning: ConditionMeaning | None = field(default=None, repr=False, compare=False)
+    """The verdict on this condition under the engine's own profile, where the report has one
+    (`Report.meaning`). None without one, and for a condition on the table other than
+    `unique`."""
     depends: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
     """The components of an observation the condition's value depends on,
     as the checker computes them from the columns it reads (`Expr.depends`,

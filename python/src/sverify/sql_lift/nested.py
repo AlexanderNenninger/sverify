@@ -22,8 +22,9 @@ def _array(lf: _Lift, node: sge.Array, sub: Sub, scope: list[Column]) -> E:
     (#812) `list_prepend(a, list_prepend(b, []))`."""
     es = [sub(e) for e in node.expressions]
     if not es:
-        raise Unsupported(
-            "an empty list literal has no element type; cast it, e.g. []::INT[]",
+        raise SqlUnsupported(
+            "an empty list literal is not supported yet, with or without a cast",
+            issue=348,
             construct="LIST LITERAL",
         )
     t = lf.common(es, "a list literal")

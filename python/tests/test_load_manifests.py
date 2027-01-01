@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import ibis
@@ -28,6 +29,7 @@ import pytest
 
 import sverify as sv
 import sverify.engines
+from _snowflake import needs_snowflake
 from sverify import _checker, _lean_tables, _manifests, _plugins, _support, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile, Runner
@@ -87,6 +89,66 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     templates = _checker.lean_table("lowering-table")
     assert templates["mydb"] == templates["polars"]
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
+
+
+@pytest.fixture
+def both_checkers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, str]]:
+    """The checker of `sverify-snowflake`, which this job uses, and sverify's own. CI's
+    `test (snowflake)` names the second in `SVERIFY_OWN_CHECKER`, and there it is no skip."""
+    own = os.environ.get("SVERIFY_OWN_CHECKER")
+    if own is None:
+        assert not os.environ.get("SVERIFY_REQUIRE_SNOWFLAKE"), "SVERIFY_OWN_CHECKER is not set"
+        pytest.skip("SVERIFY_OWN_CHECKER names no checker of sverify's own")
+    monkeypatch.setenv("SVERIFY_CACHE_DIR", str(tmp_path / "cache"))
+    yield str(_checker.checker_path()), own
+    _new_process()
+
+
+@needs_snowflake
+def test_snowflakes_checker_states_the_model_of_sverifys_own(both_checkers) -> None:
+    """Ruling 683, amendment B: a manifest's proofs hold for one where they hold for the other."""
+    theirs, own = (
+        json.loads(subprocess.run([path, "--model"], capture_output=True, check=True).stdout)
+        for path in both_checkers
+    )
+    assert theirs == own
+    assert own["model"]["hash"]
+
+
+@needs_snowflake
+@pytest.mark.parametrize("vouched", [True, False], ids=["proved", "capped"])
+def test_snowflakes_checker_judges_another_packages_engine_as_sverifys_own(
+    engines, both_checkers, monkeypatch, vouched
+) -> None:
+    """#6844: `sverify-snowflake` brings a checker of its own, which every engine then uses."""
+    manifest = _copy("polars", "mydb")
+    manifest["header"] |= {"generated_proofs": vouched, "axioms": ["propext"]}
+    engines(mydb=_sealed(manifest))
+    found = []
+    for path in both_checkers:
+        monkeypatch.setenv("SVERIFY_CHECKER", path)
+        _new_process()
+        report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100], semantics="mydb")
+        assert sv.verify(T.select("id")).verdict == "proved"  # it names no engine
+        rows = _checker.lean_table("options")["observations"]["mydb"]
+        answer = dict(routes.verdict(report, "mydb") or {})
+        # Snowflake's checker also names its own engine there; the rest is compared.
+        answer["transfer"] = {e: v for e, v in answer["transfer"].items() if e != "snowflake"}
+        found.append((report.verdict, answer, rows))
+    assert found[0] == found[1]
+    _, answer, rows = found[0]
+    assert answer["evidence"] == ("proved" if vouched else "tested")
+    assert any("proved" in (r["row"]["evidence"] or {}) for r in rows) == vouched
+
+
+@needs_snowflake
+def test_snowflakes_checker_refuses_a_manifest_of_another_model(engines) -> None:
+    manifest = _copy("polars", "mydb")
+    manifest["header"]["model"] = {"hash": "0" * 64, "sverify": "9.9.9"}
+    engines(mydb=_sealed(manifest))
+    named = r"header\.model: sverify 9\.9\.9 \(0{12}\), and this checker's is sverify \d"
+    with pytest.raises(PluginConflictError, match=named):
+        _plugins.plugins()["mydb"]
 
 
 @pytest.mark.parametrize("query", [T.select("id"), T.mutate(y=T.x + 1)], ids=["no option", "+"])
@@ -480,6 +542,60 @@ def test_a_guard_free_run_needs_the_theorem_of_manifest_and_record(
     assert ran[-1].get("guard_free", False) is bool(named)
 
 
+def test_a_report_runs_on_an_engine_only_under_the_manifest_it_was_made_with(
+    install_plugins, tmp_path: Path
+) -> None:
+    """Ruling 689 (#6836): a report said "proved" and ran without guards after the file's proofs
+    stopped counting, and it ran where the file no longer says what the plan needs."""
+    first = _checked(_copy("polars", "lazy"))
+    unproved = _checked(first, proofs=False)
+    silent = json.loads(json.dumps(unproved))
+    silent["table"]["choices"] = [c for c in silent["table"]["choices"] if c[1][0] != "overflow"]
+    silent["rows"] = [r for r in silent["rows"] if r[1][0] != "overflow"]
+    other = _checked(_copy("polars", "other"))
+    records = []
+    paths = {"lazy": tmp_path / "lazy.json", "other": tmp_path / "other.json"}
+    for engine, manifest in (("lazy", first), ("other", other)):
+        _write(paths[engine], manifest)
+        record, _ = _run_as(engine, "polars", paths[engine])
+        records.append((engine, record))
+    install_plugins(*records)
+    con = sv.connect()
+    con.put("t", pa.table({"id": [1, 2], "x": pa.array([7, None], pa.int64())}))
+    query = T.mutate(y=T.x // 2).select("id", "y")
+    rows = [{"id": 1, "y": 3}, {"id": 2, "y": None}]
+
+    def verify() -> sv.Report:
+        return sv.verify(query, requires={"t": [ibis._.x.isnull() | ibis._.x.between(0, 100)]})
+
+    old = verify()
+    read_back = sv.Report.from_json(old.to_json())
+    assert old.run(con, "lazy").to_pylist() == rows
+    for changed in (unproved, _sealed(silent)):
+        _write(paths["lazy"], changed)
+        for report in (old, read_back):
+            route = report.route("lazy")
+            assert route.refused
+            assert first["header"]["seal"] in route.why
+            assert changed["header"]["seal"] in route.why
+            assert not report.route("polars").refused
+            assert report.verdict == sv.Verdict.PROVED
+        # A report read back keeps no plan, so it runs nowhere.
+        with pytest.raises(routes.RouteError, match=r"manifest of lazy .*`sv\.verify`"):
+            old.run(con, "lazy")
+        with pytest.raises(routes.RouteError, match="manifest of lazy"):
+            old.run(con, "lazy", check_requires=False)
+        for engine in ("polars", "duckdb", "other"):
+            assert old.run(con, engine).to_pylist() == rows
+        if changed is unproved:
+            assert verify().run(con, "lazy").to_pylist() == rows
+        else:  # what a new report refuses, for its own reason
+            with pytest.raises(routes.RouteError, match="overflow"):
+                verify().run(con, "lazy")
+    _write(paths["lazy"], first)
+    assert old.run(con, "lazy").to_pylist() == rows
+
+
 #: A stand-in for the checker. A manifest here is `{"engine", "seal"}`, with
 #: `refused` for one it refuses and `dies` for one that ends the process. Its
 #: other answers name the seals it loaded. It logs the flag of each request.
@@ -761,6 +877,25 @@ def test_a_transfer_is_asked_of_the_process(log: Path, engines) -> None:
 
 
 GUARD_FREE = {"theorems": {"guardFree": "Rel.mydb_sound"}}
+
+
+def test_a_changed_manifest_is_one_of_another_seal(log: Path, engines) -> None:
+    """Ruling 689: compared by the seal, and to have none counts (R6)."""
+
+    def changed(engine: str, **made: str) -> str | None:
+        manifests = {e: {"package": None, "seal": seal} for e, seal in made.items()}
+        report: Any = SimpleNamespace(_checker={"manifests": manifests} if made else {})
+        return routes.outdated(report, engine)
+
+    engines(mydb=_named("mydb"), broken=_named("broken", refused="no"))
+    assert changed("mydb", mydb="seal-mydb") is None
+    assert changed("mydb", mydb="seal-mydb", other="gone") is None
+    assert changed("duckdb", mydb="gone") is None
+    another = changed("mydb", mydb="gone")
+    assert another is not None and "seal gone" in another and "seal seal-mydb" in another
+    assert "made with no manifest of mydb" in (changed("mydb") or "")
+    assert "none is loaded now" in (changed("duckdb", duckdb="gone") or "")
+    assert "none is loaded now" in (changed("broken", broken="gone") or "")
 
 
 @pytest.mark.parametrize(

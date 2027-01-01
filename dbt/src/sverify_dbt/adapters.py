@@ -21,6 +21,7 @@ from __future__ import annotations
 import functools
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -290,6 +291,14 @@ class Engine:
         """`sv.verify` of a model's SQL, planned before, over `tables`."""
         raise NotImplementedError
 
+    def ibis_tables(self, names: list[str]) -> dict[str, ibis.Table]:
+        """The input tables `names`, typed as the SQL front-end reads them."""
+        return dict(dialect_tables(self.dialect, {n: self.columns(n) for n in names}))
+
+    def read(self, sql: str, tables: Mapping[str, ibis.Table]) -> ibis.Table:
+        """`sql` over `tables` as the SQL front-end reads it."""
+        return sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
+
     def type_name(self, t: str) -> str:
         """The engine's own name of the type `t`, as declared."""
         raise NotImplementedError
@@ -446,11 +455,14 @@ class LiftedEngine(Engine):
             return f"{failure}: {first_line(e)}"
         return None
 
+    def ibis_tables(self, names: list[str]) -> dict[str, ibis.Table]:
+        return {n: self.tables[n] for n in names}
+
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
-        tables = {n: self.tables[n] for n in inputs}
+        tables = self.ibis_tables(inputs)
         if self.upper:
             self._check_names(sql, tables)
-        expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
+        expr = self.read(sql, tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
 
