@@ -139,6 +139,8 @@ attributes, and "verified" is read off both
 A black box is a row of a black-box catalogue (`Boxes`,
 `core/Sverify/Core/BlackBox.lean`), which engine packages supply. DuckDB's
 catalogue is `Boxes.duckdb` (`engines/duckdb/Sverify/DuckDB/Boxes.lean`).
+An engine from outside states its rows in its manifest
+(`Manifest.BlackBoxes.read`, `engines/Sverify/Engines/Manifest.lean`).
 The core holds the mechanism and no rows, and the reference is parametric
 in the catalogue (`Rel.Allowed B cat`).
 

@@ -787,8 +787,8 @@ def test_a_refused_function_states_what_the_schema_asks(tmp_path: Path, row: Any
     assert why in done.stderr
 
 
-def test_a_black_box_of_the_engines_own_is_refused_by_name(tmp_path: Path) -> None:
-    """The section has its shape, and no checker reads a row yet (688 F-6)."""
+def test_a_black_box_of_the_engines_own_is_sealed(tmp_path: Path) -> None:
+    """What the checker does with one: `test_manifest_black_boxes.py`."""
     manifest = _written("duckdb", "mydb")
     manifest["black_boxes"] = {"scalars": [], "aggregates": []}
     assert _seal(tmp_path, manifest).returncode == 0
@@ -806,8 +806,13 @@ def test_a_black_box_of_the_engines_own_is_refused_by_name(tmp_path: Path) -> No
         }
     ]
     done = _seal(tmp_path, manifest)
+    assert done.returncode == 0, done.stderr
+    manifest["black_boxes"]["scalars"][0]["evidence"] = {
+        "proved": {"thm": "a_theorem", "facts": []}
+    }
+    done = _seal(tmp_path, manifest)
     assert done.returncode == 1
-    assert "black_boxes: mydb_soundex: this sverify reads no function" in done.stderr
+    assert "black_boxes: mydb_soundex: evidence: a_theorem: no theorem" in done.stderr
 
 
 def test_a_proof_is_not_sealed_by_hand(tmp_path: Path) -> None:

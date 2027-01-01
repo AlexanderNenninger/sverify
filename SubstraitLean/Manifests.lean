@@ -187,10 +187,6 @@ private def withoutProofs (l : Manifest.Lift) : Manifest.Lift :=
     starts (why ({ m with rows := none }.print)) "rows: missing" &&
     starts (why ({ m with settings := none }.print)) "settings: missing"
 
-private def anAggregate : Manifest.BlackBoxAggregate :=
-  { name := "mydb_hll", sql := "HLL({0})", arg := "any", result := "int", raises := "never", empty := 0
-    laws := [], sample := 1, evidence := .tested ["a-fact"] none }
-
 -- What a lowering refuses and the engine's functions don't: Polars runs `%` of doubles in another way.
 #guard (builtinManifests noBuild).map (·.unrefused) ==
   [[], ["sverify_fmod"], ["sverify_split_first"]]
@@ -220,11 +216,69 @@ private def anAggregate : Manifest.BlackBoxAggregate :=
         "functions.refused: md5: no reason" &&
       wrong (functions fun _ => { refused := [{ name := "md5", reason := "why", ids := some [] }] })
         "functions.refused: md5: ids names no fact" &&
-      wrong { m with black_boxes := some { scalars := [], aggregates := [anAggregate] } }
-        "black_boxes: mydb_hll: this sverify reads no function" &&
       whyNot { m with black_boxes := some { scalars := [], aggregates := [] } }
         [{ m with black_boxes := some { scalars := [], aggregates := [] } }] == "" &&
       wrong { m with profile := m.profile.map ({ · with sameLibm := some [] }) } "profile.sameLibm"
+
+private def aScalar : Manifest.BlackBoxScalar :=
+  { name := "mydb_soundex", sql := "SOUNDEX({0})", args := ["str"], result := "str", strict := true
+    raises := "never", laws := [.arr #["non_null"]], sample := "A100", evidence := .tested ["a-fact"] none }
+private def anAggregate : Manifest.BlackBoxAggregate :=
+  { name := "mydb_hll", sql := "HLL({0})", arg := "any", result := "int", raises := "never", empty := 0
+    laws := [.arr #["at_least", 0]], sample := 1, evidence := .probed ["a-fact"] none }
+
+-- The functions of an engine's own are read as the rows of a catalogue, and each part of a row that says
+-- nothing the checker can use is refused by its function and key (ruling 682).
+#guard match ({ scalars := [aScalar], aggregates := [anAggregate] } : Manifest.BlackBoxes).read "mydb" with
+  | .ok B => B.check && B.names == ["mydb_soundex", "mydb_hll"] &&
+      B.scalars.map (fun f => (f.args, f.result, f.strict, f.raises, f.laws, f.sample)) ==
+        [([.str], .str, true, .never, [.nonNull], .str "A100")] &&
+      B.aggregates.map (fun f => (f.arg, f.result, f.raises, f.laws, f.empty, f.sample)) ==
+        [(.any, .int, .never, [.atLeast 0], .int 0, .int 1)]
+  | .error _ => false
+#guard
+  let why (ss : List Manifest.BlackBoxScalar) (as : List Manifest.BlackBoxAggregate := []) : String :=
+    match ({ scalars := ss, aggregates := as } : Manifest.BlackBoxes).read "mydb" with
+    | .ok _ => ""
+    | .error e => e
+  let s := aScalar
+  let scalar (s : Manifest.BlackBoxScalar) (key : String) : Bool :=
+    (why [s]).startsWith s!"black_boxes: {s.name}: {key}"
+  let aggregate (a : Manifest.BlackBoxAggregate) (key : String) : Bool :=
+    (why [] [a]).startsWith s!"black_boxes: {a.name}: {key}"
+  ["soundex", "mydb", "mydb_", "mydb2_soundex", "mydb_Soundex", "mydb_a:str"].all
+      (fun n => scalar { s with name := n } "name: a function of mydb's own") &&
+    scalar { s with sql := "SOUNDEX(x)" } "sql: has no {0}" &&
+    scalar { s with sql := "SOUNDEX({0}, {1})" } "sql: has {1}" &&
+    why [{ s with sql := "" }] == "" &&
+    scalar { s with args := [], sql := "" } "args: 0 of them" &&
+    scalar { s with args := ["str", "str", "str"], sql := "" } "args: 3 of them" &&
+    scalar { s with args := ["varchar"] } "args: varchar: a type" &&
+    scalar { s with result := "varchar" } "result: varchar: a type" &&
+    scalar { s with result := "any" } "result: any: stands for several" &&
+    scalar { s with raises := "maybe" } "raises: maybe" &&
+    scalar { s with laws := [.arr #["unique"]] } "laws: [\"unique\"]: a law" &&
+    scalar { s with laws := [.arr #["at_least", 0]] } "laws: [\"at_least\",0]: a bound, and the result" &&
+    scalar { s with result := "int", laws := [.arr #["at_most", "x"]] } "laws: [\"at_most\",\"x\"]: the bound" &&
+    scalar { s with sample := 1 } "sample: 1: no value" &&
+    scalar { s with sample := .null } "sample: null: no value of type str that keeps" &&
+    why [{ s with sample := .null, laws := [] }] == "" &&
+    scalar { s with evidence := .none } "evidence: names nothing" &&
+    scalar { s with evidence := .tested [] (some 1) } "evidence: names nothing" &&
+    scalar { s with evidence := .tested [""] none } "evidence: names nothing" &&
+    scalar { s with evidence := .proved "Rel.mydb_sound" ["a-fact"] } "evidence: Rel.mydb_sound: no theorem" &&
+    aggregate { anAggregate with empty := "x" } "empty: \"x\": no value" &&
+    aggregate { anAggregate with sample := Lean.toJson (-1 : Int) } "sample: -1: no value" &&
+    aggregate { anAggregate with arg := "varchar" } "arg: varchar: a type" &&
+    why [s, s] == "black_boxes: mydb_soundex: stated twice" &&
+    why [s] [{ anAggregate with name := s.name }] == "black_boxes: mydb_soundex: stated twice"
+
+-- A list, a date and a double are written as `--outcomes` prints them.
+#guard
+  let value (t : BlackBox.Ty) (j : Json) : Option Value := (Manifest.boxValue "sample" t j).toOption
+  value .ints (.arr #[1, .null]) == some (.list [.int 1, .null]) && value .date 3 == some (.date 3) &&
+    value .timestamp 3 == some (.ts 3) && value .double 0 == some (.float 0) &&
+    value .strs (.arr #["a", 1]) == none && value .bool 1 == none && value .atom 1 == none
 
 -- Each function a lowering refuses has a reason, and a verdict that stands for the engine's own run is
 -- an engine of sverify's own.

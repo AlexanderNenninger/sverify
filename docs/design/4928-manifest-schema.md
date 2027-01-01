@@ -493,4 +493,16 @@ b0d0b1db5: `EngineProfile`, `EngineEntry`, `Digest.sha256`. Nothing run.
   `aggregates`. A scalar row has `name`, `sql`, `args`, `result`, `strict`, `raises` (`never` or `sometimes`),
   `laws`, `sample` and `evidence`. An aggregate has `arg` in place of `args`, `empty`, and no `strict`. The
   evidence shows that the row is a function of its arguments (ruling 682).
-- No checker reads a row yet. A manifest that states one is refused, and the message names the function.
+- The checker reads the rows as black boxes beside its own (`Manifest.BlackBoxes.read`). It refuses a
+  manifest with a row that it can't use, and names the function and the key:
+  - `name` is the engine's name, an underscore and the function (`mydb_soundex`). It isn't the name of a
+    function that sverify knows, and `functions` doesn't list it.
+  - `args` has one or two types. A type is `int`, `double`, `str`, `bool`, `date`, `timestamp`, `ints`,
+    `doubles` or `strs`. An argument may be `any` or `atom` too.
+  - `sql` has each argument as `{0}` or `{1}`, or is empty if the call can't be written from the arguments.
+  - `laws` are `["non_null"]`, `["at_least", k]` and `["at_most", k]`. A bound needs a result that is a number,
+    a date or a timestamp. `sample` is a value of the result's type that keeps the laws.
+  - `evidence` is `tested` or `probed` and names facts. No theorem is about a function that sverify has no
+    definition of.
+- A verdict holds for every function that fits the row, and the checker computes none. Under another engine's
+  semantics a plan that calls the function is refused. Two manifests that state one name are both refused.

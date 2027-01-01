@@ -1,6 +1,7 @@
 import SubstraitLean.Manifests
 import SubstraitLean.Obligations
 import SubstraitLean.Realize
+import Sverify.DuckDB.Boxes
 
 /-!
 # The checks a manifest passes when it is loaded (#5011)
@@ -43,6 +44,15 @@ def otherLowering? (m : Manifest) : Option String :=
         bif same engine then none else
           some s!"{key}: {thm}: a theorem about {engine}, and this engine's lowering is another; count it as tested"
 
+/-- The names of the engine's own functions. -/
+def boxNames (m : Manifest) : List String := (m.black_boxes.map (·.names)).getD []
+
+/-- Why a function of the engine's own can't have its name, or none: a plan's reader has one of that name,
+or sverify's own catalogue (ruling 682 B4). -/
+def boxNameProblem? (m : Manifest) : Option String :=
+  (m.boxNames.find? fun n => Parse.knowsName n || Boxes.duckdb.names.contains n).map fun n =>
+    s!"black_boxes: {Boxes.nameTaken n}"
+
 /-- A model as a message names it. -/
 def Model.words (m : Option Model) : String := match m with
   | some m => s!"sverify {m.sverify} ({m.hash.take 12})"
@@ -81,6 +91,7 @@ def load (text : String) (model : Option Model) (own : Unit → List Manifest :=
   -- The model comes first: another sverify's build may give other sections or tables.
   if let some why := (m.claimProblem? model).filter (·.startsWith "header.model") then throw why
   m.sections own
+  if let some why := m.boxNameProblem? then throw why
   if let some why := m.claimProblem? model then throw why
   return m
 
@@ -123,6 +134,27 @@ def Loaded.engines (l : Loaded) : List LoadedEngine :=
 
 /-- The loaded engines' tables, beside the built-in ones'. -/
 def Loaded.rows (l : Loaded) : List EngineProfile := l.engines.map (·.rows)
+
+/-- The checker's own black boxes, in scope, with those of the manifests `ms`; none where no manifest has
+any. None too where the rows don't fit together, which `Loaded.of` and `Manifest.load` rule out: a plan
+that calls one is then refused, as one without a row is. -/
+def Loaded.catalogue? [Boxes.Ambient] (ms : List Manifest) : Option Boxes.Ambient := do
+  let rows := ms.filterMap fun m => m.black_boxes.bind fun b => (b.read m.header.engine).toOption
+  guard (rows.any (!·.names.isEmpty))
+  let B ← (Boxes.combine Parse.knowsName (Boxes.Ambient.boxes :: rows)).toOption
+  if h : B.check = true then some ⟨B, Boxes.wf_of_check h⟩ else none
+
+/-- The catalogue that a request is answered over: the checker's own black boxes with those of each loaded
+engine whose function the text `input` names, or none where it names no such function. So a plan that calls
+none is answered as if no engine were loaded, down to the anchors `Write.blackBoxFns` gives by a row's
+place, and no answer depends on the other engines installed (ruling 682 A5). -/
+def Loaded.boxesOf? [Boxes.Ambient] (l : Loaded) (input : String) : Option Boxes.Ambient :=
+  let named (n : String) : Bool := (input.splitOn n).length > 1
+  Loaded.catalogue? (l.manifests.filter (·.boxNames.any named))
+
+/-- The loaded engine whose own function `name` is, or none. -/
+def Loaded.owner? (l : Loaded) (name : String) : Option String :=
+  (l.manifests.find? (·.boxNames.contains name)).map (·.header.engine)
 
 /-- One text's answer: the engine it names, if it can be read, and its manifest or why not. -/
 structure Loaded.Answer where
@@ -168,15 +200,24 @@ def Loaded.answer (model : Option Manifest.Model) (builtin keys : List String) (
         | some why => .error why
         | none => (Manifest.load text model).map fun m => (m.capped, Manifest.sealOf m.contents) }
 
-/-- The process's engines after `answers`, and the answers with two for one engine both refused. The
-order of the texts changes nothing but the order of the answers. A refused text for an engine of
-`builtin` leaves that engine as it is, so a request may name it. -/
+/-- The process's engines after `answers`, and the answers with two for one engine both refused, as two
+that state a function of one name are. The order of the texts changes nothing but the order of the
+answers. A refused text for an engine of `builtin` leaves that engine as it is, so a request may name it. -/
 def Loaded.of (builtin : List String) (answers : List Answer) : List Answer × Loaded :=
   let named := answers.filterMap (·.engine)
   let answers := answers.map fun a => match a.engine with
     | some n => if (named.filter (· == n)).length > 1 then
         { a with result := .error s!"header.engine: {n}: {(named.filter (· == n)).length} manifests are for it" }
       else a
+    | none => a
+  let stating (name : String) : List String :=
+    (answers.filterMap fun a => a.result.toOption.bind fun (m, _) =>
+      if m.boxNames.contains name then some m.header.engine else none).mergeSort (· ≤ ·)
+  let shared (m : Manifest) : Option String := m.boxNames.find? fun n => (stating n).length > 1
+  let twice (n : String) : String :=
+    s!"black_boxes: {n}: stated by the manifests of {" and ".intercalate (stating n)}"
+  let answers := answers.map fun a => match a.result.toOption.bind fun (m, _) => shared m with
+    | some n => { a with result := .error (twice n) }
     | none => a
   let ms := answers.filterMap fun a => a.result.toOption.map (·.1)
   let refused := answers.filterMap fun a => match a.engine, a.result with
@@ -386,6 +427,63 @@ private def asEngine (name : String) (m : Manifest) : Manifest :=
     ["floor", "core", "polars_families", "x_asks", "duckdb-portable", "DuckDB", "", "x y", "1x", "é"].all
       (fun n => (load [text n]).1 == [(some n, false)]) &&
     (load [text "my_db2"]).2.1 == ["my_db2"]
+
+private def boxes (names : List String) (m : Manifest) : Manifest :=
+  { m with black_boxes := some {
+      scalars := names.map fun n => { name := n, sql := "", args := ["str"], result := "str", strict := true
+                                      raises := "never", laws := [], sample := "a", evidence := .tested ["a-fact"] none }
+      aggregates := [] } }
+
+-- A function that a plan's reader knows, or sverify's own catalogue, or the manifest's own list of functions,
+-- is no function of the engine's own.
+#guard
+  let ms := builtinManifests aBuild
+  let named (engine name : String) : List Manifest := ms.map fun m => boxes [name] (asEngine engine m)
+  let taken (engine name : String) : Bool :=
+    (named engine name).all (·.boxNameProblem? == some s!"black_boxes: {Boxes.nameTaken name}")
+  (named "mydb" "mydb_soundex").all (·.boxNameProblem?.isNone) && taken "bit" "bit_and" &&
+    taken "string" "string_split"
+#guard (builtinManifests aBuild).map (whyNot <| boxes ["mydb_soundex"] <| asEngine "mydb" ·) == ["", "", ""]
+#guard
+  let why := (builtinManifests aBuild).map (whyNot <| boxes ["to_days"] <| asEngine "to" ·)
+  why.all (·.startsWith s!"black_boxes: {Boxes.nameTaken "to_days"}")
+#guard (builtinManifests aBuild).all fun m =>
+  (whyNot <| boxes ["mydb_soundex"]
+    { asEngine "mydb" m with functions := { m.functions with extra := ["mydb_soundex"] } }).startsWith
+      "functions: mydb_soundex: a row of black_boxes"
+
+-- The loaded engines' functions join the checker's own, in either order of the texts. Two engines that state
+-- one name are both refused, and a refused one leaves the others' functions.
+#guard
+  let ms := builtinManifests aBuild
+  let text (name : String) (fns : List String) : String := ((ms.find? (·.header.engine == "polars")).map fun m =>
+    (boxes fns (asEngine name m)).print.compress).getD ""
+  let own := ms.map (·.header.engine)
+  let load (ts : List String) : List Bool × Option (List String) × List (Option String) :=
+    letI : Boxes.Ambient := ⟨Boxes.duckdb, Boxes.duckdb_wf⟩
+    let (as, l) := Loaded.of own (ts.map (Loaded.answer (some aModel) own ["floor"]))
+    let found := Loaded.catalogue? l.manifests
+    (as.map (·.result.toBool), found.map fun B => B.boxes.names.filter (!Boxes.duckdb.names.contains ·),
+      ["my_db_f", "my_f", "other_f"].map l.owner?)
+  let (my, mydb, other) := (text "my" ["my_f"], text "my_db" ["my_db_f"], text "other" ["other_f"])
+  load [my, other] == ([true, true], some ["my_f", "other_f"], [none, some "my", some "other"]) &&
+    load [other, my] == load [my, other] && load [my, mydb] == ([true, true], some ["my_f", "my_db_f"],
+      [some "my_db", some "my", none]) &&
+    load [text "my" ["my_db_f"], mydb, other] ==
+      ([false, false, true], some ["other_f"], [none, none, some "other"]) &&
+    load [text "my" []] == ([true], none, [none, none, none])
+
+-- A request is answered over the functions of the engines whose functions it names, and over the checker's
+-- own catalogue alone where it names none.
+#guard
+  letI : Boxes.Ambient := ⟨Boxes.duckdb, Boxes.duckdb_wf⟩
+  let of (name : String) (fns : List String) : List Manifest :=
+    ((builtinManifests aBuild).take 1).map (boxes fns <| asEngine name ·)
+  let l : Loaded := { manifests := of "my" ["my_f", "my_g"] ++ of "other" ["other_f"] }
+  let found (input : String) : Option (List String) :=
+    (l.boxesOf? input).map (·.boxes.names.filter (!Boxes.duckdb.names.contains ·))
+  found "{\"name\": \"my_f\"}" == some ["my_f", "my_g"] && found "{\"name\": \"other_f\"}" == some ["other_f"] &&
+    found "my_f other_f" == some ["my_f", "my_g", "other_f"] && found "{\"name\": \"base64\"}" == none
 
 -- An engine that runs on one of sverify's own, under a name of its own: its manifest loads, and is the
 -- base's but for the name, the theorem of its soundness and what is about the base alone.

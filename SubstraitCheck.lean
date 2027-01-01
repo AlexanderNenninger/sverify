@@ -64,8 +64,9 @@ reason where it isn't; the verdict has no `exceptions` (#6093). 31: a plain
 `greatest` or `least` without a signature is refused where a front end's plan is read, and a
 contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568). 32: a
 manifest of schema 2 is read, and `--options` gives a refused function as an object, with what tracks it
-(#6904, ruling 688). -/
-def protocol : Nat := 32
+(#6904, ruling 688). 37: a manifest's `black_boxes` are read, and `--serve` answers `--black-boxes` with
+the engine of each (#6904, ruling 682). -/
+def protocol : Nat := 37
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -686,22 +687,25 @@ def lawsJson (ls : List BlackBox.Law) : Lean.Json :=
     | .atLeast k => Lean.Json.arr #["at_least", Lean.toJson k]
     | .atMost k => Lean.Json.arr #["at_most", Lean.toJson k]).toArray
 
-/-- The black boxes a request calls with the laws their rows declare, the one
-source of what each proof may assume of them (#1484): `[{"name", "laws"}]`, once each,
-the laws as in `blackBoxJson`. Those of the transformation, then of its conditions, whose proof
-rests on them as well (#6851). -/
-def blackBoxesOf (R : ContractCheck.Request) : Lean.Json :=
+/-- The black boxes a request calls, once each: those of the transformation, then of its conditions,
+whose proof rests on them as well (#6851). -/
+def boxesCalled (R : ContractCheck.Request) : List String :=
   let calls := (R.transform.map (·.root.calls)).getD [] ++
     R.posts.flatMap (·.exprs.flatMap Expr.ctors) ++ R.requires.flatMap (·.root.calls)
-  let names := (calls.filterMap fun
+  (calls.filterMap fun
     | .un (.bbox n) | .bin (.bbox2 n) | .agg (.bbox n) => some n
     | _ => none).eraseDups
+
+/-- The black boxes a request calls (`boxesCalled`) with the laws their rows declare, the one
+source of what each proof may assume of them (#1484): `[{"name", "laws"}]`, the laws as in
+`blackBoxJson`. -/
+def blackBoxesOf (R : ContractCheck.Request) : Lean.Json :=
   let lawsOf (n : String) : List BlackBox.Law :=
     match Boxes.Ambient.boxes.scalar? n, Boxes.Ambient.boxes.aggregate? n with
     | some f, _ => f.laws
     | none, some f => f.laws
     | none, none => []
-  Lean.Json.arr (names.map fun (n : String) => Lean.Json.mkObj
+  Lean.Json.arr ((boxesCalled R).map fun (n : String) => Lean.Json.mkObj
     [("name", Lean.Json.str n), ("laws", lawsJson (lawsOf n))]).toArray
 
 /-- A black box whose function breaks its declared law: `non_null`, and it
@@ -830,12 +834,18 @@ def enginePasses (own loaded : List EngineProfile) (P : Epsilon.Parsed)
       engines := a.engines.map fun (k, v) => (k, if k == "engines" then withEntry e v entry else v) }
   (wide, entries)
 
+/-- Why a request that calls `boxes` is refused under the semantics of the engine `name`, or none: one is a
+loaded engine's own function, which no other engine has (ruling 682 R5). `owner?` gives a function's engine. -/
+def foreignCall? (owner? : String → Option String) (name : String) (boxes : List String) : Option String :=
+  boxes.findSome? fun n => (owner? n).bind fun e =>
+    if e == name then none else some s!"{n} is {e}'s own function, and {name} has none of that name"
+
 /-- `--contract`: try to prove a contract request's postconditions from its
 preconditions (`SubstraitLean/ContractCheck.lean` has the input format) and
 print a JSON report; exit 4 when one is not proved. The request is parsed once,
 and every pass reads it parsed (`Epsilon.Parsed`, #2821). -/
-def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : String) :
-    IO UInt32 := do
+def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : String)
+    (owner? : String → Option String) : IO UInt32 := do
   let own := entries.map (·.rows)
   let loadedRows := loaded.map (·.rows)
   let claims := entries.map (fun e => (e.name, e.engineClaims)) ++ loaded.map fun e => (e.rows.name, e.claims)
@@ -848,6 +858,9 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
       if let some T := R.transform then
         if !T.root.constsDblB then
           throw s!"internal error: a double constant that is not a double's code: {T.root.nonDblLit}"
+      let name := (j.getObjValAs? String "profile").toOption.getD "reference"
+      if (own ++ loadedRows).any (·.name == name) then
+        if let some why := foreignCall? owner? name (boxesCalled R) then throw why
       return (j, R, ← R.check, ← R.runPlanJson entries loaded) : Except String _) with
   | .error e => IO.eprintln s!"error: {e}"; return 1
   | .ok (j, R, report, runPlan, runRoot) =>
@@ -1098,7 +1111,7 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     asofSites,
   { flag := "--contract", group := .check, takes := some .frontEnd, arg := "<contract.json>",
     help := "prove a contract's postconditions; a JSON report, exit 4 if one fails",
-    run := contract entries src.loaded.engines },
+    run := (contract entries src.loaded.engines · src.loaded.owner?) },
   { flag := "--confirm", group := .check, takes := some .frontEnd, arg := "<request.json>",
     help := "confirm a proposal for a contract request: a rewrite script, replayed (#2245)",
     run := confirm },
@@ -1130,6 +1143,26 @@ def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
   | .ok out => IO.println out.compress; return 0
   | .error e => IO.eprintln s!"error: {e}"; return 1
 
+/-- The black boxes' table (#325) as JSON, which `tests/test_black_box.py`
+compares with `sverify.black_box`. A row of a `loaded` engine's names that engine (ruling 682 A). -/
+def blackBoxJson (loaded : Loaded := {}) : Lean.Json :=
+  let _ : Boxes.Ambient := (Loaded.catalogue? loaded.manifests).getD inferInstance
+  let obj (name : String) (kvs : List (String × Lean.Json)) : Lean.Json := Lean.Json.mkObj <|
+    kvs ++ ((loaded.owner? name).map fun e => ("engine", Lean.Json.str e)).toList
+  let ty (t : BlackBox.Ty) : Lean.Json := t.name
+  let laws := lawsJson
+  Lean.Json.arr ((Boxes.Ambient.boxes.scalars.map fun f => obj f.name [
+      ("name", f.name), ("kind", "scalar"), ("anchor", Lean.toJson (Write.bbAnchor f.name)),
+      ("sql", f.sql), ("args", Lean.Json.arr (f.args.map ty).toArray), ("result", ty f.result),
+      ("strict", Lean.toJson f.strict), ("raises", Lean.toJson (f.raises == .sometimes)),
+      ("laws", laws f.laws)]) ++
+    (Boxes.Ambient.boxes.aggregates.map fun f => obj f.name [
+      ("name", f.name), ("kind", "aggregate"), ("anchor", Lean.toJson (Write.bbAnchor f.name)),
+      ("sql", f.sql),
+      ("raises", Lean.toJson (f.raises == .sometimes)),
+      ("args", Lean.Json.arr #[ty f.arg]), ("result", ty f.result),
+      ("empty", Write.writeValue f.empty), ("laws", laws f.laws)])).toArray
+
 /-- The commands `--serve` answers too, over the engines the process has loaded (#5012). As commands
 of a process of their own they speak of the built-in engines alone. -/
 def served (entries : List EngineEntry) (src : ManifestSource) : List (String × (String → IO UInt32)) :=
@@ -1145,6 +1178,7 @@ def served (entries : List EngineEntry) (src : ManifestSource) : List (String ×
       | none => j) (realizabilityJson entries)),
    ("--lowering-table", table fun _ => loweringTableJson entries src.loaded.manifests),
    ("--lift-table", table fun _ => liftTable src.loaded.manifests),
+   ("--black-boxes", table fun _ => blackBoxJson src.loaded),
    ("--transfer", transfer es)]
 
 /-- Why a request is refused for an engine it names whose manifest was refused, or none. -/
@@ -1157,9 +1191,10 @@ def refusedEngine? (src : ManifestSource) (input : String) : Option String := do
   names.findSome? fun n => (src.loaded.refused.lookup n).map fun why => s!"{n}: {why}"
 
 /-- One request of `--serve`: the mode flag (empty for the default check)
-and the input text. -/
+and the input text. It is answered over the black boxes that `Loaded.boxesOf?` gives. -/
 def runModes (entries : List EngineEntry) (src : ManifestSource) (flag : String) (input : String) :
     IO UInt32 := do
+  let _ : Boxes.Ambient := (src.loaded.boxesOf? input).getD inferInstance
   if ["--contract", "--confirm", "--write-engine", "--transfer"].contains flag then
     if let some why := refusedEngine? src input then
       IO.eprintln s!"error: {why}"; return 1
@@ -1268,27 +1303,6 @@ partial def serve (entries : List EngineEntry) (src : ManifestSource) : IO UInt3
     | _ => IO.eprintln s!"bad request {line}"; return 1
   return 0
 
-/-- The black boxes' table (#325) as JSON, which `tests/test_black_box.py`
-compares with `sverify.black_box`. -/
-def blackBoxJson : Lean.Json :=
-  let obj := Lean.Json.mkObj
-  let ty : BlackBox.Ty → Lean.Json
-    | .int => "int" | .double => "double" | .str => "str" | .bool => "bool" | .date => "date"
-    | .timestamp => "timestamp"
-    | .atom => "atom" | .doubles => "doubles" | .ints => "ints" | .strs => "strs" | .any => "any"
-  let laws := lawsJson
-  Lean.Json.arr ((Boxes.Ambient.boxes.scalars.map fun f => obj [
-      ("name", f.name), ("kind", "scalar"), ("anchor", Lean.toJson (Write.bbAnchor f.name)),
-      ("sql", f.sql), ("args", Lean.Json.arr (f.args.map ty).toArray), ("result", ty f.result),
-      ("strict", Lean.toJson f.strict), ("raises", Lean.toJson (f.raises == .sometimes)),
-      ("laws", laws f.laws)]) ++
-    (Boxes.Ambient.boxes.aggregates.map fun f => obj [
-      ("name", f.name), ("kind", "aggregate"), ("anchor", Lean.toJson (Write.bbAnchor f.name)),
-      ("sql", f.sql),
-      ("raises", Lean.toJson (f.raises == .sometimes)),
-      ("args", Lean.Json.arr #[ty f.arg]), ("result", ty f.result),
-      ("empty", Write.writeValue f.empty), ("laws", laws f.laws)])).toArray
-
 /-- A command that prints `out` and exits 0. -/
 def prints (flag : String) (group : Group) (help : String) (out : Unit → String) :
     Flag (Unit → IO UInt32) :=
@@ -1391,7 +1405,7 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    prints "--lift-cache" .tables "a new LiftCache.lean from this build's tables (#268)" fun _ =>
      Lift.cacheSource,
    prints "--black-boxes" .tables "the black boxes and their laws, as JSON (#325)" fun _ =>
-     blackBoxJson.compress ++ "\n",
+     (blackBoxJson {}).compress ++ "\n",
    prints "--rules" .tables "the rewrite rules and the gate's defaults, as JSON (#1787)" fun _ =>
      ContractCheck.rulesJson.compress ++ "\n",
    prints "--functions" .tables "the function tables, as JSON (#544)" fun _ =>
