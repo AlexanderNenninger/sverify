@@ -1142,6 +1142,18 @@ def test_dbt_runs_the_tests_that_depend_on_a_sum_over_a_window(
     assert all(t.reason == "may_be_false" for t in stg.tests if t.status == "not_proved")
 
 
+def test_a_sum_over_a_window_with_ties_leaves_its_tests_open(tmp_path: Path) -> None:
+    """Rows with one `placed_at` have no order of their own, so the check's frames may not be
+    the result's, and it covers no such sum (ruling 692)."""
+    ties = RUNNING.replace("order by id", "order by placed_at")
+    sql = f"select id, total from ({ties}) t where total > 0"
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "total")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    for t in stg.tests:
+        assert (t.status, t.skippable, t.reason) == ("not_proved", False, "profile_open"), t
+        assert "overflow" in t.why
+
+
 FILTERED = f"select id, total from ({RUNNING}) t where total > 0"
 
 
