@@ -546,12 +546,12 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
       by_cases ho : m.orderFree = true
       · simp only [ho, ite_true] at h
         rcases h with h | ⟨hf, -⟩
-        · exact Measure.absA_sound_approx ht hallf m false (by simp) rows hfr h
+        · exact Measure.absA_sound_approx ht hallf m _ (fun h => Frame.rows_ne_nil h) rows hfr h
         · exact absurd hf hs
       · simp only [ho, Bool.false_eq_true, ite_false, WinFn.Allowed] at h
         replace h := h.resolve_right (ht.noMeasureExtra _ _ _)
         refine Measure.absA_of_abs hs ?_
-        have hm := Measure.abs_sound hallf m false (by simp) rows hfr
+        have hm := Measure.abs_sound hallf m fr.holdsSelf (fun h => Frame.rows_ne_nil h) rows hfr
         by_cases hc : m.fn.classPick = true
         · simp only [hc, ite_true] at h
           have hsf : m.fn.sorts = false := by

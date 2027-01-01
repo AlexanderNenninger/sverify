@@ -145,16 +145,16 @@ theorem Rel.asofCredit_hasIssue {os : List String} (hos : ∀ o ∈ os, o ∈ is
         ((Expr.hits_congr_cols e fun j hj => getD_set_ne (by rintro rfl; exact hce hj)).mp hh)
       exact ⟨p, .inl (.inr ⟨row', Rel.mem_loose_if hWs true hrow', e, he, hp⟩)⟩
   -- The ranking computes no aggregate.
-  rcases h with h | ⟨-, -, mm, hmm, -⟩
+  rcases h with h | ⟨-, -, _, _, _, hmm, -⟩
   rotate_left
-  · simp [WinFn.aggs] at hmm
+  · simp at hmm
   -- The join: its left rows, its right rows or its condition.
   rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
   · rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
-    · rcases h with h | ⟨-, -, mm, hmm, -⟩
+    · rcases h with h | ⟨-, -, _, _, _, hmm, -⟩
       · obtain ⟨p, hp⟩ := ihl h
         exact ⟨p, .inl (.inl (.inl (.inl (.inl (.inl hp)))))⟩
-      · simp [WinFn.aggs] at hmm
+      · simp at hmm
     · -- The numbered rows' projection `les`: the number alone, or none of it.
       obtain ⟨⟨r1, hr1, hag1⟩, r2, hr2, hag2⟩ := Rel.asofW1_agree hcat hwfl hl hi hrow
       by_cases hn : l.arity cat ∈ e.cols
@@ -263,10 +263,11 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.2.1 hd.2 hy hyr), hp⟩)⟩
   | u, .window r _ _ fns, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
-    rcases h with h | ⟨i, hi, m, hm, s, ⟨hs, hlen⟩, hh⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssue_of_hitsAll hos u (r := r) hwf.1 hd.1.1 hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · have hpe := Rel.allowed_perm_eval hcat hA hF hK hwf.1 hd.1.1 hi
+    · obtain ⟨m, hm, s, ⟨hs, hlen⟩, hh⟩ := hw.rows
+      have hpe := Rel.allowed_perm_eval hcat hA hF hK hwf.1 hd.1.1 hi
       have hs' := fun y hy => hpe.mem_iff.mp (hs y hy)
       rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
       · exact ⟨_, .inr (.inl ⟨m, hm, hsum, rfl, s, hs', hpe.length_eq ▸ hlen, hok⟩)⟩

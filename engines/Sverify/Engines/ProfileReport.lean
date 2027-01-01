@@ -245,8 +245,7 @@ theorem Measure.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos
 theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {f : WinFn} (hle : ∀ p ∈ f.reads, p.2.1 ∉ os → u.LeAt vt p)
     {pb pa : List Row} {x : Row}
-    (hgrp : ∀ m ∈ WinFn.aggs [f], ∀ s : Relation, (∀ y ∈ s, y ∈ pb ++ x :: pa) →
-      s.length ≤ (pb ++ x :: pa).length →
+    (hgrp : ∀ m ms fr, f = .agg m ms fr → ∀ s : Relation, s.Perm (fr.rows ms pb x pa) →
       ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits)
     {v : Value} (h : f.AllowedP u pb x pa v) : f.AllowedP vt pb x pa v := by
   cases f with
@@ -257,8 +256,7 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
       simp only [ho, ite_true]
       rcases h with h | ⟨hf, hb⟩
       · refine .inl (Measure.allowedP_lean_target_of hos (fun p hp => hle p (List.mem_append_left _ hp))
-          (fun s hs => hgrp m (by simp [WinFn.aggs]) s (fun y hy => Frame.mem_rows (hs.mem_iff.mp hy))
-            (hs.length_eq ▸ Frame.length_rows)) h)
+          (fun s hs => hgrp m sort fr rfl s hs) h)
       · have hp : ("win.agg", "window_sum_algo", ([] : List String)) ∈ (WinFn.agg m sort fr).reads := by
           simp only [WinFn.reads, List.mem_append]
           exact .inr (by simp only [hf, ↓reduceIte]; exact List.mem_singleton_self _)
@@ -274,34 +272,18 @@ theorem windowRowsP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
     {part : List Nat} {fns : List WinFn}
     (hle : ∀ p ∈ fns.flatMap WinFn.reads, p.2.1 ∉ os → u.LeAt vt p) :
     ∀ {before after : List Row} {out : Relation},
-      (∀ m ∈ WinFn.aggs fns, ∀ s : Relation, (∀ y ∈ s, y ∈ before ++ after) →
-        s.length ≤ (before ++ after).length →
+      (∀ m ms fr, WinFn.agg m ms fr ∈ fns → ∀ b x a, before ++ after = b ++ x :: a →
+        ∀ s : Relation, s.Perm (fr.rows ms (b.filter (samePart part x)) x (a.filter (samePart part x))) →
         ¬ExtraIn u os (.agg m.fn) (m.inputs s) m.sumDigits) →
       windowRowsP u part fns before after out →
       windowRowsP vt part fns before after out
   | _, [], _, _, h => h
   | before, x :: after, _, hg, ⟨vs, rest, he, hv, hr⟩ => by
     refine ⟨vs, rest, he, Forall2.imp_mem (fun f hf v hfv => ?_) hv,
-      windowRowsP_target_of hos hle (before := before ++ [x]) (fun m hm s hs hlen => hg m hm s (fun y hy => by
-        rcases List.mem_append.mp (hs y hy) with h | h
-        · rcases List.mem_append.mp h with h | h
-          · exact List.mem_append_left _ h
-          · rw [List.mem_singleton.mp h]; exact List.mem_append_right _ (List.mem_cons_self ..)
-        · exact List.mem_append_right _ (List.mem_cons_of_mem _ h)) (by simpa using hlen)) hr⟩
-    refine WinFn.allowedP_target_of hos (fun p hp => hle p (List.mem_flatMap.mpr ⟨f, hf, hp⟩))
-      (fun m hm s hs hlen => hg m ?_ s (fun y hy => ?_) (Nat.le_trans hlen ?_)) hfv
-    · simp only [WinFn.aggs, List.mem_filterMap] at hm ⊢
-      obtain ⟨g, hg', hgm⟩ := hm
-      rw [List.mem_singleton.mp hg'] at hgm
-      exact ⟨f, hf, hgm⟩
-    · simp only [List.mem_append, List.mem_cons, List.mem_filter] at hs ⊢
-      rcases hs y hy with ⟨h, -⟩ | rfl | ⟨h, -⟩
-      · exact .inl h
-      · exact .inr (.inl rfl)
-      · exact .inr (.inr h)
-    · simp only [List.length_append, List.length_cons]
-      exact Nat.add_le_add (List.length_filter_le _ _)
-        (Nat.add_le_add_right (List.length_filter_le _ _) 1)
+      windowRowsP_target_of hos hle (before := before ++ [x])
+        (fun m ms fr hm b y a he => hg m ms fr hm b y a (by simpa using he)) hr⟩
+    exact WinFn.allowedP_target_of hos (fun p hp => hle p (List.mem_flatMap.mpr ⟨f, hf, hp⟩))
+      (fun m ms fr he => hg m ms fr (he ▸ hf) before x after rfl) hfv
 
 theorem aggAllowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Unreached vt os)
     {I : Impl} (hI : I.LeanOff (ExtraIn u os)) {gs : List Expr} {ms : List Measure}
@@ -343,6 +325,23 @@ theorem aggAllowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
 
 /-! ## The induction -/
 
+/-- Is a window aggregate of `fns` a `bad` call on the rows of a frame of `i` (`FrameOf`), in
+some order of them, as an aggregate reads its group's? -/
+def WinFn.FrameHits (bad : CallPred) (P : List SortKey → Relation → Prop) (part : List Nat)
+    (sort : List SortKey) (fns : List WinFn) (i : Relation) : Prop :=
+  ∃ m ms fr, WinFn.agg m ms fr ∈ fns ∧ ∃ f, FrameOf P part sort ms fr i f ∧
+    ∃ s : Relation, s.Perm f ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits
+
+/-- What a window aggregate reads there: rows of the input, at most as many as it has. -/
+theorem WinFn.FrameHits.rows {bad : CallPred} {P : List SortKey → Relation → Prop}
+    {part : List Nat} {sort : List SortKey} {fns : List WinFn} {i : Relation}
+    (h : WinFn.FrameHits bad P part sort fns i) :
+    ∃ m ∈ WinFn.aggs fns, ∃ s : Relation, ((∀ y ∈ s, y ∈ i) ∧ s.length ≤ i.length) ∧
+      bad (.agg m.fn) (m.inputs s) m.sumDigits := by
+  obtain ⟨m, ms, fr, hm, f, hf, s, hs, hh⟩ := h
+  exact ⟨m, List.mem_filterMap.mpr ⟨_, hm, rfl⟩, s,
+    ⟨fun y hy => hf.sub.1 y (hs.mem_iff.mp hy), hs.length_eq ▸ hf.sub.2⟩, hh⟩
+
 /-- **Where `r` makes a `bad` call** (one in an unreached scope: `InScope os`,
 `ExtraIn u os`): on the rows of a result the reference allows for an input, an expression of `r`
 makes one (`Expr.Hits`), or an aggregate or a window aggregate is one on its values. -/
@@ -354,9 +353,8 @@ def Rel.HitsAll (cat : Catalog) (bad : CallPred) : Rel → Prop
   | .cross a b | .unionAll a b => a.HitsAll cat bad ∨ b.HitsAll cat bad
   | .join a b _ on | .semi a b _ on => a.HitsAll cat bad ∨ b.HitsAll cat bad ∨
       ∃ x y, a.Allowed cat x ∧ b.Allowed cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits bad (xr ++ yr)
-  | .window r _ _ fns => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧ ∃ m ∈ WinFn.aggs fns,
-      ∃ s : Relation, ((∀ y ∈ s, y ∈ i) ∧ s.length ≤ i.length) ∧
-        bad (.agg m.fn) (m.inputs s) m.sumDigits
+  | .window r part sort fns => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧
+      WinFn.FrameHits bad (fun k o => o.Pairwise (sortLe k · · = true)) part sort fns i
   | .aggregate r gs ms => r.HitsAll cat bad ∨ ∃ i, r.Allowed cat i ∧
       ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits bad row) ∨
         ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits)
@@ -371,9 +369,8 @@ def Rel.HitsAllI (vt : ProfileTable) (cat : Catalog) (bad : CallPred) : Rel → 
   | .cross a b | .unionAll a b => a.HitsAllI vt cat bad ∨ b.HitsAllI vt cat bad
   | .join a b _ on | .semi a b _ on => a.HitsAllI vt cat bad ∨ b.HitsAllI vt cat bad ∨
       ∃ x y, a.AllowedI vt Impl.lean cat x ∧ b.AllowedI vt Impl.lean cat y ∧ ∃ xr ∈ x, ∃ yr ∈ y, on.Hits bad (xr ++ yr)
-  | .window r _ _ fns => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧ ∃ m ∈ WinFn.aggs fns,
-      ∃ s : Relation, ((∀ y ∈ s, y ∈ i) ∧ s.length ≤ i.length) ∧
-        bad (.agg m.fn) (m.inputs s) m.sumDigits
+  | .window r part sort fns => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧
+      WinFn.FrameHits bad (NullsSortedP vt) part sort fns i
   | .aggregate r gs ms => r.HitsAllI vt cat bad ∨ ∃ i, r.AllowedI vt Impl.lean cat i ∧
       ((∃ row ∈ i, ∃ e ∈ gs ++ ms.flatMap Measure.exprs, e.Hits bad row) ∨
         ∃ m ∈ ms, ∃ s : Relation, (∃ grp ∈ aggGroups gs i, s.Perm grp) ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits)
@@ -382,7 +379,8 @@ def Rel.HitsAllI (vt : ProfileTable) (cat : Catalog) (bad : CallPred) : Rel → 
 results it allows with Lean's functions are the reference's (`Rel.allowedI_reference`). -/
 theorem Rel.hitsAllI_reference {cat : Catalog} {bad : CallPred}
     (r : Rel) : r.HitsAllI Profile.reference.table cat bad ↔ r.HitsAll cat bad := by
-  induction r <;> simp only [Rel.HitsAllI, Rel.HitsAll, Rel.allowedI_reference, *]
+  induction r <;> simp only [Rel.HitsAllI, Rel.HitsAll, Rel.allowedI_reference, WinFn.FrameHits, FrameOf,
+    NullsSortedP.reference, *]
 
 /-- **S1 toward `vt`** (ruling 309): under the engine's table `u` and functions `I`
 Lean's outside the unreached scopes, a result is one `vt` allows with Lean's
@@ -455,12 +453,12 @@ theorem Rel.allowedI_target_of {u vt : ProfileTable} {os : List String} (hos : U
   | .window r part sort fns, hl, hn, _, ⟨i, hi, s, hs, hsort, o, hp, hw⟩ => by
     have ih := allowedI_target_of hos hI (r := r) (fun p hp => hl p (List.mem_append_left _ hp))
       (fun h => hn (.inl h)) hi
-    refine ⟨i, ih, s, hs, NullsSortedP.monoOn (fun p hp => hl p (List.mem_append_right _
-        (List.mem_append_left _ (List.mem_append_right _ hp))) (sortReads_not_scoped hos.1 p hp)) hsort,
-      o, hp, windowRowsP_target_of hos (fun p hp => hl p (List.mem_append_right _
-        (List.mem_append_left _ (List.mem_append_left _ hp)))) (fun m hm t ht hlen h => hn (.inr
-          ⟨i, ih, m, hm, t, ⟨fun y hy => hs.mem_iff.mp (by simpa using ht y hy),
-            hs.length_eq ▸ by simpa using hlen⟩, h⟩)) hw⟩
+    have hsort := NullsSortedP.monoOn (fun p hp => hl p (List.mem_append_right _
+      (List.mem_append_left _ (List.mem_append_right _ hp))) (sortReads_not_scoped hos.1 p hp)) hsort
+    exact ⟨i, ih, s, hs, hsort, o, hp, windowRowsP_target_of hos (fun p hp => hl p
+      (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp))))
+      (fun m ms fr hm b x a he t ht h => hn (.inr ⟨i, ih, m, ms, fr, hm, _,
+        ⟨s, hs, hsort, b, x, a, by simpa using he, rfl⟩, t, ht, h⟩)) hw⟩
   | .aggregate r gs ms, hl, hn, _, ⟨i, hi, o, hp, hag⟩ => by
     have ih := allowedI_target_of hos hI (r := r) (fun p hp => hl p (by simp [Rel.reads, hp]))
       (fun h => hn (.inl h)) hi
