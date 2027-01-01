@@ -418,10 +418,9 @@ class InferredWarning(SverifyWarning):
         self.report = report
 
 
-#: How a report explains a `SUM` it assumes fits (`Report.assumed`).
-SUM_ASSUMED = (
-    "fits {} in every group (checked at run time: the job raises if it does not; "
-    'on_inferred="off" makes it an error)'
+#: What a run does about a `SUM` that the report assumes fits (`Report.assumed`).
+SUM_CHECKED = (
+    ' (checked at run time: the job raises if it does not; on_inferred="off" makes it an error)'
 )
 
 
@@ -434,9 +433,10 @@ WINDOW_DECIMAL_SUM = "64 bits of its unscaled value, a limit of sverify (#4441)"
 _DECIMAL_ARG = re.compile(r"DECIMAL_(\d+)_(\d+)\(")
 
 
-#: How a report explains an operation it assumes stays finite (#575).
+#: What a report assumes of an operation (#575), and how it explains what a run does about it.
+STAYS_FINITE = "stays finite on finite inputs"
 FINITE_ASSUMED = (
-    "stays finite on finite inputs (checked at run time: the plan raises and "
+    f"{STAYS_FINITE} (checked at run time: the plan raises and "
     'commits nothing if it overflows to ±inf; on_inferred="off" makes it an error)'
 )
 
@@ -544,12 +544,13 @@ def _margin_label(check: Mapping[str, Any]) -> str:
     return " ".join(check["label"].split())
 
 
-def _assumption(issue: Issue) -> str:
-    """How a report names an assumed issue."""
+def _assumption(issue: Issue, run: bool = True) -> str:
+    """How a report names an assumed issue, with what a run does about it; without `run`, the
+    condition alone."""
     if _sum(issue):
         of = issue.shown if issue.shown and not issue.column else f"SUM of {issue.what}"
-        return f"{of} {_sum_assumed(issue)}"
-    return f"{issue.shown or issue.expr} {_finite_assumed(issue)}"
+        return f"{of} {_sum_fits(issue)}{SUM_CHECKED if run else ''}"
+    return f"{issue.shown or issue.expr} {_finite_assumed(issue) if run else STAYS_FINITE}"
 
 
 def _cause(issue: Issue) -> str:
@@ -591,16 +592,16 @@ def _operator(expr: str) -> str | None:
     return m and m[1]
 
 
-def _sum_assumed(issue: Issue) -> str:
-    """`SUM_ASSUMED` for `issue`: 64 bits for an integer `SUM`, the result's
+def _sum_fits(issue: Issue) -> str:
+    """What the report assumes of the `SUM` of `issue`: 64 bits for an integer `SUM`, the result's
     `DECIMAL(min(38, p + 10), s)` for a decimal one (`Measure.sumOk`, #316)."""
     if m := _DECIMAL_ARG.match(issue.expr):
         p, s = int(m[1]), int(m[2])
         sp, ss = _decimals.sum_digits((p, s))
-        return SUM_ASSUMED.format(f"DECIMAL({sp}, {ss})")
+        return f"fits DECIMAL({sp}, {ss}) in every group"
     if issue.hint and WINDOW_DECIMAL_SUM in issue.hint:
-        return SUM_ASSUMED.format(WINDOW_DECIMAL_SUM)
-    return SUM_ASSUMED.format("64 bits")
+        return f"fits {WINDOW_DECIMAL_SUM} in every group"
+    return "fits 64 bits in every group"
 
 
 #: The fields of an `Issue` that a proof confirms (`Confirmation`): the advice, which no
@@ -1545,12 +1546,12 @@ class Report:
         head = ["-- sverify rewrote this query; it gives the plan's rows on data that meets:"]
         return "\n".join([*head, *(f"--   {r}" for r in reads), sql])
 
-    def _assumptions(self, names: Mapping[str, str] | None = None) -> list[str]:
-        """What the report assumes, in words, each with the tables its check reads; `names`:
-        what those are called outside the report (`Provenance.inputs`)."""
+    def _assumptions(self, called: Callable[[str], str] = str) -> list[str]:
+        """What the report assumes, in words, each with the tables its check reads; `called`:
+        what such a table is called outside the report."""
         reads = read_tables(self._assumed_check[0]) if self._assumed_check else []
-        over = f" (over {', '.join((names or {}).get(t, t) for t in reads)})" if reads else ""
-        return [f"{_assumption(i)}{over}" for i in self.assumed]
+        over = f" (over {', '.join(map(called, reads))})" if reads else ""
+        return [f"{_assumption(i, run=False)}{over}" for i in self.assumed]
 
     def _written(
         self,
@@ -3760,7 +3761,7 @@ class Report:
             f"`{label(c)}` on {t}" for t, cs in self._inferred.items() for c in cs if not self.needs
         ]
         inferred += [
-            f"SUM of `{i.what}` {_sum_assumed(i)}"
+            f"SUM of `{i.what}` {_sum_fits(i)}{SUM_CHECKED}"
             if _sum(i)
             else f"`{i.shown or i.expr}` {_finite_assumed(i)}"
             for i in self._assumed()

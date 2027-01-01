@@ -689,7 +689,7 @@ def test_the_outputs_that_run_without_the_check_name_it(having):
     sql = having.to_sql("duckdb")
     note, assumed, rest = sql.split("\n", 2)  # its sum is assumed to stay finite, too (#6944)
     assert note.startswith("-- the proof holds where ") and label in note
-    assert having.assumed[0].assumption in assumed
+    assert "stays finite on finite inputs (over orders); this query may return rows" in assumed
     assert note.endswith("(report.run and node.refresh do, on DuckDB, Polars, Spark)")
     assert not rest.startswith("--")
     con = _con([1, 1, 2], [600.0, 600.0, 1.0])

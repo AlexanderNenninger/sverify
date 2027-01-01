@@ -43,6 +43,7 @@ import warnings
 import weakref
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import ibis
@@ -82,7 +83,14 @@ from sverify.conditions import (
     label,
 )
 from sverify.contracts import _fused, _lookup, _register, audited
-from sverify.engine import connect, ibis_schema, plain_schema, plan_json_over, written_plan
+from sverify.engine import (
+    connect,
+    ibis_schema,
+    plain_schema,
+    plan_json_over,
+    read_tables,
+    written_plan,
+)
 from sverify.incremental import (
     _UNCHECKABLE,
     BatchRefresh,
@@ -337,7 +345,13 @@ class Node:
         # them (`IncrementalView._margins`).
         checks = report._margin_checks
         # A step's report assumes what its own query needs, and nothing of the steps before it.
-        assumed = [a for p in _chain(self) for a in p.report._assumptions(p.inputs)]
+        tables = read_tables(json.loads(self.internal_plan))
+
+        def called(t: str, p: Provenance) -> str:
+            name = p.inputs.get(t, t)
+            return name if name in tables else f"{name}, which this query computes"
+
+        assumed = [a for p in _chain(self) for a in p.report._assumptions(partial(called, p=p))]
         expr = self._query()._expr
         if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
             checks = joined_report(expr, prov.external, report.semantics)._margin_checks

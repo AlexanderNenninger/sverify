@@ -136,10 +136,13 @@ def test_the_sql_names_what_a_run_would_check(dialect, shape):
     check where it doesn't need the value (#6944)."""
     report = _verify(shape)
     notes = [line for line in report.to_sql(dialect).splitlines() if line.startswith("--")]
-    for label in {i.assumption for i in report.assumed}:
-        assert [
-            n for n in notes if f"where {label} (over t" in n and "; this query may return" in n
-        ], notes
+    assert notes
+    for issue in report.assumed:
+        condition = issue.assumption.partition(" (checked at run time")[0]
+        assert [n for n in notes if f"where {condition} (over t" in n], notes
+    # A run raises and commits nothing; this query may do neither.
+    assert all("; this query may return rows where it doesn't (" in n for n in notes)
+    assert not any(word in n for n in notes for word in ("checked at run time", "commits"))
 
 
 def test_duckdb_runs_exported_sql_on_data_that_breaks_its_assumption():
@@ -190,6 +193,21 @@ def test_a_nodes_sql_names_what_an_earlier_step_assumes():
     assert node.report is not None and not node.report.assumed
     notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
     assert len(notes) == 1 and "fits 64 bits" in notes[0] and "(over orders)" in notes[0]
+
+
+@sv.transform()
+def _all(totals):
+    return totals.aggregate(n=totals.s.sum())
+
+
+def test_a_note_says_which_table_the_query_computes_itself():
+    """A step's check reads the result of the step before, which is no table here."""
+    from sverify.io import StaticSource
+
+    node = StaticSource(GOOD.select(["a", "x"]), name="orders").pipe(_totals).pipe(_all)
+    notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
+    assert len(notes) == 2, notes
+    assert "(over _totals, which this query computes)" in notes[0] and "(over orders)" in notes[1]
 
 
 def test_sql_without_an_assumption_says_nothing():
