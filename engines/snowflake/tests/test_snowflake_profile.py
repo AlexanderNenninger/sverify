@@ -456,7 +456,8 @@ def test_sverifys_checker_loads_the_manifest_with_its_proofs() -> None:
     assert path is not None and not hasattr(sverify_snowflake, "checker")
     header = json.loads(path.read_text("utf-8"))["header"]
     assert header["generated_proofs"] is True
-    assert set(header["axioms"]) == {"propext", "Classical.choice", "Quot.sound"}
+    lean = {"propext", "Classical.choice", "Quot.sound"}
+    assert set(header["axioms"]) == lean | {"Substrait.FloatCode.exp_fin"}
     assert "snowflake" in _checker.lean_table("options")["loaded"]
 
 
