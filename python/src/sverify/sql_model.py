@@ -40,6 +40,7 @@ from typing import Any, overload
 import ibis.expr.types as ir
 import sqlglot as sg
 
+from sverify._meta import fresh
 from sverify._plugins import SQL_DIALECT
 from sverify.contracts import ContractedTransform, _sql_over, _sql_semantics
 from sverify.engine import checker_failed, plan_json_over, run_checker
@@ -292,15 +293,46 @@ def _check(expr: ir.Table, semantics: str) -> None:
 
 
 def _visit_sql_model(self, op, *, query, inputs, names, schema, dialect, semantics):  # noqa: ANN001, ANN202, ARG001
-    # The query with each input as a CTE of its name: Ibis's SQL for the
-    # expression, which contracts use to tell expressions apart.
-    out: Any = sg.parse_one(query, read=dialect or SQL_DIALECT)
-    for name, rel in zip(names, inputs, strict=True):
+    """The query with each input as a CTE: what Ibis runs on a backend of the caller's.
+
+    The CTEs get names of their own, and each table that the query reads becomes
+    `sverify_input AS orders`. Under the input's own name, a CTE of the query or of
+    another input read the database's table of that name instead (#6987)."""
+    from sverify.sql_lift.parse import tables_read
+    from sverify.sql_lift.surface import _normalized_in, keyed_table
+
+    read = dialect or SQL_DIALECT
+    out: Any = sg.parse_one(query, read=read)
+
+    def folded(name: str) -> str:
+        return _normalized_in(name, read)
+
+    selects = []
+    for rel in inputs:
         if isinstance(rel, sg.exp.Subquery):
-            rel = rel.this
+            rel = rel.this  # noqa: PLW2901
         elif isinstance(rel, sg.exp.Table):
-            rel = sg.select("*").from_(rel)
-        out = out.with_(name, as_=rel)
+            rel = sg.select("*").from_(rel)  # noqa: PLW2901
+        selects.append(rel)
+    taken = {i.name.lower() for e in (out, *selects) for i in e.find_all(sg.exp.Identifier)}
+    given: dict[str, str] = {}
+    for name in names:
+        new = fresh("sverify_input", taken)
+        taken.add(new)
+        given[folded(keyed_table(name, read).name)] = new
+    for table in list(tables_read(out, folded)):
+        if (new := given.get(folded(table.name))) is None:
+            continue
+        if not table.alias:
+            table.set("alias", sg.exp.TableAlias(this=table.this.copy()))
+        table.set("this", sg.to_identifier(new))
+        table.set("db", None)
+        table.set("catalog", None)
+    if out.ctes:
+        # In a WITH of its own, whose names no input sees: SQLite's CTEs see the later ones too.
+        out = sg.select("*").from_(out.subquery("sverify_query"))
+    for new, rel in zip(given.values(), selects, strict=True):
+        out = out.with_(new, as_=rel)
     return out.subquery(copy=False)
 
 
