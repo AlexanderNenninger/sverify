@@ -29,6 +29,10 @@ from test_load_manifests import _copy, _named, _sealed, _write, log  # noqa: F40
 
 T = ibis.table({"a": "int64"}, name="t")
 
+#: The dialect that the records below read and no installed engine does. SQLGlot knows it, as it
+#: must a dialect that isn't named after its engine (`_plugins._unknown_name`).
+READ = "sqlite"
+
 
 def _or_null(column: Any, low: int, high: int) -> Any:
     return column.isnull() | column.between(low, high)
@@ -38,12 +42,12 @@ def _reads_its_title(query: str, schemas: Any, semantics: str) -> Any:
     """DuckDB's lift, with the word K of the query read as the record's title says."""
     from sverify_duckdb.sql import lift_duckdb
 
-    k = _plugins.sql_front_end("toy")[0].title
+    k = _plugins.sql_front_end(READ)[0].title
     return lift_duckdb(query.replace("K", k), schemas, "portable")
 
 
 def _toy(title: str, name: str = "toy", **parts: Any) -> EnginePlugin:
-    front = SQLFrontEnd("toy", _reads_its_title)
+    front = SQLFrontEnd(READ, _reads_its_title)
     return EnginePlugin(engine=name, title=title, sql=front, built_for=PLUGIN_API, **parts)
 
 
@@ -55,7 +59,7 @@ def test_a_query_is_verified_and_run_as_the_record_now_installed_reads_it(second
     con.put("t", pa.table({"a": [1, None]}))
 
     def rows() -> tuple[str, list[Any]]:
-        query = sv.sql("SELECT a + K AS b FROM t", dialect="toy", tables={"t": con.table("t")})  # type: ignore[call-overload]
+        query = sv.sql("SELECT a + K AS b FROM t", dialect=READ, tables={"t": con.table("t")})  # type: ignore[call-overload]
         report = sv.verify(
             query, requires=[_or_null(ibis._.a, 0, 100)], ensures=[_or_null(ibis._.b, 0, 1000)]
         )
@@ -80,7 +84,7 @@ def test_a_corrected_template_of_the_manifest_is_the_one_verified_and_run(tmp_pa
     rows["DOUBLE / DOUBLE"].update(form=rows["DOUBLE * DOUBLE"]["form"], proved=None)
     path = tmp_path / "mydb.json"
     _write(path, _sealed(wrong))
-    front = SQLFrontEnd("toy", lambda q, s, sem: lift(q, s, sem, surface=surface))
+    front = SQLFrontEnd(READ, lambda q, s, sem: lift(q, s, sem, surface=surface))
     record = EnginePlugin(
         engine="mydb", profile=Profile(manifest=path), sql=front, built_for=PLUGIN_API
     )
@@ -88,7 +92,7 @@ def test_a_corrected_template_of_the_manifest_is_the_one_verified_and_run(tmp_pa
     con.put("t", pa.table({"x": [6.0, None], "y": [2.0, 1.0]}))
 
     def rows_of() -> list[Any]:
-        query = sv.sql("SELECT x / y AS z FROM t", dialect="toy", tables={"t": con.table("t")})  # type: ignore[call-overload]
+        query = sv.sql("SELECT x / y AS z FROM t", dialect=READ, tables={"t": con.table("t")})  # type: ignore[call-overload]
         report = sv.verify(query, requires=[_or_null(ibis._[c], 1, 9) for c in ("x", "y")])
         assert report.verdict == "proved"
         return report.run(con)["z"].to_pylist()
