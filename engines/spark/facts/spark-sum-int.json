@@ -59,7 +59,8 @@
   },
   "description": [
     "`sum` of `TINYINT`, `SMALLINT`, `INT` and `BIGINT` returns `BIGINT`, so the narrow widths cannot overflow (two `INT` maxima sum to 4294967294). A `BIGINT` sum adds in `BIGINT` with the `+` of the mode: under ANSI it raises `ARITHMETIC_OVERFLOW` as soon as a partial sum passes 64 bits, without ANSI it wraps. Whether a partial sum overflows depends on the order and the partitioning: 2⁶³ - 1, 1, -2 in one partition in that order raises, in the reverse order (or split over two partitions) it gives 2⁶³ - 2.",
-    "`sum` of no rows, or of NULLs only, is NULL; `count(x)` skips NULLs and is 0 there. `try_sum` gives NULL on overflow."
+    "`sum` of no rows, or of NULLs only, is NULL; `count(x)` skips NULLs and is 0 there. `try_sum` gives NULL on overflow.",
+    "No verdict under `semantics=\"spark\"` lists the partial sum as Spark's own raise, because no run that sverify makes has it: for an Ibis or portable plan the writer sums as `DECIMAL(38,0)`. Spark SQL read as written carries the condition in its plan, as the positive and the negative parts each summed (ruling 400)."
   ],
   "reference": "`sum` of integers returns the input type, with `overflow: ERROR` on the true total (an inferred precondition checked on the data, #316, #437), and NULL for no values. Spark widens `i8`…`i32` (a cast back to the width raises where the reference does), and for `i64` raises on partial sums: `sverify_spark.dialect` adds `DECIMAL(38,0)` values instead and checks the total.",
   "status": "shimmed",
