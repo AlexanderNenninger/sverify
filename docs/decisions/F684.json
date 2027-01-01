@@ -8,8 +8,9 @@
   "issues": [
     3262,
     6825,
-    6826
+    6826,
+    6861
   ],
   "source": "fable-ruling-684-3262-a-declared-timestamp-precision-stands-where-the-catalog-gives-none-and-an-open-option-is-not-a-possible-error.md",
-  "note": "Applies D61, F577 (C2, C4, D3), F631, F641 (A3, B1) and F682. Amendment A (2026-12-31): the checker is to credit a window's `SUM` for `overflow` as it credits an aggregate's, without a new hypothesis."
+  "note": "Applies D61, F577 (C2, C4, D3), F631, F641 (A3, B1) and F682. Amendment A (2026-12-31): the checker is to credit a window's `SUM` for `overflow` as it credits an aggregate's, without a new hypothesis. Amendment B (2026-12-31): a nanosecond column that is read is taken to lie in the calendar of D32, for every engine, not in 64 bits."
 }

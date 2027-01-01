@@ -98,15 +98,15 @@ open Parse
 
 /-- A timestamp column's values with `p` digits of fractional seconds: the
 reference's calendar (D32, `Time.tsMin` … `Time.tsMax` in microseconds)
-counted in `10^-p` seconds, within 64 bits. -/
+counted in `10^-p` seconds. No engine's own encoding narrows it: 64 bits of
+nanoseconds end in 1677 and 2262, and a source may hold other years (#6861,
+ruling 684 B2). -/
 def tsBounds (p : Nat) : Int × Int :=
-  if 6 ≤ p then
-    (max FloatCode.minI64 (Time.tsMin * 10 ^ (p - 6)),
-      min FloatCode.maxI64 ((Time.tsMax + 1) * 10 ^ (p - 6) - 1))
+  if 6 ≤ p then (Time.tsMin * 10 ^ (p - 6), (Time.tsMax + 1) * 10 ^ (p - 6) - 1)
   else (Time.tsMin / 10 ^ (6 - p), Time.tsMax / 10 ^ (6 - p))
 
 #guard tsBounds 6 == (Time.tsMin, Time.tsMax)
-#guard tsBounds 9 == (FloatCode.minI64, FloatCode.maxI64)
+#guard tsBounds 9 == (-62135596800000000000, 253402300799999999999)
 #guard tsBounds 3 == (-62135596800000, 253402300799999)
 
 /-- What a column's declared type allows: a list's elements and a struct's
@@ -146,8 +146,7 @@ def typeEnv : Nat → Json → AVal
       { null := nullable, int := some ⟨some (-(2 ^ w : Int)), some (2 ^ w - 1)⟩, nk := nk }
     else if ["precisionTimestamp", "timestamp"].contains kind then
       -- The calendar in the column's own unit (#4475, X25): its integers count
-      -- `10^-p` seconds, and a 64-bit count of nanoseconds reaches only
-      -- 1677 … 2262, inside the calendar.
+      -- `10^-p` seconds.
       let p := (body.getObjValAs? Nat "precision").toOption.getD 6
       let (lo, hi) := tsBounds p
       { null := nullable, int := some ⟨some lo, some hi⟩, nk := nk }
@@ -174,11 +173,22 @@ def typeEnv : Nat → Json → AVal
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_REQUIRED")])])).null
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestampTz",
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_NULLABLE")])])).null
--- A count of nanoseconds is bounded by its 64 bits, not by the microseconds' calendar.
+-- A count of nanoseconds is bounded by the calendar in nanoseconds, not by the
+-- microseconds' count of it, and not by 64 bits (#6861).
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])).int ==
-  some ⟨some FloatCode.minI64, some FloatCode.maxI64⟩
+  some ⟨some (Time.tsMin * 1000), some (Time.tsMax * 1000 + 999)⟩
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
+-- So a nanosecond column that is read is not known to lie within 64 bits:
+-- 9999-12-31 may be among its values. It is known to lie in the calendar.
+#guard
+  letI := Boxes.Ambient.none
+  let col := typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+  let known (a b : Expr) := ((Expr.bin .lt a b).absD [{ col with null := false }] []).certainlyTrue
+  let ns (i : Int) : Expr := .lit (.ts i)
+  !known (.field 0) (ns (FloatCode.maxI64 + 1)) && !known (ns (FloatCode.minI64 - 1)) (.field 0) &&
+    known (.field 0) (ns ((Time.tsMax + 1) * 1000)) &&
+    known (ns (Time.tsMin * 1000 - 1)) (.field 0)
 
 def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
