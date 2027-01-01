@@ -62,8 +62,9 @@ and one without a profile has no bound (#6327). 30: an
 engine's evidence is `proved` where its profile carries the plan, and `tested_because` names every
 reason where it isn't; the verdict has no `exceptions` (#6093). 31: a plain
 `greatest` or `least` without a signature is refused where a front end's plan is read, and a
-contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568). -/
-def protocol : Nat := 31
+contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568).
+35: a delta plan holds each virtual table with its rows and its columns' types (#7047). -/
+def protocol : Nat := 35
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
