@@ -173,13 +173,13 @@ When the proof needs a precondition that no test states, such as a bound that ru
 | `accepted_values` | `c IS NULL OR c IN (...)` |
 | `dbt_expectations.expect_column_values_to_be_in_set` | `c IN (...)`, a NULL fails it |
 | `dbt_expectations.expect_column_values_to_not_be_in_set` | `c IS NULL OR c NOT IN (...)` |
-| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE |
+| `dbt_utils.accepted_range`, `dbt_expectations.expect_column_values_to_be_between` | `c IS NULL OR (c >= min AND c <= max)`, strict where the test says; a bound that is a column or expression reads `coalesce(..., TRUE)`, as dbt keeps the rows where no comparison is FALSE. A bound of `accepted_range` with an `AND`, `OR` or `NOT` outside parentheses stays with dbt, whose query negates only a part of it |
 | `dbt_utils.not_accepted_values` | `c IS NULL OR c NOT IN (...)` |
 | `dbt_utils.not_empty_string` | `c IS NULL OR trim(c) <> ''`; with `trim_whitespace: false`, `c IS NULL OR c <> ''` |
 | `dbt_expectations.expect_column_values_to_match_regex[_list]` | `c IS NULL OR regexp_matches(c, re)`, joined by `match_on` (any: `OR`, all: `AND`) |
 | `dbt_expectations.expect_column_values_to_match_like_pattern[_list]` | `c IS NULL OR c LIKE p`, joined the same way |
 | `dbt_expectations.expect_column_values_to_not_match_regex[_list]`, `…_not_match_like_pattern[_list]` | `c IS NULL OR NOT (a AND b …)` for `match_on: any`, `NOT (a OR b …)` for `all`, where `a`, `b` are the regex or `LIKE` atoms |
-| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set |
+| `dbt_expectations.expect_column_value_lengths_to_equal`, `…_to_be_between` | `c IS NULL OR length(c) …`, strict (`>`, `<`) where `strictly` is set; `coalesce(..., TRUE)` for a bound that is a column or expression |
 | `dbt_expectations.expect_column_pair_values_A_to_be_greater_than_B`, `…_values_to_be_equal` | `coalesce(A > B, TRUE)`, `coalesce(A = B, TRUE)`; `>=` for the first where `or_equal` is set |
 | `dbt_utils.expression_is_true` | `coalesce(expression, TRUE)`, on the rows that meet its `condition` (dbt-utils before 1.0) |
 | `unique`, `dbt_expectations.expect_column_values_to_be_unique` | a key (`sv.unique`) |

@@ -1,4 +1,4 @@
-"""Toy SQL's runner: DuckDB's, behind a token."""
+"""Toy SQL's runner: DuckDB's, which also requires a token."""
 
 from collections.abc import Mapping
 from dataclasses import replace
@@ -20,8 +20,8 @@ def run_toysql(
     return DUCKDB.runner.run(con, plan_json, session, **run)
 
 
-#: DuckDB's runner behind a token. It reports DuckDB's version, which the profile's facts were
-#: probed at.
+#: DuckDB's runner, which also requires a token. It reports DuckDB's version, which the profile's
+#: facts were probed at.
 RUNNER = replace(
     DUCKDB.runner,
     run=run_toysql,
