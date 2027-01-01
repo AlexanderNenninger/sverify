@@ -221,11 +221,11 @@ def test_the_version_is_read_on_the_connection_a_run_uses(monkeypatch) -> None:
     caller = _Connection("1.0.0")
     assert read(caller) == "1.0.0" and read(caller) == "1.0.0"
     assert caller.queries == ["SELECT CURRENT_VERSION()"] * 2
-    own = _Connection(sverify_snowflake.VERSIONS[0])
+    own = _Connection("10.40.102")
     monkeypatch.setattr(engine, "connection", lambda: own)
     monkeypatch.setattr(sverify_snowflake, "_own_version", None)
-    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
-    assert routes.run_version("snowflake") == sverify_snowflake.VERSIONS[0]
+    assert routes.run_version("snowflake") == "10.40.102"
+    assert routes.run_version("snowflake") == "10.40.102"
     assert own.queries == ["SELECT CURRENT_VERSION()"]
     with pytest.raises(routes.EngineVersionError, match="snowflake 1.0.0 is outside the range"):
         routes.check_version("snowflake", read(caller))
@@ -556,11 +556,10 @@ def test_the_version_error_names_only_versions_it_accepts() -> None:
     import re
 
     from sverify import routes
-    from sverify_snowflake import VERSION_RANGE
 
     with pytest.raises(routes.EngineVersionError) as raised:
         routes.check_version("snowflake", "1.0.0")
-    assert re.findall(r">=([\d.]+),<([\d.]+)", str(raised.value)) == [VERSION_RANGE]
+    assert re.findall(r">=([\d.]+),<([\d.]+)", str(raised.value)) == [("10.40.102", "11.0")]
 
 
 @pytest.mark.parametrize(

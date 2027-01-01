@@ -303,18 +303,17 @@ def test_the_engines_use_no_more_of_the_toolkits():
 #: private modules (Amendment J): each copy, by module, and the core's original.
 _COPIES = {
     "DUCKDB_ONLY": (("sverify_polars.expr", "sverify_spark.dialect"), "sverify._unsupported"),
-    "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
     "ISSUE_3833": (("sverify_polars.engine",), "sverify._unsupported"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(_COPIES))
 def test_an_engines_copy_of_a_message_is_the_cores(name: str) -> None:
-    """A message an engine copies says what the core's says, and copies of one
-    message in two engines agree, so a refusal reads alike on every engine."""
+    """A message an engine copies says what the core's says, so a refusal reads alike
+    on every engine."""
     copies, origin = _COPIES[name]
     values = {m: getattr(pytest.importorskip(m), name) for m in copies}
-    want = getattr(importlib.import_module(origin), name) if origin else values[copies[0]]
+    want = getattr(importlib.import_module(origin), name)
     assert values == dict.fromkeys(copies, want)
 
 

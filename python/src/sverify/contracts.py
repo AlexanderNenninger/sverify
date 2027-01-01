@@ -91,7 +91,7 @@ import ibis.expr.operations as ops
 import ibis.expr.types as ir
 from ibis.common.deferred import Deferred
 
-from sverify import _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
+from sverify import _checker, _context, _engines, _hooks, _pipe, _proof_env, _reply, _stages
 from sverify import observation as _observation
 from sverify._checker import (  # noqa: F401
     INF_MAG,
@@ -2494,10 +2494,7 @@ def _prove_once(
     report._hints += and_or_hints(report.issues, transform)
     if not isinstance(transform, str):
         report._hints += rounding_hints(transform, ensures, checked, raw_facts, dtypes)
-        from sverify import _plugins
-
-        plugin = _plugins.need(semantics)
-        if plugin is None or plugin.profile is None or not plugin.profile.floor_division:
+        if not _checker.floors(semantics):
             # An engine whose `//` and `%` floor computes them as the plan states.
             report._hints += division_hints(transform)
     report._hints += contradictions(requires, schemas)

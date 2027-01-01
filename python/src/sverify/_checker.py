@@ -146,19 +146,14 @@ def checker_record() -> dict[str, Any]:
     """Which checker gives this process's verdicts, as a report records it
     (#3705): the `sverify` version that runs it (#4961), `generated_proofs`,
     the binary's `sha256`, and its `source`:
-    `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
-    installed engine profile that names it, or `"bundled"`, in that order of
-    precedence (`"bundled"` also says that Lean's tables were read from the
-    snapshot in the package, `lean_table`); and the host it runs on (#3794): its
+    `"env"` (`SVERIFY_CHECKER`) or `"bundled"` (which also says that Lean's tables were
+    read from the snapshot in the package, `lean_table`); and the host it runs on (#3794): its
     `platform` and `libm` (`_proof_cache.host_record`). Where the checker loaded
     engines from their manifests, `manifests` holds each one's `package` (None for
     an engine registered in code) and its `seal` as the checker computed it (#5018).
     No path: a report reads the same on every machine that ran the same checker on
     the same platform and libm."""
     path, source = _checker_source()
-    if source not in ("env", "bundled"):  # an engine's name: its package names it
-        # Its package alone: the engine's version would ask the engine (#4278).
-        source = _plugins._package(source) or source
     try:
         sha256: str | None = _proof_cache.binary_hash(_proof_cache.build(str(path)))
     except OSError:
@@ -188,8 +183,7 @@ def _loaded_manifests() -> dict[str, dict[str, str | None]]:
 
 
 def checker_path() -> Path:
-    """`$SVERIFY_CHECKER` if set, else the checker an installed engine
-    profile from outside names (`sverify.engines`), else the
+    """`$SVERIFY_CHECKER` if set, else the
     `substrait-check` the wheel ships with (a symlink to the lake build in
     an editable install). The first call for a build checks that the checker
     speaks this sverify's protocol
@@ -311,13 +305,9 @@ class _PerInstall[**P, R]:
 
 
 def _checker_source() -> tuple[Path, str]:
-    """The checker in use and where it comes from: `"env"`, the engine
-    whose profile names it, or `"bundled"`."""
+    """The checker in use and where it comes from: `"env"` or `"bundled"`."""
     if env := _proof_env.getenv("SVERIFY_CHECKER"):
         return Path(env), "env"
-    # A profile from outside ships a checker over the built-in profiles and its own.
-    if plugged := _plugins.checker():
-        return plugged
     return bundled_checker(), "bundled"
 
 
@@ -892,6 +882,18 @@ def has_profile(engine: str, plugin: _plugins.EnginePlugin) -> bool:
     return engine in _options()["profiles"]
 
 
+def floors(engine: str) -> bool:
+    """Whether the integer `//` and `%` of `engine` floor, by its choice table: `FLOOR` is
+    the only behaviour of both. Then the Ibis producer writes them as the engine computes
+    them."""
+    rows = {
+        r["group"]: r["choice"].get("behaviours")
+        for r in _options()["choices"].get(engine, ())
+        if r["option"] == "division_type"
+    }
+    return all(rows.get(g, rows.get(None)) == ["FLOOR"] for g in ("int.div", "int.mod"))
+
+
 def knows(engine: str) -> bool:
     """Whether the checker in use states anything of `engine`."""
     found = _options()
@@ -902,7 +904,7 @@ def _no_profile(engine: str) -> EngineMissingError:
     return EngineMissingError(
         f"the checker in use has no profile of the engine {engine!r}, so nothing states "
         "which functions it runs and which settings it needs; install its package with its "
-        "checker or manifest, or set SVERIFY_CHECKER to a checker built with it. If you write the "
+        "manifest, or set SVERIFY_CHECKER to a checker built with it. If you write the "
         "package and its engine runs on duckdb, polars or spark, write its manifest with `sverify "
         f"manifest derive BASE {engine}` and name the file in the plugin's `Profile.manifest`"
     )
@@ -911,12 +913,12 @@ def _no_profile(engine: str) -> EngineMissingError:
 @functools.cache
 def _released_entry(engine: str) -> EngineEntry | None:
     """The entry of an engine whose package is released with sverify, at its
-    version, and has a checker of its own: what that checker prints, from the
+    version, and ships a manifest: what the checker answers from it, in the
     package's `_lean_table.json`. As `_lean_tables` for the engines sverify's own
-    checker knows, it is what there is without the checker (a checkout that hasn't
+    checker knows, it is what there is without the manifest (a checkout that hasn't
     built it). Only a package that sverify's extras name is asked: no part of the
     plugin API. `python -m sverify_dev.lean_tables` writes the file, and CI's
-    `test (snowflake)` compares it with the checker."""
+    `test (snowflake)` compares it with the checker's answer."""
     module = _plugins._engine_extras().get(engine)  # noqa: SLF001
     if module is None or importlib.util.find_spec(module) is None:
         return None

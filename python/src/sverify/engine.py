@@ -847,7 +847,7 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
     (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606). An
-    engine without a `Dialect` is asked for the functions its plugin declares
+    engine without a `Dialect` is asked for the functions the checker states for it
     (`_support.check`), and refuses the rest as its runner translates the plan,
     which is what its route asked (`writer_refusal`).
 
@@ -886,24 +886,69 @@ def _engine_form(plan_json: str, dialect: Any, *, stated: bool = False) -> tuple
     return (plan_json if stated else stated_plan(plan_json)), dialect
 
 
-def writer_refusal(plan_json: str, target: Any) -> str | None:
+def writer_refusal(
+    plan_json: str, target: Any, inputs: Mapping[str, Any] | None = None
+) -> str | None:
     """Why `target`, a `Dialect` or an engine's `EnginePlugin`, cannot run
     `plan_json`, or None: what a route asks before anything runs (#4359). A
     dialect is asked as `writer_plan` asks it, so the run that follows asks
-    nothing more; an engine without one through `Runner.refuse_plan`, over
-    empty tables of the types the plan declares, where they are known."""
+    nothing more. An engine's runner is asked after its dialect (`Runner.refuse_plan`),
+    over empty tables of the types the plan declares, or of the Ibis schemas `inputs`
+    where the plan doesn't give a type. Where neither does, the run asks
+    (`_refused_at_run`)."""
+    runner, engine, dialect = None, "", target
+    if isinstance(target, _plugins.EnginePlugin):
+        runner, engine, dialect = target.runner, target.engine, _plugins.writes(target)
+    if dialect is not None:
+        plan_json, dialect = _engine_form(plan_json, dialect)
+        if (reason := _ask_dialect(dialect, plan_json)) is not None:
+            return reason
+    if runner is None or runner.refuse_plan is None:
+        return None
+
+    def declared(table: str) -> pa.Schema | None:
+        schema = (inputs or {}).get(table)
+        try:
+            return None if schema is None else schema.to_pyarrow()
+        except (KeyError, TypeError, NotImplementedError):
+            return None  # Ibis has no Arrow type for a column: the run knows it
+
+    return _ask_runner(runner, engine, plan_json, declared)
+
+
+def _ask_runner(
+    runner: _plugins.Runner,
+    engine: str,
+    plan_json: str,
+    actual: Callable[[str], pa.Schema | None],
+) -> str | None:
+    """`_ask` of `Runner.refuse_plan`, over empty tables (`empty_inputs`). Their types
+    are in the key where the plan alone doesn't give them."""
     from sverify._run_schema import empty_inputs
 
-    dialect = target
-    if isinstance(target, _plugins.EnginePlugin):
-        if target.dialect is None:
-            refuse = target.runner.refuse_plan if target.runner is not None else None
-            if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
-                return None
-            return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
-        dialect = _plugins.writes(target)
-    out, dialect = _engine_form(plan_json, dialect)
-    return _ask_dialect(dialect, out)
+    refuse, plan = runner.refuse_plan, json.loads(plan_json)
+    tables = None if refuse is None else empty_inputs(plan, actual)
+    if refuse is None or tables is None:
+        return None
+    types = tuple(sorted((t, str(rows.schema)) for t, rows in tables.items()))
+    return _ask((refuse, types), engine, plan_json, lambda plan: refuse(plan, tables))
+
+
+def _refused_at_run(
+    con: Connection, runner: _plugins.Runner, engine: str, plan_json: str
+) -> None:
+    """Ask `Runner.refuse_plan` with the types of the run's own tables, before the engine
+    runs anything, where the plan doesn't give them all: its route knew only the schema
+    the plan was verified for (ruling 688, D-3)."""
+    from sverify._run_schema import empty_inputs
+    from sverify.sql.core._base import WriterUnsupported
+
+    if runner.refuse_plan is None or empty_inputs(json.loads(plan_json)) is not None:
+        return
+    if reason := _ask_runner(runner, engine, plan_json, con.schema):
+        raise WriterUnsupported(
+            reason, hint="verify the plan for another engine, or rewrite the step it refuses"
+        )
 
 
 def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
@@ -1155,6 +1200,7 @@ def _run_plan(
         raise _engines.not_installed(engine) or ValueError(_no_engine(engine, plugin))
     _refuse_unbound_context(con, plan_json)
     written = writer_plan(plan_json, plugin)
+    _refused_at_run(con, runner, plugin.engine, written)
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
@@ -1242,6 +1288,8 @@ def run_guard_free(
             + (f" ({theorem} is not its writer's)" if theorem else "")
         )
     plan_json = writer_plan(plan_json, plugin)
+    assert runner is not None
+    _refused_at_run(con, runner, engine, plan_json)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
     return run(plan_json, tables, guard_free=True, finite=finite, **extra)
