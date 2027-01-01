@@ -1076,7 +1076,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   -- Each table's knowledge once: `P.R.kenv` would compute it again at each read (#2873, #5420).
   let K := ContractCheck.Request.memoKnowledge P.R.knowsTable P.R.know
   let ab := plan.root.absorbers P.R.cat K.cols K.facts (K.windows P.R.cat)
-    P.R.tableKinds .anyByZero (ds.map (·.option))
+    P.R.tableKinds .anyByZero (ds.map (·.option)) P.R.caps
   -- `Rel.listSite` asks at the calls. How a sort or `<` orders a list is no call's option
   -- (`kindOptions`), so there "no list" holds only where the whole plan has none (ruling
   -- 642, amendment A).

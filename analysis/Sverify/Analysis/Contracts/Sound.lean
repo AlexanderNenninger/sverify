@@ -793,16 +793,10 @@ omit [Boxes.Ambient] in
 theorem Frame.length_frame_sides {p : Row → Bool} {b a : List Row} {x : Row} (fr : Frame)
     (sort : List SortKey) :
     (fr.rows sort (b.filter p) x (a.filter p)).length ≤ b.length + 1 + a.length := by
-  have hall : (b.filter p ++ x :: a.filter p).length ≤ b.length + 1 + a.length := by
-    have := List.length_filter_le p b
-    have := List.length_filter_le p a
-    simp only [List.length_append, List.length_cons]; omega
-  refine Nat.le_trans ?_ hall
-  unfold Frame.rows
-  split
-  · exact List.length_filter_le _ _
-  · rw [List.length_map]
-    exact Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq List.length_zipIdx)
+  refine Nat.le_trans Frame.length_rows ?_
+  have := List.length_filter_le p b
+  have := List.length_filter_le p a
+  simp only [List.length_append, List.length_cons]; omega
 
 omit [Boxes.Ambient] in
 /-- A bound on a count, read as an integer. -/

@@ -130,11 +130,11 @@ def test_every_row_has_evidence(tables: dict) -> None:
 def test_the_meaning_under_snowflake_is_open_where_its_profile_allows_more(
     report: sv.Report,
 ) -> None:
-    """The table fails closed: `overflow` is `.any` (ruling 346 Q2), which no
-    bound on the SUM closes, and a MAX of doubles meets `zero_sign`."""
+    """The table fails closed: a MAX of doubles meets `zero_sign`. `overflow` is `.any` (ruling
+    346 Q2), and the range and the row cap leave it unreached by the SUM (#6826)."""
     m = report.meaning
     assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
-    assert set(m.open) == {"overflow", "zero_sign"}, m
+    assert m.open == ("zero_sign",) and m.bases["overflow"] == "unreached: issue", m
 
 
 #: A table without doubles: `zero_sign` reads doubles only (`"no double"`).
