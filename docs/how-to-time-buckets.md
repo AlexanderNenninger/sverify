@@ -66,8 +66,8 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   A table that is overwritten or restored stays the same table and keeps its
   watermark.
 - Where a vacuum removed the source files that a running job read last, the
-  table's change feed tells an old row from a late one. If the feed can't, the
-  Delta log may still show that rows were only added, and none before the
+  Delta log may still tell an old row from a late one: if the commits since
+  only compacted the table, or if rows were only added, and none before the
   watermark. If the log shows that, the refresh trusts its file statistics and
   goes on. If it doesn't, a row before the watermark rejects the batch. Keep the source's old
   files longer than the longest gap between refreshes. A refresh that stopped

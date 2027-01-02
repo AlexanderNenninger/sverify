@@ -248,7 +248,7 @@ environment works too: `uv run --project python marimo edit docs/notebooks`.
 
 | | Notebook | What it covers |
 |---:|:---|:---|
-| 1 | [Duplicate card payments](docs/notebooks/01_duplicate_payments.py) | workflow: Delta source and sink, a self-join's contract, refresh from the Change Data Feed |
+| 1 | [Duplicate card payments](docs/notebooks/01_duplicate_payments.py) | workflow: Delta source and sink, a self-join's contract, refresh from the table's changes |
 | 2 | [Sensor alerts](docs/notebooks/02_sensor_alerts.py) | workflow: Iceberg source and sink, `LAG` and ties, NaN, Snowflake and Spark |
 | 3 | [An orders mart](docs/notebooks/03_orders_mart.py) | workflow: a point-in-time join to a type-2 dimension, dbt tests as a contract, SQL |
 | 4 | [Contracts](docs/notebooks/04_contracts.py) | `requires`/`ensures`, keys and relations, runtime errors, windows and ASOF joins, composing contracts |

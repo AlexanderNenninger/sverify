@@ -1,0 +1,15 @@
+{
+  "id": "F694",
+  "date": "2027-01-02",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#7098: sverify takes no rows from a Delta table's change data feed. A change is read from the files that only one of the two versions has, by the reader that reads the snapshots. The whole table is read where that can't be done: with deletion vectors or a column mapping, where the columns changed, where a file's path was used again, or where an old file is gone. In the last case the comparison may start after the commits that only rearranged rows, by the log, if each partition keeps its number of rows. The report names those versions.",
+  "issues": [
+    7098,
+    7111,
+    7113
+  ],
+  "source": "fable-ruling-694-7098-a-delta-commits-change-feed-is-trusted-only-where-its-counts-agree-with-the-log.md",
+  "note": "Asked by the store lane. Amendments D to G (2027-01-02) replaced the earlier rules of the same day, which trusted a feed by its row counts, then by its writer's version, and then for commits that only add and remove whole files. Each was shown wrong (DL-9 to DL-12). Declined: a higher floor for deltalake, and narrowing by column types. Extends rulings 541 and 637: a commit that says it only rearranged rows is taken at its word only if the log's numbers of rows by partition agree (DL-13). Nodes that read a wrong feed before aren't looked for."
+}

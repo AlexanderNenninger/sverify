@@ -1,0 +1,50 @@
+{
+  "id": "DL-13",
+  "project": "deltalake",
+  "kind": "bug",
+  "version": "1.8.0",
+  "status": "confirmed",
+  "status_note": "Seen on 1.5.0, 1.6.6, 1.7.0 and 1.8.0.",
+  "title": "`optimize.compact` merges the partition `__HIVE_DEFAULT_PARTITION__` with the NULL partition",
+  "summary": "In a table partitioned by a text column, a row whose value is the text `__HIVE_DEFAULT_PARTITION__` and a row with NULL have files in directories of the same name. A compaction puts both files into one, with one partition value for all rows: NULL or the text, whichever it takes. So rows change their value in the table, while the log says `dataChange: false`. In the runs both directions were seen. The cause isn't read in the source.",
+  "repro": "For `v` in `['__HIVE_DEFAULT_PARTITION__', None, '__HIVE_DEFAULT_PARTITION__']`: `write_deltalake(p, pa.table({'k': [1], 'p': pa.array([v], pa.string())}), partition_by=['p'], mode='append')`. Then `DeltaTable(p).optimize.compact()`. The table has the text three times and no NULL.",
+  "handling": "Where sverify takes the log's word that a commit changed no rows, it also checks that each partition keeps its number of rows (`_balanced` in `io/delta.py`, ruling 694, amendment G). Where the old files are there, it compares the files, which shows the change.",
+  "found_by": "reviewer B on #7105",
+  "issues": [
+    7098
+  ],
+  "files": [
+    "python/src/sverify/io/delta.py",
+    "python/tests/test_delta_changes.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.5.0"
+      },
+      "note": "the NULL partition became the text"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.6.6"
+      },
+      "note": "the NULL partition became the text"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.7.0"
+      },
+      "note": "the NULL partition became the text"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.8.0"
+      },
+      "note": "the NULL partition became the text"
+    }
+  ]
+}

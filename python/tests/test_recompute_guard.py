@@ -686,17 +686,19 @@ def test_an_audit_goes_on_after_a_vacuum_while_every_row_is_there(
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("forgot", [False, True])
-def test_a_table_without_a_change_feed_beside_a_source_that_forgets(
-    tmp_path, forgot: bool, engine: str
+def test_a_table_read_as_a_whole_beside_a_source_that_forgets(
+    tmp_path, monkeypatch, forgot: bool, engine: str
 ) -> None:
-    """Its updates can't be read, so a union is computed again too. The recorded version is
-    there to compare with, so the changed row stops nothing while every other one is there."""
+    """Its changed files can't be read apart, so a union is computed again too. The recorded
+    version is there to compare with, so the changed row stops nothing while every other one
+    is there."""
     job = Job(tmp_path, engine)
     job.step = _union
     job.refresh()
     held = job.rows()
     if forgot:
         job.ks[:] = [3]
+    monkeypatch.setattr("sverify.io.delta._read_files", lambda *_args: None)
     DeltaTable(job.names).update({"y": "y + 1"}, predicate="x = 3")
     if forgot:
         with pytest.raises(SinkKept):

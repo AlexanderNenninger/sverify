@@ -4,9 +4,8 @@ Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
 A `DeltaSource` gives the nodes reading it Arrow tables: the snapshot at a version,
-and the change between two versions from the Change Data Feed, where
-`insert` and `update_postimage` rows have weight +1 and `delete` and
-`update_preimage` rows weight -1. Its metadata gives facts about every row:
+and the change between two versions, as the rows of the files that only one of them
+has. Its metadata gives facts about every row:
 schema nullability (enforced by writers), CHECK constraints
 (`delta.constraints.*`, enforced by writers) and per-file statistics from the
 add actions (trusted).
@@ -15,8 +14,7 @@ A `DeltaSink` stores a node (`node.write(DeltaSink(uri))`) in a Delta
 table, one commit per state, exactly once (Delta's transaction identifiers),
 with the node's proved guarantees as NOT NULL columns and CHECK constraints,
 and the contract in the commit metadata. A restarted job resumes from it
-(`DeltaSource.stored`), and nodes downstream read it through its Change Data
-Feed.
+(`DeltaSource.stored`).
 """
 
 from __future__ import annotations
@@ -29,6 +27,7 @@ import re
 import tempfile
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -94,8 +93,6 @@ from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
 
 CONSTRAINT = "Delta constraint"
-INSERT = ("insert", "update_postimage")
-DELETE = ("delete", "update_preimage")
 #: The commitInfo key of the sink's contract record, as Iceberg's table
 #: property (K3).
 METADATA_KEY = "sverify.contract"
@@ -188,6 +185,15 @@ def _add_actions(dt: DeltaTable) -> pa.Table:
     return actions
 
 
+def _entries(dt: DeltaTable) -> dict[str, dict[str, Any]]:
+    """The log's entry of each file, by its path, without the statistics. A file is the same in
+    two versions only where the whole entry is, as a path can be used again."""
+    actions = _add_actions(dt)
+    names = ["path", "size_bytes", "modification_time"]
+    names += [c for c in actions.column_names if c.startswith("partition.")]
+    return {a["path"]: a for a in actions.select(names).to_pylist()}
+
+
 def _stored_constraints(dt: DeltaTable) -> dict[str, str]:
     """The table's CHECK constraints as stored, by name."""
     prefix = "delta.constraints."
@@ -238,23 +244,12 @@ def file_stats(dt: DeltaTable) -> dict[str, dict[str, ColumnStats]]:
     }
 
 
-# Operations that leave the table's configuration as it was.
-_SAME_CONFIG = {
-    "WRITE",
-    "DELETE",
-    "UPDATE",
-    "MERGE",
-    "OPTIMIZE",
-    "VACUUM START",
-    "VACUUM END",
-    "ADD CONSTRAINT",
-    "DROP CONSTRAINT",
-    "STREAMING UPDATE",
-}
-CDF_KEY = "delta.enableChangeDataFeed"
 # The actions of a commit that touch no row. A kind that isn't here may.
 _FILES = {"add", "remove", "cdc"}
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
+#: What `_may_change` gives for a commit that says it only rearranged rows, where a partition
+#: has another number of them.
+_UNBALANCED = "other numbers of rows by partition"
 
 
 #: Why a maintenance's record names no state of the table (`_last_commit`).
@@ -373,7 +368,7 @@ def _changed_since(
     statistics." """
     later = list(later)
     for commit in later:
-        for kind, _action in _may_change(commit):
+        for kind, _action in _may_change(commit, at):
             if kind in _FILES:
                 return ROWS_CHANGED
             version = commit["version"]
@@ -385,12 +380,53 @@ def _changed_since(
     return None if same else "another writer changed the table's columns"
 
 
-def _may_change(commit: Mapping[str, Any]) -> Iterator[tuple[str, Any]]:
-    """The actions of a commit, each with its kind, that may change rows (ruling 541)."""
+def _may_change(
+    commit: Mapping[str, Any], at: Callable[[int], DeltaTable]
+) -> Iterator[tuple[str, Any]]:
+    """The actions of a commit, each with its kind, that may change rows (ruling 541). Where
+    all say that they only rearrange rows, `_UNBALANCED` if the log shows otherwise."""
+    rearranged, changed = [], False
     for kind, action in (item for a in commit["actions"] for item in a.items()):
-        rearranges = kind in _FILES and action.get("dataChange") is False
-        if not rearranges and kind not in _ROWLESS:
+        if kind in _FILES and action.get("dataChange") is False:
+            rearranged.append((kind, action))
+        elif kind not in _ROWLESS:
+            changed = True
             yield kind, action
+    if rearranged and not changed and not _balanced(rearranged, commit["version"], at):
+        yield _UNBALANCED, None
+
+
+def _balanced(
+    actions: Iterable[tuple[str, Any]], version: int, at: Callable[[int], DeltaTable]
+) -> bool:
+    """Whether the files that version `version` adds and removes by `actions` have as many rows
+    in each partition, by the log (ruling 694, G1). A compaction by delta-rs merges the
+    partitions NULL and `__HIVE_DEFAULT_PARTITION__` (docs/upstream/bugs/DL-13.json)."""
+    try:
+        before = at(version - 1)
+        listed = _add_actions(before).select(["path", "num_records"]).to_pydict()
+    except (DeltaError, OSError, KeyError):
+        return False
+    held = dict(zip(listed["path"], listed["num_records"], strict=True))
+    files = [(kind, a) for kind, a in actions if kind != "cdc"]
+    removed = {a["path"] for kind, a in files if kind == "remove"}
+    again = [a for kind, a in files if kind == "add" and a["path"] in held.keys() - removed]
+    if again and _deletion_vectors(before):
+        return False  # the entry replaced may have a vector, which isn't listed here
+    partitioned = bool(before.metadata().partition_columns)
+    rows: Counter[tuple[Any, ...]] = Counter()
+    for kind, a in [*files, *(("replaced", a) for a in again)]:
+        n = json.loads(a.get("stats") or "{}") if kind == "add" else {}
+        count = n.get("numRecords") if kind == "add" else held.get(a["path"])
+        values = a.get("partitionValues")
+        if count is None or (partitioned and not values):
+            return False
+        if kind != "replaced":
+            count -= (a.get("deletionVector") or {}).get("cardinality", 0)
+        # Delta reads an empty partition value as NULL.
+        key = tuple((c, v or None) for c, v in sorted((values or {}).items()))
+        rows[key] += count if kind == "add" else -count
+    return not any(rows.values())
 
 
 def _same_columns(
@@ -403,10 +439,6 @@ def _same_columns(
 
 def _table_id(dt: DeltaTable) -> str:
     return str(dt.metadata().id)  # a UUID; the stubs say int
-
-
-def _cdf_on(dt: DeltaTable) -> bool:
-    return dt.metadata().configuration.get(CDF_KEY, "false").lower() == "true"
 
 
 def _is_catalog(uri: str) -> bool:
@@ -654,12 +686,14 @@ class DeltaSource(_TableSource):
     endpoint goes in the same options (`aws_endpoint_url`, `aws_region`,
     `aws_allow_http`).
 
-    A refresh reads the Change Data Feed (`delta.enableChangeDataFeed`)
-    between the version a node's state was computed from and the latest;
-    where the feed is off or its files are gone, the new snapshot is diffed
-    instead. Its metadata gives facts about every row, which can establish
-    a transform's preconditions without reading the data: NOT NULL columns,
-    CHECK constraints and file statistics.
+    A refresh compares the files of the version that a node's state was computed
+    from with those of the latest, and reads only the files that one of the two
+    has. It reads the whole table where the table has deletion vectors or a
+    column mapping, or where a vacuum has removed one of those files. The
+    table's Change Data Feed isn't read, and can be off. The metadata gives
+    facts about every row, which can establish a transform's preconditions
+    without reading the data: NOT NULL columns, CHECK constraints and file
+    statistics.
 
     Args:
         uri: The table's location: a path, or a URI such as `s3://...` or
@@ -697,7 +731,7 @@ class DeltaSource(_TableSource):
             `"quarantine"`, `"hold"`, or None (`"error"`).
 
     Examples:
-        A node over a Delta table, updated from its Change Data Feed:
+        A node over a Delta table, updated from the file that an append added:
 
         ```python
         import tempfile
@@ -709,8 +743,7 @@ class DeltaSource(_TableSource):
         from sverify.io import DeltaSource
 
         lake = Path(tempfile.mkdtemp())
-        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}),
-                        configuration={"delta.enableChangeDataFeed": "true"})
+        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}))
 
 
         @sv.transform()
@@ -723,8 +756,8 @@ class DeltaSource(_TableSource):
         write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
         print(big.refresh())
         # big_orders:
-        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ trusted as coming from Delta CDF v0→v1;
-        #     orders read as its v1 files; deletes valid by the change log of orders, v0→v1
+        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ = snapshot v1 − snapshot v0, by
+        #     the 0 file(s) removed and the 1 added; orders read as its v1 files
         #   view big_orders: orders@v1
         ```
     """
@@ -964,7 +997,7 @@ class DeltaSource(_TableSource):
             if len(later) != until - since or not _same_columns(dt, since, later, self._at):
                 return None
             for commit in later:
-                changing = list(_may_change(commit))
+                changing = list(_may_change(commit, self._at))
                 if any(kind != "add" for kind, _action in changing):
                     return None
                 files = file_stats(self._at(commit["version"])) if changing else {}
@@ -979,20 +1012,48 @@ class DeltaSource(_TableSource):
             return None
         return lowest
 
-    def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
-        """Raise unless every commit after `since` up to `end` wrote its
-        changes to the feed. delta-rs reads appends of a table without CDF
-        as inserts, and a delete as whole-file changes (DL-4)."""
-        ops = {c["version"]: c.get("operation") for c in dt.history(end - since)}
-        versions = range(since + 1, end + 1)
-        if any(ops.get(v) is None for v in versions):
-            raise ValueError(f"the log lacks commits between v{since} and v{end}")
-        if all(ops[v] in _SAME_CONFIG for v in versions):
-            check = [dt]
-        else:
-            check = [self.table(v) for v in versions]
-        if not all(_cdf_on(t) for t in check):
-            raise ValueError(f"{CDF_KEY} is not set for every commit")
+    def _moved(
+        self, dt: DeltaTable, since: int, files: dict[str, dict[str, ColumnStats]]
+    ) -> tuple[pa.Table, pa.Table, dict[str, dict[str, ColumnStats]], str]:
+        """The rows inserted and deleted from version `since` up to `dt`'s, whose files are
+        `files`: those of the files that only one of the two has, read as the snapshots are, so
+        that a change and a snapshot can't differ about a value (ruling 694). A row that a
+        commit moved is in both. With the files added, and what the change rests on. Raise
+        where a file that both have may give other rows in each, or can't be read apart."""
+        old = self.table(since)
+        if _columns(old) != _columns(dt):
+            raise ValueError("the table's columns changed")
+        before, now = _entries(old), _entries(dt)
+        if any(now.get(p, entry) != entry for p, entry in before.items()):
+            raise ValueError("a file's path was used again")  # the old rows are gone
+        gone = {p: s for p, s in file_stats(old).items() if p not in now}
+        came = {p: s for p, s in files.items() if p not in before}
+        rows = []
+        for at, some in ((old, gone), (dt, came)):
+            keep = self._keep(some, _arrow_schema(dt), record=False)
+            table = _read_files(at, keep)
+            if table is None:
+                raise ValueError("the table's files can only be read together")
+            rows.append(table if self.where is None else filter_rows(table, self.where))
+        basis = (
+            f"Δ = snapshot v{dt.version()} − snapshot v{since}, by the {len(gone)} file(s) "
+            f"removed and the {len(came)} added"
+        )
+        return rows[1], rows[0], came, basis
+
+    def _rearranged(self, dt: DeltaTable, since: int) -> int:
+        """The last version up to `dt`'s with the rows of version `since`, by the log: every
+        commit between the two only rearranged rows, as a compaction does (ruling 541).
+        Raise where the next commit changed rows, or where the log can't show it."""
+        later = list(takewhile(lambda c: c["version"] > since, _history(dt, dt.version())))[::-1]
+        same = list(takewhile(lambda c: not any(_may_change(c, self.table)), later))
+        vacuumed = f"a vacuum removed files that v{since} had"
+        if len(later) != dt.version() - since or not _same_columns(dt, since, same, self.table):
+            raise ValueError(vacuumed)
+        if not same:
+            first = f"v{later[0]['version']} ({later[0].get('operation', 'another writer')})"
+            raise ValueError(f"{vacuumed}, and {first} may have changed rows since")
+        return since + len(same)
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to `until`, as a refresh reads it.
@@ -1002,10 +1063,9 @@ class DeltaSource(_TableSource):
             until: The version to read up to. Default: the latest.
 
         Returns:
-            The net change from the Change Data Feed, with facts from the
-            statistics of the files added since; or, where the feed is
-            unavailable for some commit, the snapshot at `until` and the
-            reason.
+            The difference of the files that the two versions have, with facts from
+            the statistics of those added; or, where the files can't be read apart
+            or `since` is gone, the snapshot at `until` and the reason.
         """
         dt = self._at(until)
         end = dt.version()
@@ -1029,41 +1089,29 @@ class DeltaSource(_TableSource):
         if end == since:
             return SourceBatch.unchanged(since, snapshot_facts, schema)
         try:
-            old: DeltaTable | None = self.table(since)
-        except Exception:
-            old = None  # its log is gone: no statistics for the batch
-        try:
-            self._check_cdf(dt, since, end)
-            cdf = pa.table(dt.load_cdf(starting_version=since + 1, ending_version=end).read_all())
+            try:
+                inserts, deletes, came, basis = self._moved(dt, since, files)
+            except FileNotFoundError:  # vacuumed, maybe after a compaction
+                at = self._rearranged(dt, since)
+                inserts, deletes, came, basis = self._moved(dt, at, files)
+                basis += f"; v{since}→v{at} trusted to have only rearranged rows"
         except Exception as e:
             return self._full(
                 since,
                 end,
                 self._rows(dt)[0],
-                f"Delta CDF v{since}→v{end} unavailable: {first_line(e)}",
+                f"v{end} read as a whole, as v{since}→v{end} can't be: {first_line(e)}",
                 snapshot_facts,
                 schema,
             )
-        if self.where is not None:
-            cdf = filter_rows(cdf, self.where)
-        kind = cdf.column("_change_type").cast(pa.string())
-        rows = to_schema(cdf.select(schema.names), schema)
-        # The net inserts are rows at `end` written after `since`, so they
-        # lie in the files `end` has and `since` had not; or in one whose deletion
-        # vector was removed, as a `RESTORE` does, and then any file may be it.
-        if old is not None:
-            before = {} if _has_deleted(old) else file_stats(old)
-            new_files = {p: s for p, s in files.items() if p not in before}
-            facts = self._facts(dt, new_files, f"file stats @v{end} (new files)")
-        else:
-            facts = self._facts(dt, {}, "")
         return SourceBatch.from_changes(
             since,
             end,
-            inserts=rows.filter(_is_in(kind, INSERT)),
-            deletes=rows.filter(_is_in(kind, DELETE)),
-            assumes=f"Δ trusted as coming from Delta CDF v{since}→v{end}",
-            facts=facts,
+            inserts=inserts,
+            deletes=deletes,
+            assumes=basis,
+            mode="snapshot_diff",
+            facts=self._facts(dt, came, f"file stats @v{end} (new files)"),
             snapshot_facts=snapshot_facts,
             schema=schema,
         )
@@ -1175,10 +1223,6 @@ def footer_stats(
     return json.dumps(stats)
 
 
-def _is_in(column: pa.ChunkedArray, values: tuple[str, ...]) -> pa.ChunkedArray:
-    return pc.call_function("is_in", [column], pc.SetLookupOptions(pa.array(values)))
-
-
 def _same_sql(a: str | None, b: str, not_null: Sequence[str] = ()) -> bool:
     """The same condition, up to parentheses and the spelling of numbers:
     Delta stores a constraint as it reads it (`(x IS NULL) OR (x > 0)` as
@@ -1285,8 +1329,8 @@ class DeltaSink(_TableSink[DeltaTable]):
     at its storage location (`write_deltalake` with the catalog's READ_WRITE
     keys), or write to its storage location.
 
-    The node `write` returns reads the table as a `DeltaSource`, through its
-    Change Data Feed, and builds on the contract the stored node proved. A
+    The node `write` returns reads the table as a `DeltaSource`, by its
+    changed files, and builds on the contract the stored node proved. A
     restarted job that builds the same nodes resumes from the table on its
     first refresh. The refresh's report includes what each write did
     (`SinkWrite`). It raises `ValueError` if the table has CHECK constraints
@@ -1351,8 +1395,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         from sverify.io import DeltaSink, DeltaSource
 
         lake = Path(tempfile.mkdtemp())
-        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}),
-                        configuration={"delta.enableChangeDataFeed": "true"})
+        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}))
 
 
         @sv.transform(ensures=[_.amount > 10])
@@ -1365,10 +1408,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         big.refresh()  # creates the table, with a CHECK constraint for `amount > 10`
 
         write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
-        print(big.refresh())  # reads the Change Data Feed, writes one MERGE commit
+        print(big.refresh())  # reads the changed files, writes one MERGE commit
         # big_orders:
-        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ trusted as coming from Delta CDF v0→v1;
-        #     orders read as its v1 files; deletes valid by the change log of orders, v0→v1
+        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ = snapshot v1 − snapshot v0, by
+        #     the 0 file(s) removed and the 1 added; orders read as its v1 files
         #   view big_orders: orders@v1
         #   wrote big_orders from orders@v1: merge v3, 1 row(s) written, 0 deleted
         print(DeltaSource(str(lake / "big_orders")).contract().checks)

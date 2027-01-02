@@ -256,7 +256,7 @@ def _(mo):
     and the columns each output column comes from, where the plan exports
     to Substrait. A node that isn't stored has no output to include them in.
 
-    The payments are a Delta table with its change feed, and the node totals
+    The payments are a Delta table, and the node totals
     each merchant's payments:
     """)
     return
@@ -282,7 +282,6 @@ def _(datetime, pa, tempfile, timedelta):
     write_deltalake(
         f"{lake}/payments",
         payments_at([("m1", 20 * k, 100 * k) for k in range(12)]),
-        configuration={"delta.enableChangeDataFeed": "true"},
     )
     return lake, payments_at, write_deltalake
 

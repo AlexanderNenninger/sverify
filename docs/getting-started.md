@@ -46,7 +46,7 @@ extras and the nightly builds.
    match. A route says how the proof carries over to an engine.
 3. Results kept up to date from the changes. Sverify updates a result from
    the inserts and deletes alone, by a delta plan proved equal to a full
-   recompute. It reads Delta's Change Data Feed and Iceberg's appends. It
+   recompute. It reads a Delta table's changed files and Iceberg's appends. It
    writes each state to a sink exactly once, with the contract attached.
 4. Proved optimizations. Sverify splits a plan across shards and combines
    the results, drops overflow checks that a contract makes unnecessary,
@@ -532,7 +532,7 @@ Each also shows what goes wrong without the checker.
 
 | Workflow | Sources and sinks | What the checker catches |
 |---|---|---|
-| [Duplicate card payments](notebooks/01_duplicate_payments.py) | Delta table with Change Data Feed → Delta sink → a downstream job | a self-join matching each payment with itself; a watermark job that misses a late duplicate and keeps a reversed one |
+| [Duplicate card payments](notebooks/01_duplicate_payments.py) | Delta table → Delta sink → a downstream job | a self-join matching each payment with itself; a watermark job that misses a late duplicate and keeps a reversed one |
 | [Sensor alerts](notebooks/02_sensor_alerts.py) | Iceberg table → Iceberg sink | an alert over `LAG` that depends on how ties break; a NaN reading raising a false alert (`NaN > 30` is TRUE in SQL); a sensor sending twice |
 | [An orders mart](notebooks/03_orders_mart.py) | Delta orders and a type-2 customer dimension → Delta sink | dbt's `not_null(city)` failing after a point-in-time left join; `/` meaning three things on three engines |
 

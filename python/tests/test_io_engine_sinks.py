@@ -377,8 +377,7 @@ def test_rows_that_break_a_new_constraint_leave_the_old_ones(tmp_path, monkeypat
 
 
 def test_a_node_reads_a_duckdb_written_delta_sink(tmp_path):
-    """The change feed of the commits DuckDB's files make (files rewritten
-    and added, without CDC files) is the change, net."""
+    """The files that DuckDB rewrote and added are the change, net."""
     path = tmp_path / "orders"
     write_deltalake(path, orders(range(20)), configuration=CDF)
     node = kept(DeltaSource(str(path))).write(DeltaSink(str(tmp_path / "kept")))
@@ -391,7 +390,7 @@ def test_a_node_reads_a_duckdb_written_delta_sink(tmp_path):
         report = down.refresh()[down.name].report
         assert report is not None
         [s] = report.sources
-        assert s.mode == "change_feed"
+        assert s.mode == "snapshot_diff"
         assert sorted(repr(zero(r)) for r in down.to_arrow().to_pylist()) == sorted(
             repr(zero(r)) for r in node.to_arrow().select(["name", "x"]).to_pylist()
         )

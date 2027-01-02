@@ -167,11 +167,11 @@ def test_write_ends_a_stage_and_the_next_reads_it_as_a_source(tmp_path):
         tuple(r.values()) for r in DeltaTable(tmp_path / "doubled").to_pyarrow_table().to_pylist()
     )
     assert stored == rows(d)
-    # A change flows through both stages, each through its change feed.
+    # A change flows through both stages, each through the files it added.
     write_deltalake(orders.uri, orders_table([(3, "cy", 1)]), mode="append")
     report = d.refresh()
     assert [w.mode for w in report.writes] == ["merge", "merge"]
-    assert "Delta CDF" in str(report["doubled"])
+    assert "Δ = snapshot v" in str(report["doubled"])
     assert rows(d) == [(1, "ada", 10), (2, "bob", 14), (3, "cy", 2)]
 
 
@@ -243,7 +243,7 @@ def test_a_restarted_job_resumes_from_its_stored_nodes(tmp_path):
     assert report["paid"].started is not None
     assert report["paid"].started.startswith("resumed from")
     assert report["paid"].report is not None
-    assert report["paid"].report.sources[0].mode == "change_feed"
+    assert report["paid"].report.sources[0].mode == "snapshot_diff"
     assert [w.mode for w in report.writes] == ["merge", "merge"]
     assert rows(d) == [(1, "ada", 10), (2, "bob", 14)]
 
@@ -347,7 +347,7 @@ def test_a_refresh_summarizes_each_node_in_one_line(tmp_path):
     batch = stored.refresh()
     assert not batch.notable
     assert batch.summary() == (
-        "paid: changes from orders v1→v2 (change feed), requires checked on 1 row(s) "
+        "paid: changes from orders v1→v2 (snapshot diff), requires checked on 1 row(s) "
         "(3 proved from metadata), merge v3: +1 −0"
     )
     assert str(batch).count("\n") > 1  # the full report is still there

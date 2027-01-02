@@ -3,7 +3,7 @@ name: sverify-pipelines
 description: >
   Build incrementally maintained, contract-carrying data jobs over Delta Lake
   or Iceberg tables with sverify. Use when a user wants to keep a query
-  result up to date from a table's change feed with no recomputation,
+  result up to date from a table's changes with no recomputation,
   replace a watermark ("rows newer than…") job, store results in a Delta or
   Iceberg table exactly once, chain jobs through stored tables, resume a
   restarted job, prove preconditions from table metadata, read from an API
@@ -64,7 +64,6 @@ def rows(*rs):
 write_deltalake(
     lake / "orders",
     rows((1, 30, dt.datetime(2026, 1, 1)), (2, 5, dt.datetime(2026, 1, 2))),
-    configuration={"delta.enableChangeDataFeed": "true"},  # refresh reads the CDF
 )
 DeltaTable(lake / "orders").alter.add_constraint({"non_negative": "amount >= 0"})
 
@@ -93,16 +92,16 @@ columns and CHECK constraints, and the contract in the commit. A key
 recorded nowhere. A transform called on `stored` in the same program builds
 on that contract.
 
-## Refresh from the change feed
+## Refresh from the changes
 
 ```python
 t = DeltaTable(lake / "orders")
 write_deltalake(t, rows((3, 50, dt.datetime(2026, 1, 3))), mode="append")
 t.delete("id = 1")
 
-print(stored.refresh(audit=True))  # CDF v1→v3, delta plans, one MERGE commit
+print(stored.refresh(audit=True))  # v1→v3, delta plans, one MERGE commit
 # big:
-#   orders@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3
+#   orders@v1→v3: 1 insert(s), 1 delete(s); Δ = snapshot v3 − snapshot v1, by the 1 file(s) removed and the 2 added; orders read as its v3 files
 # ...
 assert stored.to_arrow().to_pylist() == [{"id": 3, "doubled": 100}]
 ```
@@ -117,8 +116,9 @@ assert stored.to_arrow().to_pylist() == [{"id": 3, "doubled": 100}]
   engine at refresh time.
 * `refresh().summary()` gives one line per node for the log of a job that
   refreshes often; `str(refresh)` is the full report.
-* Where the change feed is gone (CDF off, files vacuumed), the changed files
-  are diffed, and the report says so.
+* A Delta table's Change Data Feed isn't read and can be off. Where the changed
+  files can't be compared (vacuumed files, deletion vectors, a column mapping, a
+  changed schema), the whole table is read, and the report says so.
 
 ## Restart a job, and refresh several outputs together
 
@@ -161,8 +161,6 @@ property change (an Iceberg sink past `replace` snapshots).
 
 ## Gotchas
 
-* Turn on Delta's Change Data Feed (`delta.enableChangeDataFeed`) or every
-  refresh falls back to diffing.
 * Keys are always checked on the data (neither format enforces them); other
   preconditions come from schema nullability, CHECK constraints and file
   statistics where possible.

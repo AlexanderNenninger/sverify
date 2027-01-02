@@ -50,7 +50,7 @@ every possible input, or says why it can't
   reproduce (`reproducible=`), and sverify refuses a refresh whose engine
   can't promise it.
 - Sverify keeps results up to date from the changes. It reads them from
-  Delta's Change Data Feed or Iceberg's appends, through delta plans proved
+  a Delta table's changed files or Iceberg's appends, through delta plans proved
   equal to a full recompute
   ([the theorem](proved-theorems.md#incremental-view-maintenance)). It
   writes the results to sinks exactly once, with the contract attached.

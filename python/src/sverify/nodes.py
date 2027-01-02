@@ -22,7 +22,7 @@ the node is refreshed, and then on every batch.
 A node's *stage* is what one incremental view (`sverify.incremental`)
 maintains: the transforms from the node up to the sources or stored nodes it
 reads, fused into one plan. Only `.write` ends a stage. The stored node's
-table is then a source of the stages that read it, through its change feed,
+table is then a source of the stages that read it, through its changes,
 and what they may assume about it is what its own stage proved: the
 preconditions on that stage's sources were checked there, and the sink
 records the guarantees with the table. `refresh` brings the stages a node

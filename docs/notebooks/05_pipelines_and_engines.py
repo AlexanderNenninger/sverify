@@ -453,8 +453,8 @@ def _(mo):
 
     Without a `.write` in between, transforms fuse into one plan,
     maintained as one incremental view. `.write(sink)` stores a layer. The
-    layers above read the stored table as a versioned source, through its
-    change feed. An intermediate result is computed once and shared, and
+    layers above read the stored table as a versioned source, by its
+    changed files. An intermediate result is computed once and shared, and
     only changes flow through the layers. The base layer has the
     contracts of chapter 4, and their guarantees hold in every state.
     """)

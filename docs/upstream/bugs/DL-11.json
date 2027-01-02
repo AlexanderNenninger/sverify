@@ -1,0 +1,29 @@
+{
+  "id": "DL-11",
+  "project": "deltalake",
+  "kind": "bug",
+  "version": "1.8.0",
+  "status": "confirmed",
+  "status_note": "Seen on 1.8.0. Before 1.8.0, DL-10 changes the rows with NaN in the table, too.",
+  "title": "The change data feed of a `delete` or a partial overwrite lists rows with NaN as deleted that the table keeps",
+  "summary": "With `delta.enableChangeDataFeed`, a predicate that holds for a file's only other value in a `double` column, such as `x = 1.5` or `x < 2` over 1.5 and NaN, deletes the right rows from the table, and the commit's `num_deleted_rows` is right. The feed has the rows with NaN as `delete`, too. It happens where the predicate holds for the smallest and largest value of the file, which leave out NaN, so it looks as if the filter is skipped for a file that matches as a whole. That isn't read in the source.",
+  "repro": "On deltalake 1.8.0: `write_deltalake(p, pa.table({'k': [1, 2, 3], 'x': [1.5, 1.5, float('nan')]}), configuration={'delta.enableChangeDataFeed': 'true'})`, then `DeltaTable(p).delete('x = 1.5')`. The table keeps row 3, and `load_cdf(starting_version=1)` gives all three rows as `delete`.",
+  "handling": "sverify doesn't read a Delta table's change data feed (ruling 694): `DeltaSource.changes` in `io/delta.py` compares the files of the two versions.",
+  "found_by": "reviewer A on #7105",
+  "issues": [
+    7098
+  ],
+  "files": [
+    "python/src/sverify/io/delta.py",
+    "python/tests/test_io_delta.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.8.0"
+      },
+      "note": "17 of 876 random commits over such columns"
+    }
+  ]
+}

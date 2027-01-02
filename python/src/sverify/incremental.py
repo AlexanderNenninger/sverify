@@ -454,7 +454,7 @@ class SourceBatch:
     """Its rows as given: Arrow tables or tuples."""
     facts: list[Fact] = field(default_factory=list)
     assumes: str = ""
-    """E.g. "Δ trusted as coming from Delta CDF v3→v5"."""
+    """E.g. "Δ trusted as coming from my log v3→v5"."""
     mode: Literal["change_feed", "snapshot_diff"] = "change_feed"
     """A snapshot diff is exact (`ChangeFeed.of_diff`): only the snapshots
     are trusted."""
@@ -502,7 +502,7 @@ class SourceBatch:
             inserts: Rows added: an Arrow table, or tuples in column order.
             deletes: Rows removed, one copy each, in the same forms.
             assumes: What the change rests on, shown in the refresh report,
-                such as `"Δ trusted as coming from Delta CDF v3→v5"`.
+                such as `"Δ trusted as coming from my log v3→v5"`.
             facts: What the metadata says about the inserted rows.
                 Default: none (preconditions are checked on the rows).
             snapshot_facts: What the metadata says about every row at
@@ -5106,6 +5106,8 @@ class _Since:
     """The change itself, consolidated. None: it can't say."""
     assumes: str = ""
     """What `change` rests on (`SourceBatch.assumes`)."""
+    unknown: str | None = None
+    """Why there is no `change` (`SourceBatch.fallback`)."""
     added_from: Mapping[str, Any] | None = None
     """Without `change`: that rows were only added, none NULL in the columns that
     `arrives_within` reads, and each column's lower bound over them. A column without a
@@ -6091,12 +6093,13 @@ class Pipeline:
                 mark = _retention._back(before, c.lateness)
                 bounded = bad is not None and since is not None and since.all_after(c.col, mark)
                 if bad is not None and since is not None and since.change is None and not bounded:
+                    why = f" ({since.unknown})" if since.unknown else ""
                     raise PreconditionError(
                         f"{bad.late} row(s) of {t} have {c.col} before the watermark "
                         f"{_retention.show_time(bad.watermark)}, and may be old rows or late "
                         f"ones, which {label(c)} rules out: the files that this job last read "
-                        "are gone, and the source doesn't say which rows are new. The batch was "
-                        "rejected, nothing was applied. A restarted job computes the node from "
+                        f"are gone, and the source doesn't say which rows are new{why}. The batch "
+                        "was rejected, nothing was applied. A restarted job computes the node from "
                         "the rows that the source has now; where its sink holds final buckets, "
                         "write the node to a new sink and keep this one as the record",
                         source=t,
@@ -6529,8 +6532,9 @@ class Pipeline:
                         cols = [c.col for c in self._lateness(t)]
                         bound = getattr(src, "_added_from", None) if cols else None
                         vacuumed[t] = _Since(
+                            unknown=batch.fallback,
                             added_from=bound
-                            and bound(start, batch.end, self.table_ids.get(t), cols)
+                            and bound(start, batch.end, self.table_ids.get(t), cols),
                         )
                     whole[t] = new if native is None else native.scan
                     # Rows of final buckets may have gone with the files,

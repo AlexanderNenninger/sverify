@@ -313,8 +313,8 @@ the process runs, and a stored node's table is its durable state.
 
 For a job that refreshes every minute, log `summary()`, one line per node.
 `str()` keeps the full report. A node's entry is in full when its refresh
-did something notable: its first refresh, a source recomputed for lack of a
-change feed, a schema change, or a sink overwriting its table. A failed
+did something notable: its first refresh, a source that had to be read
+as a whole, a schema change, or a sink overwriting its table. A failed
 precondition raises, and its message counts the rows that failed and names
 what they broke; the exception's `rows` holds up to ten examples of them. A
 failed postcondition reports its condition and a count only:

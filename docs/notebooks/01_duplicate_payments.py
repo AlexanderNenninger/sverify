@@ -53,14 +53,14 @@ def _(mo):
 
     You go through the whole job:
 
-    1. read the transactions from a Delta table, with its Change Data Feed;
+    1. read the transactions from a Delta table;
     2. write the rule in Ibis and state its contract: what it assumes about
        the input and what the refund queue may rely on;
     3. have the checker prove the contract before any data runs;
     4. run the checked plan on DuckDB and Polars, and see the SQL a
        warehouse would run ([the engines](https://github.com/AlexanderNenninger/sverify/blob/main/docs/stability.md#engines) says what each
        engine runs and which SQL sverify writes);
-    5. keep the result up to date from the change feed as new transactions
+    5. keep the result up to date from the table's changes as new transactions
        arrive and old ones are reversed, and compare it with the usual
        "process the new rows" job;
     6. write the result to a Delta table that stores the contract, so the
@@ -133,7 +133,6 @@ def _():
     write_deltalake(
         lake / "transactions",
         first_load,
-        configuration={"delta.enableChangeDataFeed": "true"},
     )
     DeltaTable(lake / "transactions").alter.add_constraint({"non_negative": "amount_cents >= 0"})
     return (
@@ -474,7 +473,7 @@ def _(mo):
 
     ### The node's refresh
 
-    `dups.refresh()` reads the Change Data Feed from the version the node
+    `dups.refresh()` reads the files that changed since the version the node
     was computed at. It checks the preconditions on the new rows only.
     Then it runs the delta plans that Lean derived and proved equal to a
     full recompute:
@@ -511,10 +510,10 @@ def _(display, dups, mo, naive):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The report names the one thing the proof takes on trust: that the change
-    feed turns the old snapshot into the new one ("Δ trusted as coming from
-    Delta CDF"). Where the feed is gone (CDF off, files vacuumed), the
-    refresh diffs the two snapshots and says so. `dups.refresh(audit=True)`
+    The report says how the change was found: as the difference of the two
+    versions, by the files that only one of them has ("Δ = snapshot v3 −
+    snapshot v1"). Where those files are gone after a vacuum, the refresh
+    reads the whole table and says so. `dups.refresh(audit=True)`
     also compares every batch with a recompute before applying it.
 
     ## 4. The sink carries the contract

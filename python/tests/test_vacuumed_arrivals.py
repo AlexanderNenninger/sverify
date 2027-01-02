@@ -24,9 +24,9 @@ START = datetime(2026, 1, 1)
 class Lake:
     """Rows by their hour, and a node that counts them. `feed`: the table says what changed."""
 
-    def __init__(self, path: Any, engine: str, feed: bool = True):
+    def __init__(self, path: Any, engine: str, feed: bool = True, **settings: str):
         self.source, self.out, self.engine = str(path / "s"), str(path / "out"), engine
-        self.config = {"delta.enableChangeDataFeed": "true"} if feed else None
+        self.config = {"delta.enableChangeDataFeed": str(feed).lower(), **settings}
 
     def put(self, *hours: int | None) -> None:
         times = [None if h is None else START + timedelta(hours=h) for h in hours]
@@ -81,13 +81,31 @@ def test_the_rows_that_survive_a_vacuum_are_not_late(tmp_path, audit: bool, engi
         lake.put(hour)
         want.append((hour, 1))
         done = node.refresh(engine=engine, audit=audit)
-        assert re.search("requires s: .* trusted as coming from Delta CDF", str(done))
+        assert re.search("requires s: .* trusted to have only rearranged rows", str(done))
         assert lake.rows() == want
     restarted = lake.job()
     for hour in (7, 8):
         lake.put(hour)
         restarted.refresh(engine=engine, audit=audit)
     assert lake.rows() == [*want[:-1], (7, 2), (8, 1)]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_without_statistics_the_log_still_shows_a_compaction(tmp_path, engine: str) -> None:
+    """Rows that a vacuum let go of before a refresh are another matter: they can be late."""
+    lake = Lake(tmp_path, engine, **{"delta.dataSkippingNumIndexedCols": "0"})
+    node = lake.started()
+    lake.vacuum()
+    lake.put(6)
+    node.refresh(engine=engine)
+    assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
+    lake.put(7)
+    lake.vacuum()
+    stop = r"a vacuum removed files that v\d+ had, and v\d+ \(WRITE\) may have changed rows since"
+    for _again in range(2):
+        with pytest.raises(PreconditionError, match=stop):
+            node.refresh(engine=engine)
+    assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -248,7 +266,8 @@ def test_a_commit_that_cannot_be_judged_gives_no_bound(lake, change) -> None:
 
 def test_a_missing_flag_is_a_change() -> None:
     actions = [{"add": {}}, {"remove": {"dataChange": True}}, {"cdc": {"dataChange": False}}]
-    changing = _may_change({"actions": [*actions, {"add": {"dataChange": False}}, {"txn": {}}]})
+    commit = {"actions": [*actions, {"add": {"dataChange": False}}, {"txn": {}}]}
+    changing = _may_change(commit, lambda _version: pytest.fail("nothing to count"))
     assert [kind for kind, _action in changing] == ["add", "remove"]
 
 

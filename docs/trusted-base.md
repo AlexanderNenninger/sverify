@@ -962,10 +962,21 @@ Sverify's words claim no more than these theorems give
   by chance. DuckDB's hash isn't cryptographic, so the digest is no protection
   against someone who builds rows to collide. A different digest only costs a
   recompute.
-- The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
-  change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
-  Delta change data feed. The hypothesis is proved when the change is
-  computed from two snapshots.
+- The changes of a source (`ChangeFeed`, `TableFormat.lean`). A change feed is a
+  hypothesis of `Rel.cdf_sound` wherever a source of your own gives its changes.
+  The hypothesis is proved when the change is computed from two snapshots, as
+  sverify does for a Delta table, from the files that only one of the two versions
+  has. That rests on a data file never changing: a file is the same in both if its
+  path, size, modification time and partition values are. Sverify doesn't read
+  Delta's change data feed, which can be wrong
+  ([DL-9](upstream/bugs/DL-9.json), [DL-10](upstream/bugs/DL-10.json),
+  [DL-11](upstream/bugs/DL-11.json), [DL-12](upstream/bugs/DL-12.json)).
+- Delta commits that only rearrange rows. Where a vacuum removed the files of the
+  version a node last read, sverify skips the commits since that say they changed no
+  rows (`dataChange` is false), as a compaction does. It trusts that such a commit
+  keeps the rows of each partition. It checks in the log that their number stays the
+  same, since deltalake can break that ([DL-13](upstream/bugs/DL-13.json)). The
+  report names the versions.
 - The table formats' metadata: Delta's schema nullability, CHECK
   constraints and add-action statistics, and Iceberg's required fields and
   manifest statistics, and the column types of the table's data files.

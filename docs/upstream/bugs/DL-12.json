@@ -1,0 +1,50 @@
+{
+  "id": "DL-12",
+  "project": "deltalake",
+  "kind": "bug",
+  "version": "1.8.0",
+  "status": "confirmed",
+  "status_note": "Seen on 1.5.0, 1.6.6, 1.7.0 and 1.8.0.",
+  "title": "The change data feed gives `''` for an empty text partition that the table reads as NULL",
+  "summary": "A table partitioned by a text column, with a row whose value is the empty string: the table reads NULL, as Delta's protocol says an empty partition value is NULL, and `load_cdf` gives `''`. It happens to a plain append too. Reviewer B saw it in tables written by 1.6.6, 1.7.0 and 1.8.0, each read by 1.6.6 and by 1.8.0. A binary partition column has it too.",
+  "repro": "`write_deltalake(p, pa.table({'k': [1], 'p': ['']}), partition_by=['p'], configuration={'delta.enableChangeDataFeed': 'true'})`. `DeltaTable(p).to_pyarrow_table()['p']` is `[None]`, and the same column of `DeltaTable(p).load_cdf(starting_version=0)` is `['']`.",
+  "handling": "sverify doesn't read a Delta table's change data feed (ruling 694): `DeltaSource.changes` in `io/delta.py` compares the files of the two versions.",
+  "found_by": "reviewer B on #7105",
+  "issues": [
+    7111
+  ],
+  "files": [
+    "python/src/sverify/io/delta.py",
+    "python/tests/test_io_delta.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.5.0"
+      },
+      "note": "the table reads NULL, the feed ''"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.6.6"
+      },
+      "note": "the table reads NULL, the feed ''"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.7.0"
+      },
+      "note": "the table reads NULL, the feed ''"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.8.0"
+      },
+      "note": "the table reads NULL, the feed ''"
+    }
+  ]
+}
