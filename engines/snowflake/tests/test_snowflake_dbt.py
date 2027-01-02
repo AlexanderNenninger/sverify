@@ -1144,24 +1144,42 @@ RUNNING = (
 
 
 @pytest.mark.parametrize(
-    ("sql", "proved"),
+    ("sql", "statuses"),
     [
-        (RUNNING, {"unique"}),
-        (f"select id, total from ({RUNNING}) t where total > 0", set()),
-        (f"select id, rank() over (order by total) as total from ({RUNNING}) t", {"unique"}),
+        # `amount` may be NULL, and so may a sum of it.
+        (RUNNING, [("proved", True), ("not_proved", False)]),
+        (
+            f"select id, total from ({RUNNING}) t where total > 0",
+            [("proved", False), ("proved", False)],
+        ),
+        (
+            f"select id, rank() over (order by total) as total from ({RUNNING}) t",
+            [("proved", True), ("proved", False)],
+        ),
     ],
 )
-def test_a_sum_over_a_window_leaves_open_the_tests_that_depend_on_it(
-    tmp_path: Path, sql: str, proved: set[str]
+def test_dbt_runs_the_tests_that_depend_on_a_sum_over_a_window(
+    tmp_path: Path, sql: str, statuses: list[tuple[str, bool]]
 ) -> None:
-    """Without bounds on the source, such a sum may pass its digits."""
+    """Without bounds on the source, such a sum may pass its digits. The proof assumes that it
+    doesn't, as it does for a group's sum (#6960), and dbt checks no assumption, so it runs the
+    tests."""
     tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "total")]
     [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
-    for t, kind in zip(stg.tests, ("unique", "not_null"), strict=True):
-        assert (t.status, t.skippable) == (
-            ("proved", True) if kind in proved else ("not_proved", False)
-        )
-        assert kind in proved or (t.reason == "profile_open" and "overflow" in t.why)
+    assert [(t.status, t.skippable) for t in stg.tests] == statuses
+    assert all(t.reason == "may_be_false" for t in stg.tests if t.status == "not_proved")
+
+
+def test_a_sum_over_a_window_with_ties_leaves_its_tests_open(tmp_path: Path) -> None:
+    """Rows with one `placed_at` have no order of their own, so the check's frames may not be
+    the result's, and it covers no such sum (ruling 692)."""
+    ties = RUNNING.replace("order by id", "order by placed_at")
+    sql = f"select id, total from ({ties}) t where total > 0"
+    tests = [*KEYS, _test(STG, "unique", "id"), _test(STG, "not_null", "total")]
+    [stg] = _check(tmp_path, [_model("stg_orders", sql, SRC)], tests).values()
+    for t in stg.tests:
+        assert (t.status, t.skippable, t.reason) == ("not_proved", False, "profile_open"), t
+        assert "overflow" in t.why
 
 
 FILTERED = f"select id, total from ({RUNNING}) t where total > 0"

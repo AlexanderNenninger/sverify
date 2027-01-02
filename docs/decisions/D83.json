@@ -1,0 +1,13 @@
+{
+  "id": "D83",
+  "date": "2027-01-01",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "`substring` at a start of 0 is an option, `zero_start`, in the group `str.sub`, with the scope of a call whose start is 0. The reference counts position 0 as the one before the first character (`LEFT_OF_BEGINNING`), so `substring(s, 0, n)` gives the first `n - 1` characters; an engine may count it as the first (`AS_FIRST`), and gives `n`.",
+  "issues": [
+    6943
+  ],
+  "source": "docs/decisions.md",
+  "note": "Ruling 692, R13 to R19. `Rel.eval` does not change: the reference keeps the value it had, which is DuckDB's."
+}

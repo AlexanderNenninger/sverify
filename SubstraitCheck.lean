@@ -66,6 +66,7 @@ contract over one from outside is no longer proved by SQL's rule for NULLs (#590
 manifest of schema 2 is read, and `--options` gives a refused function as an object, with what tracks it
 (#6904, ruling 688). 33: an engine's `picks_read`, whether the plan reads a picked value whose zero or
 NaN the engine may change, and an engine states `zero_sign` of `agg.first` itself (#6996, ruling 655).
+34: an `assumed_check` has `tested_because`, why its pass proves nothing (#6960, ruling 692).
 37: a manifest's `black_boxes` are read, and `--serve` answers `--black-boxes` with the engine of each
 (#6904, ruling 682). -/
 def protocol : Nat := 37

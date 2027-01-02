@@ -463,7 +463,7 @@ def groups : List (String × List String) := [
   ("fp.floor", ["round_zero_sign", "float_to_int"]),
   ("cast.num", ["float_to_int"]), ("cast.dec", ["decimal_rescale"]),
   ("cmp", ["nan_equality", "nan_order", "zero_sign"]), ("sverify", []),
-  ("str.sub", ["negative_start", "substring_range", "string_positions"]),
+  ("str.sub", ["negative_start", "zero_start", "substring_range", "string_positions"]),
   ("str.match", ["case_sensitivity", "string_positions"]),
   ("str.case", ["char_set", "case_mapping"]), ("str.concat", ["null_handling"]), ("str.plain", []),
   ("str.opaque", []), ("str.ascii", ["non_ascii_text"]),

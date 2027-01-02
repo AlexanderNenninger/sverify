@@ -3001,8 +3001,9 @@ knows more, the columns' types and what the preconditions rule out, and its
 
 * the keys' NaN and zeros (`rel.keys`), where no grouping or `DISTINCT` key
   may hold a double, and no join or measure compares such values;
-* `empty_group_aggregates`, where every `SUM` and `AVG` is grouped, without a
-  filter, over an argument that cannot be NULL (a group then has a value);
+* `empty_group_aggregates`, where every `SUM` and `AVG` is grouped or over a
+  frame that holds its own row, without a filter, over an argument that cannot
+  be NULL (the group or frame then has a value);
 * a comparison's NaN and zeros options (`cmp`), where no comparison has a
   side that may hold a double;
 * `min_mod_neg_one`, where every integer `%`'s dividend is bounded above

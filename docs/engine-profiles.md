@@ -592,8 +592,9 @@ of one of two kinds:
     that reads the option has an operand or a result that may be one
     (`Rel.doubleSite`), so a column of doubles that the plan only carries or
     never uses doesn't matter;
-  - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL
-    argument and no `FILTER`, so `empty_group_aggregates` never applies;
+  - `non-empty`: each aggregate has grouping keys, or a window frame that
+    holds its own row, a NOT NULL argument and no `FILTER`, so
+    `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, or no `MIN`, `MAX` or other call that
     reads `list_null_order` takes a value that may be one (`Rel.listSite`), so
     the option never applies there. A sort by a list, or a comparison of two,
@@ -603,8 +604,7 @@ Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a
 `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks
 those issues on the data before it uses the result. On data that passes the
 checks, a plan without choices (`Rel.detPlan`) also leaves the issue options
-unreached, except those of a window's aggregates, since the theorem on windows asks more than the
-job checks (`Rel.windowsApart`). The basis then reads `unreached: issue (assumed, checked on the
+unreached. The basis then reads `unreached: issue (assumed, checked on the
 data)`, and `Meaning.verdict` is PROVED_WITH_CHECKS too
 (`contract_sound_profile_assumed`,
 [ProfileReportAssumed.lean](../engines/Sverify/Engines/ProfileReportAssumed.lean)).

@@ -120,8 +120,11 @@ theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
 theorem Rel.absorbersA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable)
     (os : List String) (r : Rel) : r.absorbersA c A F T tk u os = r.absorbersA cat A F T tk u os := by
+  have ha : ∀ r : Rel, r.aeval c A F T false true = r.aeval cat A F T false true := fun r =>
+    (Rel.aeval_congrA h A F T false true _ r).1
   simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.noDoubleOptions, Rel.doubleSite_congr h,
-    Rel.mayList_congr h, Rel.nonEmptyAbsorbsA_congr h]
+    Rel.mayList_congr h, Rel.nonEmptyAbsorbsA_congr h, Rel.nonzeroAtA, Rel.checkWF_congr h, ha,
+    Rel.facts_congr h]
 
 theorem Engine.loweredPlanB_congr (h : ∀ t, (c t).arity = (cat t).arity) (u : ProfileTable)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind)

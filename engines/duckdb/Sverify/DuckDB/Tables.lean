@@ -118,6 +118,7 @@ def Profile.duckdb.table (s : DuckDBSettings) : ProfileTable where
     -- `list` keeps a NULL too (duckdb-agg-keeps-nulls, ruling 330).
     (some "agg.list", "agg_nulls", .oneOf ["KEEP"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
+    (none, "zero_start", .oneOf ["LEFT_OF_BEGINNING"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
     -- A segment tree of fanout 16 for framed windows, per-thread partials
@@ -309,6 +310,7 @@ def Profile.duckdb.obs : ObsTable := [
   -- The string functions are the reference's in `Profile.duckdb`, as the facts
   -- find DuckDB's (`substring` wraps from the end, `LIKE` is case-sensitive).
   (none, "negative_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
+  (none, "zero_start", (ObsRow.native ["duckdb-R13"]).proved "Lowering.duckdb_exact"),
   (none, "substring_range", (ObsRow.native ["duckdb-substring-range"]).proved
     "Lowering.duckdb_exact"),
   -- The engine's own value past ASCII is never returned: a plan is proved to have ASCII text
