@@ -329,7 +329,7 @@ Attributes:
     name: The wrapped function's name; also the name of the nodes it
         builds.
 
-Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _optimized_rules: 'list[str]' = <factory>, _rewrite_rules: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'RewriteGate | None' = None, _run_unchecked: 'dict | None' = None, _unchecked_on: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _run_engines: 'dict[str, bool] | None' = None, _input_checks: 'list[dict] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _standalone: 'bool' = False, _assumed_moved: 'list[tuple[str, str, tuple[str, ...]]]' = <factory>, _run_gates: 'dict[str, RewriteRunReason]' = <factory>, _proposals: 'list[Proposal]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _handed_on: 'dict[str, dict[str, tuple[int, int]]]' = <factory>, _params: 'list[str]' = <factory>, _context: 'pa.Schema | None' = None, _enums: 'Mapping[str, Collection[str]]' = <factory>, _context_bound: 'dict[str, str]' = <factory>, _unbound: 'dict[Any, str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, _profile: 'str | None' = 'reference', semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _checker: 'Mapping[str, Any]' = <factory>, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, sql_front_ends: 'tuple[Reading, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _no_facts: 'str | None' = None, _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
+Report(*, requires: 'dict[str, list[str]]', ensures: 'list[Postcondition]', facts: 'dict[str, ColumnFacts]' = <factory>, deterministic: 'bool' = True, _exact: 'bool' = True, _class_places: 'list[TiePlace]' = <factory>, _windows_total: 'bool' = True, _table_ignores: 'list[tuple[list[str], list[str]]]' = <factory>, _tie_places: 'list[TiePlace]' = <factory>, issues: 'list[Issue]' = <factory>, _guard_free: 'bool' = False, _unchecked: 'dict | None' = None, _optimized: 'dict | None' = None, _optimized_rules: 'list[str]' = <factory>, _rewrite_rules: 'list[str]' = <factory>, _fk_joins: 'list[tuple[str, str, str, str, bool]]' = <factory>, _run_plan: 'dict | None' = None, _run_gate: 'RewriteGate | None' = None, _run_unchecked: 'dict | None' = None, _unchecked_on: 'dict | None' = None, _exact_lowering: 'dict[str, bool] | None' = None, _run_exact_lowering: 'dict[str, bool] | None' = None, _run_engines: 'dict[str, bool] | None' = None, _input_checks: 'list[dict] | None' = None, _assumed_check: 'tuple[dict, list[tuple[str, str]]] | None' = None, _standalone: 'bool' = False, _assumed_evidence: 'dict[str, Any] | None' = None, _assumed_moved: 'list[tuple[str, str, tuple[str, ...]]]' = <factory>, _run_gates: 'dict[str, RewriteRunReason]' = <factory>, _proposals: 'list[Proposal]' = <factory>, _inferred: 'dict[str, list[Condition]]' = <factory>, _implied: 'dict[str, str]' = <factory>, assumed: 'list[Issue]' = <factory>, _table_params: 'dict[str, str]' = <factory>, _handed_on: 'dict[str, dict[str, tuple[int, int]]]' = <factory>, _params: 'list[str]' = <factory>, _context: 'pa.Schema | None' = None, _enums: 'Mapping[str, Collection[str]]' = <factory>, _context_bound: 'dict[str, str]' = <factory>, _unbound: 'dict[Any, str]' = <factory>, _hints: 'list[str]' = <factory>, _bounds: 'dict[str, tuple[int | None, int | None]]' = <factory>, rows: 'int | None' = None, _relations: 'list[RelationRows]' = <factory>, meaning: 'Meaning | None' = None, _profile: 'str | None' = 'reference', semantics: 'Semantics' = 'portable', engine_version: 'str | None' = None, internal_plan: 'str | None' = None, lenses: 'Lenses' = <factory>, _stated: 'bool' = False, _floats_on: 'dict[str, list[str]]' = <factory>, _depends: 'list[dict] | None' = None, routes: 'dict[str, Route]' = <factory>, _contract: 'dict | None' = None, _transfer: 'list[dict] | None' = None, output: 'dict[str, Any]' = <factory>, _epsilon: 'dict[str, dict[str, Any]] | None' = None, _asof_checks: 'list[dict[str, Any]]' = <factory>, _margin_checks: 'list[dict[str, Any]]' = <factory>, black_boxes: 'Mapping[str, tuple[Law, ...]]' = <factory>, _margin_flags: 'dict[str, int]' = <factory>, _rows_exact: 'dict[str, bool] | None' = None, _engines: 'dict[str, dict[str, Any]] | None' = None, _checker: 'Mapping[str, Any]' = <factory>, _sorted: 'bool | None' = None, _sequence_determined: 'bool' = False, _conditions: 'dict[str, list[Condition]]' = <factory>, _dialect: "Literal['ibis', 'sql']" = 'ibis', ties: 'dict[str, list[str]]' = <factory>, sql_front_ends: 'tuple[Reading, ...]' = (), dialect_differences: 'tuple[DialectDifference, ...]' = (), _no_facts: 'str | None' = None, _stated_facts: 'dict[str, ColumnFacts] | None' = None, _on_inferred: 'OnInferred' = 'error', _inferred_from: 'dict[str, Issue]' = <factory>, _postconditions: 'list[Condition]' = <factory>, inputs: 'dict[str, ibis.Schema]' = <factory>, preconditions: 'list[Discharged]' = <factory>) -> None
 
 What the checker proved about a transformation, returned by `verify` and kept
 in `ContractedTransform.report`.
@@ -1952,7 +1952,7 @@ temporary keys. Its options in `storage_options` are lowercase
 (`unity_workspace_url`, `unity_access_token`, `unity_allow_http_url`):
 delta-rs refuses the uppercase spellings with "Failed to get a
 credential from UnityCatalog client configuration". The keys the
-catalog vends carry no endpoint, so a MinIO or other S3-compatible
+catalog vends have no endpoint, so a MinIO or other S3-compatible
 endpoint goes in the same options (`aws_endpoint_url`, `aws_region`,
 `aws_allow_http`).
 
@@ -2035,7 +2035,7 @@ DeltaSink(uri: 'str', *, app_id: 'str | None' = None, storage_options: 'Options'
 Stores a node in a Delta table, exactly once per state:
 `node.write(DeltaSink(uri))`, written by every `refresh`.
 
-Each commit carries the transaction `(app_id, epoch)`, where the epoch is
+Each commit records the transaction `(app_id, epoch)`, where the epoch is
 the sum of the node's source versions; a state whose epoch the table has
 already committed is skipped, unless another plan committed it, or it
 was computed from a source table that has since been dropped and created
@@ -2085,12 +2085,12 @@ Args:
         (`delta.checkpointInterval`). Default: None, the table's
         setting (delta-rs: 100).
     log_retention: How long the log keeps a commit
-        (`delta.logRetentionDuration`); older commits go when a
+        (`delta.logRetentionDuration`); older commits are deleted when a
         checkpoint is written. Keep it longer than the gap between two
         writes of the sink, since the contract is read from the log.
         Default: None, the table's setting (30 days).
-    compact_every: Compact the table after every this many writes of
-        this process (`maintain`). Default: None, never.
+    compact_every: Compact the table after every this many writes
+        (`maintain`), also counted across restarts. Default: None, never.
     vacuum_retention: With `compact_every`, then remove the files that
         no version newer than this needs (`maintain(vacuum_retention=...)`).
         Nodes reading the stored node that fell further behind read the
@@ -2160,7 +2160,7 @@ on local or S3 Parquet files, of a table that has no default name mapping and
 never had partition fields, whose nested fields keep their names, and whose
 deletes that still apply to a file are on top-level columns it has; otherwise
 the read raises and says which. A table
-of format version 1 is refused: its snapshots carry no sequence numbers.
+of format version 1 is refused: its snapshots have no sequence numbers.
 
 With `where` (a SQL condition on the columns), the source is the rows on
 which it is TRUE: snapshots read only the data files whose statistics do
@@ -2205,12 +2205,12 @@ Stores a node in an Iceberg table, exactly once per state:
 `refresh`.
 
 After the first write, each state is one snapshot the size of the change:
-position delete files for the rows that went (one copy each, so
-duplicates are exact) and a data file of the rows that came. In a
+position delete files for the removed rows (one copy each, so
+duplicates are exact) and a data file of the added rows. In a
 partitioned table, the deletes and the new rows go to the partitions
 the change touches, and the other partitions keep their files. A new sink
 on an existing table, or a table that does not hold the rows the sink
-wrote, is overwritten. Every snapshot carries the contract's plan hash,
+wrote, is overwritten. Every snapshot records the contract's plan hash,
 the epoch (sum of source versions) and the app id; a state whose epoch
 the last snapshot of this app already has is skipped, unless another
 plan wrote it: then the table is overwritten, schema included. The
@@ -2245,7 +2245,7 @@ files no remaining data file reads, in one `replace` snapshot. With
 `snapshot_retention`, it then expires the snapshots older than that
 (keeping the `min_snapshots` newest and the sink's own last snapshot)
 and deletes the files only they referenced. A compaction snapshot
-carries the contract, and a restarted job resumes past it, as it does
+records the contract, and a restarted job resumes past it, as it does
 past another writer's compaction. pyiceberg rewrites the table's
 metadata file on every commit; the table properties
 `write.metadata.delete-after-commit.enabled` and
@@ -2268,8 +2268,8 @@ Args:
     properties: Table properties of the table the first write creates,
         such as `"write.target-file-size-bytes"`, besides the sink's own
         (`sverify.*`). Default: None.
-    compact_every: Compact the table after every this many writes of
-        this process (`maintain`). Default: None, never.
+    compact_every: Compact the table after every this many writes
+        (`maintain`), also counted across restarts. Default: None, never.
     snapshot_retention: With `compact_every`, then expire the snapshots
         older than this and delete the files only they referenced
         (`maintain(snapshot_retention=...)`). Nodes reading the stored node from an
@@ -2408,7 +2408,7 @@ Attributes:
 
 Storage(options: 'Mapping[str, Any] | Callable[[], Mapping[str, str]] | None' = None, *, credentials: 'str | Secret | None' = None, reads: 'Sequence[str] | None' = None, writes: 'Sequence[str] | None' = None, name: 'str | None' = None)
 
-Options for the object store tables live in (credentials, region,
+Options for the object store that holds the tables (credentials, region,
 endpoint), given once and passed to every source and sink that needs
 them: `DeltaSource(uri, storage_options=s3)`.
 
@@ -2471,7 +2471,7 @@ Credentials by reference: a `Secret` names where a value lives and is read throu
 
 Secret(ref: 'str | Secret')
 
-A secret, by reference: where its value lives, never the value.
+A secret, by reference: where its value is stored, never the value.
 
 A reference is `scheme:path`, with `#field` to pick one field of a
 secret that holds several:
@@ -2593,7 +2593,7 @@ A table you read yourself: subclass it and implement `read`.
 `read(since)` returns what is new since the cursor of the last read (a
 `Batch`), or None if nothing is. The first read gets `since=None` and
 returns the whole table. Each batch that changes something is a new
-version of the source (1, 2, ...), and a refresh hands the nodes reading
+version of the source (1, 2, ...), and a refresh gives the nodes reading
 it exactly the change between their version and the latest:
 
 - `kind="append"` batches are the rows added. That rests on an
@@ -2819,7 +2819,7 @@ the files read so far again and compares.
 A file may be deleted, or archived outside the directory, once every node
 that reads the source has stored it.
 One that is renamed, merged or moved inside it counts as new, and its rows
-are stored a second time. A read raises `SinkKept` where a file went to a
+are stored a second time. A read raises `SinkKept` where a file was moved to a
 subfolder of its folder, as subfolders are read too. After a file is gone, the nodes keep what
 was computed from it, also after a restart, whose report counts such files.
 Without them a node can go on, but it can't be built again, so these raise
@@ -2855,7 +2855,7 @@ Sink(name: 'str', *, app_id: 'str | None' = None, location: 'str | None' = None,
 Where `node.write(sink)` stores a node: subclass it and implement
 `write`.
 
-Every refresh hands `write` the node's new state as a `SinkChange`: the
+Every refresh passes `write` the node's new state as a `SinkChange`: the
 rows added and removed since the last write, or the whole table, with
 the contract to record. sverify writes each state exactly once: it skips
 a state whose `contract.epoch` the sink has already committed
@@ -2867,8 +2867,8 @@ kept in memory; override `contract` to read it back from the sink, so
 a restarted job does not write a state again. The nodes reading the stored node read what this
 process wrote, with its exact changes, unless `source` returns a source
 that reads the sink. A restarted job writes its first state in full, from
-what its sources return then: rows that a source has purged since go from
-the sink with it, and a warning says so.
+what its sources return then: rows that a source has purged since are
+then removed from the sink, and a warning says so.
 
 When two processes refresh the same sink, `write` must fail for the one
 that commits second: raise `sverify.errors.ConcurrentWriteError` if the
@@ -2968,7 +2968,7 @@ Attributes:
 
 sink_from(fn: 'Callable[[pa.Table], Any]', *, name: 'str', credentials: 'Credentials' = None) -> 'Sink'
 
-A sink that hands the node's whole table to `fn` whenever it
+A sink that passes the node's whole table to `fn` whenever it
 changes: `node.write(sink_from(save, name="paid"))`.
 
 Each state is written once per process: a refresh that changes nothing
@@ -3916,7 +3916,7 @@ goes on with a value (`NULL`, or an integer outside the type).
 
 ## Command line
 
-The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, and `contract export`, from a shell, a CI job or an agent.
+The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, `contract export`, and `manifest` for an engine's plugin, from a shell, a CI job or an agent.
 
 
 
@@ -4343,11 +4343,11 @@ writable): the refresh goes on, and the warning says why.
 
 ## Plugin API
 
-Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for. `sverify_duckdb.WeightedSQL`, which a store can build on, is on the page of the package `sverify-duckdb`.
 
 
 
-EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runner: 'Runner | None' = None, store: 'type[Store] | None' = None, refuses: 'Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]' = <factory>, built_for: 'int | None' = None) -> None
+EnginePlugin(*, engine: 'str', title: 'str' = '', profile: 'Profile | None' = None, dialect: 'Callable[[], Any] | None' = None, sql: 'SQLFrontEnd | None' = None, runner: 'Runner | None' = None, store: 'type[Store] | None' = None, refuses: 'Mapping[tuple[str, FrameKind], tuple[str, str]]' = <factory>, built_for: 'int | None' = None) -> None
 
 An engine, as sverify needs it: the parts it brings, each optional
 (`sverify.engines`). This is the plugin interface; sverify's own engines
@@ -4364,13 +4364,12 @@ register one engine, or its plugin does not load, sverify warns
 engine's name raises `PluginConflictError`. The portable semantics and the
 other engines keep working.
 
-Profile(checker: 'str | Path | None' = None, manifest: 'str | Path | None' = None, versions: 'tuple[str, ...]' = (), version_range: 'tuple[str, str] | None' = None, translation: 'str' = '', guard_free_theorem: 'str' = '', floor_division: 'bool' = False, refuse_plan: 'Callable[[Any], None] | None' = None) -> None
+Profile(*, manifest: 'str | Path | None' = None, translation: 'str' = '', guard_free_theorem: 'str' = '', refuse_plan: 'Callable[[Any], None] | None' = None) -> None
 
 How the checker's profile of an engine is reached (Lean's
-`Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
-here with the versions it assumes, its translation from the
-portable semantics and the facts the Python side reads. The portable semantics is no
-plugin's.
+`Profile.duckdb`, `Profile.polars`, …): the file that states it, and what the
+package's own Python adds. The versions, the settings, the functions and the choices
+of the engine are the manifest's alone. The portable semantics is no plugin's.
 
 Runner(*, run: 'Callable[..., Any]', local: 'bool' = False, modules: 'tuple[str, ...]' = (), credentials: 'Mapping[str, str]' = mappingproxy({}), issue_free: 'bool' = False, run_tables: 'Callable[..., Any] | None' = None, fallbacks: 'Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None' = None, read_route: 'Callable[[Any, str, Any], tuple[str, str]] | None' = None, session: 'Callable[[Any], bool] | None' = None, version: 'Callable[[], str | None] | None' = None, run_version: 'Callable[[Any], str | None] | None' = None, read_settings: 'Callable[[Sequence[str], Any], Mapping[str, Any]] | None' = None, restore: 'Callable[[Setting], str] | None' = None, refuse_plan: 'Callable[[dict, Mapping[str, Any]], None] | None' = None, refuse_declared_types: 'Callable[[Any, Any], None] | None' = None, fired_check: 'Callable[[BaseException], str | None] | None' = None) -> None
 
@@ -4408,7 +4407,7 @@ it is `"warn"` or the plan relies on none of `options`. State one for
 each setting that changes a value the profile's facts state. `affects`
 and `options` are keyword-only.
 
-SQLFrontEnd(read: 'str', lift: 'Callable[[str, Mapping[str, Any], str], Lifted]', assumes: 'str' = '', types: 'Any' = None) -> None
+SQLFrontEnd(read: 'str', lift: 'Callable[[str, Mapping[str, Any], str], Lifted]', *, assumes: 'str' = '', types: 'Any' = None) -> None
 
 The SQL an engine's package reads: the dialect's SQLGlot name and
 the lift of its text to a plan. The front-end decides what the SQL means, so
@@ -4431,7 +4430,7 @@ construct and what to write instead. It refuses a semantics it does not
 read with `ValueError`. `docs/build-an-engine-plugin.md` builds a
 front-end with its tests.
 
-Lifted(plan: 'dict[str, Any]', schema: 'ibis.Schema', differences: 'tuple[DialectDifference, ...]' = (), context: 'Mapping[str, Any] | None' = None, partial_sums: 'Mapping[str, tuple[tuple[str, str, str], ...]]' = <factory>, typed_lists: 'frozenset[str]' = frozenset()) -> None
+Lifted(plan: 'dict[str, Any]', schema: 'ibis.Schema', *, differences: 'tuple[DialectDifference, ...]' = (), context: 'Mapping[str, Any] | None' = None, partial_sums: 'Mapping[str, tuple[tuple[str, str, str], ...]]' = <factory>, typed_lists: 'frozenset[str]' = frozenset()) -> None
 
 A query its front-end lifted (`SQLFrontEnd.lift`): its plan and output
 schema, and what the reading states beside them. Each optional field's
@@ -4975,7 +4974,7 @@ one it names, as the engine to run on, the dialect to read or the
 semantics to verify under, or any engine, to run a plan where none is
 installed. The message names `pip install 'sverify[<engine>]'`. Or the
 engine's package is installed and has a profile that the checker in use
-doesn't know: the package's checker or manifest is missing (#5011). An
+doesn't know: the package's manifest is missing (#5011). An
 `ImportError`.
 
 EngineVersionError

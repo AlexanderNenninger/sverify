@@ -717,69 +717,76 @@ main section.level2 {
 <td><code>WRAP_FROM_END</code> native (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R13.json">R13</a>)</td>
 </tr>
 <tr class="even">
+<td><code>zero_start</code> (sverify’s: a start of 0)</td>
+<td><code>LEFT_OF_BEGINNING</code>, <code>AS_FIRST</code></td>
+<td>unspecified</td>
+<td><code>LEFT_OF_BEGINNING</code>: position 0 is before the first character (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d83-a-substrings-start-of-0-is-an-option">D83</a>)</td>
+<td><code>LEFT_OF_BEGINNING</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-R13.json">R13</a>)</td>
+</tr>
+<tr class="odd">
 <td><code>substring_range</code> (sverify’s: an offset outside <code>[-2³², 2³²)</code>)</td>
 <td>raise, compute</td>
 <td>no limit</td>
 <td>raise</td>
 <td>raises (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-substring-range.json">substring-range</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>case_sensitivity</code> (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.like" class="gdls-link gdls-code">like</a>, <code>contains</code>, <code>starts_with</code>, <code>ends_with</code>, <code>strpos</code>, regexes)</td>
 <td>the three of the YAML</td>
 <td><code>CASE_SENSITIVE</code>, <code>CASE_INSENSITIVE</code>, <code>CASE_INSENSITIVE_ASCII</code></td>
 <td><code>CASE_SENSITIVE</code></td>
 <td><code>CASE_SENSITIVE</code> (no fact)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>char_set</code> (<a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a>, <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>)</td>
 <td><code>UTF8</code>, <code>ASCII_ONLY</code></td>
 <td>the two</td>
 <td><code>UTF8</code>, the mapping the engines agree on (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on">D51</a>)</td>
 <td><code>UTF8</code> with simple one-to-one mappings (<code>ß</code> → <code>ẞ</code>); the written plan raises on the scalars the engines map differently (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-case-mapping.json">case-mapping</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/ST-10.json">ST-10</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>non_ascii_text</code> (<a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, <code>reverse</code>, <code>ascii</code>, <code>levenshtein</code>, regex classes)</td>
 <td>raise, compute</td>
 <td>not specified</td>
 <td>raise: the issue <code>nonAscii</code>, on non-ASCII text (and on a vertical tab for a regex class); declare the column ASCII to rule it out (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d43-text-the-engines-map-differently-is-an-issue-nonascii">D43</a>)</td>
 <td>the engine’s own mapping, in its facts; the written plan guards where the engines differ</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>case_mapping</code> (<a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a>, <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>)</td>
 <td>raise, compute</td>
 <td>not specified</td>
 <td>raise: the issue <code>caseDiffers</code>, on a scalar the engines map differently (157 for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.upper" class="gdls-link gdls-code">upper</a>, 57 for <a href="../reference/types.ColumnFacts.html#sverify.types.ColumnFacts.lower" class="gdls-link gdls-code">lower</a>); every other scalar has the value DuckDB, Polars and Spark agree on; declare the column ASCII, or in the agreed alphabet of the function (<code>upper_agreed</code>, <code>lower_agreed</code>), to rule it out (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on">D51</a>)</td>
 <td>the engine’s own mapping, in its facts; the written plan guards where the engines differ</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>null_handling</code> (<code>concat</code>)</td>
 <td><code>IGNORE_NULLS</code>, <code>ACCEPT_NULLS</code></td>
 <td>the two</td>
 <td><code>ACCEPT_NULLS</code>; the other refused</td>
 <td><code>ACCEPT_NULLS</code> for <code>\|\|</code>; <code>concat</code> skips NULLs (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-null-concat.json">null-concat</a>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>date_range</code> (sverify’s: date arithmetic past 0001-01-01 … 9999-12-31)</td>
 <td>raise, compute</td>
 <td>no limit</td>
 <td>raise</td>
 <td>wider dates, to 5881580 AD; the written plan guards (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-date-range.json">date-range</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>time_interval_months</code> (sverify’s: <code>TIME ± INTERVAL</code> with months)</td>
 <td>drop the months, raise</td>
 <td>not specified</td>
 <td>refused</td>
 <td>drops them (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-time-plus-interval.json">time-plus-interval</a>)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>string_positions</code> (sverify’s: what a string position counts)</td>
 <td>characters from 1, characters from 0</td>
 <td>characters from 1</td>
 <td>characters from 1</td>
 <td>characters from 1 (no fact); Polars’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> and <code>strpos</code> count characters from 0 (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-substring.json">polars-substring</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-strpos-2.json">polars-strpos-2</a>)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>list_null_order</code> (sverify’s: a NULL element deciding <code>&lt;</code> of lists)</td>
 <td><code>NULL</code>, <code>GREATEST</code>, <code>LEAST</code></td>
 <td><code>lt</code> of lists not defined</td>
@@ -1208,51 +1215,56 @@ main section.level2 {
 <td>✓ (R13)</td>
 </tr>
 <tr class="odd">
+<td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> with a start of 0</td>
+<td>Position 0 is before the first character: <code>substring('hello', 0, 2) = 'h'</code> (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d83-a-substrings-start-of-0-is-an-option">D83</a>). Spark’s own <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> reads 0 as 1 and gives <code>'he'</code>; the written query takes the substring from position 1.</td>
+<td>✓ (<code>zero_start</code>)</td>
+</tr>
+<tr class="even">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> range</td>
 <td>An offset outside <code>[-2³², 2³²)</code> or a length of <code>2³²</code> or more is an error, as in DuckDB (“Substring offset outside of supported range”); NULL arguments give NULL. <a href="../reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify</a> reports it as a domain error unless the offset’s bounds rule it out, for example <code>_.start &gt;= -2**32</code> and <code>_.start &lt; 2**32</code> in <a href="../reference/ContractedTransform.html#sverify.ContractedTransform.requires" class="gdls-link gdls-code">requires</a>.</td>
 <td>✓: <code>Text.substrInRange</code>, <code>Issue.domain</code>; DuckDB raises itself, and the written plan guards the offset its wrap-around arithmetic shifts</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.replace" class="gdls-link gdls-code">replace</a> with an empty pattern</td>
 <td>The string unchanged, NULL for a NULL replacement, as DuckDB’s (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-replace-empty-pattern.json">duckdb-replace-empty-pattern</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/upstream/bugs/ST-17.json">ST-17</a>). Polars’s own <code>replace_all</code> inserts the replacement at every character; the plan folds the empty pattern to the string.</td>
 <td>✓</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Matching</td>
 <td>Case-sensitive only (<code>case_sensitivity</code> = <code>CASE_SENSITIVE</code>); <code>LIKE</code> has <code>%</code>, <code>_</code> and a backslash escape.</td>
 <td>✓</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Black boxes</td>
 <td><a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a>, regular expressions and the digests <code>md5</code> and <code>sha256</code> are opaque to the proofs: no proof depends on what they compute, only on their types, that NULL in gives NULL out, and that equal inputs give equal outputs. Their meaning is Rust’s (the <code>regex</code> crate). Lean’s evaluator evaluates <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.ilike" class="gdls-link gdls-code">ilike</a> on ASCII text only, and regular expressions with RE2’s meaning (<code>core/Sverify/Core/Regex.lean</code>) where it agrees with Rust’s, which is everywhere but <code>\d</code>, <code>\w</code>, <code>\s</code> and <code>\b</code> on non-ASCII text (and <code>\s</code> on <code>\v</code>). The portable semantics raises the issue <code>nonAscii</code> on those texts (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d43-text-the-engines-map-differently-is-an-issue-nonascii">D43</a>), so a proof needs the column declared ASCII, and <code>substrait-check</code> prints an error instead of rows.</td>
 <td>✓</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>regexp_extract</code>, <code>regexp_replace</code></td>
 <td>A constant pattern that <code>Text.simpleRegex</code> accepts, or the plan is refused. <code>regexp_extract(s, p, g)</code> is group <code>g</code> (0 to 9; DuckDB raises past 9) of the leftmost-first match, <code>''</code> where nothing matches, the group took no part, or <code>p</code> has fewer groups. <code>regexp_replace</code> replaces the first match, or every match with the flag <code>'g'</code> (an empty match right after the previous one is skipped); in the replacement, <code>\0</code> … <code>\9</code> are groups and <code>\\</code> a backslash, and other escapes are refused. On DuckDB, Polars (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-regex.json">polars-regex</a>) and Spark (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/spark/facts/spark-regex.json">spark-regex</a>), where Spark refuses a repeated group that can match <code>''</code> around a capture, and a global replace whose pattern can match <code>''</code>.</td>
 <td>✓</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>regexp_matches</code>, <code>regexp_full_match</code></td>
 <td>Whether a constant pattern matches somewhere in the string, or all of it (the pattern in <code>^(?:…)$</code>); NULL for a NULL string. Both are <code>array_length(regexp_match(s, p)) &gt; 0</code>. DuckDB’s operators <code>~</code> and <code>!~</code> are <code>regexp_matches</code> and its negation. Options, and patterns outside <code>Text.simpleRegex</code>, are refused.</td>
 <td>✓</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>right</code>, <code>lpad</code>, <code>rpad</code></td>
 <td>DuckDB-defined. Of a constant count, in characters. <code>right(s, n)</code> is the last <code>n</code> characters, or all but the first <code>-n</code> for a negative <code>n</code>. <code>lpad(s, n, p)</code> and <code>rpad(s, n, p)</code> are the first <code>n</code> characters of <code>s</code>, or <code>s</code> filled to <code>n</code> with the constant <code>p</code> repeated and cut, as DuckDB pads; <code>''</code> for <code>n ≤ 0</code>. An empty <code>p</code> is refused, as DuckDB raises where <code>s</code> is shorter.</td>
 <td>✓</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>split_part</code>, <code>concat_ws</code></td>
 <td><code>split_part(s, sep, n)</code> of a constant <code>n</code> is piece <code>n</code> of <code>string_split(s, sep)</code> (a black box): from 1, from the end for a negative <code>n</code>, <code>''</code> for <code>0</code> and past the pieces, NULL if <code>s</code> or <code>sep</code> is. <code>string_split(s, sep)[n]</code> is the list element. <code>concat_ws(sep, …)</code> joins the strings that are not NULL with <code>sep</code>: <code>''</code> if all are NULL, NULL if <code>sep</code> is.</td>
 <td>✓</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>md5</code>, <code>sha256</code></td>
 <td>Lowercase hex of the UTF-8 bytes’ digest; never NULL for a string. DuckDB’s <code>hash()</code> is refused: it is the engine’s own and changes between versions.</td>
 <td>✓</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Refused</td>
 <td><code>translate</code> (it works on grapheme clusters).</td>
 <td>Refused</td>
@@ -1664,7 +1676,7 @@ main section.level2 {
 </tr>
 <tr class="odd">
 <td><code>FIRST</code> / <code>LAST</code> / <code>list</code> in SQL</td>
-<td>DuckDB’s <code>first(x ORDER BY …)</code>, <code>last(x …)</code> and <code>list(x …)</code> (<code>array_agg</code>) keep NULLs: the lift aggregates <code>[x]</code>, never NULL, and takes <code>first([x])[1]</code> or <code>flatten(array_agg([x]))</code>. <code>bool_and</code> and <code>bool_or</code> are <code>MIN</code> and <code>MAX</code> of booleans.</td>
+<td>DuckDB’s <code>first(x ORDER BY …)</code>, <code>last(x …)</code> and <code>list(x …)</code> (<code>array_agg</code>) keep NULLs: the lift aggregates <code>[x]</code>, never NULL, and takes <code>first([x])[1]</code> or <code>flatten(array_agg([x]))</code>. DuckDB then runs its own <code>first(x)</code>, which keeps the sign of a zero and of a NaN in a <code>DOUBLE</code>. Over a list, a struct or a <code>FLOAT</code> with an <code>ORDER BY</code> DuckDB may give another zero or NaN of the same class, so a run there is refused where the postcondition or the rest of the query tells them apart. <code>bool_and</code> and <code>bool_or</code> are <code>MIN</code> and <code>MAX</code> of booleans.</td>
 <td>✓ on DuckDB; other engines refuse it</td>
 </tr>
 <tr class="even">
@@ -1885,7 +1897,7 @@ main section.level2 {
 <li><code>list_null_order</code>: an ordering comparison of lists (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>BETWEEN</code>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.greatest" class="gdls-link gdls-code">greatest</a>, <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.least" class="gdls-link gdls-code">least</a>) is lexicographic, and a NULL element against a value makes it NULL here; DuckDB orders the NULL last. <code>[1,2] &lt; [1,NULL,3]</code> is NULL here and TRUE on DuckDB (R11, #2163). The report lists each such comparison, under every semantics, unless every operand is a constant list without a NULL element. Under the portable semantics the comparison is proved, and a run on DuckDB gives the NULL. Under <code>semantics="duckdb"</code> a plan with one isn’t proved, since the plan’s NULL isn’t DuckDB’s value: the report names <code>list_null_order</code> as open. Nor is it proved under <code>"substrait"</code>. Under <code>"polars"</code> and <code>"spark"</code> the verdict is the portable one and stays proved, and <code>Report.meaning</code>, the engine’s own, isn’t (<a href="https://github.com/AlexanderNenninger/sverify/issues/5628">#5628</a>).</li>
 <li><code>decimal_compare_cast</code>: a comparison (<code>=</code>, <code>&lt;</code>, <code>BETWEEN</code>, <code>IS DISTINCT FROM</code>, <code>NULLIF</code>, a <code>CASE</code> value) of two decimals, or of a decimal and an integer, compares the exact values here. DuckDB casts both sides to one <code>DECIMAL(38, s)</code> and raises on a value that does not fit (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/duckdb/facts/duckdb-coerce-int-decimal.json">duckdb-coerce-int-decimal</a>). The report lists a comparison whose common type needs more than 38 digits, a constant counted at its own digits, under every semantics. A run through sverify compares the exact values and doesn’t raise; the query as written, run in DuckDB, can.</li>
 </ul>
-<p>An entry of <code>Report.dialect_differences</code> doesn’t change the verdict by itself. It is empty for an Ibis transformation. Under <code>semantics="duckdb"</code> it holds only <code>list_contains</code>, <code>list_null_order</code> and <code>decimal_compare_cast</code>.</p>
+<p>An entry of <code>Report.dialect_differences</code> doesn’t change the verdict by itself. It covers the DuckDB SQL inside an Ibis transformation too: an <code>sv.sql</code> step, Ibis’s own <code>Table.sql</code>, and a condition written as SQL. Without any, it is empty. Under <code>semantics="duckdb"</code> it holds only <code>list_contains</code>, <code>list_null_order</code> and <code>decimal_compare_cast</code>.</p>
 </section>
 <section id="what-the-sql-lift-reads" class="level2">
 <h2 class="anchored" data-anchor-id="what-the-sql-lift-reads">What the SQL lift reads</h2>

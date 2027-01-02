@@ -288,7 +288,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#when-you-need-it" id="toc-when-you-need-it" class="nav-link active" data-scroll-target="#when-you-need-it">When you need it</a></li>
   <li><a href="#install" id="toc-install" class="nav-link" data-scroll-target="#install">Install</a></li>
   <li><a href="#what-sverify-proves-on-polars" id="toc-what-sverify-proves-on-polars" class="nav-link" data-scroll-target="#what-sverify-proves-on-polars">What sverify proves on Polars</a></li>
-  <li><a href="#the-profile-in-plain-words" id="toc-the-profile-in-plain-words" class="nav-link" data-scroll-target="#the-profile-in-plain-words">The profile in plain words</a></li>
+  <li><a href="#polarss-profile" id="toc-polarss-profile" class="nav-link" data-scroll-target="#polarss-profile">Polars’s profile</a></li>
   <li><a href="#shims" id="toc-shims" class="nav-link" data-scroll-target="#shims">Shims</a></li>
   <li><a href="#known-engine-differences" id="toc-known-engine-differences" class="nav-link" data-scroll-target="#known-engine-differences">Known engine differences</a></li>
   <li><a href="#settings" id="toc-settings" class="nav-link" data-scroll-target="#settings">Settings</a></li>
@@ -360,8 +360,8 @@ main section.level2 {
 <h1>What sverify proves on Polars</h1>
 <p>Sverify verifies a plan under the portable profile, writes it back from the checker as a small canonical form and translates that form to a <code>LazyFrame</code> (<code>sverify_polars.engine</code>). A form the translator does not know raises <a href="../reference/errors.UnsupportedError.html#sverify.errors.UnsupportedError" class="gdls-link gdls-code">UnsupportedError</a>. The proof states the result: for a plan without guards, Polars returns the rows the portable semantics computes. Where a plan keeps guards, each runs as a per-row flag that raises the portable profile’s error. The translator is tested against the portable semantics, row for row, and trusted (<a href="../design/trusted-base.html#what-a-proved-engine-run-covers">what a proved engine run covers</a>).</p>
 </section>
-<section id="the-profile-in-plain-words" class="level1">
-<h1>The profile in plain words</h1>
+<section id="polarss-profile" class="level1">
+<h1>Polars’s profile</h1>
 <p>Polars’s profile states what Polars 2.2 computes, from its <a href="https://github.com/AlexanderNenninger/sverify/tree/main/engines/polars/facts">facts</a>:</p>
 <ul>
 <li>Integer <code>//</code> and <code>%</code> floor, and a zero divisor gives NULL (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-divide.json">int-divide</a>, <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/facts/polars-int-modulus.json">int-modulus</a>). An integer plan that states <code>FLOOR</code> runs on Polars without a shim.</li>
@@ -433,7 +433,7 @@ main section.level2 {
 <td><code>substring from the slice</code></td>
 <td>turns Polars’s 0-based string positions into the portable profile’s 1-based ones</td>
 <td>expression</td>
-<td><code>substring_range</code>, str.sub: <code>string_positions</code></td>
+<td><code>substring_range</code>, <code>zero_start</code>, str.sub: <code>string_positions</code></td>
 </tr>
 <tr class="odd">
 <td><code>corr_degenerate_null</code></td>

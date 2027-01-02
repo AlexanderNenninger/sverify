@@ -10,6 +10,7 @@ Usage
 engines.SQLFrontEnd(
     read,
     lift,
+    *,
     assumes="",
     types=None,
 )

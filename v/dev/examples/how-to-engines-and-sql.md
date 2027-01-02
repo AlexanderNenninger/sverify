@@ -64,6 +64,8 @@ run(con, c.internal_plan, "polars")            # a node's plan; a report runs by
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)` and `check_engine=` on a transform pick where checks on data run.
 
+A transform also takes a table of your own Ibis connection, which is supported on DuckDB. The query then runs in that database, which the proof covers only as far as it computes like the portable semantics. For Polars, use `sv.connect("polars")`: an Ibis Polars connection computes by Ibis's own rules ([\#7056](https://github.com/AlexanderNenninger/sverify/issues/7056)). SQLite isn't supported for now.
+
 A call that names no engine runs on the engine the environment variable `SVERIFY_ENGINE` names, or else on the only engine installed that runs plans. With DuckDB and Polars both installed, as the `polars` extra installs them, and the variable unset, such a call raises and names the installed engines. Set the variable once, for example `export SVERIFY_ENGINE=duckdb`, or name the engine in the call ([\#5003](https://github.com/AlexanderNenninger/sverify/issues/5003)).
 
 `semantics=` and `engine=` pair up. `semantics=` names the profile a plan is proved under, and `engine=` names the engine that runs it. A [route](#routes-classes-and-profiles) carries the proof from the one to the other. The route is `native` for `semantics="duckdb"` on `engine="duckdb"`, and `translated` from the default `semantics="portable"`.
@@ -130,7 +132,7 @@ A refusal names its reason: the options where the engine's choices differ, with 
 
 `report.run(..., reproducible=sv.equivalent())`, like a sink's `reproducible=`, asks for a determined result, which fixes the order of ties ([tie order](../semantics/portable-semantics.md#tie-order-and-determinism)). It refuses a plan whose result is not determined up to row order. The reason names each window, ordered aggregate or `LIMIT` where ties stay open (`str(report)`), with the `sv.unique(...)` that would close them (`report.ties`). Without `reproducible=`, the plan runs with the engine's own order of the ties, which every proof covers.
 
-[Step 7 of Getting started](examples.md#7-a-plan-checked-under-duckdbs-profile) shows a transfer and a refusal, and [how a route is chosen](../design/verifying.md) gives the rules behind them.
+[Step 7 of Getting started](examples.md#7-check-a-plan-under-duckdbs-profile) shows a transfer and a refusal, and [how a route is chosen](../design/verifying.md) gives the rules behind them.
 
 A postcondition can name what the result's consumer observes:
 
@@ -157,7 +159,7 @@ Doubles follow one model. Without `sv.equivalent` in `ensures`, the default lens
 - doubles are within the plan's bound;
 - other values are exact.
 
-`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine, or on DuckDB alone under `semantics="duckdb"`. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-doubles-within-the-plans-bound)).
+`report.lenses` prints the lenses with their bound, here `equivalent(elements='multiset', floats=plan, ≤ 1.2e-04, zeros='canon')`. `sv.equivalent(...)` states each component, and a component you leave out is exact. `floats=sv.within(abs=..., rel=..., ulps=...)` states a tolerance, and `floats="exact"` asks for the same bits. [verify](../reference/verify.md#sverify.verify) checks either against the plan's bound on each engine, or on DuckDB alone under `semantics="duckdb"`. Where no engine meets it, the plan is not proved. The report's `lenses:` line then gives the plan's bound, the reason per engine and a tolerance that would do ([step 5 of Getting started](examples.md#5-compare-doubles-within-the-plans-bound)).
 
 A stated [floats](../reference/types.Lenses.md#sverify.types.Lenses.floats) judges the doubles in the result. It says nothing of which rows the result has. A filter on a window's `SUM` or `AVG` of doubles over the whole partition is [checked on the data](../design/float-bounds.md), also under `semantics="duckdb"`: a run stops with a [PreconditionError](../reference/errors.PreconditionError.md#sverify.errors.PreconditionError) where the sum is within its bound of the threshold. It may also stop where a partition holds an infinity or a NaN. Under `semantics="duckdb"`, a filter on a running `SUM`, or a `LIMIT` after a sort by a `SUM`, isn't checked and keeps the rows that DuckDB's own sum gives. The exact sum may keep others, and so may the next run. `reproducible=sv.equivalent()` refuses such a run.
 

@@ -152,13 +152,57 @@ sverify manifest derive duckdb mydb -o mydb.json
 
 The file is DuckDB's manifest under the name `mydb`: DuckDB's versions, table, rows, functions and lowering. It leaves out what sverify claims of DuckDB alone, such as exact runs and a run with fewer checks. An engine that runs on another states and reports that engine's versions, since the facts were probed there; an engine with versions of its own probes its facts at them and doesn't derive.
 
-`sverify manifest seal FILE -o FILE` checks a manifest that you wrote by hand and writes it with its seal. No build speaks for such a file, so its rows are tested at most: a row that names a theorem is refused.
-
 A report names the seal of each manifest it was made with. Once an engine's manifest has changed, a report made before no longer runs on that engine, and [Report.route](../reference/Report.route.md#sverify.Report.route) says so with both seals: verify the plan again. The portable verdict and the other engines' routes stand.
 
 A report's answers speak for sverify's engines, and for a loaded engine as well where the request's profile is that engine. A loaded engine that doesn't meet what the report says is refused the plan.
 
 A manifest that cites a theorem, such as one with a [proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved) row, holds for the sverify it was built against. Another release's checker refuses it, so it is printed again for each sverify release. One that cites no theorem isn't tied to a release, though a later one refuses it where it no longer knows a name in it, or models an option that the file lists as unmodelled.
+
+<span id="a-manifest-written-by-hand"></span>
+
+
+### A manifest written by hand
+
+An engine that runs on none of sverify's own can state what it runs without Lean. This is a whole manifest, of an engine that has MD5 and no `REVERSE`:
+
+``` json
+{
+  "header": {
+    "schema": 2,
+    "engine": "mydb",
+    "versions": ["3.1.0", "3.1.2"],
+    "version_range": null,
+    "generated_proofs": false
+  },
+  "functions": {
+    "extra": ["md5"],
+    "window": [],
+    "guards": [],
+    "refused": [
+      {"name": "reverse", "reason": "MyDB has no REVERSE", "ids": null, "issue": null}
+    ]
+  },
+  "lowering": {
+    "un": [],
+    "bin": [],
+    "families": [],
+    "renderings": [],
+    "asks": [],
+    "decisions": []
+  }
+}
+```
+
+[versions](../reference/Node.versions.md#sverify.Node.versions) are the releases you tested the engine at. `extra` and `window` name the functions it runs that not every engine runs, in a row and over a window. Sverify takes every other function of a portable plan as one that the engine runs, unless [refused](../reference/types.Route.md#sverify.types.Route.refused) names it with the reason a user reads. The names are those a plan uses ([sverify.engines.plan.function_names](../reference/engines.plan.function_names.md#sverify.engines.plan.function_names)). `ids` are the facts that show the refusal and [issue](../reference/types.Needed.md#sverify.types.Needed.issue) is the number of sverify's issue that tracks it. Both are null for a function that is refused for good, and then sverify says that your package refuses it and tells the user to rewrite the step. A link to your own tracker can go in [reason](../reference/types.Postcondition.md#sverify.types.Postcondition.reason), which is shown as you wrote it. `lowering` states how each function is written for the engine and which of them it computes exactly. Left empty, it claims neither. Refusing a function there says only that nothing is proved of it. A plan that calls it is refused only if [refused](../reference/types.Route.md#sverify.types.Route.refused) names it as well. Every key is required, also where its list is empty. Seal the file in place, and name it in [Profile.manifest](../reference/engines.Profile.md#sverify.engines.Profile.manifest):
+
+``` bash
+# skip: seals the file above, as `test_load_manifests.py` does
+sverify manifest seal mydb.json -o mydb.json
+```
+
+The command refuses a file that the checker couldn't read, and names the key. It also names the functions that only `lowering` refuses. Such a manifest gives verified plans a route to the engine, as tested, but for a plan whose rows depend on a double that it computes. Nothing in the file says how the engine rounds.
+
+For those plans, and for `verify(semantics="mydb")`, the manifest also states the sections [table](../reference/Node.table.md#sverify.Node.table), [rows](../reference/io.Fact.md#sverify.io.Fact.rows), [profile](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.profile) and [settings](../reference/types.Route.md#sverify.types.Route.settings), always together. Derive one from the engine closest to yours to see their form, and replace each claim by what you tested on your engine. A row's evidence is then `{"tested": {"ids": ["mydb-null-concat"], "issue": 1}}`: the facts that show it, and the issue that tracks its proof. No build speaks for the file, so the command refuses every claim that names a theorem. Leave out [theorems](../reference/types.Route.md#sverify.types.Route.theorems) and [lift](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd.lift), which always name one.
 
 
 # Polars and Spark as profiles
@@ -234,10 +278,10 @@ Integer `//` and `%`, `round` and `ceil` have no shims of their own. The transla
 - unreached: the engine's value at the option never matters for this plan. The basis says why:
   - `unreached: issue`: the issue analysis reports no issue, so no call is in an issue option's scope (`overflow`, `on_domain_error`, `on_log_zero`, `date_range`, `float_overflow`, `nan_creation`). It reads the row caps in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) (`sv.max_rows`), so a capped `SUM` of bounded values, grouped or over a window, leaves `overflow` unreached;
   - `no double`: nothing in the plan that reads `zero_sign`, `nan_order` or `nan_equality` meets a double. No comparison, `MIN`, `MAX`, key or sort that reads the option has an operand or a result that may be one (`Rel.doubleSite`), so a column of doubles that the plan only carries or never uses doesn't matter;
-  - `non-empty`: each aggregate's groups are grouped rows with a NOT NULL argument and no `FILTER`, so `empty_group_aggregates` never applies;
+  - `non-empty`: each aggregate has grouping keys, or a window frame that holds its own row, a NOT NULL argument and no `FILTER`, so `empty_group_aggregates` never applies;
   - `no list`: no list or struct occurs, or no `MIN`, `MAX` or other call that reads `list_null_order` takes a value that may be one (`Rel.listSite`), so the option never applies there. A sort by a list, or a comparison of two, has no basis.
 
-Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (`Rel.detPlan`) also leaves the issue options unreached, except those of a window's aggregates, since the theorem on windows asks more than the job checks (`Rel.windowsApart`). The basis then reads `unreached: issue (assumed, checked on the data)`, and [Meaning.verdict](../reference/types.Meaning.md#sverify.types.Meaning.verdict) is PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`, [ProfileReportAssumed.lean](https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean)).
+Assumed issues alone can make the portable verdict PROVED_WITH_CHECKS, as a `SUM` that may leave 64 bits or an overflow to `±∞` does. The job checks those issues on the data before it uses the result. On data that passes the checks, a plan without choices (`Rel.detPlan`) also leaves the issue options unreached. The basis then reads `unreached: issue (assumed, checked on the data)`, and [Meaning.verdict](../reference/types.Meaning.md#sverify.types.Meaning.verdict) is PROVED_WITH_CHECKS too (`contract_sound_profile_assumed`, [ProfileReportAssumed.lean](https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportAssumed.lean)).
 
 Where every option the plan reads has a basis, every result the engine's table allows is one the portable semantics allows (`Rel.allowed_of_basis` and `contract_sound_profile`, [ProfileReportCases.lean](https://github.com/AlexanderNenninger/sverify/blob/main/engines/Sverify/Engines/ProfileReportCases.lean)). An option with no basis leaves the postconditions it can reach unproved under the profile, and `Report.meaning.open` names it. An option whose scope is every call (`sum_order`, `stat_algo`, `decimal_rescale`, `rounding`) has no basis.
 
@@ -344,7 +388,7 @@ A package can add an engine without changing sverify. It registers an [EnginePlu
 
 A plugin brings the parts its engine has, and each part has its place in the design above:
 
-- a [Profile](../reference/engines.Profile.md#sverify.engines.Profile) is an engine profile, a sibling of the others: what the engine computes, proved in a Lean package of the plugin's own;
+- a [Profile](../reference/engines.Profile.md#sverify.engines.Profile) is an engine profile, a sibling of the others: what the engine runs and computes, as its [manifest](#an-engines-manifest) states it;
 - a [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd) reads the engine's SQL into a plan, so it belongs to the [trusted base](trusted-base.md);
 - a [Runner](../reference/engines.Runner.md#sverify.engines.Runner) runs plans on the engine;
 - a [Store](../reference/engines.Store.md#sverify.engines.Store) keeps an incremental pipeline's state there;
@@ -352,12 +396,12 @@ A plugin brings the parts its engine has, and each part has its place in the des
 
 An installed plugin works as sverify's own engines do (`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
 
-- a checker its profile names is the one sverify runs, though `$SVERIFY_CHECKER` still comes first, and a manifest its profile names is loaded into the checker in use;
+- sverify's checker, or the one `$SVERIFY_CHECKER` names, loads the manifest its profile names;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
 - a runner and a dialect give the engine [connect](../reference/connect.md#sverify.connect), [run](../reference/Report.run.md#sverify.Report.run) and [to_sql](../reference/sql.to_sql.md#sverify.sql.to_sql), and a store gives it incremental refreshes.
 
-A plugin without a profile claims nothing about its engine's values, so its plans are verified under the portable semantics. Nothing says how the engine rounds, so sverify refuses to run a plan there whose rows depend on a double that the plan computes, such as `WHERE x * 0.1 > 1`, or whose postcondition reads one ([F456](https://github.com/AlexanderNenninger/sverify/blob/main/docs/ledger.md#f456)). Stored doubles may decide rows: `WHERE x > 3` runs. To run such plans, give the package a manifest with a table of the engine's choices. The [API reference](../reference/)'s Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md) builds a plugin with a front-end, a runner and a profile.
+A plugin whose profile names no manifest can read SQL, and its plans are verified under the portable semantics, but no route reaches its engine. A manifest without a [table](../reference/Node.table.md#sverify.Node.table) gives it one and claims nothing about the engine's values. Nothing says how the engine rounds, so sverify refuses to run a plan there whose rows depend on a double that the plan computes, such as `WHERE x * 0.1 > 1`, or whose postcondition reads one ([F456](https://github.com/AlexanderNenninger/sverify/blob/main/docs/ledger.md#f456)). Stored doubles may decide rows: `WHERE x > 3` runs. To run such plans too, state a table of the engine's choices in the manifest ([A manifest written by hand](#a-manifest-written-by-hand)). The [API reference](../reference/)'s Plugin API section states each field, and [Build an engine plugin](build-an-engine-plugin.md) builds a plugin with a front-end, a runner and a profile.
 
 
 ## A profile's Lean side
@@ -379,9 +423,9 @@ Every theorem an entry names is about its engine. A row or a claim about reruns 
 
 `engine_entry% thm` builds an entry from the theorem `thm` alone, reading the engine and the side condition off its type. It refuses a theorem that does not state `Engine.Sound`, and a side condition that is no named predicate. Every engine is sound under the side condition `False`, so the checker prints the side an entry states. `#check_engine_profiles` also fails on an entry whose theorem rests on a `sorry` other than a generated proof the build left unchecked, or on an axiom outside sverify's [trusted base](trusted-base.md): Lean's three standard axioms and `FloatCode.exp_fin`. Where it lets a generated `sorry` through, `--build` reports the build unchecked.
 
-`builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker computes every engine-wide fact over its own entries' tables (each entry's `EngineEntry.rows`): `substrait-check` over the built-in engines, a plugin's checker over those and its own engine. These facts include `Epsilon.statsProvedOn`, `EngineRobust.signKeptOn`, and the `--options` and `--realizability` tables.
+`builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker computes every engine-wide fact over its own entries' tables (each entry's `EngineEntry.rows`): `substrait-check` over the built-in engines, a checker that a package builds over those and its own engine. These facts include `Epsilon.statsProvedOn`, `EngineRobust.signKeptOn`, and the `--options` and `--realizability` tables.
 
-Toy SQL, the engine of [Build an engine plugin](build-an-engine-plugin.md), shows the whole Lean side of a dialect over an engine that already has a profile, in [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean):
+Toy SQL, the engine of [Build an engine plugin](build-an-engine-plugin.md), is the smallest example of a Lean side, in [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). An engine that runs on one of sverify's own needs none: `sverify manifest derive` [writes the same manifest](#an-engines-manifest).
 
 ``` lean
 -- docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean
@@ -419,7 +463,7 @@ It has three layers:
 
 The package's Lean side requires this repository and proves its engine sound. It writes its entry with `engine_entry%` from that theorem and checks the entry with `#check_engine_profiles`.
 
-`#check_engine_profiles` fails the build unless every theorem the entry's rows name exists and the rows are well-formed, within the core, consistent and evidenced. The package then builds a checker of its own, `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset of `substrait-check`, which prints the engine's [manifest](#an-engines-manifest) (`lake run manifest ENGINE`). The package ships that file, its [Profile](../reference/engines.Profile.md#sverify.engines.Profile) names it, and sverify's own checker loads it. An engine with a profile, a lowering and a proof of its own starts from [`SubstraitCheckExamples/DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean); a dialect over an engine that already has a profile starts from [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean).
+`#check_engine_profiles` fails the build unless every theorem the entry's rows name exists and the rows are well-formed, within the core, consistent and evidenced. The package then builds a program of its own, `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset of `substrait-check`, which prints the engine's [manifest](#an-engines-manifest) (`lake run manifest ENGINE`). The package ships that file, its [Profile](../reference/engines.Profile.md#sverify.engines.Profile) names it, and sverify's own checker loads it. Start from [`SubstraitCheckExamples/DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean), an engine with a profile, a lowering and a proof of its own.
 
 [`templates/engine/outside/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/outside) is that package, without the template's modules (`DummyEngine.lean`, `ToyEngine.lean`), which it copies in. It holds a [`lakefile.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/outside/lakefile.lean) and its [`Main.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/outside/Main.lean). The lakefile requires substrait-lean by git and builds the checker `dummy-check` over `builtinEntries ++ [dummy, toysql]`. A package pins the requirement to a commit or tag; the template says [main](../reference/cli.main.md#sverify.cli.main):
 
@@ -430,19 +474,15 @@ require «substrait-lean» from git
 
 The build takes substrait-lean's generated entries as proved, as substrait-lean's plain `lake build` does (`engines/Sverify/Engines/Generated.lean`). Adding `` with NameMap.empty.insert `check_generated "true" `` checks their proofs too, as substrait-lean's CI does, and makes a cold build several times as long. Print a manifest you release from such a build: the checker counts the proofs of any other as tests. Inside the root package every module is in scope, so only a build outside it shows that an engine from outside resolves.
 
-The [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/main/.github/workflows/outside-engine.yml) builds this package outside the workspace, with the requirement set to the commit under test, then runs `dummy-check`'s table modes and a fixture plan, prints both manifests, and runs the toysql package's tests with its manifest and sverify's own checker. It runs on pushes to [main](../reference/cli.main.md#sverify.cli.main) that change a Lean input, weekly and by hand.
+The [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/main/.github/workflows/outside-engine.yml) builds this package outside the workspace, with the requirement set to the commit under test, then runs `dummy-check`'s table modes and a fixture plan, prints both manifests, which sverify's own checker reads back, and checks that `sverify manifest derive` states the same for Toy SQL. It runs on pushes to [main](../reference/cli.main.md#sverify.cli.main) that change a Lean input, weekly and by hand.
 
 
 ## An engine that runs on another engine
 
-The toysql example is an engine from outside, from its SQL to a run, in two parts. Toy SQL is the dialect that [Build an engine plugin](build-an-engine-plugin.md) reads, and its engine runs plans on DuckDB.
-
-The Lean part is [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). `Engine.toy` reuses DuckDB's table, lowering and functions under the name `toysql`, and DuckDB's versions: an engine that runs on another states and reports that engine's versions, and one with versions of its own probes its facts at them. Its run is sound by `Engine.duckdb_sound` ([What is proved for DuckDB](#what-is-proved-for-duckdb)). Its table keeps every option DuckDB's keeps open, since no fact pins a narrower choice.
-
-The Python part is the package [`templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/toysql):
+The package [`templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/toysql) is an engine from outside, from its SQL to a run. Toy SQL is the dialect that [Build an engine plugin](build-an-engine-plugin.md) reads, and its engine runs plans on DuckDB:
 
 - its front-end reads Toy SQL under `semantics="toysql"` or `"portable"`;
-- its [Profile](../reference/engines.Profile.md#sverify.engines.Profile) names the manifest the outside package prints for `toysql`;
+- its [Profile](../reference/engines.Profile.md#sverify.engines.Profile) names the manifest that `sverify manifest derive duckdb toysql` writes: DuckDB's table, lowering, functions and versions, since an engine that runs on another reports that engine's versions ([What is proved for DuckDB](#what-is-proved-for-duckdb));
 - its runner is DuckDB's, behind a token, and its store is DuckDB's.
 
 Its tests verify a Toy SQL query under `semantics="toysql"` and run it on the engine.
@@ -516,7 +556,7 @@ Engine differences go through the hooks of a [Dialect](../reference/sql.Dialect.
 
 ## Snowflake
 
-Sverify itself holds no Snowflake writer or profile. The `sverify-snowflake` package in [`engines/snowflake/`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/snowflake/README.md) (`sverify[snowflake]`) brings the SQL writer, the profile (`semantics="snowflake"`), its Lean proofs, built into a checker of its own, and a runner on a Snowflake connection. Its evidence is private. The checks in this section run the package's writer on an emulator, [fakesnow](https://github.com/tekumara/fakesnow).
+Sverify itself holds no Snowflake writer or profile. The `sverify-snowflake` package in [`engines/snowflake/`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/snowflake/README.md) (`sverify[snowflake]`) brings the SQL writer, the profile (`semantics="snowflake"`), a [manifest](#an-engines-manifest) that names the theorems its Lean build proved, and a runner on a Snowflake connection. Its evidence is private. The checks in this section run the package's writer on an emulator, [fakesnow](https://github.com/tekumara/fakesnow).
 
 `to_sql(plan, SNOWFLAKE)` (from `sverify_snowflake.dialect`, in `sverify[snowflake]`) writes checked plans and Lean delta plans as Snowflake SQL. Where Snowflake's documented behaviour differs from Lean, the SQL matches Lean:
 

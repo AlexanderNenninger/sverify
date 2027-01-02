@@ -56,10 +56,8 @@ Runs plans on the engine. None: the engine runs no plan.
 `store: type[Store] | None = None`  
 Keeps an incremental pipeline's state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. [sverify.testing.assert_store](testing.assert_store.md#sverify.testing.assert_store) and [assert_refresh](testing.assert_refresh.md#sverify.testing.assert_refresh) test a store.
 
-`refuses: Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]] = dict()`  
-The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug), `""` where the engine refuses the function for good.
-
-A pair of the name and a window frame, as `("nth_value", "RANGE offset")`, refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for every frame of the unit, and with `offset` for one with a bound of n `PRECEDING` or `FOLLOWING`.
+`refuses: Mapping[tuple[str, FrameKind], tuple[str, str]] = dict()`  
+The window frames it refuses a function over: by the function's plan name and the frame, as `("nth_value", "RANGE offset")`, the reason and what tracks it (an issue or an upstream bug), `""` where the engine refuses the frame for good. `"ROWS"` or `"RANGE"` stands for every frame of the unit, and with `offset` for one with a bound of n `PRECEDING` or `FOLLOWING`. A function that the engine refuses everywhere is in its manifest's `functions.refused`.
 
 A window without a frame has one too, over the whole partition where there is no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions, `lag` and `lead` read no frame, so a pair with one is an error.
 

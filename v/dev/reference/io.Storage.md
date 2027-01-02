@@ -1,7 +1,7 @@
 ## io.Storage
 
 
-Options for the object store tables live in (credentials, region,
+Options for the object store that holds the tables (credentials, region,
 
 
 Usage

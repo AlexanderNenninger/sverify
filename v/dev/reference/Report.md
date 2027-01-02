@@ -35,6 +35,7 @@ Report(
     _input_checks=None,
     _assumed_check=None,
     _standalone=False,
+    _assumed_evidence=None,
     _assumed_moved=list(),
     _run_gates=dict(),
     _proposals=list(),
@@ -181,6 +182,9 @@ The check of the assumed issues (#2018, ruling 195): a plan of one row whose col
 `_standalone: bool = ``False`  
 Whether the checker found the check's plan free of choices, so it runs as a statement of its own on any runner (`assumed_check.standalone`: the plan is well-formed and `Rel.detPlan` holds; ruling 482, amendment Q). False where the checker gives no answer, as an older one does.
 
+`_assumed_evidence: dict[str, Any] | None = None`  
+What a pass of the assumed check proves: `covered`, whether a theorem covers each assumed issue, and `tested_because`, why not. None without a check, or where the checker or the document didn't say.
+
 `_assumed_moved: list[tuple[str, str, tuple[str, …]]] = list()`  
 Under an engine's own verdict, the assumed issues whose check reads rows that the engine may choose otherwise in each statement, by the checker's kind and expression, with the options that decide it (`assumedMoved`; ruling 521, amendments Z and AB).
 
@@ -313,7 +317,7 @@ For a result not determined up to row order ([deterministic](types.Route.md#sver
 The SQL front-ends that read the transformation's SQL, one per dialect (`sverify.sql(dialect=)`, DuckDB's for a SQL string), each with its package, version and what its reading assumes: what the SQL means is theirs (`docs/trusted-base.md`). Empty for a transformation without SQL.
 
 `dialect_differences: tuple[DialectDifference, …] = ()`  
-For SQL, where the portable semantics reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the portable semantics truncates, DuckDB rounds) and `corr` of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. Empty under `semantics="duckdb"` and for an Ibis transformation (`docs/portable-semantics.md`, "DuckDB SQL under the portable semantics"). The verdict is unchanged: the list says what the proof covers.
+For SQL, where the portable semantics reads the text differently from DuckDB, as a value it gives and DuckDB does not: a double or decimal cast to an integer (the portable semantics truncates, DuckDB rounds) and `corr` of one pair or a constant side (NULL, NaN). Each entry has the construct, where it is, both readings, an example, and the spellings that mean the same under both semantics. It covers the DuckDB SQL inside an Ibis transformation too, such as an `sv.sql` step, and is empty where there is none (`docs/portable-semantics.md`, "DuckDB SQL under the portable semantics"). The verdict is unchanged: the list says what the proof covers.
 
 `_no_facts: str | None = None`  
 Why [facts](io.Snapshot.md#sverify.io.Snapshot.facts) is empty, where the plan has an open measure: the analysis covers one order of the rows (ruling 383). None where it keeps them.

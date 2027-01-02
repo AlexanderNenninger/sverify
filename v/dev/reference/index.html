@@ -2422,7 +2422,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/io.Storage.html#sverify.io.Storage" class="doc-class doc-label doc-label-class">io.Storage</a></dt>
 <dd>
-<p>Options for the object store tables live in (credentials, region,</p>
+<p>Options for the object store that holds the tables (credentials, region,</p>
 </dd>
 </dl>
 </section>
@@ -2434,7 +2434,7 @@ ul.task-list li input[type="checkbox"] {
 <dl>
 <dt><a href="../reference/io.Secret.html#sverify.io.Secret" class="doc-class doc-label doc-label-class">io.Secret</a></dt>
 <dd>
-<p>A secret, by reference: where its value lives, never the value.</p>
+<p>A secret, by reference: where its value is stored, never the value.</p>
 </dd>
 <dt><a href="../reference/io.Resolver.html#sverify.io.Resolver" class="doc-class doc-label doc-label-class">io.Resolver</a></dt>
 <dd>
@@ -2486,7 +2486,7 @@ ul.task-list li input[type="checkbox"] {
 </dd>
 <dt><a href="../reference/io.sink_from.html#sverify.io.sink_from" class="doc-function doc-label doc-label-function">io.sink_from()</a></dt>
 <dd>
-<p>A sink that hands the node’s whole table to <code>fn</code> whenever it</p>
+<p>A sink that passes the node’s whole table to <code>fn</code> whenever it</p>
 </dd>
 <dt><a href="../reference/io.VersionedSource.html#sverify.io.VersionedSource" class="doc-class doc-label doc-label-protocol">io.VersionedSource</a></dt>
 <dd>
@@ -2689,7 +2689,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="command-line" class="level2 doc-group">
 <h2 class="doc-group">Command line</h2>
 <div class="doc-description">
-<p>The <code>sverify</code> command (<code>sverify.cli</code>): <code>check</code> (with <code>--diff</code> and <code>--fix</code>) and <code>refresh</code> a pipeline’s file, <code>explain</code> a finding’s code, and <code>contract export</code>, from a shell, a CI job or an agent.</p>
+<p>The <code>sverify</code> command (<code>sverify.cli</code>): <code>check</code> (with <code>--diff</code> and <code>--fix</code>) and <code>refresh</code> a pipeline’s file, <code>explain</code> a finding’s code, <code>contract export</code>, and <code>manifest</code> for an engine’s plugin, from a shell, a CI job or an agent.</p>
 </div>
 <dl>
 <dt><a href="../reference/cli.main.html#sverify.cli.main" class="doc-function doc-label doc-label-function">cli.main()</a></dt>
@@ -2809,7 +2809,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="plugin-api" class="level2 doc-group">
 <h2 class="doc-group">Plugin API</h2>
 <div class="doc-description">
-<p>Engines from outside (<code>sverify.engines</code>): a package registers an <code>EnginePlugin</code> under the entry-point group <code>sverify.engines</code>, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the <code>PLUGIN_API</code> it is built for.</p>
+<p>Engines from outside (<code>sverify.engines</code>): a package registers an <code>EnginePlugin</code> under the entry-point group <code>sverify.engines</code>, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the <code>PLUGIN_API</code> it is built for. <code>sverify_duckdb.WeightedSQL</code>, which a store can build on, is on the page of the package <code>sverify-duckdb</code>.</p>
 </div>
 <dl>
 <dt><a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin" class="doc-class doc-label doc-label-dataclass">engines.EnginePlugin</a></dt>

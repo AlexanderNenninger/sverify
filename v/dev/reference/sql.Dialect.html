@@ -4596,7 +4596,7 @@ The integer <code>n ≥ 0</code> in decimal, padded with zeros to <code>width</c
 <div class="sourceCode" id="cb63"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb63-1"><a href="#cb63-1" aria-hidden="true" tabindex="-1"></a>fn(name, <span class="op">*</span>args)</span></code></pre></div>
 </div>
 <div class="doc-text">
-<p>(<a href="sql.Dialect.html#sverify.sql.Dialect.spellings" class="gdls-link gdls-code">spellings</a>) or else as the function table does (<code>sverify._functions</code>). Refused where its engine’s plugin refuses it (<a href="engines.EnginePlugin.html#sverify.engines.EnginePlugin.refuses" class="gdls-link gdls-code">EnginePlugin.refuses</a>), also where the plan calls it by another name (a logarithm to a base is written with <code>ln</code>).</p>
+<p>(<a href="sql.Dialect.html#sverify.sql.Dialect.spellings" class="gdls-link gdls-code">spellings</a>) or else as the function table does (<code>sverify._functions</code>). Refused where its engine’s manifest refuses it (<code>functions.refused</code>), also where the plan calls it by another name (a logarithm to a base is written with <code>ln</code>).</p>
 </div>
 </section>
 <hr style="border: none; border-top: 2px dotted #b0b4ba; margin: 1.5rem 0 1rem 0;">

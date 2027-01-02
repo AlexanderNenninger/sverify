@@ -534,7 +534,7 @@ main section.level2 {
 <li>an empty list is <code>{"emptyList": {"type": …}}</code>;</li>
 <li>a struct literal is <code>{"literal": {"struct": {"fields": […]}}}</code>.</li>
 </ul>
-<p>A table’s <code>NamedStruct</code> names its struct columns’ fields too, depth first. The plan’s root keeps one name per output column, since sverify reads them as the columns.</p>
+<p>A table’s <code>NamedStruct</code> names its struct columns’ fields too, depth first. The plan’s root keeps one name per output column, since sverify reads them as the columns. So the plan has no field names for a struct that the query builds from constants. Polars takes them from a table’s struct that it meets, as in <code>t.s.fill_null(...)</code>, and refuses a result without any.</p>
 </section>
 <section id="follow-ups" class="level1">
 <h1>Follow-ups</h1>

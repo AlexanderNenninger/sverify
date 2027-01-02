@@ -4694,6 +4694,7 @@ Provenance
 <p>Verdict: <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> with <code>negative_start: WRAP_FROM_END</code>, offset - 1</p>
 <p><code>str.slice(offset, length)</code> counts characters (code points) from 0; a negative offset counts from the end, and the part before the start is cut off (<code>slice(-10, 7)</code> of <code>hello</code> is <code>he</code>). An offset past the end gives <code>''</code>. A length of NULL takes the rest; a negative length is refused (<code>InvalidOperationError</code>, cast to <code>u64</code>).</p>
 <p>With the offset shifted by one for positive starts, it matches Substrait’s <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> with <code>WRAP_FROM_END</code> on every probe row.</p>
+<p><code>str.slice</code> has no start of 0 as <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.substring" class="gdls-link gdls-code">substring</a> counts it: the translation takes one character less from offset 0 there, so <code>substring('hello', 0, 2)</code> is <code>h</code>, in memory and streaming (<code>substr_pad_slice.py</code>, starts from <code>-n - 2</code> to 2).</p>
 <div class="lg-fields">
 <dl>
 <dt>Reference</dt>
@@ -4702,11 +4703,11 @@ Provenance
 </dd>
 <dt>Options</dt>
 <dd>
-<code>negative_start</code>, <code>string_positions</code>
+<code>negative_start</code>, <code>zero_start</code>, <code>string_positions</code>
 </dd>
 <dt>Choice rows</dt>
 <dd>
-<code>str.sub</code> <code>negative_start</code> (string); <code>str.sub</code> <code>string_positions</code> (string)
+<code>str.sub</code> <code>negative_start</code> (string); <code>str.sub</code> <code>zero_start</code> (string); <code>str.sub</code> <code>string_positions</code> (string)
 </dd>
 <dt>Constructs</dt>
 <dd>

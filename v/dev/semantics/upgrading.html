@@ -284,7 +284,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul class="collapse">
-  <li><a href="#from-0131-to-0132" id="toc-from-0131-to-0132" class="nav-link active" data-scroll-target="#from-0131-to-0132">From 0.13.1 to 0.13.2</a>
+  <li><a href="#from-0132-to-0133" id="toc-from-0132-to-0133" class="nav-link active" data-scroll-target="#from-0132-to-0133">From 0.13.2 to 0.13.3</a>
+  <ul class="collapse">
+  <li><a href="#column-mapped-delta-sinks" id="toc-column-mapped-delta-sinks" class="nav-link" data-scroll-target="#column-mapped-delta-sinks">Column-mapped Delta sinks</a></li>
+  <li><a href="#delta-sinks-with-deletion-vectors" id="toc-delta-sinks-with-deletion-vectors" class="nav-link" data-scroll-target="#delta-sinks-with-deletion-vectors">Delta sinks with deletion vectors</a></li>
+  <li><a href="#snowflake-sql-that-needs-parentheses" id="toc-snowflake-sql-that-needs-parentheses" class="nav-link" data-scroll-target="#snowflake-sql-that-needs-parentheses">Snowflake SQL that needs parentheses</a></li>
+  </ul></li>
+  <li><a href="#from-0131-to-0132" id="toc-from-0131-to-0132" class="nav-link" data-scroll-target="#from-0131-to-0132">From 0.13.1 to 0.13.2</a>
   <ul class="collapse">
   <li><a href="#some-stated-tolerances-are-no-longer-proved" id="toc-some-stated-tolerances-are-no-longer-proved" class="nav-link" data-scroll-target="#some-stated-tolerances-are-no-longer-proved">Some stated tolerances are no longer proved</a></li>
   <li><a href="#a-renamed-time-bucket-column-or-a-removed-arrives_within-stops-the-refresh" id="toc-a-renamed-time-bucket-column-or-a-removed-arrives_within-stops-the-refresh" class="nav-link" data-scroll-target="#a-renamed-time-bucket-column-or-a-removed-arrives_within-stops-the-refresh">A renamed time bucket column, or a removed <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>, stops the refresh</a></li>
@@ -442,6 +448,24 @@ main section.level2 {
 }
 </style>
 <p>Each breaking change of a release has a migration note below: what to write in its place, with an example. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md">The changelog</a> lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it (<a href="../semantics/stability.html#deprecations">Deprecations</a>). Each release’s last section names the engine fact or upstream record behind its soundness fixes.</p>
+<section id="from-0132-to-0133" class="level1">
+<h1>From 0.13.2 to 0.13.3</h1>
+<p>0.13.3 fixes wrong results of 0.13.2 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: <code>pip install -U 'sverify[duckdb]'</code>, and <code>sverify-dbt</code> or <code>sverify-snowflake</code> if you use them.</p>
+<section id="column-mapped-delta-sinks" class="level2">
+<h2 class="anchored" data-anchor-id="column-mapped-delta-sinks">Column-mapped Delta sinks</h2>
+<p>On a Delta table for which another tool has switched on column mapping (<code>delta.columnMapping.mode</code>), a <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a> now stops with a <code>DeltaError</code> if it has to replace the rows, for example after you change the query. With deltalake 1.8.0, earlier releases replaced them (<a href="https://github.com/AlexanderNenninger/sverify/issues/6906">#6906</a>). Write the changed query to a new table. A node whose query stays the same goes on.</p>
+<p>If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for <code>NULL</code> in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can’t give, write the node to a new table: a refresh may leave them in rows that don’t change. If the change added a column that is never <code>NULL</code>, such as a <code>COUNT(*)</code>, the next refresh stops with “Non-nullable column … is missing” instead, and the node needs a new table too.</p>
+</section>
+<section id="delta-sinks-with-deletion-vectors" class="level2">
+<h2 class="anchored" data-anchor-id="delta-sinks-with-deletion-vectors">Delta sinks with deletion vectors</h2>
+<p>If another tool deleted rows of a <a href="../reference/io.DeltaSink.html#sverify.io.DeltaSink" class="gdls-link gdls-code">DeltaSink</a>’s table between two refreshes of one process, with <code>delta.enableDeletionVectors</code> on, and the node runs on DuckDB, check the table for rows stored twice and for deleted rows that came back (<a href="https://github.com/AlexanderNenninger/sverify/issues/6909">#6909</a>). They stay after the update. Write the node to a new table to get rid of them.</p>
+<p>A new table is computed from the source alone. With <a href="../reference/arrives_within.html#sverify.arrives_within" class="gdls-link gdls-code">arrives_within</a>, final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and <code>VACUUM</code> it.</p>
+</section>
+<section id="snowflake-sql-that-needs-parentheses" class="level2">
+<h2 class="anchored" data-anchor-id="snowflake-sql-that-needs-parentheses">Snowflake SQL that needs parentheses</h2>
+<p>A Snowflake query, or a dbt model on Snowflake, with <code>IS</code> beside a comparison is refused until you write the parentheses (<a href="https://github.com/AlexanderNenninger/sverify/issues/6920">#6920</a>): <code>(a = b) IS NULL</code>, or <code>a = (b IS NULL)</code>. A dbt test on Snowflake with such a condition in an argument or its <a href="../reference/sql.Dialect.html#sverify.sql.Dialect.where" class="gdls-link gdls-code">where</a> is no longer proved, and dbt runs it as before. The same goes for <code>a = b not in (true, false)</code> or <code>a = b = c</code>, on Snowflake and on Spark.</p>
+</section>
+</section>
 <section id="from-0131-to-0132" class="level1">
 <h1>From 0.13.1 to 0.13.2</h1>
 <p>0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: <code>pip install -U 'sverify[duckdb]'</code>, and <code>sverify-dbt</code> or <code>sverify-snowflake</code> if you use them.</p>

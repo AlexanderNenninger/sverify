@@ -24,7 +24,7 @@ You need Python 3.12 or later. In a new environment, install sverify and pytest:
 pip install "sverify[duckdb]" pytest
 ```
 
-Your package pins the minor release of sverify you build it against, which `python -c "import sverify; print(sverify.__version__)"` prints. For the profile, you also need Git and Lean's toolchain manager, [elan](https://github.com/leanprover/elan), since a profile is proved.
+Your package pins the minor release of sverify you build it against, which `python -c "import sverify; print(sverify.__version__)"` prints.
 
 The finished package is [`docs/templates/engine/toysql/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/toysql) in sverify's repository. CI installs it, runs its tests and runs this page's examples ([`test_engine_plugin_tutorial.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_engine_plugin_tutorial.py)), so the output after each step is what sverify prints. [Engine profiles from outside](engine-profiles.md#engine-profiles-from-outside) explains how a plugin fits sverify's design, and the [API reference](../reference/)'s Plugin API section states every field.
 
@@ -163,7 +163,7 @@ The plugin is an [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.eng
 from sverify.engines import PLUGIN_API
 
 print(PLUGIN_API)
-# 21
+# 22
 ```
 
 Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, [built_for](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.built_for):
@@ -175,7 +175,7 @@ from sverify.engines import EnginePlugin, SQLFrontEnd
 from sverify_toysql.dialect import lift_toysql
 
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 21
+BUILT_FOR = 22
 
 PLUGIN = EnginePlugin(
     engine="toysql",
@@ -303,45 +303,31 @@ PLUGIN = EnginePlugin(
 )
 ```
 
-Sverify runs a verified plan on an engine whose profile says how the proof reaches it, so the first run comes after the next step.
+Sverify runs a verified plan on an engine whose manifest says which functions it runs, so the first run comes after the next step.
 
 
 # Adding a profile
 
-So far, sverify verifies Toy SQL plans under the portable semantics, the reference that no engine owns. A profile states what the engine itself computes, so that `verify(semantics="toysql")` checks a plan under the engine's own behaviour. A profile has a Lean side: a Lean package that proves the engine's run sound and prints the engine's [manifest](engine-profiles.md#an-engines-manifest), one JSON file with everything the checker needs to know about the engine. Your package ships that file, and sverify's own checker loads it. Steps that give Toy SQL a profile and a lowering of its own are coming ([\#4912](https://github.com/AlexanderNenninger/sverify/issues/4912)); until then, its profile is DuckDB's under another name.
+So far, sverify verifies Toy SQL plans under the portable semantics, the reference that no engine owns. A profile states what the engine itself computes, so that `verify(semantics="toysql")` checks a plan under the engine's own behaviour. The checker reads it from the engine's [manifest](engine-profiles.md#an-engines-manifest), one JSON file that your package ships.
 
-Toy SQL's Lean side is [`ToyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean). It names DuckDB's engine `toysql`, proves its run sound from DuckDB's proof and writes the checker's entry from that proof; [a profile's Lean side](engine-profiles.md#a-profiles-lean-side) walks through it and states every field of the entry. An engine of its own brings its own table, lowering and proof, starting from [`DummyEngine.lean`](https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean).
-
-Build the package [`docs/templates/engine/outside/`](https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/outside), as the [Outside engine workflow](https://github.com/AlexanderNenninger/sverify/blob/main/.github/workflows/outside-engine.yml) does, and write the manifest beside the module. `$SVERIFY` is a checkout of sverify's repository at the tag of the release you installed, such as `v0.13.2`:
+Toy SQL runs its plans on DuckDB, so its profile is DuckDB's under another name. Write its manifest beside the module, from the package's root:
 
 ``` bash
-# skip: builds a Lean package, which takes minutes
-mkdir outside && cd outside
-cp $SVERIFY/docs/templates/engine/outside/{lakefile.lean,Main.lean} $SVERIFY/lean-toolchain .
-cp $SVERIFY/docs/templates/engine/SubstraitCheckExamples/*.lean .
+# skip: writes the manifest, as the test of this page does
+sverify manifest derive duckdb toysql -o src/sverify_toysql/toysql.json
 ```
 
-In `lakefile.lean`, replace [main](../reference/cli.main.md#sverify.cli.main) in the requirement by the same tag. A manifest that names a theorem holds for the sverify it was built against, and the checker of another release refuses it. Then build:
+The manifest cites DuckDB's proofs, which hold for the sverify they were checked with, and another release refuses it. Derive it again for each release of sverify your package supports.
 
-``` bash
-# skip: builds a Lean package, which takes minutes
-lake update && lake build
-lake run manifest toysql > ../src/sverify_toysql/toysql.json
-```
-
-Print the manifest again for each release of sverify your package supports.
-
-This build takes sverify's generated proofs as checked, which keeps it quick, and the checker then counts the manifest's proofs as tests. Build the manifest you release with them checked ([a profile's Lean side](engine-profiles.md#a-profiles-lean-side) shows the option). A proof of your own that rests on `sorry` fails either build.
-
-Toy SQL's profile is DuckDB's under another name, with the manifest you printed. In `__init__.py`, import what the profile needs and replace `PLUGIN` once more:
+In `__init__.py`, import what the profile needs and replace `PLUGIN` once more:
 
 ``` python
 # src/sverify_toysql/__init__.py
 from dataclasses import replace
 from pathlib import Path
 
-#: Toy SQL's manifest, which `lake run manifest toysql` prints for one release of
-#: sverify. Without the file, sverify refuses the engine and names the path.
+#: Toy SQL's manifest, which `sverify manifest derive duckdb toysql` writes for one
+#: release of sverify. Without the file, sverify refuses the engine and names the path.
 MANIFEST = Path(__file__).with_name("toysql.json")
 
 PLUGIN = EnginePlugin(
@@ -358,6 +344,8 @@ PLUGIN = EnginePlugin(
     ),
 )
 ```
+
+An engine that runs on none of sverify's engines has no manifest to derive. You can [write one by hand](engine-profiles.md#a-manifest-written-by-hand), whose claims count as tested, or prove the engine's run sound in [a Lean package](engine-profiles.md#a-profiles-lean-side) that prints it.
 
 The manifest states the engine's versions, which functions it runs and which settings its facts hold under. From this step on, sverify refuses the engine where the file is missing. Restart Python, and list the settings:
 
@@ -410,7 +398,7 @@ print(report.meaning.semantics, report.meaning.verdict)
 # toysql proved
 ```
 
-An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/main/engines/README.md#what-a-fact-is)).
+An engine with behaviour of its own needs a profile resting on that engine's facts, the evidence of what it computes ([what a fact is](https://github.com/AlexanderNenninger/sverify/blob/main/engines/README.md#what-a-fact-is)). Steps that give Toy SQL such a profile are coming ([\#4912](https://github.com/AlexanderNenninger/sverify/issues/4912)).
 
 
 # Testing the plugin
@@ -498,7 +486,7 @@ Its error names each pipeline that differs and the change that it got wrong.
 - An [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning) that the record states a field as another type: the warning names the field and the type it takes. Correct the record.
 - An [EnginePluginWarning](../reference/errors.EnginePluginWarning.md#sverify.errors.EnginePluginWarning) that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine's name.
 - `sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it`: verify under `semantics="portable"`, or add a profile ([Adding a profile](#adding-a-profile)).
-- `PluginConflictError: the manifest of the engine 'toysql' ... is refused`: the message ends with the reason. For `cannot read`, print the manifest into the package. For `header.model`, it was built against another release of sverify: print it with the one you installed ([Adding a profile](#adding-a-profile)).
+- `PluginConflictError: the manifest of the engine 'toysql' ... is refused`: the message ends with the reason. For `cannot read`, derive the manifest into the package. For `header.model`, it was written for another release of sverify: derive it with the one you installed ([Adding a profile](#adding-a-profile)).
 - `Unknown dialect 'toysql'` from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.
 
 

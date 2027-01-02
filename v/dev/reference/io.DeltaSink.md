@@ -24,7 +24,7 @@ io.DeltaSink(
 
 `node.write(DeltaSink(uri))`, written by every [refresh](Node.refresh.md#sverify.Node.refresh).
 
-Each commit carries the transaction `(app_id, epoch)`, where the epoch is the sum of the node's source versions; a state whose epoch the table has already committed is skipped, unless another plan committed it, or it was computed from a source table that has since been dropped and created again ([Contract.table_ids](io.Contract.md#sverify.io.Contract.table_ids)): then the table is overwritten, schema and constraints included. The first write creates the table with Change Data Feed enabled, NOT NULL columns and CHECK constraints for the node's proved guarantees; later writes MERGE the change (each changed row deleted and re-inserted with its new multiplicity) in one commit. A new sink on an existing table first overwrites it, unless it resumes from it. [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read the stored node (default: the last part of `uri`); `app_id` defaults to `sverify:<name>`.
+Each commit records the transaction `(app_id, epoch)`, where the epoch is the sum of the node's source versions; a state whose epoch the table has already committed is skipped, unless another plan committed it, or it was computed from a source table that has since been dropped and created again ([Contract.table_ids](io.Contract.md#sverify.io.Contract.table_ids)): then the table is overwritten, schema and constraints included. The first write creates the table with Change Data Feed enabled, NOT NULL columns and CHECK constraints for the node's proved guarantees; later writes MERGE the change (each changed row deleted and re-inserted with its new multiplicity) in one commit. A new sink on an existing table first overwrites it, unless it resumes from it. [name](io.Secret.md#sverify.io.Secret.name) is the table's name in the plans that read the stored node (default: the last part of `uri`); `app_id` defaults to `sverify:<name>`.
 
 A `uri` of the form `uc://catalog.schema.table` writes a table Unity Catalog has registered, with the options described in [DeltaSource](io.DeltaSource.md#sverify.io.DeltaSource). The sink cannot create one: delta-rs writes files and registers no table, so register it in the catalog first, and write its first version at its storage location (`write_deltalake` with the catalog's READ_WRITE keys), or write to its storage location.
 
@@ -52,10 +52,10 @@ The table's name in the plans that read the stored node. Default: the last part 
 Commits between checkpoints (`delta.checkpointInterval`). Default: None, the table's setting (delta-rs: 100).
 
 `log_retention: Duration | None = None`  
-How long the log keeps a commit (`delta.logRetentionDuration`); older commits go when a checkpoint is written. Keep it longer than the gap between two writes of the sink, since the contract is read from the log. Default: None, the table's setting (30 days).
+How long the log keeps a commit (`delta.logRetentionDuration`); older commits are deleted when a checkpoint is written. Keep it longer than the gap between two writes of the sink, since the contract is read from the log. Default: None, the table's setting (30 days).
 
 `compact_every: int | None = None`  
-Compact the table after every this many writes of this process ([maintain](io.DeltaSink.md#sverify.io.DeltaSink.maintain)). Default: None, never.
+Compact the table after every this many writes ([maintain](io.DeltaSink.md#sverify.io.DeltaSink.maintain)), also counted across restarts. Default: None, never.
 
 `vacuum_retention: Duration | None = None`  
 With `compact_every`, then remove the files that no version newer than this needs (`maintain(vacuum_retention=...)`). Nodes reading the stored node that fell further behind read the whole table. Default: None, no vacuum.

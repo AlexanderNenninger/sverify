@@ -18,11 +18,11 @@ main section.level2 {
 
 # `sverify_snowflake`
 
-sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer (`sverify_snowflake.dialect`), the front-end that reads its SQL (`sverify_snowflake.sql`) and the runner on a Snowflake connection (`sverify_snowflake.engine`), registered as the [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) `PROFILE` under the entry-point group `sverify.engines`.
+sverify's Snowflake engine: Snowflake's profile, its SQL writer (`sverify_snowflake.dialect`), the front-end that reads its SQL (`sverify_snowflake.sql`) and the runner on a Snowflake connection (`sverify_snowflake.engine`), registered as the [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) `PROFILE` under the entry-point group `sverify.engines`.
 
-The checker is `substrait-check-snowflake`, sverify's checker over the built-in profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`. With it, `semantics="snowflake"` is verifiable. The proof is `Engine.snowflake_sound` over the generated lowering `Lowering.snowflake`. sverify's Snowflake writer does not read that lowering until \#2979, so the SQL a run executes is checked by tests alone.
+The profile is `snowflake.json`, the manifest that the package's Lean half prints (`hatch_build.py`), which sverify's own checker loads. With it, `semantics="snowflake"` is verifiable. The proof is `Engine.snowflake_sound` over the generated lowering `Lowering.snowflake`. sverify's Snowflake writer does not read that lowering until \#2979, so the SQL a run executes is checked by tests alone.
 
-`$SVERIFY_SNOWFLAKE_CHECKER` overrides the checker. In a checkout without a build of the package, the lake build next to it (`.lake/build/bin/`) serves. With neither, the plugin names no checker and sverify proves nothing under `semantics="snowflake"`.
+A checkout has no manifest until `poe snowflake-manifest` builds one. Without it, the plugin names none and sverify proves nothing under `semantics="snowflake"`.
 
 
 ## `ASSUMES`
@@ -31,7 +31,7 @@ The checker is `substrait-check-snowflake`, sverify's checker over the built-in 
 ASSUMES
 ```
 
-What the front-end assumes (`sverify_snowflake.sql`), which a run on a session checks (`snowflakeSettings` in `Tables.lean`). No session shows a collation: a database, a schema, a table or a column may have one, and with it text compares otherwise.
+What the front-end assumes (`sverify_snowflake.sql`), which a run on a session checks (`snowflakeSettings` in `Tables.lean`); a test compares the versions with the manifest's. No session shows a collation: a database, a schema, a table or a column may have one, and with it text compares otherwise.
 
 
 ## `PROFILE`
@@ -52,13 +52,13 @@ TRANSLATION
 What a route through this profile rests on, as its line names it.
 
 
-## [checker](../reference/engines.Profile.md#sverify.engines.Profile.checker)
+## [manifest](../reference/engines.Profile.md#sverify.engines.Profile.manifest)
 
 ``` python
-checker() -> Path | None
+manifest() -> Path | None
 ```
 
-The Snowflake checker: `$SVERIFY_SNOWFLAKE_CHECKER`, else the wheel's, else a checkout's lake build; None where there is none.
+The manifest sverify's checker loads; None in a checkout that hasn't built it.
 
 
 # `sverify_snowflake.dialect`

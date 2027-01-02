@@ -260,7 +260,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
     </div>
 <!-- main -->
-<main class="content page-columns page-full" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"><h1 class="svl-title title display-7">Prove a data pipeline’s contracts before it runs.</h1></header>
+<main class="content page-columns page-full" id="quarto-document-content" tabindex="-1"><header id="title-block-header" class="quarto-title-block"><h1 class="svl-title title display-7">Prove a data pipeline’s contracts before it runs</h1></header>
 
 
 
@@ -277,7 +277,7 @@ section.level2:first-of-type > h2:first-child,
 <!-- The docs site's landing page. Its copy and layout are here: Quarto divs with
 the classes of python/assets/landing.css. python/scripts/ci/docs_pages.py fills
 the HTML comments named "sverify:" plus a name (the contract, what the checker
-derives, the verdict and the ledgers' counts) from
+derives, the report and the ledgers' counts) from
 docs/landing_example.py and the ledgers. It points each link
 at the site's page where the site has one (upstream/bugs/ at its ledgers), else
 at GitHub. -->
@@ -310,23 +310,26 @@ at GitHub. -->
 </section>
 </div></div><link rel="stylesheet" href="assets/landing.css">
 <div class="column-screen-inset svl">
-<section id="prove-a-data-pipelines-contracts-before-it-runs." class="level1 svl-title svl-hero">
+<section id="prove-a-data-pipelines-contracts-before-it-runs" class="level1 svl-title svl-hero">
 
 <div class="svl-lede">
-<p>Write what a transform requires of its inputs and promises of its output. Sverify proves the promise for every input, or says why it can’t, with a row that breaks it where its search finds one. Then it runs the checked plan on DuckDB, Polars or Spark.</p>
+<p>A contract states what a transform requires of its inputs and what it guarantees about its output. Sverify proves the guarantees for every input that meets the requirements, including cases your test data never contained. If it can’t prove a guarantee, it reports why and searches for a row that violates it. Proved transforms run on DuckDB, Polars or Spark.</p>
 </div>
 <div class="svl-actions">
 <p><a href="./examples/examples.html" class="svl-button">Get started</a> <a href="#install" class="svl-install-link"><code>pip install 'sverify[duckdb]'</code></a></p>
 </div>
 <div class="svl-small">
-<p>Sverify is a working prototype: its proofs, checker and code still need a human audit. <a href="./design/how-this-is-built.html">How this project is built</a></p>
+<p>Sverify is a <a href="./design/how-this-is-built.html">working prototype</a>.</p>
 </div>
 </section>
-<section id="one-transform-checked-before-any-data-runs" class="level2 svl-eyebrow svl-example">
-<h2 class="svl-eyebrow anchored" data-anchor-id="one-transform-checked-before-any-data-runs">One transform, checked before any data runs</h2>
+<section id="example-two-guarantees-proved-one-broken" class="level2 svl-eyebrow svl-example">
+<h2 class="svl-eyebrow anchored" data-anchor-id="example-two-guarantees-proved-one-broken">Example: two guarantees proved, one broken</h2>
+<div class="svl-intro">
+<p><code>big_orders</code> keeps the orders above 10 and doubles their amount. Its <code>ensures</code> states three guarantees, which the report calls postconditions. The second, <code>doubled &gt; 25</code>, is false for an order of 11. Sverify finds such an order without reading any data.</p>
+</div>
 <div class="svl-panels">
 <div class="svl-panel">
-<p><span class="svl-step">1</span> The contract</p>
+<p><span class="svl-step">1</span> Write a contract and a query</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="at">@sv.transform</span>(</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    requires<span class="op">=</span>{</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>        <span class="st">"orders"</span>: [</span>
@@ -351,7 +354,7 @@ at GitHub. -->
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    )</span></code></pre></div>
 </div>
 <div class="svl-panel">
-<p><span class="svl-step">2</span> The plan, with what the checker derives</p>
+<p><span class="svl-step">2</span> Sverify compiles the query and checks it</p>
 <div class="svl-plan">
 <div class="svl-node">
 <p><span class="svl-op">read</span> orders(id, customer, amount)</p>
@@ -370,127 +373,127 @@ at GitHub. -->
 </div>
 </div>
 <div class="svl-panel">
-<p><span class="svl-step">3</span> The verdict</p>
+<p><span class="svl-step">3</span> Read the report</p>
 <div class="svl-verdict"><div class="svl-head">NOT proved: 1 of 3 postconditions not proved</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures (_.doubled &gt;= 22): <span class="svl-proved">proved</span></span></div><div class="svl-post svl-post-open"><span class="svl-dot"></span><span>ensures (_.doubled &gt; 25): NOT proved: it may be FALSE on some rows</span></div><div class="svl-counter"><span class="svl-counter-label">Counterexample</span><span>orders(id, customer, amount) = [(0, '', 11)]</span><span>gives (id, doubled) = [(0, 22)]</span></div><div class="svl-note">would hold with `_.amount.isnull() | (_.amount &gt;= 13)` in the requires of 'orders'</div><div class="svl-post svl-post-proved"><span class="svl-dot"></span><span>ensures unique(id): <span class="svl-proved">proved</span></span></div></div>
 </div>
 </div>
 <div class="svl-small">
-<p>The verdict is <code>big_orders.report.details()</code>, after <code>orders.pipe(big_orders)</code> refused the transform. A test checks it against the checker. <a href="./examples/how-to-contracts.html">Contracts</a></p>
+<p><code>orders.pipe(big_orders)</code> raises an error, and <code>big_orders.report.details()</code> is the report above. <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_docs_pages.py">A test</a> compares it with what sverify prints. <a href="./examples/how-to-contracts.html">Write your own contract</a></p>
 </div>
 </section>
-<section id="three-ways-in" class="level2 svl-h svl-section">
-<h2 class="svl-h anchored" data-anchor-id="three-ways-in">Three ways in</h2>
-<div class="svl-intro">
-<p>Each uses the same proof: in Python while you write a pipeline, on the command line in CI, or over a dbt project’s tests.</p>
-</div>
+<section id="use-it-from-python-the-command-line-or-dbt" class="level2 svl-h svl-section">
+<h2 class="svl-h anchored" data-anchor-id="use-it-from-python-the-command-line-or-dbt">Use it from Python, the command line or dbt</h2>
 <div class="svl-grid">
 <section id="python-sverify" class="level3 svl-card-title svl-card">
 <h3 class="svl-card-title anchored" data-anchor-id="python-sverify">Python <span class="svl-pkg">sverify</span></h3>
-<p>Decorate a transform with its contract. Applying it proves it, and a refresh runs it, in full or from the changes alone.</p>
+<p>Decorate a transform with its contract. <a href="reference/Node.pipe.html#sverify.Node.pipe" class="gdls-link gdls-code">pipe</a> proves the contract, and <a href="reference/Node.refresh.html#sverify.Node.refresh" class="gdls-link gdls-code">refresh</a> runs the transform over all the data or only over what changed.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>node <span class="op">=</span> source.pipe(transform)</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># proved here, before any data runs,</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># or refused with a report as above</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># proves the contract, or raises</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># an error with a report as above</span></span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>node.refresh()</span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>node.refresh(engine<span class="op">=</span><span class="st">"polars"</span>)</span></code></pre></div>
-<p><a href="./examples/examples.html" class="svl-more">Getting started →</a></p>
+<p><a href="./examples/examples.html" class="svl-more">Get started →</a></p>
 </section>
 <section id="command-line-sverify-check" class="level3 svl-card-title svl-card">
 <h3 class="svl-card-title anchored" data-anchor-id="command-line-sverify-check">Command line <span class="svl-pkg">sverify check</span></h3>
-<p>Prove every transform and node in a file without running it. The exit code tells CI what happened.</p>
+<p>Prove every transform and node in a file without refreshing any of them. The exit code tells CI the result.</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipelines/orders.py</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 0: proved, 1: not proved,</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 3: outside sverify's model</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># 0: proved, or checked on refresh</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># 1: not proved, 3: unsupported</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> check pipelines/orders.py <span class="dt">\</span></span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--format</span> sarif</span></code></pre></div>
-<p><a href="./examples/how-to-command-line.html#command-line" class="svl-more">The command line →</a></p>
+<p><a href="./examples/how-to-command-line.html#command-line" class="svl-more">Use the command line →</a></p>
 </section>
 <section id="dbt-sverify-dbt" class="level3 svl-card-title svl-card">
 <h3 class="svl-card-title anchored" data-anchor-id="dbt-sverify-dbt">dbt <span class="svl-pkg">sverify-dbt</span></h3>
-<p>Check a compiled dbt project. A test proved before the models run can leave dbt build.</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> compile <span class="at">--full-refresh</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--selectors</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> build <span class="dt">\</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--exclude</span> selector:sverify_proved</span></code></pre></div>
-<p><a href="./dbt/how-to-dbt.html" class="svl-more">Checking a dbt project →</a></p>
+<p>Check a dbt project before its models run. The check can write a selector of the tests that <code>dbt build</code> may skip.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> docs generate</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> compile <span class="at">--full-refresh</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify-dbt</span> check . <span class="at">--selectors</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="ex">dbt</span> build <span class="dt">\</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--exclude</span> selector:sverify_proved</span></code></pre></div>
+<p><a href="./dbt/how-to-dbt.html" class="svl-more">Check a dbt project →</a></p>
 </section>
 </div>
 </section>
-<section id="where-it-runs" class="level2 svl-h svl-section">
-<h2 class="svl-h anchored" data-anchor-id="where-it-runs">Where it runs</h2>
+<section id="run-it-on-your-engine" class="level2 svl-h svl-section">
+<h2 class="svl-h anchored" data-anchor-id="run-it-on-your-engine">Run it on your engine</h2>
 <div class="svl-grid svl-grid-3">
 <section id="duckdb" class="level3 svl-name svl-engine">
 <h3 class="svl-name anchored" data-anchor-id="duckdb"><a href="./engines/engine-duckdb.html">DuckDB</a></h3>
-<p>Runs plans and holds sverify’s tables. Sverify also writes the plan as DuckDB SQL.</p>
-<p><code>engine="duckdb"</code></p>
+<p>Runs plans and stores the tables that sverify keeps between refreshes. Sverify can also write a plan as DuckDB SQL.</p>
+<p><code>node.refresh(engine="duckdb")</code></p>
 </section>
 <section id="polars" class="level3 svl-name svl-engine">
 <h3 class="svl-name anchored" data-anchor-id="polars"><a href="./engines/engine-polars.html">Polars</a></h3>
-<p>On its streaming engine.</p>
-<p><code>engine="polars"</code></p>
+<p>Runs plans on Polars’s streaming engine.</p>
+<p><code>node.refresh(engine="polars")</code></p>
 </section>
 <section id="spark" class="level3 svl-name svl-engine">
 <h3 class="svl-name anchored" data-anchor-id="spark"><a href="./engines/engine-spark.html">Spark</a></h3>
-<p>Spark 4, or a Spark session you pass. Sverify also writes Spark SQL.</p>
-<p><code>engine="spark"</code></p>
+<p>Runs plans on a local Spark 4.3 session or one you pass. Sverify can also write a plan as Spark SQL.</p>
+<p><code>node.refresh(engine="spark")</code></p>
 </section>
 </div>
 <div class="svl-grid svl-grid-3 svl-coming-row">
-<section id="snowflake" class="level3 svl-name svl-engine svl-coming">
+<section id="snowflake" class="level3 svl-name svl-engine">
 <h3 class="svl-name anchored" data-anchor-id="snowflake">Snowflake</h3>
-<p>Runs the SQL sverify writes (<a href="./design/engines.html">engines</a>). Private plugins use the same API.</p>
+<p>Sverify writes a plan as Snowflake SQL, which you run in your account (<a href="./design/engines.html">engines and installs</a>).</p>
+<p><code>node.to_sql("snowflake")</code></p>
 </section>
 <section id="fabric-warehouse-after-1.0" class="level3 svl-name svl-engine svl-coming">
 <h3 class="svl-name anchored" data-anchor-id="fabric-warehouse-after-1.0">Fabric Warehouse <span class="svl-tag">After 1.0</span></h3>
-<p>Reading T-SQL as the Fabric Warehouse computes it (<a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>).</p>
+<p>Planned: reading T-SQL as the Fabric Warehouse computes it (<a href="https://github.com/AlexanderNenninger/sverify/issues/3016">#3016</a>).</p>
 </section>
 </div>
-<section id="fits-into" class="level3 svl-eyebrow">
-<h3 class="svl-eyebrow anchored" data-anchor-id="fits-into">Fits into</h3>
+<section id="connect-it-to-your-tools" class="level3 svl-eyebrow">
+<h3 class="svl-eyebrow anchored" data-anchor-id="connect-it-to-your-tools">Connect it to your tools</h3>
 <div class="svl-grid svl-grid-4">
 <div class="svl-row">
 <p><a href="./dbt/how-to-dbt.html" class="svl-row-name">dbt</a></p>
-<p>sverify-dbt checks a dbt-duckdb or dbt-spark project’s data tests and model contracts.</p>
+<p>sverify-dbt checks the data tests and model contracts of dbt-duckdb, dbt-spark and dbt-snowflake projects.</p>
 </div>
 <div class="svl-row">
 <p><a href="./ci/action-check.html" class="svl-row-name">GitHub Action</a></p>
-<p>Runs sverify check and uploads its findings to code scanning as SARIF.</p>
+<p>Runs <code>sverify check</code> and uploads its findings to code scanning as SARIF.</p>
 </div>
 <div class="svl-row">
 <p><a href="./ci/image.html" class="svl-row-name">Docker</a></p>
-<p>An image with sverify and its checker, built from <code>distribution/docker</code>.</p>
+<p>A Dockerfile for an image with sverify and its checker, which you build yourself.</p>
 </div>
 <div class="svl-row">
 <p><a href="./examples/how-to-openlineage.html" class="svl-row-name">OpenLineage</a></p>
-<p>A run event for each refreshed node, and the events upstream jobs emitted.</p>
+<p>With <code>lineage=</code>, a refresh sends run events for each node. Sverify also reads the events that upstream jobs sent.</p>
 </div>
 </div>
 </section>
 </section>
 <div class="svl-section svl-evidence">
 <section id="what-proved-means" class="level2 svl-h svl-evidence-text">
-<h2 class="svl-h anchored" data-anchor-id="what-proved-means">What proved means</h2>
-<p>A proved promise holds on every input that meets the requires. It rests on a machine-checked theorem about the plan, under the profile of the engine that runs it.</p>
-<p>The trusted base lists each step from <a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to that theorem and says what checks it: the proof kernel, a test, or nothing yet. Where an engine differs from the model, the ledgers record what it does and how that is known.</p>
+<h2 class="svl-h anchored" data-anchor-id="what-proved-means">What “proved” means</h2>
+<p>A proved guarantee holds for every input that meets the contract’s requirements. The proof follows from theorems that a proof assistant has checked.</p>
+<p>When sverify runs a transform, it first checks the requirements on the data, or proves them from the table’s metadata. SQL that you run yourself doesn’t check them.</p>
+<p>The proof assumes two things. The first is that sverify’s own code is correct. Theorems cover part of that code, and tests alone cover the step that writes the engine’s SQL or Polars calls. The second is that the engine computes what sverify’s model of it says. That model comes from <a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/README.md">engine facts</a>, observations of each engine recorded with their evidence.</p>
 </section>
 <div class="svl-evidence-links">
 <div class="svl-row">
-<p><a href="./design/proved-theorems.html" class="svl-row-name svl-arrow">Proved theorems</a></p>
-<p>Contracts, composition, runtime errors, incremental views and table formats.</p>
+<p><a href="./design/proved-theorems.html" class="svl-row-name svl-arrow">Read the proved theorems</a></p>
+<p>Theorems about contracts, composition, runtime errors, incremental views and table formats.</p>
 </div>
 <div class="svl-row">
-<p><a href="./design/trusted-base.html" class="svl-row-name svl-arrow">The trusted base</a></p>
-<p>Each step from <a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to the theorem, and what checks it.</p>
+<p><a href="./design/trusted-base.html" class="svl-row-name svl-arrow">See what each proof relies on</a></p>
+<p>Each step from <a href="reference/verify.html#sverify.verify" class="gdls-link gdls-code">verify()</a> to a theorem, and whether a proof, a test or nothing checks it.</p>
 </div>
 <div class="svl-row">
-<p><a href="ledgers/" class="svl-row-name svl-arrow">The ledgers</a></p>
-<p>184 upstream bugs and spec gaps, and 538 engine facts, each with its evidence.</p>
+<p><a href="ledgers/" class="svl-row-name svl-arrow">Look up engine facts and upstream bugs</a></p>
+<p>185 upstream bugs and spec gaps, and 539 engine facts, each with its evidence.</p>
 </div>
 </div>
 </div>
 <section id="install" class="level2 svl-h svl-section">
 <h2 class="svl-h anchored" data-anchor-id="install">Install</h2>
 <div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">'sverify[duckdb]'</span></span></code></pre></div>
-<p>Or <code>uv add 'sverify[duckdb]'</code>; <code>'sverify[all]'</code> brings every engine. Linux and macOS, Python 3.12 and later; Windows through WSL2. <a href="./examples/how-to-install.html">Install</a> has the extras.</p>
+<p>With uv, run <code>uv add 'sverify[duckdb]'</code>. The extra <code>sverify[all]</code> adds Polars, Spark (which needs Java 17 or 21), Delta Lake and Iceberg, among others. Snowflake is a separate extra. Wheels exist for Python 3.12 and later, on Linux and on Macs with Apple silicon. On Windows, use WSL2. <a href="./examples/how-to-install.html">Install</a> lists the extras and platforms.</p>
 <p><a href="./examples/examples.html" class="svl-button">Get started</a></p>
 </section>
 <footer class="svl-footer">

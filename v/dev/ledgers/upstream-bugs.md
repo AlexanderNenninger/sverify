@@ -3739,6 +3739,42 @@ Found by reading Polars's source for the bound on a list's length (#5484).
 - Checked 2026-12-27 against polars 2.2.0: In memory and streaming on Linux x86_64: 65,540 lists of 65,536 booleans in one chunk, wrong in the 4 rows past element 2^32; the same from `scan_parquet` of a file with one row group.
 
 
+## PL-26: `pl.when(c).then(x).otherwise(y)` of structs, compared with `==` to a struct column in a filter over a …
+
+
+<span class="lg-dot lg-dot-closed">unverified</span> Polars 2.2.0 bug
+
+
+`pl.when(c).then(x).otherwise(y)` of structs, compared with `==` to a struct column in a filter over a cross join, can stop with a `PanicException`: assertion `left == right` failed, in `crates/polars-core/src/chunked_array/mod.rs`. It depends on the rows: where the `when` is NULL on every row it panicked each time on the streaming engine, and the in-memory engine panics on many other rows too.
+
+No join gave wrong rows. The same expression with `.struct.with_fields([])` after it, which changes nothing, never panicked.
+
+Reproduction:
+
+- ``` python
+  import polars as pl
+
+  s = pl.Struct({"p": pl.Int64})
+  a = pl.LazyFrame({"k": [{"p": 1}, {"p": 3}]}, schema={"k": s})
+  b = pl.LazyFrame({"j": [{"p": 1}]}, schema={"j": s})
+  k = pl.when(pl.col("k").struct.field("p") < 9).then(None).otherwise(pl.col("k"))
+  q = a.join(b, how="cross").filter((k == pl.col("j")).eq_missing(True))
+  q.collect(engine="streaming")   # PanicException: assertion `left == right` failed; no rows expected
+  ```
+
+How sverify handles it:
+
+- The Polars writer puts `.struct.with_fields([])` after each `CASE` of structs, and gives a struct new field names or wider decimals with `with_fields` in place of a `when` (`relabel`, `engines/polars/src/sverify_polars/expr.py`).
+
+Status: Reproduced on Polars 2.2.0, the latest release on 2027-01-01. A search of the issues for the panic's message found none; main isn't checked.
+
+See: issues [\#7051](https://github.com/AlexanderNenninger/sverify/issues/7051); files [`engines/polars/src/sverify_polars/expr.py`](https://github.com/AlexanderNenninger/sverify/blob/main/engines/polars/src/sverify_polars/expr.py), [`python/tests/test_struct_field_names.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_struct_field_names.py).
+
+Found by random joins in the review of \#7072 (#7051).
+
+- Checked 2027-01-01 against polars 2.2.0: In memory and streaming on macOS arm64: flat and nested structs and a struct with a list, 400 random joins each. 168 of each panicked in memory and 1 streaming, and none with `with_fields([])`.
+
+
 # PyIceberg
 
 

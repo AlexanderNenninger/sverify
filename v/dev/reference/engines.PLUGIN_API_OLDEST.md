@@ -1,4 +1,4 @@
 ## engines.PLUGIN_API_OLDEST
 
 
-`engines.PLUGIN_API_OLDEST=``20`
+`engines.PLUGIN_API_OLDEST=``22`

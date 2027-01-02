@@ -224,7 +224,7 @@
 - [testing.LeanRaised](https://alexandernenninger.github.io/sverify/reference/testing.LeanRaised.html)
 
 #### Command line
-> The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, and `contract export`, from a shell, a CI job or an agent.
+> The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, `contract export`, and `manifest` for an engine's plugin, from a shell, a CI job or an agent.
 
 
 - [cli.main](https://alexandernenninger.github.io/sverify/reference/cli.main.html)
@@ -263,7 +263,7 @@
 - [openlineage.LineageWarning](https://alexandernenninger.github.io/sverify/reference/openlineage.LineageWarning.html)
 
 #### Plugin API
-> Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+> Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for. `sverify_duckdb.WeightedSQL`, which a store can build on, is on the page of the package `sverify-duckdb`.
 
 
 - [engines.EnginePlugin](https://alexandernenninger.github.io/sverify/reference/engines.EnginePlugin.html)

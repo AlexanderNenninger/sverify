@@ -86,7 +86,7 @@ The contract is in the plan's `advanced_extensions.optimization`, as an `io.sver
 | `asof_max_pairs` | always null, kept for readers of earlier exports |
 | [deterministic](../reference/types.Route.md#sverify.types.Route.deterministic), [rows](../reference/io.Fact.md#sverify.io.Fact.rows), `params`, [output](../reference/types.Counterexample.md#sverify.types.Counterexample.output) | as in the report |
 
-`report.substrait_contract()` returns the same contract as JSON, for a sidecar file. `sv.Report.from_substrait(exported)` reads a plan back, in either format, and proves its contract again with the checker. The report it returns has the same postconditions and verdict. [Step 10 of Getting started](examples.md#10-a-proved-plan-for-any-substrait-consumer) exports a plan and shows the three modes.
+`report.substrait_contract()` returns the same contract as JSON, for a sidecar file. `sv.Report.from_substrait(exported)` reads a plan back, in either format, and proves its contract again with the checker. The report it returns has the same postconditions and verdict. [Step 10 of Getting started](examples.md#10-export-a-proved-plan-for-any-substrait-consumer) exports a plan and shows the three modes.
 
 
 # ODCS contracts

@@ -1,7 +1,7 @@
 ## io.Secret
 
 
-A secret, by reference: where its value lives, never the value.
+A secret, by reference: where its value is stored, never the value.
 
 
 Usage

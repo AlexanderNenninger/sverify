@@ -1985,7 +1985,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L317-L427" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L274-L387" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">Runner</span>(</span>
@@ -2074,7 +2074,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </dd>
 <dt><code><span class="doc-parameter-name">refuse_plan</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[dict, Mapping[str, Any]], None] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>
-<p><code>refuse_plan(plan, tables)</code>, for an engine without a <a href="sql.Dialect.html#sverify.sql.Dialect" class="gdls-link gdls-code">Dialect</a>: raise <code>ValueError</code> for a plan (Substrait JSON, parsed) this runner cannot run, without running it, as <a href="sql.Dialect.html#sverify.sql.Dialect.refuse_plan" class="gdls-link gdls-code">Dialect.refuse_plan</a> does for a SQL writer (#4359). <a href="types.Counterexample.html#sverify.types.Counterexample.tables" class="gdls-link gdls-code">tables</a> holds an empty Arrow table of the declared types for each table the plan reads. A plan the runner cannot read is not refused here. Only the route asks it, so it must refuse only what the runner’s own translation refuses at the run: a path without a route (<a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>, a sharded run) then loses no refusal. A refusal the runner does not raise has no place here.</p>
+<p><code>refuse_plan(plan, tables)</code>: raise <code>ValueError</code> for a plan (Substrait JSON, parsed) this runner cannot run, without running it (#4359). <a href="types.Counterexample.html#sverify.types.Counterexample.tables" class="gdls-link gdls-code">tables</a> holds an empty Arrow table of the declared types for each table the plan reads. The route asks it, after <a href="sql.Dialect.html#sverify.sql.Dialect.refuse_plan" class="gdls-link gdls-code">Dialect.refuse_plan</a> where the engine has a dialect, and the first refusal is the one shown. Where the plan doesn’t give a column’s type (a struct, a binary, a map), the table has the type of the schema the plan was verified for, and the run asks again with the types of its own tables, before it runs anything. So in a refresh of several nodes an earlier one may be written already when the run of a later one is refused, which writes nothing of that node.</p>
+<p>It must refuse only what the runner refuses at the run anyway: a path without a route (<a href="engines.run.html#sverify.engines.run" class="gdls-link gdls-code">sverify.engines.run</a>, a sharded run) then loses no refusal.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">refuse_declared_types</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Callable[[Any, Any], None] | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
 <dd>

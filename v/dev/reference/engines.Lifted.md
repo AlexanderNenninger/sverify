@@ -10,6 +10,7 @@ Usage
 engines.Lifted(
     plan,
     schema,
+    *,
     differences=(),
     context=None,
     partial_sums=dict(),

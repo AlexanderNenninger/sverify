@@ -63,7 +63,7 @@ The engine profiles are siblings, and no engine profile refines another or the p
 
 # Shims
 
-DuckDB gives the portable profile's value natively for 38 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
+DuckDB gives the portable profile's value natively for 39 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](../ledgers/realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |----|----|----|----|

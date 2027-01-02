@@ -156,7 +156,14 @@ Some parts are documented but outside the promise, and may change in a minor rel
 The engine extension point is documented and follows a rule of its own: a minor release may change it after one minor release of notice. It has two parts:
 
 - the entry-point group `sverify.engines`, and [EnginePlugin](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin) and its parts: [Profile](../reference/engines.Profile.md#sverify.engines.Profile), [SQLFrontEnd](../reference/engines.SQLFrontEnd.md#sverify.engines.SQLFrontEnd) (the SQL a plugin reads, which `sverify-snowflake` builds on out of tree), [Runner](../reference/engines.Runner.md#sverify.engines.Runner) and [Store](../reference/engines.Store.md#sverify.engines.Store), all imported from `sverify.engines`, with `sverify_duckdb.WeightedSQL`, which implements the operations of a [Store](../reference/engines.Store.md#sverify.engines.Store) that group rows;
-- the checker's engine list (`EngineEntry`, `builtinEntries`, [engine profiles from outside](../design/engine-profiles.md#engine-profiles-from-outside)).
+- the engine's [manifest](../design/engine-profiles.md#an-engines-manifest), a file of one schema, which the package's profile names. An engine from outside reaches the checker through it alone.
+
+Some fields of the manifest and of the plugin record take one of a fixed list of values. Sverify refuses any other value. For one in a manifest, the error names the field, and not yet the value ([\#7074](https://github.com/AlexanderNenninger/sverify/issues/7074)):
+
+- in the manifest, a setting's [action](../reference/engines.Setting.md#sverify.engines.Setting.action) (`refuse`, `warn`), a row's evidence ([proved](../reference/types.Postcondition.md#sverify.types.Postcondition.proved), `tested`, `probed`, `none`), a shim's cost (`argument`, `expression`, `sort`), the clock (`perStatement`, [refused](../reference/types.Route.md#sverify.types.Route.refused)), and the names of the functions, guards, options, behaviours and lenses;
+- in the plugin record, the window frames of [EnginePlugin.refuses](../reference/engines.EnginePlugin.md#sverify.engines.EnginePlugin.refuses) (`ROWS`, `RANGE`, `ROWS offset`, `RANGE offset`).
+
+Adding a value to a list follows the same rule as changing a field: one minor release of notice. A manifest whose theorems rest on an axiom outside the [trusted base](../design/trusted-base.md) loads, and its proofs count as tests.
 
 The proposer extension point, `sverify.proposers`, is documented and outside the promise as well ([\#2245](https://github.com/AlexanderNenninger/sverify/issues/2245), ruling 428): the entry-point group `sverify.proposers`, `Proposer`, `Obligation`, `Proposal`, `Confirmation`, `Script` and `Step`, the checker's `--confirm`, and the record of proposals on a report: `Report.rewrites.proposals` and the report JSON's `rewrites.proposals`.
 
@@ -218,7 +225,7 @@ Sverify states here, and only here, which engines it supports. The portable sema
 | DuckDB 2.0 | `engine="duckdb"` | `dialect="duckdb"` | `"duckdb"` | for plans proved never to raise | yes | `sverify[duckdb]` |
 | Polars 2.2, streaming | `engine="polars"` |  | `"polars"` | for plans without guards | yes | `sverify[polars]` |
 | Spark 4.3 | `engine="spark"`, or a Spark session | `dialect="spark"` | `"spark"` | for plans without guards | yes | `sverify[spark]` |
-| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | `"snowflake"`, with the package's checker |  | the written SQL | `sverify[snowflake]` |
+| Snowflake | in your account, from the written SQL | `dialect="snowflake"` | `"snowflake"`, with the package's manifest |  | the written SQL | `sverify[snowflake]` |
 
 `semantics="portable"`, the default, verifies under the portable profile. Each engine is fixed to the one minor version its facts probe ([D70](https://github.com/AlexanderNenninger/sverify/blob/main/docs/decisions.md#d70-engine-versions-probed-in-range-out-of-range)), and the [realizability table](../ledgers/realizability.md) names the patch release.
 

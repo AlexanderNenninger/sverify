@@ -18,6 +18,30 @@ main section.level2 {
 Each breaking change of a release has a migration note below: what to write in its place, with an example. [The changelog](https://github.com/AlexanderNenninger/sverify/blob/main/docs/CHANGELOG.md) lists the changes. Before 1.0 a name may go in any release. From 1.0 on a name goes only after a deprecation, and its note appears here in the release that deprecates it ([Deprecations](stability.md#deprecations)). Each release's last section names the engine fact or upstream record behind its soundness fixes.
 
 
+# From 0.13.2 to 0.13.3
+
+0.13.3 fixes wrong results of 0.13.2 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+
+## Column-mapped Delta sinks
+
+On a Delta table for which another tool has switched on column mapping (`delta.columnMapping.mode`), a [DeltaSink](../reference/io.DeltaSink.md#sverify.io.DeltaSink) now stops with a `DeltaError` if it has to replace the rows, for example after you change the query. With deltalake 1.8.0, earlier releases replaced them ([\#6906](https://github.com/AlexanderNenninger/sverify/issues/6906)). Write the changed query to a new table. A node whose query stays the same goes on.
+
+If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for `NULL` in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can't give, write the node to a new table: a refresh may leave them in rows that don't change. If the change added a column that is never `NULL`, such as a `COUNT(*)`, the next refresh stops with "Non-nullable column … is missing" instead, and the node needs a new table too.
+
+
+## Delta sinks with deletion vectors
+
+If another tool deleted rows of a [DeltaSink](../reference/io.DeltaSink.md#sverify.io.DeltaSink)'s table between two refreshes of one process, with `delta.enableDeletionVectors` on, and the node runs on DuckDB, check the table for rows stored twice and for deleted rows that came back ([\#6909](https://github.com/AlexanderNenninger/sverify/issues/6909)). They stay after the update. Write the node to a new table to get rid of them.
+
+A new table is computed from the source alone. With [arrives_within](../reference/arrives_within.md#sverify.arrives_within), final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and `VACUUM` it.
+
+
+## Snowflake SQL that needs parentheses
+
+A Snowflake query, or a dbt model on Snowflake, with `IS` beside a comparison is refused until you write the parentheses ([\#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)): `(a = b) IS NULL`, or `a = (b IS NULL)`. A dbt test on Snowflake with such a condition in an argument or its [where](../reference/sql.Dialect.md#sverify.sql.Dialect.where) is no longer proved, and dbt runs it as before. The same goes for `a = b not in (true, false)` or `a = b = c`, on Snowflake and on Spark.
+
+
 # From 0.13.1 to 0.13.2
 
 0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
@@ -1610,7 +1634,7 @@ In SQL and in Ibis, [verify](../reference/verify.md#sverify.verify) refuses a ca
 
 ## Narrow integer arithmetic overflows at its declared width
 
-`any_value(a) + 1` with an INTEGER `a` overflows past 2147483647, as DuckDB raises there. 0.11 computed it at 64 bits, and proved it. The same holds for TINYINT and SMALLINT, and for a list element, an unnested element, a column of [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least), and a `CASE` that reads no column. Such a query is no longer proved unless a bound in [requires](../reference/ContractedTransform.md#sverify.ContractedTransform.requires) rules the overflow out. State the bound, or cast the operand to BIGINT: `CAST(any_value(a) AS BIGINT) + 1` ([\#5257](https://github.com/AlexanderNenninger/sverify/issues/5257)). A `CASE` of literals whose last `THEN` is NULL is still computed at 64 bits, so [verify](../reference/verify.md#sverify.verify) can prove arithmetic on it that overflows. The same holds for a `CASE` with a branch that is such a `CASE` itself, or one of NULLs only; for `nullif` of a literal; for `coalesce(NULL, 2147483647)`; and for [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least) of a literal and NULL, or of a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in `ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does; with a `CASE` of NULLs in the expression, [verify](../reference/verify.md#sverify.verify) refuses the query after the cast. To keep the INTEGER and have the overflow reported, write the `CASE` with only literals and NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help ([\#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
+llif` of a literal; for `coalesce(NULL, 2147483647)`; and for [greatest](../reference/sql.Dialect.md#sverify.sql.Dialect.greatest) or [least](../reference/sql.Dialect.md#sverify.sql.Dialect.least) of a literal and NULL, or of a literal and a `CASE` of NULLs. DuckDB stops the original SQL there; sverify's own run returns the exact number or, in a few forms, stops too. Cast the literal to BIGINT, as in `ELSE CAST(2147483647 AS BIGINT)`, and the sum is computed at 64 bits, as DuckDB does; with a `CASE` of NULLs in the expression, [verify](../reference/verify.md#sverify.verify) refuses the query after the cast. To keep the INTEGER and have the overflow reported, write the `CASE` with only literals and NULL as its branches, and make its last `THEN` a literal. A cast to INTEGER around the sum doesn't help ([\#5262](https://github.com/AlexanderNenninger/sverify/issues/5262)).
 
 
 ## Three exit codes change

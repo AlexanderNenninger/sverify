@@ -1472,7 +1472,7 @@ fn(name, *args)
 ```
 
 
-([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`). Refused where its engine's plugin refuses it ([EnginePlugin.refuses](engines.EnginePlugin.md#sverify.engines.EnginePlugin.refuses)), also where the plan calls it by another name (a logarithm to a base is written with `ln`).
+([spellings](sql.Dialect.md#sverify.sql.Dialect.spellings)) or else as the function table does (`sverify._functions`). Refused where its engine's manifest refuses it (`functions.refused`), also where the plan calls it by another name (a logarithm to a base is written with `ln`).
 
 
 ------------------------------------------------------------------------

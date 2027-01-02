@@ -147,7 +147,7 @@ Two results equal under a lens are equal under every coarser lens. In the diagra
 `Relation.Equiv_mono` proves each edge ([ObsEquiv.lean](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/ObsEquiv.lean)). The strings chain rests on the hypothesis `ObsCtx.WF.str_mono`, which [`test_observation.py`](https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_observation.py) checks and no lemma proves. The diagram draws no edge from a tolerance to a wider one and leaves out the levels of [errors](../reference/Report.errors.md#sverify.Report.errors), since no lemma proves those. Every column is a chain except floats, where a bound is below only itself ([`FloatObs.le`](https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Observations.lean)), so [plan](../reference/io.Stored.md#sverify.io.Stored.plan) and a tolerance have no common coarser level.
 
 
-# Common errors
+# Fixing common errors
 
 - A component you leave out of `sv.equivalent` is exact, doubles included ([the default lenses](https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation)). An engine that sums in its own order then doesn't match. Name `floats="plan"` too.
 

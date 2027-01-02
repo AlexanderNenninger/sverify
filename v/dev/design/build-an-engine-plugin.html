@@ -424,7 +424,7 @@ main section.level2 {
 <p>You need Python 3.12 or later. In a new environment, install sverify and pytest:</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: installs from PyPI</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="st">"sverify[duckdb]"</span> pytest</span></code></pre></div>
-<p>Your package pins the minor release of sverify you build it against, which <code>python -c "import sverify; print(sverify.__version__)"</code> prints. For the profile, you also need Git and Lean’s toolchain manager, <a href="https://github.com/leanprover/elan">elan</a>, since a profile is proved.</p>
+<p>Your package pins the minor release of sverify you build it against, which <code>python -c "import sverify; print(sverify.__version__)"</code> prints.</p>
 <p>The finished package is <a href="https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/toysql"><code>docs/templates/engine/toysql/</code></a> in sverify’s repository. CI installs it, runs its tests and runs this page’s examples (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_engine_plugin_tutorial.py"><code>test_engine_plugin_tutorial.py</code></a>), so the output after each step is what sverify prints. <a href="../design/engine-profiles.html#engine-profiles-from-outside">Engine profiles from outside</a> explains how a plugin fits sverify’s design, and the <a href="../reference/">API reference</a>’s Plugin API section states every field.</p>
 <section id="laying-out-the-package" class="level1">
 <h1>Laying out the package</h1>
@@ -535,7 +535,7 @@ main section.level2 {
 <div class="sourceCode" id="cb7"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> PLUGIN_API</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(PLUGIN_API)</span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 21</span></span></code></pre></div>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 22</span></span></code></pre></div>
 <p>Write <code>src/sverify_toysql/__init__.py</code>. The record states that revision as a number of its own, <a href="../reference/engines.EnginePlugin.html#sverify.engines.EnginePlugin.built_for" class="gdls-link gdls-code">built_for</a>:</p>
 <div class="sourceCode" id="cb8"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/__init__.py</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines <span class="im">import</span> EnginePlugin, SQLFrontEnd</span>
@@ -543,7 +543,7 @@ main section.level2 {
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql.dialect <span class="im">import</span> lift_toysql</span>
 <span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a><span class="co">#: `sverify.engines.PLUGIN_API` in the release this package is built against.</span></span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>BUILT_FOR <span class="op">=</span> <span class="dv">21</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>BUILT_FOR <span class="op">=</span> <span class="dv">22</span></span>
 <span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> EnginePlugin(</span>
 <span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">"toysql"</span>,</span>
@@ -640,135 +640,128 @@ main section.level2 {
 <span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a>    store<span class="op">=</span>DUCKDB.store,</span>
 <span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>    built_for<span class="op">=</span>BUILT_FOR,</span>
 <span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
-<p>Sverify runs a verified plan on an engine whose profile says how the proof reaches it, so the first run comes after the next step.</p>
+<p>Sverify runs a verified plan on an engine whose manifest says which functions it runs, so the first run comes after the next step.</p>
 </section>
 <section id="adding-a-profile" class="level1">
 <h1>Adding a profile</h1>
-<p>So far, sverify verifies Toy SQL plans under the portable semantics, the reference that no engine owns. A profile states what the engine itself computes, so that <code>verify(semantics="toysql")</code> checks a plan under the engine’s own behaviour. A profile has a Lean side: a Lean package that proves the engine’s run sound and prints the engine’s <a href="../design/engine-profiles.html#an-engines-manifest">manifest</a>, one JSON file with everything the checker needs to know about the engine. Your package ships that file, and sverify’s own checker loads it. Steps that give Toy SQL a profile and a lowering of its own are coming (<a href="https://github.com/AlexanderNenninger/sverify/issues/4912">#4912</a>); until then, its profile is DuckDB’s under another name.</p>
-<p>Toy SQL’s Lean side is <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/ToyEngine.lean"><code>ToyEngine.lean</code></a>. It names DuckDB’s engine <code>toysql</code>, proves its run sound from DuckDB’s proof and writes the checker’s entry from that proof; <a href="../design/engine-profiles.html#a-profiles-lean-side">a profile’s Lean side</a> walks through it and states every field of the entry. An engine of its own brings its own table, lowering and proof, starting from <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/SubstraitCheckExamples/DummyEngine.lean"><code>DummyEngine.lean</code></a>.</p>
-<p>Build the package <a href="https://github.com/AlexanderNenninger/sverify/tree/main/docs/templates/engine/outside"><code>docs/templates/engine/outside/</code></a>, as the <a href="https://github.com/AlexanderNenninger/sverify/blob/main/.github/workflows/outside-engine.yml">Outside engine workflow</a> does, and write the manifest beside the module. <code>$SVERIFY</code> is a checkout of sverify’s repository at the tag of the release you installed, such as <code>v0.13.2</code>:</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: builds a Lean package, which takes minutes</span></span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="fu">mkdir</span> outside <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> outside</span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> <span class="va">$SVERIFY</span>/docs/templates/engine/outside/<span class="dt">{lakefile.lean</span><span class="op">,</span><span class="dt">Main.lean}</span> <span class="va">$SVERIFY</span>/lean-toolchain .</span>
-<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> <span class="va">$SVERIFY</span>/docs/templates/engine/SubstraitCheckExamples/<span class="pp">*</span>.lean .</span></code></pre></div>
-<p>In <code>lakefile.lean</code>, replace <a href="../reference/cli.main.html#sverify.cli.main" class="gdls-link gdls-code">main</a> in the requirement by the same tag. A manifest that names a theorem holds for the sverify it was built against, and the checker of another release refuses it. Then build:</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: builds a Lean package, which takes minutes</span></span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> update <span class="kw">&amp;&amp;</span> <span class="ex">lake</span> build</span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> run manifest toysql <span class="op">&gt;</span> ../src/sverify_toysql/toysql.json</span></code></pre></div>
-<p>Print the manifest again for each release of sverify your package supports.</p>
-<p>This build takes sverify’s generated proofs as checked, which keeps it quick, and the checker then counts the manifest’s proofs as tests. Build the manifest you release with them checked (<a href="../design/engine-profiles.html#a-profiles-lean-side">a profile’s Lean side</a> shows the option). A proof of your own that rests on <code>sorry</code> fails either build.</p>
-<p>Toy SQL’s profile is DuckDB’s under another name, with the manifest you printed. In <code>__init__.py</code>, import what the profile needs and replace <code>PLUGIN</code> once more:</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/__init__.py</span></span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> dataclasses <span class="im">import</span> replace</span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a><span class="co">#: Toy SQL's manifest, which `lake run manifest toysql` prints for one release of</span></span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a><span class="co">#: sverify. Without the file, sverify refuses the engine and names the path.</span></span>
-<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>MANIFEST <span class="op">=</span> Path(<span class="va">__file__</span>).with_name(<span class="st">"toysql.json"</span>)</span>
-<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> EnginePlugin(</span>
-<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">"toysql"</span>,</span>
-<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a>    title<span class="op">=</span><span class="st">"Toy SQL"</span>,</span>
-<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a>    sql<span class="op">=</span>SQLFrontEnd(<span class="st">"toysql"</span>, lift_toysql, assumes<span class="op">=</span><span class="st">"Toy SQL 0.1.0"</span>),</span>
-<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a>    runner<span class="op">=</span>RUNNER,</span>
-<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a>    store<span class="op">=</span>DUCKDB.store,</span>
-<span id="cb17-15"><a href="#cb17-15" aria-hidden="true" tabindex="-1"></a>    built_for<span class="op">=</span>BUILT_FOR,</span>
-<span id="cb17-16"><a href="#cb17-16" aria-hidden="true" tabindex="-1"></a>    profile<span class="op">=</span>replace(</span>
-<span id="cb17-17"><a href="#cb17-17" aria-hidden="true" tabindex="-1"></a>        DUCKDB.profile,</span>
-<span id="cb17-18"><a href="#cb17-18" aria-hidden="true" tabindex="-1"></a>        manifest<span class="op">=</span>MANIFEST,</span>
-<span id="cb17-19"><a href="#cb17-19" aria-hidden="true" tabindex="-1"></a>        translation<span class="op">=</span><span class="st">"DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB"</span>,</span>
-<span id="cb17-20"><a href="#cb17-20" aria-hidden="true" tabindex="-1"></a>    ),</span>
-<span id="cb17-21"><a href="#cb17-21" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<p>So far, sverify verifies Toy SQL plans under the portable semantics, the reference that no engine owns. A profile states what the engine itself computes, so that <code>verify(semantics="toysql")</code> checks a plan under the engine’s own behaviour. The checker reads it from the engine’s <a href="../design/engine-profiles.html#an-engines-manifest">manifest</a>, one JSON file that your package ships.</p>
+<p>Toy SQL runs its plans on DuckDB, so its profile is DuckDB’s under another name. Write its manifest beside the module, from the package’s root:</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: writes the manifest, as the test of this page does</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="ex">sverify</span> manifest derive duckdb toysql <span class="at">-o</span> src/sverify_toysql/toysql.json</span></code></pre></div>
+<p>The manifest cites DuckDB’s proofs, which hold for the sverify they were checked with, and another release refuses it. Derive it again for each release of sverify your package supports.</p>
+<p>In <code>__init__.py</code>, import what the profile needs and replace <code>PLUGIN</code> once more:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># src/sverify_toysql/__init__.py</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> dataclasses <span class="im">import</span> replace</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a><span class="co">#: Toy SQL's manifest, which `sverify manifest derive duckdb toysql` writes for one</span></span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a><span class="co">#: release of sverify. Without the file, sverify refuses the engine and names the path.</span></span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>MANIFEST <span class="op">=</span> Path(<span class="va">__file__</span>).with_name(<span class="st">"toysql.json"</span>)</span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>PLUGIN <span class="op">=</span> EnginePlugin(</span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>    engine<span class="op">=</span><span class="st">"toysql"</span>,</span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>    title<span class="op">=</span><span class="st">"Toy SQL"</span>,</span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>    sql<span class="op">=</span>SQLFrontEnd(<span class="st">"toysql"</span>, lift_toysql, assumes<span class="op">=</span><span class="st">"Toy SQL 0.1.0"</span>),</span>
+<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a>    runner<span class="op">=</span>RUNNER,</span>
+<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>    store<span class="op">=</span>DUCKDB.store,</span>
+<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>    built_for<span class="op">=</span>BUILT_FOR,</span>
+<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>    profile<span class="op">=</span>replace(</span>
+<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>        DUCKDB.profile,</span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a>        manifest<span class="op">=</span>MANIFEST,</span>
+<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a>        translation<span class="op">=</span><span class="st">"DuckDB's lowering and SQL writer: Toy SQL runs on DuckDB"</span>,</span>
+<span id="cb16-20"><a href="#cb16-20" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb16-21"><a href="#cb16-21" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div>
+<p>An engine that runs on none of sverify’s engines has no manifest to derive. You can <a href="../design/engine-profiles.html#a-manifest-written-by-hand">write one by hand</a>, whose claims count as tested, or prove the engine’s run sound in <a href="../design/engine-profiles.html#a-profiles-lean-side">a Lean package</a> that prints it.</p>
 <p>The manifest states the engine’s versions, which functions it runs and which settings its facts hold under. From this step on, sverify refuses the engine where the file is missing. Restart Python, and list the settings:</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines.plan <span class="im">import</span> settings_of</span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(settings_of(<span class="st">"toysql"</span>)[<span class="dv">0</span>].name)</span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="co"># default_null_order</span></span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.engines.plan <span class="im">import</span> settings_of</span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(settings_of(<span class="st">"toysql"</span>)[<span class="dv">0</span>].name)</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="co"># default_null_order</span></span></code></pre></div>
 <p>Connect to the engine and run a verified query. Without a token, the run stops before it reaches the engine:</p>
-<div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> SecretError</span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>query <span class="op">=</span> <span class="st">"SELECT id, amount + 1 AS next FROM orders WHERE amount &gt; 0"</span></span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> sv.<span class="ex">connect</span>(<span class="st">"toysql"</span>)</span>
-<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"amount"</span>: [<span class="dv">5</span>, <span class="dv">0</span>, <span class="op">-</span><span class="dv">2</span>]}))</span>
-<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a>step <span class="op">=</span> sv.sql(query, dialect<span class="op">=</span><span class="st">"toysql"</span>, tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)})</span>
-<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(step, requires<span class="op">=</span>{<span class="st">"orders"</span>: [<span class="st">"amount &lt; 1000"</span>]})</span>
-<span id="cb19-11"><a href="#cb19-11" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
-<span id="cb19-12"><a href="#cb19-12" aria-hidden="true" tabindex="-1"></a>    report.run(con)</span>
-<span id="cb19-13"><a href="#cb19-13" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> SecretError <span class="im">as</span> e:</span>
-<span id="cb19-14"><a href="#cb19-14" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
-<span id="cb19-15"><a href="#cb19-15" aria-hidden="true" tabindex="-1"></a><span class="co"># secret 'toysql-token': not found (it stands for 'env:TOYSQL_TOKEN')</span></span></code></pre></div>
+<div class="sourceCode" id="cb18"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> SecretError</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>query <span class="op">=</span> <span class="st">"SELECT id, amount + 1 AS next FROM orders WHERE amount &gt; 0"</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>con <span class="op">=</span> sv.<span class="ex">connect</span>(<span class="st">"toysql"</span>)</span>
+<span id="cb18-8"><a href="#cb18-8" aria-hidden="true" tabindex="-1"></a>con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"amount"</span>: [<span class="dv">5</span>, <span class="dv">0</span>, <span class="op">-</span><span class="dv">2</span>]}))</span>
+<span id="cb18-9"><a href="#cb18-9" aria-hidden="true" tabindex="-1"></a>step <span class="op">=</span> sv.sql(query, dialect<span class="op">=</span><span class="st">"toysql"</span>, tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)})</span>
+<span id="cb18-10"><a href="#cb18-10" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(step, requires<span class="op">=</span>{<span class="st">"orders"</span>: [<span class="st">"amount &lt; 1000"</span>]})</span>
+<span id="cb18-11"><a href="#cb18-11" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span>:</span>
+<span id="cb18-12"><a href="#cb18-12" aria-hidden="true" tabindex="-1"></a>    report.run(con)</span>
+<span id="cb18-13"><a href="#cb18-13" aria-hidden="true" tabindex="-1"></a><span class="cf">except</span> SecretError <span class="im">as</span> e:</span>
+<span id="cb18-14"><a href="#cb18-14" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(e)</span>
+<span id="cb18-15"><a href="#cb18-15" aria-hidden="true" tabindex="-1"></a><span class="co"># secret 'toysql-token': not found (it stands for 'env:TOYSQL_TOKEN')</span></span></code></pre></div>
 <p>Set the token, here in the environment, and run again:</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>os.environ[<span class="st">"TOYSQL_TOKEN"</span>] <span class="op">=</span> <span class="st">"a-token"</span></span>
-<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.run(con).to_pylist())</span>
-<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'next': 6}]</span></span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> os</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>os.environ[<span class="st">"TOYSQL_TOKEN"</span>] <span class="op">=</span> <span class="st">"a-token"</span></span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.run(con).to_pylist())</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a><span class="co"># [{'id': 1, 'next': 6}]</span></span></code></pre></div>
 <p>In production, name the token’s place in <code>[tool.sverify.secrets]</code> (<a href="../examples/how-to-credentials.html#naming-credentials-in-the-configuration">naming credentials</a>).</p>
 <p>Then verify under the engine’s own semantics:</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>step <span class="op">=</span> sv.sql(query, dialect<span class="op">=</span><span class="st">"toysql"</span>, semantics<span class="op">=</span><span class="st">"toysql"</span>, tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)})</span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>bound <span class="op">=</span> {<span class="st">"orders"</span>: [<span class="st">"amount &lt; 1000"</span>]}  <span class="co"># without it, amount + 1 may overflow</span></span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(step, requires<span class="op">=</span>bound, semantics<span class="op">=</span><span class="st">"toysql"</span>)</span>
-<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.meaning.semantics, report.meaning.verdict)</span>
-<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a><span class="co"># toysql proved</span></span></code></pre></div>
-<p>An engine with behaviour of its own needs a profile resting on that engine’s facts, the evidence of what it computes (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/README.md#what-a-fact-is">what a fact is</a>).</p>
+<div class="sourceCode" id="cb20"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>step <span class="op">=</span> sv.sql(query, dialect<span class="op">=</span><span class="st">"toysql"</span>, semantics<span class="op">=</span><span class="st">"toysql"</span>, tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)})</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>bound <span class="op">=</span> {<span class="st">"orders"</span>: [<span class="st">"amount &lt; 1000"</span>]}  <span class="co"># without it, amount + 1 may overflow</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>report <span class="op">=</span> sv.verify(step, requires<span class="op">=</span>bound, semantics<span class="op">=</span><span class="st">"toysql"</span>)</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(report.meaning.semantics, report.meaning.verdict)</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a><span class="co"># toysql proved</span></span></code></pre></div>
+<p>An engine with behaviour of its own needs a profile resting on that engine’s facts, the evidence of what it computes (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/engines/README.md#what-a-fact-is">what a fact is</a>). Steps that give Toy SQL such a profile are coming (<a href="https://github.com/AlexanderNenninger/sverify/issues/4912">#4912</a>).</p>
 </section>
 <section id="testing-the-plugin" class="level1">
 <h1>Testing the plugin</h1>
 <p>Test each construct the lift reads, each refusal with its message, and a run with and without the token. Write <code>tests/test_toysql.py</code>. Its imports and two of its tests:</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="co"># tests/test_toysql.py</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb</span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
-<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pytest</span>
-<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
-<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
-<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> EngineVersionError, SecretError, UnsupportedError</span>
-<span id="cb22-9"><a href="#cb22-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql.dialect <span class="im">import</span> lift_toysql</span>
-<span id="cb22-10"><a href="#cb22-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb22-11"><a href="#cb22-11" aria-hidden="true" tabindex="-1"></a>SCHEMAS <span class="op">=</span> {<span class="st">"orders"</span>: ibis.schema({<span class="st">"id"</span>: <span class="st">"int64"</span>, <span class="st">"amount"</span>: <span class="st">"int64"</span>})}</span>
-<span id="cb22-12"><a href="#cb22-12" aria-hidden="true" tabindex="-1"></a>QUERY <span class="op">=</span> <span class="st">"SELECT id, amount + 1 AS next FROM orders WHERE amount &gt; 0"</span></span>
-<span id="cb22-13"><a href="#cb22-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb22-14"><a href="#cb22-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb22-15"><a href="#cb22-15" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> test_toysql_refuses_what_it_does_not_read() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
-<span id="cb22-16"><a href="#cb22-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> pytest.raises(UnsupportedError, match<span class="op">=</span><span class="vs">r"Toy SQL does not read 'amount / 2'"</span>):</span>
-<span id="cb22-17"><a href="#cb22-17" aria-hidden="true" tabindex="-1"></a>        lift_toysql(<span class="st">"SELECT amount / 2 AS half FROM orders"</span>, SCHEMAS, <span class="st">"portable"</span>)</span>
-<span id="cb22-18"><a href="#cb22-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> pytest.raises(<span class="pp">ValueError</span>, match<span class="op">=</span><span class="st">"not 'spark'"</span>):</span>
-<span id="cb22-19"><a href="#cb22-19" aria-hidden="true" tabindex="-1"></a>        lift_toysql(QUERY, SCHEMAS, <span class="st">"spark"</span>)</span>
-<span id="cb22-20"><a href="#cb22-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb22-21"><a href="#cb22-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb22-22"><a href="#cb22-22" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
-<span id="cb22-23"><a href="#cb22-23" aria-hidden="true" tabindex="-1"></a>    con <span class="op">=</span> sv.<span class="ex">connect</span>(<span class="st">"toysql"</span>)  <span class="co"># type: ignore[arg-type]</span></span>
-<span id="cb22-24"><a href="#cb22-24" aria-hidden="true" tabindex="-1"></a>    con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"amount"</span>: [<span class="dv">5</span>, <span class="dv">0</span>, <span class="op">-</span><span class="dv">2</span>]}))</span>
-<span id="cb22-25"><a href="#cb22-25" aria-hidden="true" tabindex="-1"></a>    step <span class="op">=</span> sv.sql(QUERY, dialect<span class="op">=</span><span class="st">"toysql"</span>, tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)})</span>
-<span id="cb22-26"><a href="#cb22-26" aria-hidden="true" tabindex="-1"></a>    report <span class="op">=</span> sv.verify(step, requires<span class="op">=</span>{<span class="st">"orders"</span>: [<span class="st">"amount &lt; 1000"</span>]})</span>
-<span id="cb22-27"><a href="#cb22-27" aria-hidden="true" tabindex="-1"></a>    monkeypatch.delenv(<span class="st">"TOYSQL_TOKEN"</span>, raising<span class="op">=</span><span class="va">False</span>)</span>
-<span id="cb22-28"><a href="#cb22-28" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> pytest.raises(SecretError, match<span class="op">=</span><span class="st">"TOYSQL_TOKEN"</span>):</span>
-<span id="cb22-29"><a href="#cb22-29" aria-hidden="true" tabindex="-1"></a>        report.run(con)</span>
-<span id="cb22-30"><a href="#cb22-30" aria-hidden="true" tabindex="-1"></a>    monkeypatch.setenv(<span class="st">"TOYSQL_TOKEN"</span>, <span class="st">"a-token"</span>)</span>
-<span id="cb22-31"><a href="#cb22-31" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> report.run(con).to_pylist() <span class="op">==</span> [{<span class="st">"id"</span>: <span class="dv">1</span>, <span class="st">"next"</span>: <span class="dv">6</span>}]</span></code></pre></div>
+<div class="sourceCode" id="cb21"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co"># tests/test_toysql.py</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> duckdb</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> ibis</span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyarrow <span class="im">as</span> pa</span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pytest</span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> sverify <span class="im">as</span> sv</span>
+<span id="cb21-7"><a href="#cb21-7" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
+<span id="cb21-8"><a href="#cb21-8" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.errors <span class="im">import</span> EngineVersionError, SecretError, UnsupportedError</span>
+<span id="cb21-9"><a href="#cb21-9" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify_toysql.dialect <span class="im">import</span> lift_toysql</span>
+<span id="cb21-10"><a href="#cb21-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb21-11"><a href="#cb21-11" aria-hidden="true" tabindex="-1"></a>SCHEMAS <span class="op">=</span> {<span class="st">"orders"</span>: ibis.schema({<span class="st">"id"</span>: <span class="st">"int64"</span>, <span class="st">"amount"</span>: <span class="st">"int64"</span>})}</span>
+<span id="cb21-12"><a href="#cb21-12" aria-hidden="true" tabindex="-1"></a>QUERY <span class="op">=</span> <span class="st">"SELECT id, amount + 1 AS next FROM orders WHERE amount &gt; 0"</span></span>
+<span id="cb21-13"><a href="#cb21-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb21-14"><a href="#cb21-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb21-15"><a href="#cb21-15" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> test_toysql_refuses_what_it_does_not_read() <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb21-16"><a href="#cb21-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> pytest.raises(UnsupportedError, match<span class="op">=</span><span class="vs">r"Toy SQL does not read 'amount / 2'"</span>):</span>
+<span id="cb21-17"><a href="#cb21-17" aria-hidden="true" tabindex="-1"></a>        lift_toysql(<span class="st">"SELECT amount / 2 AS half FROM orders"</span>, SCHEMAS, <span class="st">"portable"</span>)</span>
+<span id="cb21-18"><a href="#cb21-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> pytest.raises(<span class="pp">ValueError</span>, match<span class="op">=</span><span class="st">"not 'spark'"</span>):</span>
+<span id="cb21-19"><a href="#cb21-19" aria-hidden="true" tabindex="-1"></a>        lift_toysql(QUERY, SCHEMAS, <span class="st">"spark"</span>)</span>
+<span id="cb21-20"><a href="#cb21-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb21-21"><a href="#cb21-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb21-22"><a href="#cb21-22" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> test_a_run_reads_the_token(monkeypatch: pytest.MonkeyPatch) <span class="op">-&gt;</span> <span class="va">None</span>:</span>
+<span id="cb21-23"><a href="#cb21-23" aria-hidden="true" tabindex="-1"></a>    con <span class="op">=</span> sv.<span class="ex">connect</span>(<span class="st">"toysql"</span>)  <span class="co"># type: ignore[arg-type]</span></span>
+<span id="cb21-24"><a href="#cb21-24" aria-hidden="true" tabindex="-1"></a>    con.put(<span class="st">"orders"</span>, pa.table({<span class="st">"id"</span>: [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], <span class="st">"amount"</span>: [<span class="dv">5</span>, <span class="dv">0</span>, <span class="op">-</span><span class="dv">2</span>]}))</span>
+<span id="cb21-25"><a href="#cb21-25" aria-hidden="true" tabindex="-1"></a>    step <span class="op">=</span> sv.sql(QUERY, dialect<span class="op">=</span><span class="st">"toysql"</span>, tables<span class="op">=</span>{<span class="st">"orders"</span>: con.table(<span class="st">"orders"</span>)})</span>
+<span id="cb21-26"><a href="#cb21-26" aria-hidden="true" tabindex="-1"></a>    report <span class="op">=</span> sv.verify(step, requires<span class="op">=</span>{<span class="st">"orders"</span>: [<span class="st">"amount &lt; 1000"</span>]})</span>
+<span id="cb21-27"><a href="#cb21-27" aria-hidden="true" tabindex="-1"></a>    monkeypatch.delenv(<span class="st">"TOYSQL_TOKEN"</span>, raising<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb21-28"><a href="#cb21-28" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> pytest.raises(SecretError, match<span class="op">=</span><span class="st">"TOYSQL_TOKEN"</span>):</span>
+<span id="cb21-29"><a href="#cb21-29" aria-hidden="true" tabindex="-1"></a>        report.run(con)</span>
+<span id="cb21-30"><a href="#cb21-30" aria-hidden="true" tabindex="-1"></a>    monkeypatch.setenv(<span class="st">"TOYSQL_TOKEN"</span>, <span class="st">"a-token"</span>)</span>
+<span id="cb21-31"><a href="#cb21-31" aria-hidden="true" tabindex="-1"></a>    <span class="cf">assert</span> report.run(con).to_pylist() <span class="op">==</span> [{<span class="st">"id"</span>: <span class="dv">1</span>, <span class="st">"next"</span>: <span class="dv">6</span>}]</span></code></pre></div>
 <p>The <a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/templates/engine/toysql/tests/test_toysql.py">whole file</a> also verifies a query under <code>semantics="toysql"</code>. Run the tests:</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: runs the package's tests</span></span>
-<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pytest</span> tests</span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="co"># skip: runs the package's tests</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="ex">pytest</span> tests</span></code></pre></div>
 <pre class="text"><code>collected 9 items
 
 tests/test_toysql.py .........                                           [100%]
 
 ============================== 9 passed in 2.05s ===============================</code></pre>
 <p>Toy SQL uses DuckDB’s store. If your plugin brings a store of its own, test it with <a href="../reference/"><code>sverify.testing.assert_store</code></a>:</p>
-<div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
-<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_store</span>
-<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>store <span class="op">=</span> engines.plugins()[<span class="st">"toysql"</span>].store</span>
-<span id="cb25-5"><a href="#cb25-5" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> store <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span></span>
-<span id="cb25-6"><a href="#cb25-6" aria-hidden="true" tabindex="-1"></a>assert_store(store)</span></code></pre></div>
+<div class="sourceCode" id="cb24"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify <span class="im">import</span> engines</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_store</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>store <span class="op">=</span> engines.plugins()[<span class="st">"toysql"</span>].store</span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a><span class="cf">assert</span> store <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span></span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>assert_store(store)</span></code></pre></div>
 <p>It runs the operations that group, match and read rows on small tables with NaN, -0.0, NULL and nested values, and its error lists each operation that differs from sverify’s model.</p>
 <p><a href="../reference/testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">assert_store</a> doesn’t run <a href="../reference/engines.Store.html#sverify.engines.Store.merge" class="gdls-link gdls-code">merge</a>, which adds each change to the state. <a href="../reference/"><code>sverify.testing.assert_refresh</code></a> does: it refreshes small pipelines on the engine through inserts, deletes, updates and a restart, and compares each with a full recompute. It takes the engine’s name or a session of it, since <a href="../reference/engines.Store.html#sverify.engines.Store.merge" class="gdls-link gdls-code">merge</a> runs on the engine:</p>
-<div class="sourceCode" id="cb26"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_refresh</span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>assert_refresh(<span class="st">"toysql"</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sverify.testing <span class="im">import</span> assert_refresh</span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a>assert_refresh(<span class="st">"toysql"</span>)</span></code></pre></div>
 <p>Its error names each pipeline that differs and the change that it got wrong.</p>
 </section>
 <section id="fixing-common-errors" class="level1">
@@ -780,7 +773,7 @@ tests/test_toysql.py .........                                           [100%]
 <li>An <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a> that the record states a field as another type: the warning names the field and the type it takes. Correct the record.</li>
 <li>An <a href="../reference/errors.EnginePluginWarning.html#sverify.errors.EnginePluginWarning" class="gdls-link gdls-code">EnginePluginWarning</a> that two packages both register the engine: uninstall one of them. Until then, sverify refuses the engine’s name.</li>
 <li><code>sverify.sql: semantics must be 'portable', not 'toysql'; toysql's package brings no checker profile for it</code>: verify under <code>semantics="portable"</code>, or add a profile (<a href="#adding-a-profile">Adding a profile</a>).</li>
-<li><code>PluginConflictError: the manifest of the engine 'toysql' ... is refused</code>: the message ends with the reason. For <code>cannot read</code>, print the manifest into the package. For <code>header.model</code>, it was built against another release of sverify: print it with the one you installed (<a href="#adding-a-profile">Adding a profile</a>).</li>
+<li><code>PluginConflictError: the manifest of the engine 'toysql' ... is refused</code>: the message ends with the reason. For <code>cannot read</code>, derive the manifest into the package. For <code>header.model</code>, it was written for another release of sverify: derive it with the one you installed (<a href="#adding-a-profile">Adding a profile</a>).</li>
 <li><code>Unknown dialect 'toysql'</code> from SQLGlot: the SQLGlot class is not imported. Import it in the module the entry point names.</li>
 </ul>
 </section>

@@ -391,7 +391,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </ul></li>
   <li><a href="#picking-lenses-in-verify" id="toc-picking-lenses-in-verify" class="nav-link" data-scroll-target="#picking-lenses-in-verify">Picking lenses in <code>verify</code></a></li>
   <li><a href="#choosing-a-lens" id="toc-choosing-a-lens" class="nav-link" data-scroll-target="#choosing-a-lens">Choosing a lens</a></li>
-  <li><a href="#common-errors" id="toc-common-errors" class="nav-link" data-scroll-target="#common-errors">Common errors</a></li>
+  <li><a href="#fixing-common-errors" id="toc-fixing-common-errors" class="nav-link" data-scroll-target="#fixing-common-errors">Fixing common errors</a></li>
   <li><a href="#next-steps" id="toc-next-steps" class="nav-link" data-scroll-target="#next-steps">Next steps</a></li>
   </ul>
 </nav>
@@ -563,8 +563,8 @@ to X is equality up to Y. Python's names map to Lean's in `Seen.ofJson?`
 -->
 <p><code>Relation.Equiv_mono</code> proves each edge (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/ObsEquiv.lean">ObsEquiv.lean</a>). The strings chain rests on the hypothesis <code>ObsCtx.WF.str_mono</code>, which <a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_observation.py"><code>test_observation.py</code></a> checks and no lemma proves. The diagram draws no edge from a tolerance to a wider one and leaves out the levels of <a href="../reference/Report.errors.html#sverify.Report.errors" class="gdls-link gdls-code">errors</a>, since no lemma proves those. Every column is a chain except floats, where a bound is below only itself (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/core/Sverify/Core/Observations.lean"><code>FloatObs.le</code></a>), so <a href="../reference/io.Stored.html#sverify.io.Stored.plan" class="gdls-link gdls-code">plan</a> and a tolerance have no common coarser level.</p>
 </section>
-<section id="common-errors" class="level1">
-<h1>Common errors</h1>
+<section id="fixing-common-errors" class="level1">
+<h1>Fixing common errors</h1>
 <ul>
 <li><p>A component you leave out of <code>sv.equivalent</code> is exact, doubles included (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/docs/core-semantics.md#the-default-observation">the default lenses</a>). An engine that sums in its own order then doesn’t match. Name <code>floats="plan"</code> too.</p></li>
 <li><p>With <code>rows="sequence"</code>, a sort on columns that hold no key leaves its ties open, and sverify refuses a run that needs the order. Sort on a key, or use <code>rows="ties permuted"</code>, which holds for a sort on any columns (<a href="https://github.com/AlexanderNenninger/sverify/blob/main/python/tests/test_profiles_e2e.py">the end-to-end profile tests</a>).</p></li>

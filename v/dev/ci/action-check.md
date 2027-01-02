@@ -18,7 +18,7 @@ main section.level2 {
 `distribution/github-action/` is a composite GitHub Action. It installs sverify, runs `sverify check --format sarif` on the targets, and uploads the findings to code scanning, so they mark the pull request's lines. The job exits with the worst of the targets' codes.
 
 
-# A minimal workflow
+# Set up a minimal workflow
 
 ``` yaml
 name: sverify
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.2
+      - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.3
         with:
           targets: pipelines/orders.py pipelines/revenue.py
           require-proved: "true"

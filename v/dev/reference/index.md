@@ -357,7 +357,7 @@ What storing a node's state did, in any sink.
 What a sink records with each commit: which plan produced the data,
 
 [io.Storage](io.Storage.md#sverify.io.Storage)  
-Options for the object store tables live in (credentials, region,
+Options for the object store that holds the tables (credentials, region,
 
 
 ## Credentials
@@ -367,7 +367,7 @@ Credentials by reference: a `Secret` names where a value lives and is read throu
 
 
 [io.Secret](io.Secret.md#sverify.io.Secret)  
-A secret, by reference: where its value lives, never the value.
+A secret, by reference: where its value is stored, never the value.
 
 [io.Resolver](io.Resolver.md#sverify.io.Resolver)  
 Looks secrets up: which backend reads each scheme, what each bare
@@ -407,7 +407,7 @@ Where `node.write(sink)` stores a node: subclass it and implement
 What a sink writes for one state of its node: the change since the
 
 [io.sink_from()](io.sink_from.md#sverify.io.sink_from)  
-A sink that hands the node's whole table to `fn` whenever it
+A sink that passes the node's whole table to `fn` whenever it
 
 [io.VersionedSource](io.VersionedSource.md#sverify.io.VersionedSource)  
 What a pipeline needs of a source: a table with integer versions that
@@ -564,7 +564,7 @@ The portable semantics raises on a row of the plan (`Expr.evalP`), where `Rel.ev
 ## Command line
 
 
-The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, and `contract export`, from a shell, a CI job or an agent.
+The `sverify` command (`sverify.cli`): `check` (with `--diff` and `--fix`) and `refresh` a pipeline's file, `explain` a finding's code, `contract export`, and `manifest` for an engine's plugin, from a shell, a CI job or an agent.
 
 
 [cli.main()](cli.main.md#sverify.cli.main)  
@@ -657,7 +657,7 @@ An event could not be sent (the server is down, the file is not
 ## Plugin API
 
 
-Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for.
+Engines from outside (`sverify.engines`): a package registers an `EnginePlugin` under the entry-point group `sverify.engines`, and sverify finds its profile, runner, store and dialect there. Outside the 1.x promise; a plugin states the `PLUGIN_API` it is built for. `sverify_duckdb.WeightedSQL`, which a store can build on, is on the page of the package `sverify-duckdb`.
 
 
 [engines.EnginePlugin](engines.EnginePlugin.md#sverify.engines.EnginePlugin)  

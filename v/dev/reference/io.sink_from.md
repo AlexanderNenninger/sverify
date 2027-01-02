@@ -1,7 +1,7 @@
 ## io.sink_from()
 
 
-A sink that hands the node's whole table to [fn](sql.Dialect.md#sverify.sql.Dialect.fn) whenever it
+A sink that passes the node's whole table to [fn](sql.Dialect.md#sverify.sql.Dialect.fn) whenever it
 
 
 Usage

@@ -1985,7 +1985,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <div class="doc-usage-source">
 <p>Usage</p>
-<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L758-L836" target="_blank" rel="noopener">Source</a></p>
+<p><a href="https://github.com/AlexanderNenninger/sverify/blob/main/src/sverify/_plugins.py#L718-L792" target="_blank" rel="noopener">Source</a></p>
 </div>
 <div class="doc-signature doc-Kind.CLASS">
 <div class="sourceCode" id="cb1"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="sig-class">engines</span><span class="op">.</span><span class="sig-name">EnginePlugin</span>(</span>
@@ -2042,10 +2042,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <dd>
 <p>Keeps an incremental pipeline’s state on the engine. None: the engine keeps none, and a node refreshed on it is an error. A plugin with a store names a runner too. <a href="testing.assert_store.html#sverify.testing.assert_store" class="gdls-link gdls-code">sverify.testing.assert_store</a> and <a href="testing.assert_refresh.html#sverify.testing.assert_refresh" class="gdls-link gdls-code">assert_refresh</a> test a store.</p>
 </dd>
-<dt><code><span class="doc-parameter-name">refuses</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
+<dt><code><span class="doc-parameter-name">refuses</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">Mapping[tuple[str, FrameKind], tuple[str, str]]</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">dict()</span></code></dt>
 <dd>
-<p>The functions it refuses with a reason of their own: by plan name, the reason and what tracks it (an issue or an upstream bug), <code>""</code> where the engine refuses the function for good.</p>
-<p>A pair of the name and a window frame, as <code>("nth_value", "RANGE offset")</code>, refuses the function over that frame alone: <code>"ROWS"</code> or <code>"RANGE"</code> stands for every frame of the unit, and with <code>offset</code> for one with a bound of n <code>PRECEDING</code> or <code>FOLLOWING</code>.</p>
+<p>The window frames it refuses a function over: by the function’s plan name and the frame, as <code>("nth_value", "RANGE offset")</code>, the reason and what tracks it (an issue or an upstream bug), <code>""</code> where the engine refuses the frame for good. <code>"ROWS"</code> or <code>"RANGE"</code> stands for every frame of the unit, and with <code>offset</code> for one with a bound of n <code>PRECEDING</code> or <code>FOLLOWING</code>. A function that the engine refuses everywhere is in its manifest’s <code>functions.refused</code>.</p>
 <p>A window without a frame has one too, over the whole partition where there is no <code>ORDER BY</code>: <code>"RANGE"</code> from SQL, <code>"ROWS"</code> from Ibis. The ranking functions, <code>lag</code> and <code>lead</code> read no frame, so a pair with one is an error.</p>
 </dd>
 <dt><code><span class="doc-parameter-name">built_for</span><span class="doc-parameter-annotation-sep">:</span> <span class="doc-parameter-annotation">int | None</span> <span class="doc-parameter-default-sep op">=</span> <span class="doc-parameter-default">None</span></code></dt>
