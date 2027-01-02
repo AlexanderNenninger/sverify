@@ -579,7 +579,7 @@ def test_a_built_struct_with_a_null_meets_a_tables(kind: str, empty: bool) -> No
     con.put("t", pa.Table.from_pylist(data, pa.schema([("a", pa.int64()), ("s", s)])))
     t = con.table("t")
     built = {"p": [] if empty else None, "q": 9}
-    made = ibis.literal(built, type=t.s.type())
+    made: Any = ibis.literal(built, type=t.s.type())
     queries: dict[str, tuple[Any, dict[int, Any]]] = {
         "list": (ibis.array([t.s, made]), {a: [v, built] for a, v in rows.items()}),
         "built first": (ibis.array([made, t.s]), {a: [built, v] for a, v in rows.items()}),
