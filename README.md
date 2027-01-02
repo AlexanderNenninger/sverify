@@ -134,7 +134,9 @@ after every merge. [engines/README.md](engines/README.md) says how engine
 facts are judged. [docs/refresh-findings.md](docs/refresh-findings.md) has
 the refresh protocol, specified and proved in Lean.
 
-## The Lean project
+<a id="the-lean-project"></a>
+
+## Build the Lean project
 
 Sverify's core is a formal model of [Substrait](https://substrait.io)
 relational plans in [Lean 4](https://lean-lang.org).
@@ -222,7 +224,9 @@ lint, the type check and every test. [docs/development.md](docs/development.md)
 covers the tasks, where each one runs, how CI picks its jobs, the generated
 files, the Lean rules and the wheels.
 
-## The tour
+<a id="the-tour"></a>
+
+## Take the tour
 
 The eight notebooks in [`docs/notebooks/`](docs/notebooks) form a guided tour, starting at
 [`01_duplicate_payments.py`](docs/notebooks/01_duplicate_payments.py). Open the whole folder, so the

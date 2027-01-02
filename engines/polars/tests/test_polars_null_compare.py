@@ -9,8 +9,10 @@ import sys
 
 import ibis
 import polars as pl
+import pytest
 
 from sverify.engine import connect, run_plan, substrait_json, written_plan
+from sverify_polars import expr
 
 #: The nightly fuzz's case (seed 4802): `NULLIF(NULL, i)` is NULL on every row, and
 #: so is its comparison with NULL; `t` is empty and `u` all NULL.
@@ -58,3 +60,17 @@ def test_the_full_join_runs_on_two_streaming_threads():
     )
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[{'c0': 0}]"
+
+
+LIST = {"list": {"type": {"i64": {}}}}
+STRUCT = {"struct": {"types": [{"i64": {}}, {"string": {}}]}}
+
+
+@pytest.mark.parametrize("t", [{"i64": {}}, {"string": {}}, LIST, STRUCT])
+def test_a_typed_null_is_known_as_one(t: dict) -> None:
+    """A NULL list or struct whose integers have no type yet (#7071) is one too."""
+    null = expr.Exprs({}, [])({"literal": {"null": t}})
+    column = expr.Val(pl.col("x"), null.dtype)
+    for a, b in ((column, null), (null, column)):
+        out = expr.compare("equal", a, b, a.expr, b.expr)
+        assert out.expr.meta.eq(pl.lit(None, pl.Boolean))
