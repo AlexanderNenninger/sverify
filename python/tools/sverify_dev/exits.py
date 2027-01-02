@@ -46,6 +46,7 @@ _OWN_EXIT = {
     "SqlUnsupported",
     "WriterUnsupported",
     "ProducerUnsupported",
+    "RefusedAtRun",
     "refused",
 }
 
@@ -55,7 +56,7 @@ _VERBS = (
     "build|compare|re-run|compute|check|rebuild|change"
 )
 EXIT = re.compile(
-    r"#\d+|https?://|\bsee [A-Za-z`]|DUCKDB_ONLY|ISSUE_2849|OPEN_COVERAGE|to_sql\(|"
+    r"#\d+|https?://|\bsee [A-Za-z`]|DUCKDB_ONLY|OPEN_COVERAGE|to_sql\(|"
     rf"(?:; |, or )({_VERBS})\b|"
     rf"(?<![-\w])({_VERBS})\b[^.]{{0,60}}"
     r"(`|\w+=|\(\)|first|instead|\bas \w+|\bin Ibis|another engine|fix it)",

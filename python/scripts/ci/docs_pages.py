@@ -1435,7 +1435,7 @@ PACKAGES: list[tuple[str, str, list[str], str]] = [
         "sverify-snowflake",
         "engines/snowflake/src",
         ["sverify_snowflake", "sverify_snowflake.dialect"],
-        "Snowflake as an engine: its plugin, checker and SQL dialect",
+        "Snowflake as an engine: its plugin, manifest and SQL dialect",
     ),
 ]
 

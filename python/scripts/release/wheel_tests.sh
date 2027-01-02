@@ -46,9 +46,8 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 engines=(polars spark duckdb snowflake)
 #: Snowflake's package installs from the source, editable, in both modes: the
 #: tests need its sources. The Wheels workflow builds and checks its wheel
-#: apart (`check_packages.py snowflake`, #4256). Without a lake build there,
-#: the editable install has no checker, as in the development environment, and
-#: its profile tests skip.
+#: apart (`check_packages.py snowflake`, #4256). Without the manifest that
+#: `poe snowflake-manifest` writes there, its profile tests skip.
 install=(--with-editable "$here/../engines/snowflake[run]") python=() select=() wheel= editable= engine_wheels=() sources=() shard=
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -69,14 +68,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$wheel$editable" ] || { echo "wheel_tests.sh: --wheel or --editable is required" >&2; exit 2; }
-
-# The editable Snowflake package links a checker it finds in `.lake/build/bin`,
-# and the tests then run against that one, with a profile the wheel's lacks
-# (#4687). Build its wheel after this script, not before.
-if [ -n "$wheel" ] && compgen -G "$here/../engines/snowflake/.lake/build/bin/*" > /dev/null; then
-  echo "wheel_tests.sh: engines/snowflake/.lake/build/bin holds a checker, which the editable install would use instead of the wheel's (#4687); remove it or build Snowflake's wheel after the tests" >&2
-  exit 2
-fi
 
 # A built wheel's checker checked the generated proofs (`substrait-check
 # --build`, #3550): a build hook or lakefile that dropped

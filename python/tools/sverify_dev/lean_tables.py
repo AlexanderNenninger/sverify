@@ -18,7 +18,7 @@ text (`sverify_dev.generated`, its `lean-tables` group), where
 `python -m sverify_dev.generated --check lean-tables` does the same.
 `tests/test_functions.py` runs the comparison against the checker the tests use.
 
-Snowflake's package has a checker of its own, so its entry is a file of that
+sverify's checker knows Snowflake from its package's manifest, so its entry is a file of that
 package, `_lean_table.json` (the entry `lean-snowflake`; `poe regen-snowflake-table`
 writes it, and `test_snowflake_profile.py` compares it).
 """
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from sverify._checker import checker_path
+from sverify._checker import checker_path, lean_table
 
 
 def export(flag: str, checker: Path | None = None) -> Any:
@@ -48,9 +48,10 @@ def export(flag: str, checker: Path | None = None) -> Any:
 
 
 def engine_table(engine: str) -> dict:
-    """What the checker states of `engine` that `sverify._checker.EngineEntry` holds:
-    the snapshot of an engine package with a checker of its own."""
-    options = export("options")
+    """What the checker states of `engine`, from its manifest, that
+    `sverify._checker.EngineEntry` holds: the snapshot for a checkout of an engine package
+    that hasn't built its manifest."""
+    options = lean_table("options")
     profile = options["profiles"][engine]
     return {
         "functions": options["functions"][engine],
