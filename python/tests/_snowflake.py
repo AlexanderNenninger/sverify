@@ -1,8 +1,8 @@
 """Snowflake's dialect for sverify's own tests, from `sverify-snowflake`
-(`engines/snowflake/`, #3872). `sverify[all]` does not bring that package (its
-wheel has a checker of its own), so the wheel tests run without it: a test
-that writes Snowflake SQL takes `SNOWFLAKE` from here and skips there. It runs
-under the `snowflake` backend, whose CI job has the package and its checker and
+(`engines/snowflake/`, #3872). `sverify[all]` does not bring that package, so the
+wheel tests run without it: a test that writes Snowflake SQL takes `SNOWFLAKE` from
+here and skips there. It runs under the `snowflake` backend, whose CI
+job has the package and its manifest and
 sets `SVERIFY_REQUIRE_SNOWFLAKE`: a missing one fails that job.
 """
 
@@ -21,9 +21,8 @@ except ImportError:
 if os.environ.get("SVERIFY_REQUIRE_SNOWFLAKE"):
     import sverify_snowflake
 
-    path = sverify_snowflake.checker()
-    if path is None or not path.is_file():
-        raise RuntimeError("SVERIFY_REQUIRE_SNOWFLAKE is set and there is no Snowflake checker")
+    if sverify_snowflake.manifest() is None:
+        raise RuntimeError("SVERIFY_REQUIRE_SNOWFLAKE is set and there is no Snowflake manifest")
 
 _MARKS = (
     pytest.mark.skipif(SNOWFLAKE is None, reason="sverify-snowflake is not installed"),

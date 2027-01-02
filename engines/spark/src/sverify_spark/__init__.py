@@ -26,9 +26,6 @@ from ibis.backends.sql.datatypes import PySparkType
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting, SQLFrontEnd
 from sverify_spark.store import SparkStore
 
-#: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
-ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
-
 #: Spark 4.3.0's defaults for the settings its profile assumes (spark-exec-settings).
 DEFAULTS: Mapping[str, str] = {
     "spark.sql.ansi.enabled": "true",
@@ -274,16 +271,7 @@ PLUGIN = EnginePlugin(
     sql=SQLFrontEnd("spark", _lift, assumes=ASSUMES, types=SparkType),
     runner=RUNNER,
     store=SparkStore,
-    refuses={
-        "sverify_raise": (
-            "Spark's SQL of the date guards exhausts its JVM's heap (a date from columns "
-            "is 38 KB of nested CASEs)",
-            ISSUE_2849,
-        ),
-        # atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
-        "atan2": ("Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)", ""),
-    },
-    built_for=21,
+    built_for=22,
 )
 
 __all__ = ["PLUGIN"]

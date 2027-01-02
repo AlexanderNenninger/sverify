@@ -1,7 +1,7 @@
 """Which engines run each function, as the checker states it
-(`_checker.EngineEntry`) and their plugins refuse it (`EnginePlugin.refuses`;
-#271, #1189), checked in one walk over the functions a plan calls, before `to_sql`
-and `run_plan` dispatch.
+(`_checker.EngineEntry`), and over which window frames their plugins refuse it
+(`EnginePlugin.refuses`; #271, #1189), checked in one walk over the functions a
+plan calls, before `to_sql` and `run_plan` dispatch.
 
 Internal: not part of sverify's public API. Refusals that depend on more
 than the function's name stay with the engine: an `avg` with an integer
@@ -96,7 +96,7 @@ def _refused_frame(
     """The refusal of the window function `name` over the frame of its `call`, None where
     `engine` runs it, or refuses it for good and the caller asks for that later (`check`)."""
     p = _engines().get(engine.lower())
-    if p is None or all(isinstance(k, str) or k[0] != name for k in p.refuses):
+    if p is None or all(k[0] != name for k in p.refuses):
         return None
     kinds, frame = _frame(call)
     given = _frame_reason(name, kinds, engine)
@@ -134,8 +134,6 @@ def _runs(name: str, engine: str, field: Literal["functions", "window_functions"
     p = _engines().get(engine.lower())
     if p is None:
         return True
-    if name in p.refuses:
-        return False
     entry = _checker.engine_entry(p)
     if name in entry.refused:
         return False
@@ -221,14 +219,20 @@ _FACTS = "https://github.com/AlexanderNenninger/sverify/blob/main/engines/{}/fac
 
 
 def reason(name: str, engine: str) -> tuple[str, str] | None:
-    """Why `engine` refuses the function `name` and what tracks it, as its
-    plugin says (`EnginePlugin.refuses`), or the checker, which reads it from the engine's
-    manifest (`EngineEntry.refused`); else None."""
+    """Why `engine` refuses the function `name` and what tracks it, as the checker
+    states it (`EngineEntry.refused`), for an engine from outside out of its manifest;
+    else None. A refusal that nothing tracks is for good, which sverify says of its own
+    engines. For another it says whose word it is (ruling 688, F-5)."""
+    from sverify import _plugins
+
     p = _engines().get(engine.lower())
-    if p is None or name in p.refuses:
-        return None if p is None else p.refuses[name]
-    stated = _checker.engine_entry(p).refused.get(name)
-    return None if stated is None else (stated.reason, _tracker(stated, p.engine))
+    stated = None if p is None else _checker.engine_entry(p).refused.get(name)
+    if p is None or stated is None:
+        return None
+    why, tracker = stated.reason, _tracker(stated, p.engine)
+    if not tracker and p.engine not in _plugins._engine_extras():  # noqa: SLF001
+        why = f"{p.engine}'s package refuses {name}: {why}"
+    return why, tracker
 
 
 def _tracker(stated: _checker.RefusedFunction, engine: str) -> str:
@@ -247,7 +251,7 @@ def _tracker(stated: _checker.RefusedFunction, engine: str) -> str:
 
 def supported(name: str, engine: str) -> bool:
     """Does `engine` run the function `name` (a plan name, its signature
-    aside)? The checker's list of its functions and its plugin's `refuses` say so."""
+    aside)? The checker's list of its functions says so."""
     return _runs(_plan_read.base_name(name), engine, "functions")
 
 
@@ -308,8 +312,8 @@ def check(
 ) -> None:
     """Raise `err` for the first function the plan calls that `engine` does
     not run, in the plan's order (a node before its arguments). `for_good=False`
-    passes over those it refuses for good (`EnginePlugin.refuses` without what
-    tracks it), for a caller that asks for them later."""
+    passes over those it refuses for good (`reason` without what tracks it), for a
+    caller that asks for them later."""
     fns = _plan_read.function_names(plan, err)
     # The functions found to run, so each is asked about once.
     runs: set[tuple[str, bool]] = set()

@@ -162,7 +162,7 @@ def test_a_memo_is_kept_until_something_installed_changes(log: Path, tmp_path: P
         assert (asked(), asked()) == (1, 0)
 
 
-CALL = {"scalarFunction": {"functionReference": 1, "arguments": []}}
+CALL = {"windowFunction": {"functionReference": 1, "arguments": []}}
 PLAN = {
     "extensions": [{"extensionFunction": {"functionAnchor": 1, "name": "nth_value"}}],
     "relations": [{"rel": {"project": {"expressions": [CALL]}}}],
@@ -170,10 +170,15 @@ PLAN = {
 
 
 def test_a_record_s_refusals_are_its_own() -> None:
-    """The route's question for a reason that changes, then for a function that the
+    """The route's question for a reason that changes, then for a frame that the
     record no longer refuses."""
     asked = []
-    for refuses in ({"nth_value": ("not yet", "wait")}, {"nth_value": ("never", "leave it")}, {}):
+    refusals: tuple[dict[Any, tuple[str, str]], ...] = (
+        {("nth_value", "RANGE"): ("not yet", "wait")},
+        {("nth_value", "RANGE"): ("never", "leave it")},
+        {},
+    )
+    for refuses in refusals:
         record = EnginePlugin(
             engine="mine", dialect=lambda: Dialect("mine"), refuses=refuses, built_for=PLUGIN_API
         )

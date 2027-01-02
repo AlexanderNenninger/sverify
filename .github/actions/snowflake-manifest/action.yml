@@ -1,0 +1,58 @@
+name: Use Snowflake's manifest
+description: >-
+  snowflake.json, the manifest sverify's checker loads for Snowflake
+  (`engines/snowflake/`), from the cache keyed on every Lean input, or built
+  with lake on a miss, with every proof and its theorems' axioms checked. The
+  editable install of sverify-snowflake reads it without running lake.
+runs:
+  using: composite
+  steps:
+    # The key: the Lean inputs (python/scripts/ci/changes.py's `LEAN`, which
+    # holds engines/snowflake's), this action and the script that prints the
+    # manifest. So a change to none of them builds nothing.
+    - id: key
+      shell: bash
+      env:
+        KEY: snowflake-manifest
+      run: |
+        hash=$(python3 python/scripts/ci/changes.py --lean-hash \
+          .github/actions/snowflake-manifest/action.yml engines/snowflake/hatch_build.py)
+        echo "key=$KEY-$hash" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: engines/snowflake/src/sverify_snowflake/snowflake.json
+        key: ${{ steps.key.outputs.key }}
+    # Main's lake cache holds the root's packages, which this one requires by
+    # path, with their generated proofs checked.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/setup-lean
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: Build Snowflake's Lean package
+      shell: bash
+      working-directory: engines/snowflake
+      run: lake -R -Kcheck_generated=true build --wfail
+    # Every theorem the profile and the engine rest on, without `sorry`.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: Check the theorems' axioms
+      shell: bash
+      working-directory: engines/snowflake
+      run: |
+        lake -Kcheck_generated=true build Sverify.Snowflake.Axioms 2>&1 | tee build.txt
+        # lake replays the imported modules' output too (the root's): keep this
+        # module's own messages, each up to the next message.
+        awk '/^(info|warning|error): /{keep = index($0, "Sverify/Snowflake/Axioms.lean:") > 0}
+             /^(ℹ|✔|⚠|✖|Build completed)/{keep = 0} keep' build.txt > axioms.txt
+        test "$(grep -cE "(depends on axioms|does not depend on any axioms)" axioms.txt)" -eq 10
+        if grep -q sorryAx axioms.txt; then echo "::error::a Snowflake theorem rests on sorryAx"; exit 1; fi
+    # It fails where the manifest says that a proof went unchecked.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      name: Print the manifest
+      shell: bash
+      run: python3 engines/snowflake/hatch_build.py
+    # Saved only once the checks above passed: a hit skips them.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: engines/snowflake/src/sverify_snowflake/snowflake.json
+        key: ${{ steps.key.outputs.key }}
