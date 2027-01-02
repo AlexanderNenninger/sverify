@@ -9,6 +9,7 @@ import shutil
 import struct
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -44,7 +45,7 @@ def delete_by_vector(table: Path, column: str, value: Any) -> None:
     actions = [json.loads(x) for f in sorted(log.glob("*.json")) for x in f.open()]
     live = {Path(f).name for f in DeltaTable(str(table)).file_uris()}
     for add in (a["add"] for a in actions if "add" in a and Path(a["add"]["path"]).name in live):
-        held = pq.read_table(table / add["path"], partitioning=None)[column].to_pylist()
+        held = pq.read_table(table / unquote(add["path"]), partitioning=None)[column].to_pylist()
         if at := [i for i, v in enumerate(held) if v == value]:
             break
     else:
