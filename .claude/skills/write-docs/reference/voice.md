@@ -42,10 +42,29 @@ ranges.
 ## Headings
 
 - Sentence case: "Running it in production".
-- A heading names what its section holds. No heading starts with "The".
+- A heading names what its section holds. No heading starts with "The". Concept
+  and contributor pages still have some; rename one when you edit its section.
+- A label says what the reader does, or what sverify does for them, as an
+  imperative or a whole sentence. Labels are the landing page's headings, steps,
+  cards, buttons and links, and the steps of a tutorial or quick start:
+  - "Write a contract and a query" for "The contract";
+  - "Sverify compiles the query and checks it" for "The plan";
+  - "Run it on your engine" for "Engines";
+  - "Use the command line" for "Using the command line".
+
+  Names of products (DuckDB, dbt) and concept headings that answer a question
+  ("What 'proved' means") stay. `python/tests/test_docs_pages.py` fails on a
+  label that starts with "The", "A" or a gerund on the landing page or in a
+  step of Getting started, and on a heading that starts with "The" on the
+  pages for readers (the READMEs, how-to and engine pages). It can't see a bare
+  noun, so read the labels alone, in order: they tell the reader what to do
+  next.
 - A how-to section's heading names the task with a gerund, as the
   `google-dev-docs` skill does ("Configuring authentication"): "Running it in
   production", "Stating a precondition".
+- A renamed heading keeps its old anchor, `<a id="…"></a>` above it, when
+  something published links to it, such as a notebook or a README on PyPI.
+  Update the links in the repository.
 - One top-level heading per page, and the first sentence doesn't repeat it.
 - No horizontal rules between sections.
 
