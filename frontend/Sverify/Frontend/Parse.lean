@@ -408,9 +408,9 @@ theorem allowedP_paddedProject [Boxes.Ambient] (t : ProfileTable) (cat : Catalog
     (paddedProject n r es k).AllowedP t cat out ↔ (Rel.project r es).AllowedP t cat out := by
   refine exists_congr fun I => and_congr_right fun _ => ?_
   have same (i : Relation) (hi : r.AllowedI t I cat i) :
-      (i.map fun row => row ++ (es ++ List.replicate k (.lit .null)).map (·.eval row I)).map
+      (i.map fun row => row ++ (es ++ List.replicate k (Expr.lit .null)).map (Expr.eval · row I)).map
           (fun row => (List.range (n + es.length)).map (row.getD · .null)) =
-        i.map fun row => row ++ es.map (·.eval row I) := by
+        i.map fun row => row ++ es.map (Expr.eval · row I) := by
     refine .trans ?_ (map_padded (n := n + es.length) (k := k) ?_)
     · simp [Expr.eval]
     · intro row hr
