@@ -26,14 +26,16 @@ First action: <one thing, with its command>
 
 ## Open
 - <PR link> <what it is for>. Head <sha>, worktree <path>, branch <name>.
+  Approved at <sha> by <reviewer>, still needs <who>.
   State: <uncommitted | pushed | in review | approved, waiting for qa>.
   Next: <action>. Waits for: <session, ruling or run, or nothing>.
 
 ## Running
-- <run id, where, how to attach>. Results in <path>. If <x>, then <action>; if not, <action>.
+- <run id, where, started when, how to attach>. Results in <path>. If <x>, then <action>; if not, <action>.
 
 ## Duties
 - <what nobody else will do: issues to close by hand, labels, clean-up>
+- <a hold or a standing order: who gave it, in their words>
 
 ## Know this
 - <a ruling that binds the work, a dead end and why, a wrong idea already corrected>
@@ -45,8 +47,10 @@ First action: <one thing, with its command>
 - Before you stop: commit unfinished work to its branch as `wip:`, and name
   any tree that doesn't build. Don't push for the sake of the hand-over: a push
   to an open PR starts CI and can undo an approval.
-- Runs on homelab or GitHub go on without you. Background waiters in your
-  session don't, so list each one as a duty.
+- A homelab run goes on without you only if it was started with `--detach`. An
+  attached one dies with your session. A run on GitHub goes on, but the Script
+  workflow keeps its results for three days only. Background waiters end with your
+  session, so list each one as a duty.
 
 Then read the file as the next session would. Any "it", "the second one" or
 nickname that needs this conversation gets its full name.
@@ -56,8 +60,9 @@ nickname that needs this conversation gets its full name.
 1. Read the state file and what it links to. Leave the log until something
    sends you there.
 2. Check the facts that go stale, before you act on them: each open PR's head,
-   labels and `qa` (one `gh pr list --json` call covers them), the status of
-   each worktree with `git -C`, and whether each run has ended.
+   labels and `qa` (one `gh pr list --json` call with `--limit 200`; a PR that is
+   missing there was merged or closed), the status of each worktree with
+   `git -C`, and whether each run has ended.
 3. Trust the rest. Decisions, dead ends and finished checks are what the file
    is for, so don't do them again. If a claim matters for something that can't
    be undone, test that one claim.
