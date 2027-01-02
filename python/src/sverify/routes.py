@@ -122,8 +122,8 @@ class EngineProfile:
     """The engine versions the profile's facts were probed at
     (`engines/<engine>/facts/`)."""
     version_range: tuple[str, str] | None = None
-    """The versions the profile covers, where it states them itself
-    (`sverify.engines.Profile.version_range`)."""
+    """The versions the profile covers, where its manifest states them itself
+    (`header.version_range`)."""
 
 
 #: How a route line names a route without a class (#687).
@@ -609,25 +609,17 @@ def _functions_json() -> list[dict]:
 
 def profiles() -> dict[str, EngineProfile]:
     """The engine profiles: the checker's (`--options`, "profiles"), whose
-    versions are those its facts were probed at, over those of the installed
-    profiles from outside sverify."""
-    from sverify import _plugins as plugged
-
-    out: dict[str, EngineProfile] = {}
-    for e, p in plugged.plugins().items():
-        if p.profile is not None and p.profile.versions:
-            # A profile from outside; sverify's own are the checker's.
-            out[e] = EngineProfile(e, p.profile.versions, p.profile.version_range)
+    versions are those its facts were probed at."""
     # `_checker._options` refused an engine profile without versions (#4993).
-    for name, p in (_options_json().get("profiles") or {}).items():
-        if p.get("engine"):
-            # A package's own checker lists its profile too, and there the record states the
-            # range; a manifest states its own (#6842).
-            stated = tuple(p["version_range"]) if p.get("version_range") else None
-            if stated is None and name in out:
-                stated = out[name].version_range
-            out[name] = EngineProfile(p["engine"], tuple(p["versions"]), stated)
-    return out
+    return {
+        name: EngineProfile(
+            p["engine"],
+            tuple(p["versions"]),
+            tuple(p["version_range"]) if p.get("version_range") else None,
+        )
+        for name, p in (_options_json().get("profiles") or {}).items()
+        if p.get("engine")
+    }
 
 
 def _failure_text(f: Mapping[str, Any], source: str, target: str) -> str:
@@ -786,6 +778,8 @@ def _tested_because(v: Mapping[str, Any]) -> tuple[str, ...]:
     gives the codes (`"tested_because"`)."""
     codes = [*(v.get("tested_because") or ()), *(v.get("realized") or {}).get("tested_because", ())]
     unknown = ", ".join(_where(d["group"], d["option"]) for d in v.get("without_row", ()))
+    if new := sorted({*codes} - {*_BECAUSE, "without_row"}):
+        raise ValueError(f"the checker gave a reason sverify doesn't know: {', '.join(new)}")
     words = {**_BECAUSE, "without_row": f"no recorded fact says what the engine does at {unknown}"}
     return tuple(dict.fromkeys(words[c] for c in codes))
 
@@ -1703,7 +1697,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             f"sverify has no profile of {engine}, so nothing states what two runs on it give; "
             "run on an engine with a profile"
         )
-    where = _where(p.get("group"), p["option"])
+    where = _where(p.get("group"), p.get("option", "this plan"))
     if code == "rerun_missed":
         return (
             f"{where}: two runs on {engine} agree only up to {from_json(p['observed'])}, and a "
@@ -1882,11 +1876,11 @@ def written_by(report: Report, target: Any, *, rewrite: bool) -> str | None:
     if (
         rewrite
         and report._run_plan is not None
-        and writer_refusal(json.dumps(report._run_plan), target) is None
+        and writer_refusal(json.dumps(report._run_plan), target, report.inputs) is None
     ):
         return None
     try:
-        return writer_refusal(written_plan(report.internal_plan), target)
+        return writer_refusal(written_plan(report.internal_plan), target, report.inputs)
     except ValueError as e:
         return str(e)
 
@@ -1947,7 +1941,7 @@ def choose(
     p = _plugins.find(e)
     values: dict[str, Any] = {}
     session = None if isinstance(engine, str) else engine
-    connected = session is not None or version is not None or probed_version(e) is None
+    connected = session is not None or version is not None
     if p is not None and p.runner and connected:
         values = _engine_settings.current(e, session)
         notes += check_settings(e, values, depends=depends)

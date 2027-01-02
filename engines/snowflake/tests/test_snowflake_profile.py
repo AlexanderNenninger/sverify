@@ -4,7 +4,7 @@ routes to Snowflake, and the settings and version a run checks.
 
 Lean proves `Engine.snowflake_sound` over the generated lowering and
 `Profile.snowflake`. These tests need no account. They need the package's
-checker: the wheel's, or a lake build of `engines/snowflake`.
+manifest (`poe snowflake-manifest`).
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError, RouteError
 
-#: These need the package's checker: the wheel's, or a lake build.
+#: These need the package's manifest (`poe snowflake-manifest`).
 pytestmark = pytest.mark.skipif(
-    sverify_snowflake.checker() is None, reason="no Snowflake checker built"
+    sverify_snowflake.manifest() is None, reason="no Snowflake manifest built"
 )
 
 SCHEMA = ibis.schema({"k": "string", "i": "int64", "x": "float64"})
@@ -78,9 +78,10 @@ def report() -> sv.Report:
 
 
 def test_the_profile_is_the_checkers(tables: dict) -> None:
-    """The checker carries `Profile.snowflake`: its versions, its rows, and the
-    one unmodelled option."""
-    versions = list(sverify_snowflake.VERSIONS)
+    """The checker loads `Profile.snowflake`: its versions, which the front-end's
+    `ASSUMES` repeats, its rows, and the one unmodelled option."""
+    versions = ["10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109"]
+    assert f"Snowflake {versions[0]} to {versions[-1]} SQL" in sverify_snowflake.ASSUMES
     prof = tables["profiles"]["snowflake"]
     assert prof["engine"] == "snowflake" and prof["versions"] == versions
     assert routes.profiles()["snowflake"].versions == tuple(versions)
@@ -447,9 +448,18 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
     assert "with shims where Snowflake differs" in route.why, route.why
 
 
-def test_the_checker_is_snowflakes() -> None:
+def test_sverifys_checker_loads_the_manifest_with_its_proofs() -> None:
+    """The package ships no checker. Its build checked every proof, which sverify would
+    otherwise take for tests (ruling 688, G-3)."""
+    import json
 
-    assert _checker.checker_path().name == "substrait-check-snowflake"
+    path = sverify_snowflake.manifest()
+    assert path is not None and not hasattr(sverify_snowflake, "checker")
+    header = json.loads(path.read_text("utf-8"))["header"]
+    assert header["generated_proofs"] is True
+    lean = {"propext", "Classical.choice", "Quot.sound"}
+    assert set(header["axioms"]) == lean | {"Substrait.FloatCode.exp_fin"}
+    assert "snowflake" in _checker._loaded_manifests()
 
 
 def test_the_reference_sql_is_written_for_snowflake() -> None:
@@ -563,15 +573,13 @@ def test_the_date_is_proved_under_snowflakes_profile(query: str) -> None:
 def test_a_later_snowflake_version_warns(version: str) -> None:
     """Nobody chooses the version of a service (ruling 552): inside the range a run
     goes ahead, and the warning names the last version the profile is stated for."""
-    last = sverify_snowflake.VERSIONS[-1]
-    with pytest.warns(routes.EngineVersionWarning, match=f"computes what {last} does"):
+    with pytest.warns(routes.EngineVersionWarning, match="computes what 10.44.109 does"):
         assert routes.check_version("snowflake", version)
 
 
 @pytest.mark.parametrize("version", ["10.40.101", "9.40.102", "11.0.0"])
 def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
-    lo, hi = sverify_snowflake.VERSION_RANGE
-    with pytest.raises(EngineVersionError, match=f">={lo},<{hi}"):
+    with pytest.raises(EngineVersionError, match=r">=10\.40\.102,<11\.0"):
         routes.check_version("snowflake", version)
 
 

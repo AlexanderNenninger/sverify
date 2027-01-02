@@ -67,7 +67,7 @@ permissions:
 # `test (duckdb)` always, and the `test` matrix's other engines unless every
 # file it changes is one they cannot read. `test (snowflake)` runs on
 # the SQL writer, the lift, Snowflake's package and Lean, with that package's checker
-# (`.github/actions/snowflake-checker`, built only when a Lean input changed). The jobs that rarely fail where
+# (`.github/actions/snowflake-manifest`, built only when a Lean input changed). The jobs that rarely fail where
 # `test` passes run on a pull request only when it changes their own inputs
 # (`Reads(..., batch=True)` in `JOBS`), the dependencies (`uv.lock`) or CI:
 # `duckdb-replay` on the lift and its tools and ledgers, `polars-replay` on
@@ -370,25 +370,15 @@ jobs:
     # on 2026-12-31 with every test green, as 15 had stopped merge batches on
     # 2026-12-26: rebalance the shards, or split further, once one usually takes
     # over 18.
-    timeout-minutes: 40
+    # Snowflake's also builds Lean after a change to it, which takes up to 40 minutes.
+    timeout-minutes: ${{ matrix.backends == 'snowflake' && 80 || 40 }}
     steps:
       - *checkout
       - *merge
-      # Snowflake's package has a checker of its own, sverify's with one entry added.
-      - if: matrix.backends != 'snowflake'
-        uses: ./.github/actions/checker
+      - uses: ./.github/actions/checker
+      # What Snowflake's package gives the checker to load.
       - if: matrix.backends == 'snowflake'
-        uses: ./.github/actions/snowflake-checker
-      # sverify's own beside it: the two answer alike for other packages' engines (#6844).
-      - if: matrix.backends == 'snowflake'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: substrait-check
-          path: own-checker
-      - if: matrix.backends == 'snowflake'
-        run: |
-          chmod +x own-checker/substrait-check
-          echo "SVERIFY_OWN_CHECKER=$PWD/own-checker/substrait-check" >> "$GITHUB_ENV"
+        uses: ./.github/actions/snowflake-manifest
       - uses: ./.github/actions/setup-uv
       # The Delta Acceptance Testing release (test_delta_dat.py): GitHub refused
       # its unauthenticated download with a 403 on 26 December (job 160450932559).
@@ -401,7 +391,7 @@ jobs:
           BACKENDS: ${{ matrix.backends }}
           SVERIFY_SHARD: ${{ matrix.shard }}
           # The tests that write Snowflake SQL skip without the package and its
-          # checker; here a missing one fails the run (tests/_snowflake.py).
+          # manifest; here a missing one fails the run (tests/_snowflake.py).
           SVERIFY_REQUIRE_SNOWFLAKE: ${{ matrix.backends == 'snowflake' && '1' || '' }}
           # Each xdist worker's Spark JVM gets a 2 GB heap, Spark's default
           # being 1 GB: parsing the nested CASE SQL of an exact sum's limb state

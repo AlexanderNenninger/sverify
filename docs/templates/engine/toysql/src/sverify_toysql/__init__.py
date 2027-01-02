@@ -26,7 +26,7 @@ from sverify_toysql.dialect import lift_toysql
 from sverify_toysql.runner import RUNNER
 
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 21
+BUILT_FOR = 22
 
 #: Toy SQL's manifest, which `sverify manifest derive duckdb toysql` writes for one
 #: release of sverify. Without the file, sverify refuses the engine and names the path.

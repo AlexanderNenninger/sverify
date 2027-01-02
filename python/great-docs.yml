@@ -322,7 +322,8 @@ reference:
       Engines from outside (`sverify.engines`): a package registers an
       `EnginePlugin` under the entry-point group `sverify.engines`, and
       sverify finds its profile, runner, store and dialect there. Outside the 1.x
-      promise; a plugin states the `PLUGIN_API` it is built for.
+      promise; a plugin states the `PLUGIN_API` it is built for. `sverify_duckdb.WeightedSQL`, which
+      a store can build on, is on the page of the package `sverify-duckdb`.
     contents:
       - engines.EnginePlugin
       - engines.Profile

@@ -1,18 +1,16 @@
-"""The templates of Snowflake's generated lowering, as its checker exports them
-(`--lowering-table`, #2979)."""
+"""The templates of Snowflake's generated lowering, as sverify's checker exports them
+(`--lowering-table`, #2979) from the package's manifest."""
 
 from __future__ import annotations
 
-import json
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
 
 import sverify_snowflake
 from _repo import needs_repo
-from sverify import _functions, _plugins, _support, black_box
+from sverify import _checker, _functions, _plugins, _support, black_box
 from sverify.sql.core._base import (
     FMATH,
     Bin,
@@ -35,11 +33,9 @@ LEAN = Path(__file__).parents[1] / "Sverify" / "Snowflake" / "Lowering.lean"
 
 @pytest.fixture(scope="module")
 def table() -> dict:
-    checker = sverify_snowflake.checker()
-    if checker is None:
-        pytest.skip("no Snowflake checker built")
-    out = subprocess.run([str(checker), "--lowering-table"], capture_output=True, check=True)
-    return json.loads(out.stdout)
+    if sverify_snowflake.manifest() is None:
+        pytest.skip("no Snowflake manifest built")
+    return _checker.lean_table("lowering-table")
 
 
 def test_the_checker_exports_each_engines_templates(table: dict) -> None:

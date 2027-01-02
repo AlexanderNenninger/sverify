@@ -238,7 +238,7 @@ ENTRIES = {
     for g in (
         *TABLES,
         *LEAN_TABLES,
-        # Written with the checker of Snowflake's package.
+        # Written from the manifest of Snowflake's package.
         Generated("lean-snowflake", _SNOWFLAKE, _snowflake_table),
         Generated("profile-diff", _PROFILE_DIFF, _profile_diff, "substrait-diff"),
     )
