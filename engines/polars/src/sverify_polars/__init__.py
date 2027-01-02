@@ -19,8 +19,7 @@ from collections.abc import Mapping, Sequence
 from importlib.util import find_spec
 from typing import Any, Literal
 
-from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting, UnsupportedError
-from sverify.engines.plan import function_names
+from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting
 from sverify_polars.store import PolarsStore
 
 #: Polars's environment variables for its settings (`pl.Config` writes them).
@@ -51,28 +50,6 @@ def _run(
 #: Whether Polars is installed. Running plans needs it
 #: (`pip install sverify[polars]`), which loads only where a plan runs.
 _INSTALLED = find_spec("polars") is not None
-
-
-#: The functions whose value in Polars's profile the choice table can't state yet, by
-#: Substrait name, each with the difference. The table's row for them holds only for the
-#: plans `_refuse_unstated` admits (ruling 626, amendment A2, as Snowflake's `UNSTATED`).
-UNSTATED = {
-    "string_agg": (
-        "string_agg (group_concat) under semantics='polars': over no values, no rows or "
-        "only NULLs, Polars's own str.join gives an empty string, where sverify's portable "
-        "semantics gives NULL (polars-string-join-empty); verify under semantics='portable' "
-        "(#6273)"
-    ),
-}
-
-
-def _refuse_unstated(plan: Any) -> None:
-    """Refuse a plan that names a function of `UNSTATED`, grouped or over a window, from
-    any frontend: Polars's `Profile.refuse_plan`. A run on Polars under the portable
-    semantics keeps its guard and gives NULL, so it is no refusal."""
-    for name in function_names(plan, UnsupportedError).values():
-        if why := UNSTATED.get(name.partition(":")[0]):
-            raise UnsupportedError(why)
 
 
 def _refuse_plan(plan: dict, tables: Mapping[str, Any]) -> None:
@@ -229,7 +206,6 @@ PLUGIN = EnginePlugin(
         translation="sverify's Polars translation, with shims where Polars differs from the "
         "portable semantics",
         guard_free_theorem="Rel.polars_sound_divided",
-        refuse_plan=_refuse_unstated,
     ),
     runner=RUNNER,
     store=PolarsStore,

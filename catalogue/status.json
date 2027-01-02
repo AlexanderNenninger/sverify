@@ -5050,9 +5050,11 @@
     }
    },
    "polars": {
-    "class": "exact",
+    "class": "shim",
     "evidence": "proved",
-    "shims": [],
+    "shims": [
+     "agg.seq's empty_group_aggregates: concat_empty_null"
+    ],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",

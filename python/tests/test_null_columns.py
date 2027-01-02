@@ -5,6 +5,7 @@ DuckDB and Spark then read `'007'` beside it as the number 7."""
 import json
 import re
 from decimal import Decimal
+from typing import Any
 
 import duckdb
 import ibis
@@ -63,6 +64,12 @@ def run(report: sv.Report, engine: str) -> pa.Table:
     return report.run(con, engine)
 
 
+def has_reported_type(report: sv.Report, out: pa.Table) -> bool:
+    """Does the column `c` have the type that the report gives it?"""
+    reported, given = report.output["c"], ibis.schema(out.schema)["c"]
+    return given.copy(nullable=True) == reported.copy(nullable=True)
+
+
 def rows(table: pa.Table) -> list[str]:
     return sorted(repr(tuple(row.values())) for row in table.to_pylist())
 
@@ -75,7 +82,9 @@ def test_a_column_of_nulls_does_not_type_a_value(form: str, engine: str) -> None
     report = sv.verify(IBIS[form])
     assert report.verdict is sv.Verdict.PROVED
     expected = own.sql(ibis.to_sql(IBIS[form], dialect="duckdb")).fetchall()
-    assert rows(run(report, engine)) == sorted(map(repr, expected))
+    out = run(report, engine)
+    assert rows(out) == sorted(map(repr, expected))
+    assert has_reported_type(report, out)  # text was reported as an integer (#7099)
 
 
 SQL = {
@@ -212,9 +221,21 @@ def test_a_default_beside_a_column_of_nulls(name: str) -> None:
     def shifted(u: ibis.Table, default: object) -> ibis.Table:
         return u.select("a", c=getattr(u.n, name)(1, default).over(ibis.window(order_by=u.a)))
 
-    for default, ty in [("007", "string"), (2.5, "float64"), (True, "boolean")]:
+    # The column holds 8-bit integers: 300 stopped the run, after a proof (#7100).
+    kinds = [("007", "string"), (2.5, "float64"), (True, "boolean")]
+    kinds += [(300, "int16"), (128, "int16"), (-129, "int16"), (BIG, "int64")]
+    computed: Any = ibis.literal(300)
+    kinds += [(computed.cast("int64"), "int64"), (-computed, "int16")]
+    for default, ty in kinds:
         with pytest.raises(SverifyError, match=rf'{name} of a column .*: ibis\.null\("{ty}"\)'):
             sv.verify(shifted(U, default))
+    for default in (-128, 127):
+        report = sv.verify(shifted(U, default))
+        out = run(report, "duckdb")
+        assert default in out["c"].to_pylist()
+        assert has_reported_type(report, out)
+    wide = run(sv.verify(shifted(T.mutate(n=ibis.null("int16")), 300)), "duckdb")
+    assert 300 in wide["c"].to_pylist()
     typed = run(sv.verify(shifted(T.mutate(n=ibis.null("string")), "007")), "duckdb")
     assert rows(typed)[name == "lead"].endswith("'007')")
     # A plan with the text itself as the default.

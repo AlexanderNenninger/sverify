@@ -641,7 +641,7 @@ theorem WinFn.AllowedP.holdsDouble {env : List Bool} {f : WinFn} (hf : f.holdsDo
       · exact h.holdsDouble h1 h2 hf hrows
       · rw [hs] at hfn; simp [AggFn.mayDouble] at hfn
       · rw [hs] at hfn; simp [AggFn.mayDouble] at hfn
-    · obtain ⟨w, hw, hv⟩ := h
+    · obtain ⟨w, hw, hv⟩ := h.resolve_right fun h => h1 _ _ _ h.aggExtra
       have hw := hw.resolve_right fun hk => h2 _ _ _ hk.1
       simp only [WinFn.Allowed] at hw
       obtain ⟨s, hs, -, ha⟩ := Measure.eval_allowed m (fr.rows sort pb x pa)
@@ -1013,6 +1013,13 @@ omit [Boxes.Ambient] in
 theorem ProfileTable.refAt_allows_of_not_mem {t : ProfileTable} {os : List String} {o : String}
     (ho : o ∉ os) (g : String) (ps : List Behaviour) : (t.refAt os).allows g o ps = t.allows g o ps := by
   simp only [allows, refAt_choice?_of_not_mem ho]
+
+omit [Boxes.Ambient] in
+/-- An extra behaviour at an option off `os` stays one of `t.refAt os`. -/
+theorem ExtraAt.refAt {t : ProfileTable} {os : List String} {c : Functions.Ctor} {o : String}
+    (ho : o ∉ os) : ExtraAt t c o → ExtraAt (t.refAt os) c o :=
+  fun ⟨r, hr, gos, hgos, hm, hi, b, hb, hn⟩ =>
+    ⟨r, hr, gos, hgos, hm, hi, b, by rwa [ProfileTable.refAt_allows_of_not_mem ho], hn⟩
 
 omit [Boxes.Ambient] in
 /-- At `os`, `refAt` allows what the reference does. -/
