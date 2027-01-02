@@ -977,6 +977,7 @@ class DeltaSource(_TableSource):
         settings = [first.metadata().configuration, *(m.get("configuration") or {} for m in later)]
         if not all(map(_cdf_on, settings)):
             raise ValueError(f"{CDF_KEY} is not set for every commit")
+        _refuse_writer(commits)
         cdf = pa.table(dt.load_cdf(starting_version=since + 1, ending_version=end).read_all())
         _refuse_incomplete(cdf, commits, files)
         return cdf
@@ -1056,9 +1057,39 @@ class DeltaSource(_TableSource):
         )
 
 
-#: How delta-rs's log entries name the number of rows that a commit updated: an UPDATE and
-#: a MERGE. Another writer's name comes in once a table it wrote has been run (ruling 694, #7103).
+#: The oldest deltalake whose change files are trusted, by the operation as its log entry
+#: names it (ruling 694). Each row stands on random commits run on this version, 1.6.6, 1.7.0
+#: and 1.8.0. An UPDATE by an older one leaves rows out, or gives others than the table (DL-9).
+#: Another writer comes in once tables it wrote have been run (#7103).
+_TRUSTED_FEED = {
+    "UPDATE": (1, 8, 0),
+    "MERGE": (1, 5, 0),
+    "DELETE": (1, 5, 0),
+    "WRITE": (1, 5, 0),  # an overwrite with a predicate
+}
+
+#: How delta-rs's log entries name the number of rows that an UPDATE and a MERGE updated.
 _UPDATED = ("num_updated_rows", "num_target_rows_updated")
+
+
+def _refuse_writer(commits: Iterable[Mapping[str, Any]]) -> None:
+    """Raise where a commit's change file isn't by a writer, operation and version of
+    `_TRUSTED_FEED`: no number in the log shows a feed with other values than the table.
+
+    A commit without a change file has no such fault: its feed is read from the whole files
+    that it added and removed. `engineInfo` is delta-rs's own text, which a caller can't
+    set, unlike `clientVersion`."""
+    for c in commits:
+        if not any("cdc" in a for a in c["actions"]):
+            continue
+        writer, operation = c.get("engineInfo"), c.get("operation")
+        by = re.fullmatch(r"delta-rs:py-(\d+)\.(\d+)\.(\d+)", str(writer), re.ASCII)
+        oldest = _TRUSTED_FEED.get(str(operation))
+        if by is None or oldest is None or tuple(map(int, by.groups())) < oldest:
+            raise ValueError(
+                f"v{c['version']} is {operation} by {writer}, "
+                "whose change feed isn't trusted (DL-9)"
+            )
 
 
 def _records(add: Mapping[str, Any]) -> int | None:
@@ -1070,16 +1101,12 @@ def _records(add: Mapping[str, Any]) -> int | None:
 def _refuse_incomplete(
     cdf: pa.Table, commits: Iterable[Mapping[str, Any]], files: Mapping[str, int | None]
 ) -> None:
-    """Raise where the feed `cdf` lacks rows that one of `commits` changed, by the log alone
+    """Raise where the feed `cdf` and the log give different numbers of rows for one of
+    `commits`: a second guard, for a fault in a trusted writer that nobody has seen yet
     (ruling 694). `files` has the number of rows of each file before them, None if unknown.
 
-    An UPDATE by delta-rs before 1.8.0 leaves out each row, old or new, that is equal to one
-    of the other side (DL-9). A whole feed has the old and the new one of each updated row,
-    and the log counts those. What is missing can add up to none, so the net number of rows
-    doesn't show it. That is compared too, for a fault that nobody has seen yet.
-
-    A commit without a change file has no such fault: its feed is read from the whole files
-    that it added and removed."""
+    The feed has the old and the new one of each updated row, and the log counts those. What
+    is missing can add up to none, so the net number of rows alone doesn't show it."""
     by = ["_commit_version", "_change_type"]
     counted = cdf.select(by).group_by(by).aggregate([([], "count_all")]).to_pylist()
     rows = {(r["_commit_version"], r["_change_type"]): r["count_all"] for r in counted}
@@ -1095,12 +1122,10 @@ def _refuse_incomplete(
         ins, dele, pre, post = (rows.get((v, k), 0) for k in _CHANGE_TYPES)
         metrics = c.get("operationMetrics") or {}
         updated = next((int(metrics[k]) for k in _UPDATED if k in metrics), None)
-        if updated is None and (pre or post or c.get("operation") == "UPDATE"):
-            raise ValueError(f"the log entry of v{v} doesn't say how many rows it updated")
         if not (updated or 0) == pre == post:
             raise ValueError(
-                f"v{v} updated {updated} row(s), and the feed has {pre} old and {post} new: "
-                "an UPDATE by deltalake before 1.8.0 leaves rows out (DL-9)"
+                f"v{v} updated {updated} row(s) by the log, and its feed has {pre} old "
+                f"and {post} new ones"
             )
         if None not in [*gone, *new.values()]:
             net = sum(n for n in new.values() if n) - sum(n for n in gone if n)

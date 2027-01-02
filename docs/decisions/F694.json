@@ -4,11 +4,11 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#7098: the change feed of a Delta commit is trusted only where it agrees with the log; else the snapshot is read. The numbers of old rows, of new rows and of updated rows in the log are equal, for a commit with a change file that updated rows, or is named UPDATE. The net number of rows is that of the files added and removed, where the log has their records. A count's name is accepted once a table by that writer was run: delta-rs's, not yet Spark's. A commit without a change file is exempt.",
+  "summary": "#7098: the change file of a Delta commit is trusted only for a writer, operation and version that were run; else the snapshot is read. Today these are the Python package deltalake, by the log entry's `engineInfo`: `UPDATE` from 1.8.0, and `MERGE`, `DELETE` and a partial overwrite from 1.5.0, with no upper limit. Of a trusted feed, the numbers of old rows, of new rows and of updated rows in the log must still be equal, and the net number of rows that of the files, where the log has it. A commit without a change file is exempt.",
   "issues": [
     7098,
     7103
   ],
   "source": "fable-ruling-694-7098-a-delta-commits-change-feed-is-trusted-only-where-its-counts-agree-with-the-log.md",
-  "note": "Asked by the store lane. Applies rulings 541 and 573. The net number of rows alone was declined: an update can lose one old and one new row. So was a higher floor for deltalake, as the program that wrote the table decides. Nodes that read a wrong feed before aren't looked for."
+  "note": "Asked by the store lane. Amendment A (2027-01-02) put the writer's version first: the counts alone, ruled before, can't show a feed whose values differ from the table's. Applies rulings 541 and 573: the writer's text may add trust for one exact form, and any other text or none is on the safe path. `clientVersion` is never read, since a caller can set it. A higher floor for deltalake was declined, as the program that wrote the table decides. Nodes that read a wrong feed before aren't looked for."
 }
