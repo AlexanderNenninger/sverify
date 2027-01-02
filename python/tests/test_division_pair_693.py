@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ibis
 import pyarrow as pa
+import pytest
 from ibis import _
 
 import sverify as sv
@@ -31,10 +32,15 @@ def test_the_hint_is_for_the_pair_only():
     assert not hints(T.select(q=T.x // T.d, r=T.x % 2))
 
 
-def test_the_hint_names_columns_and_follows_the_reference_for_polars():
-    assert any("(x // d) * d + x % d == x" in h for h in hints(T.select(q=T.x // T.d, r=T.x % T.d)))
-    # `semantics="polars"` is pending (#271): the checker reports under the reference.
-    assert any("floors" in h for h in hints(T.select(q=T.x // 2, r=T.x % 2), semantics="polars"))
+@pytest.mark.parametrize("semantics", ["portable", "duckdb", "polars", "spark", "substrait"])
+def test_the_hint_is_for_semantics_where_the_pair_does_not_add_up(semantics: Semantics):
+    """Polars's `//` and `%` both floor, so there the hint is wrong (#7067)."""
+    columns = T.select(q=T.x // T.d, r=T.x % T.d)
+    nested = T.select(s=(T.x // T.d) * T.d + T.x % T.d)
+    filtered = T.filter((T.x // T.d).abs() > T.x % T.d).select("x")
+    for query in (columns, nested, filtered):
+        found = [h for h in hints(query, semantics) if "(x // d) * d + x % d == x" in h]
+        assert len(found) == (semantics != "polars")
 
 
 def test_sql_does_not_get_the_hint():

@@ -34,7 +34,7 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol
 
 import pyarrow as pa
 
@@ -464,6 +464,24 @@ def split_rows(
 # -- what a split changes --------------------------------------------------------
 
 
+class Judged(NamedTuple):
+    """A source's change as `arrives_within` judges it, in weighted tables: what the source
+    changed itself, and, in positive weights, the rows that a quarantine moved."""
+
+    change: pa.Table
+    """The change of the rows kept that the source made. Its rows alone can be late."""
+    out: pa.Table
+    """The copies that the quarantine took out of the rows kept."""
+    back: pa.Table
+    """The copies that left the quarantine for the rows kept."""
+    gone: pa.Table
+    """The copies set aside that the source deleted."""
+
+    @property
+    def empty(self) -> bool:
+        return not any(z.num_rows for z in self)
+
+
 @dataclass
 class Moves:
     """What a split does to one source's rows: the change to its base table
@@ -471,6 +489,8 @@ class Moves:
 
     kept: pa.Table
     """The base table's change, a weighted table: `kept(S') - kept(S)`."""
+    change: pa.Table
+    """The source's change that was split, a weighted table: `S' - S`."""
     quarantined: Quarantined
     """The rows set aside after the batch."""
     set_aside: list[Entry]
@@ -485,24 +505,35 @@ class Moves:
     published rows a new duplicate key took out."""
     back: pa.Table | None = None
     """The copies that left the quarantine for the base table, a weighted table."""
-    gone: pa.Table | None = None
-    """The copies set aside that the batch deletes upstream, a weighted table."""
     out_final: int = 0
     """Of `out`, the copies in a final time bucket, which keeps them."""
     back_final: int = 0
     """Of `back`, the copies in a final time bucket, which stays as it is."""
 
-    @property
-    def changes(self) -> bool:
-        """Whether the batch moved a row out of the quarantine or into it."""
-        return any(z is not None and z.num_rows for z in (self.out, self.back, self.gone))
+    def judged(self, store: Store, columns: Sequence[str] | None = None) -> Judged:
+        """The batch as `arrives_within` judges it. With `columns`, as seen in those: a row
+        whose old and new forms agree on them didn't change, and where only one of the two
+        is set aside, the quarantine moved it (ruling 666)."""
 
-    def own(self, store: Store) -> pa.Table:
-        """The part of `kept` that the source changed: without the rows that the
-        split moved between the base table and the quarantine."""
-        if self.out is None or self.back is None:
-            return self.kept
-        return store.consolidated(self.kept, self.out, negated(self.back))
+        def seen(z: pa.Table) -> pa.Table:
+            return z if columns is None else z.select([*columns, WEIGHT])
+
+        none = seen(self.kept.slice(0, 0))
+        out = none if self.out is None else seen(self.out)
+        back = none if self.back is None else seen(self.back)
+        own = seen(self.kept)
+        if columns is not None or out.num_rows or back.num_rows:
+            own = store.consolidated(own, out, negated(back))
+        if not has_negative(self.change):
+            return Judged(own, out, back, none)
+        aside = store.consolidated(seen(self.change), negated(own))
+        left, came = _offset(store, aside, own), _offset(store, own, aside)
+        return Judged(
+            store.consolidated(own, left, negated(came)),
+            concat([out, left]),
+            concat([back, came]),
+            store.consolidated(negated(negative(aside)), negated(came)),
+        )
 
 
 def _entries(
@@ -587,7 +618,7 @@ def split_batch(
     all_deletes = rows_of(deletes)
     # Deletes of rows set aside leave the quarantine; the rest, the base table.
     deleted = 0
-    out = back = gone = None
+    out = back = None
     removed: dict[str, int] = {}
     if deletes.num_rows and q.entries:
         in_q = store.weights_in(q.weighted(), rows_of(deletes)).to_pylist()
@@ -607,9 +638,7 @@ def split_batch(
                     del q.entries[k]
                 deleted += take
             rest.append(w + take)
-        left = pa.array(rest, pa.int64())
-        gone = _moved(deletes, _call("subtract", left, deletes.column(WEIGHT)))
-        deletes = _moved(deletes, left)
+        deletes = _moved(deletes, pa.array(rest, pa.int64()))
     first = split_rows(con, inserts, row_conds, check)
     if keys:
         key_labels = {k._label for k in keys}
@@ -668,12 +697,20 @@ def split_batch(
             added.append(Entry(e.row, after - before, e.conditions, e.reason, e.version, e.at))
         else:
             released += before - after
-    return Moves(delta, q, added, released, deleted, out, back, gone)
+    return Moves(delta, change, q, added, released, deleted, out, back)
 
 
 def _moved(z: pa.Table, copies: Any) -> pa.Table:
     """The rows of the weighted table `z` with `copies` as their weights, where not 0."""
     return _with_weight(z, copies).filter(_call("not_equal", copies, 0))
+
+
+def _offset(store: Store, inserts: pa.Table, deletes: pa.Table) -> pa.Table:
+    """The copies that the weighted table `inserts` adds and `deletes` takes away."""
+    rows = positive(inserts)
+    taken = _call("negate", store.weights_in(deletes, rows_of(rows)))
+    taken = _call("max_element_wise", taken, pa.scalar(0, pa.int64()))
+    return _moved(rows, _call("min_element_wise", taken, rows.column(WEIGHT)))
 
 
 def _moved_between(store: Store, rows: pa.Table, src: pa.Table, dst: pa.Table) -> pa.Table:
@@ -785,7 +822,7 @@ def report(
     """The report of a batch's `Moves`, or of a first load's rows set aside."""
     if isinstance(moves_or_q, Quarantined):
         new = list(moves_or_q.entries.values())
-        moves_or_q = Moves(pa.table({}), moves_or_q, new, 0, 0)
+        moves_or_q = Moves(pa.table({}), pa.table({}), moves_or_q, new, 0, 0)
     m, new, q = moves_or_q, moves_or_q.set_aside, moves_or_q.quarantined
     by: dict[str, int] = {}
     for e in new:

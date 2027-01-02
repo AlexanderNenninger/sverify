@@ -1,0 +1,14 @@
+{
+  "id": "U-2027-01-02-unread-column-updates",
+  "date": "2027-01-02",
+  "decided_by": "user",
+  "scope": "api",
+  "status": "in-force",
+  "summary": "`arrives_within` ignores an update that changes only columns no view and no condition of the job reads. Before, it counted as a late row, and the job stopped for good.",
+  "issues": [
+    6660,
+    6650
+  ],
+  "source": "The maintainer's answer of 2027-01-02 to the architect, recorded at the end of fable-ruling-666-6650-a-source-that-sets-rows-aside-is-held-with-its-added-columns-and-split-again-at-the-refresh-that-meets-them.md.",
+  "note": "Asked whether such an update should be ignored, where it counted as a late row and the job stopped for good, the maintainer chose \"Ignore it\". It holds for every source, whatever `on_violation` says. Ruling 666, amendment A, has the conditions: lateness and expiry are judged on the change as seen in the columns read, and where the update moves a row into or out of the quarantine, F569 decides."
+}
