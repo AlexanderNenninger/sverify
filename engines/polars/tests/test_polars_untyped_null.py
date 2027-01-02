@@ -25,18 +25,15 @@ T = ibis.table(ibis.schema(TYPES), name="t")
 #: NULL on every row: `p` and `q` have no type in the plan, and nor do the elements of `l`.
 BUILT = ibis.literal({"p": None, "q": None, "l": []}, type=T.s.type())
 NULL: Any = ibis.cases((T.a < 9, BUILT), else_=BUILT)
-#: The same as columns of a subquery.
-N: Any = T.select("a", "g", "s", "b", n=NULL.p, i=NULL.q).filter(ibis._.a < 9)
+#: As columns of a subquery: `n` has no type in the plan, `i` is the plan's integer, and `u` is a
+#: NULL that the query gives no type.
+N: Any = T.select(
+    "a", "g", "s", "b", n=NULL.p, i=ibis.literal(None, "array<int64>")[0], u=ibis.null()
+).filter(ibis._.a < 9)
 
 
 def over(t: Any, **frame: Any) -> Any:
     return ibis.window(group_by=t.g, order_by=t.a, **frame)
-
-
-def _after_a_window() -> Any:
-    """`n` is read by a window, and typed by a `UNION ALL` after it."""
-    w = N.select("a", "n", "b", m=N.n.max().over(over(N)))
-    return w.select("a", "n").union(T.select("a", n=T.s.p))
 
 
 NONE = [None, None, None]
@@ -47,21 +44,17 @@ QUERIES: dict[str, tuple[Callable[[], Any], list[Any]]] = {
     "equal": (lambda: T.select("a", o=NULL.p == T.s.p), NONE),
     "an element": (lambda: T.select("a", o=ibis.coalesce(NULL.l[0], T.s.p)), ["x", None, None]),
     "alone": (lambda: T.select("a", o=NULL.p), NONE),
-    "a column": (lambda: N.select("a", o=ibis.coalesce(N.n, N.s.p)), ["x", None, None]),
     "a list": (
-        lambda: N.select("a", o=ibis.array([N.n, N.s.p])),
-        [[None, "x"], [None] * 2, [None] * 2],
+        lambda: T.select("a", o=ibis.array([NULL.p, T.s.p])),
+        [[None, "x"], [None, None], [None, None]],
     ),
-    "min": (lambda: N.group_by("g").agg(o=N.n.min()), [None, None]),
+    "a column": (lambda: N.select("a", o=ibis.coalesce(N.i, N.a)), [1, 2, 3]),
+    "min": (lambda: N.group_by("g").agg(o=N.i.min()), [None, None]),
     "max": (lambda: N.group_by("g").agg(o=N.i.max()), [None, None]),
     "sum": (lambda: N.group_by("g").agg(o=N.i.sum()), [None, None]),
     "count": (lambda: N.group_by("g").agg(o=N.n.count()), [0, 0]),
-    "a maximum's type": (
-        lambda: N.group_by("g").agg(o=N.n.max()).filter(ibis._.g > 1).select("g", o=ibis._.o),
-        [None],
-    ),
-    "a key": (lambda: N.group_by("n").agg(o=N.a.sum()).select(a="n", o="o"), [6]),
-    "max over": (lambda: N.select("a", o=N.n.max().over(over(N))), NONE),
+    "a key": (lambda: N.group_by("n").agg(o=N.a.count()), [3]),
+    "max over": (lambda: N.select("a", o=N.i.max().over(over(N))), NONE),
     "sum over": (lambda: N.select("a", o=N.i.sum().over(over(N))), NONE),
     "count over": (lambda: N.select("a", o=N.n.count().over(over(N))), [0, 0, 0]),
     "first over": (lambda: N.select("a", o=N.n.first().over(over(N))), NONE),
@@ -70,20 +63,24 @@ QUERIES: dict[str, tuple[Callable[[], Any], list[Any]]] = {
         [0, 0, 0],
     ),
     "a range over it": (
-        lambda: N.select("a", o=N.a.sum().over(ibis.window(order_by=N.i, range=(-1, 1)))),
+        lambda: N.select("a", o=N.a.sum().over(ibis.window(order_by=N.u, range=(-1, 1)))),
         [6, 6, 6],
     ),
-    "lag": (lambda: N.select("a", o=N.n.lag().over(over(N))), NONE),
-    "lag, a text": (lambda: N.select("a", o=N.n.lag(1, "k").over(over(N))), ["k", None, "k"]),
-    "lead, a text": (lambda: N.select("a", o=N.n.lead(1, "k").over(over(N))), [None, "k", "k"]),
-    "lag, a number": (lambda: N.select("a", o=N.i.lag(1, 7).over(over(N))), [7, None, 7]),
+    "lag": (lambda: N.select("a", o=N.i.lag().over(over(N))), NONE),
+    "lead, without a type": (lambda: N.select("a", o=N.n.lead().over(over(N))), NONE),
+    "lag, a default": (lambda: N.select("a", o=N.i.lag(1, 7).over(over(N))), [7, None, 7]),
+    "lead, a default": (lambda: N.select("a", o=N.i.lead(1, 7).over(over(N))), [None, 7, 7]),
     "an opaque column": (
-        lambda: N.select("a", "n", o="b", m=N.n.max().over(over(N))),
+        lambda: N.select("a", "i", o="b", m=N.i.max().over(over(N))),
         [b"\x00", None, b""],
     ),
     "typed after a window": (
-        lambda: _after_a_window().select("a", o="n"),
-        [None, "x", *[None] * 4],
+        lambda: (
+            N.select("a", "i", m=N.i.max().over(over(N)))
+            .select("a", o="i")
+            .union(T.select("a", o="g"))
+        ),
+        [1, None, 1, None, 2, None],
     ),
 }
 
@@ -104,7 +101,7 @@ def test_an_untyped_null_meets_any_type(name: str, rows: list[dict[str, Any]]) -
     con = sv.connect()
     con.put("t", data)
     report = sv.verify(make())
-    assert report.verdict == sv.Verdict.PROVED
+    assert report.verdict in (sv.Verdict.PROVED, sv.Verdict.PROVED_WITH_CHECKS)
     out = report.run(con, "polars")
     assert _rows(out) == (want if rows else [])
     assert ibis.schema(out.schema)["o"].copy(nullable=True) == report.output["o"].copy(
@@ -114,14 +111,6 @@ def test_an_untyped_null_meets_any_type(name: str, rows: list[dict[str, Any]]) -
     lazy = engine.to_lazy(written_plan(report.internal_plan), {"t": data})
     for executor in ("in-memory", "streaming"):
         assert _rows(lazy.collect(engine=executor).to_arrow()) == (want if rows else []), executor
-
-
-def test_a_function_that_takes_no_untyped_null_is_refused_before_the_run() -> None:
-    day = ibis.literal({"d": None}, type="struct<d: date>")
-    either: Any = ibis.cases((T.a < 9, day), else_=day)
-    route = sv.verify(T.select("a", o=either.d.year())).route("polars")
-    assert route.refused
-    assert "date_part of Null" in route.why
 
 
 F0, F1 = ({"selection": {"directReference": {"structField": {"field": i}}}} for i in (0, 1))

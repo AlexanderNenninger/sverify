@@ -1489,17 +1489,18 @@ class Translator:
                     offset = literal(args[1]["literal"])[0]
                     if offset < 0:
                         raise Unsupported(f"negative {name} offset")
-                default = pl.lit(None, t)
+                v, dt = None, pl.Null
                 if len(args) > 2:
                     if "literal" not in args[2]:
                         raise Unsupported(f"{name} defaults must be literals")
                     v, dt = literal(args[2]["literal"])
                     both = unify(t, dt, f"{name} default")
-                    if t == pl.Null:
-                        c, t = c.cast(materialize(both)), both
                     if nested(t) and positional_type(both) != positional_type(t):
                         raise Unsupported(f"{name} default of {t} and {dt}")
-                    default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
+                if t == pl.Null:  # Polars shifts no untyped column with a fill value
+                    t = materialize(dt)
+                    c = c.cast(t)
+                default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
                 e = c.shift(offset if name == "lag" else -offset, fill_value=default)
             else:
                 spec = self.window_spec(ex, name, args, w, read)
