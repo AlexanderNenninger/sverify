@@ -405,7 +405,12 @@ def valuesApart (tables : Tables) (n : Nat) (rows : Relation) (schema : Json) :
   let free (k : Nat) : Bool :=
     let (_, key, _, schema) := padded k
     (tables.lookup key).all fun (_, was) => typesOf was == typesOf schema
-  padded (((List.range (tables.length + 1)).find? free).getD 0)
+  let (rel, key, n, schema) := padded (((List.range (tables.length + 1)).find? free).getD 0)
+  -- A table read twice has its types alone, as the digests that sinks store have it.
+  let schema := if (tables.lookup key).isSome && (typesOf schema).2.isEmpty then
+      Json.mkObj [("struct", Json.mkObj [("types", Json.arr (columnTypes schema).toArray)])]
+    else schema
+  (rel, key, n, schema)
 
 /-- An argument type of a function signature (Substrait's short type names). -/
 inductive ArgSig where
