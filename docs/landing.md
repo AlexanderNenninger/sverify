@@ -49,13 +49,13 @@ without reading any data.
 :::: {.svl-panels}
 
 ::: {.svl-panel}
-[1]{.svl-step} The contract
+[1]{.svl-step} Write a contract and a query
 
 <!-- sverify:contract -->
 :::
 
 ::: {.svl-panel}
-[2]{.svl-step} The plan that sverify checks
+[2]{.svl-step} Sverify compiles the query and checks it
 
 :::: {.svl-plan}
 
@@ -83,7 +83,7 @@ without reading any data.
 :::
 
 ::: {.svl-panel}
-[3]{.svl-step} The report
+[3]{.svl-step} Read the report
 
 <!-- sverify:verdict -->
 :::
@@ -93,7 +93,7 @@ without reading any data.
 ::: {.svl-small}
 `orders.pipe(big_orders)` raises an error, and `big_orders.report.details()` is
 the report above. [A test](../python/tests/test_docs_pages.py) compares it with
-what sverify prints. [How to write contracts](how-to-contracts.md)
+what sverify prints. [Write your own contract](how-to-contracts.md)
 :::
 
 :::::
@@ -118,7 +118,7 @@ node.refresh()
 node.refresh(engine="polars")
 ```
 
-[Getting started →](getting-started.md){.svl-more}
+[Get started →](getting-started.md){.svl-more}
 :::
 
 ::: {.svl-card}
@@ -135,7 +135,7 @@ sverify check pipelines/orders.py \
   --format sarif
 ```
 
-[Using the command line →](how-to-command-line.md#command-line){.svl-more}
+[Use the command line →](how-to-command-line.md#command-line){.svl-more}
 :::
 
 ::: {.svl-card}
@@ -152,7 +152,7 @@ dbt build \
   --exclude selector:sverify_proved
 ```
 
-[Checking a dbt project →](how-to-dbt.md){.svl-more}
+[Check a dbt project →](how-to-dbt.md){.svl-more}
 :::
 
 ::::
@@ -161,7 +161,7 @@ dbt build \
 
 ::::: {.svl-section}
 
-## Engines {.svl-h}
+## Run it on your engine {.svl-h}
 
 :::: {.svl-grid .svl-grid-3}
 
@@ -211,7 +211,7 @@ Planned: reading T-SQL as the Fabric Warehouse computes it
 
 ::::
 
-### Integrations {.svl-eyebrow}
+### Connect it to your tools {.svl-eyebrow}
 
 :::: {.svl-grid .svl-grid-4}
 
@@ -264,21 +264,21 @@ observations of each engine recorded with their evidence.
 ::: {.svl-evidence-links}
 
 ::: {.svl-row}
-[Proved theorems](proved-theorems.md){.svl-row-name .svl-arrow}
+[Read the proved theorems](proved-theorems.md){.svl-row-name .svl-arrow}
 
 Theorems about contracts, composition, runtime errors, incremental views and table
 formats.
 :::
 
 ::: {.svl-row}
-[The trusted base](trusted-base.md){.svl-row-name .svl-arrow}
+[See what each proof relies on](trusted-base.md){.svl-row-name .svl-arrow}
 
 Each step from `verify()` to a theorem, and whether a proof, a test or nothing
 checks it.
 :::
 
 ::: {.svl-row}
-[The ledgers](upstream/bugs/){.svl-row-name .svl-arrow}
+[Look up engine facts and upstream bugs](upstream/bugs/){.svl-row-name .svl-arrow}
 
 <!-- sverify:bugs --> upstream bugs and spec gaps, and <!-- sverify:facts -->
 engine facts, each with its evidence.
