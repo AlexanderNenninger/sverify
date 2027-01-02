@@ -245,8 +245,7 @@ class Key:
     def conditions(self) -> list[Condition]:
         """The conditions it stands for: the `unique` key, then each
         column's NOT NULL, as SQL."""
-        quoted = ['"' + c.replace('"', '""') + '"' for c in self.cols]
-        return [Unique(self.cols), *(f"{q} IS NOT NULL" for q in quoted)]
+        return [Unique(self.cols), *map(NotNull, self.cols)]
 
 
 def key(*cols: str) -> Key:
@@ -1721,6 +1720,47 @@ class Inferred(str):
             return col.notnull()
         holds = _COMPARE[op](col, _constant(value, col.type()))
         return col.isnull() | holds if " IS NULL OR " in self else holds
+
+
+class NotNull(str):
+    """The SQL condition that `column` is never NULL, which a `key` stands for."""
+
+    column: str
+
+    def __new__(cls, column: str) -> NotNull:
+        out = super().__new__(cls, '"' + column.replace('"', '""') + '" IS NOT NULL')
+        out.column = column
+        return out
+
+    def __getnewargs__(self) -> tuple[str]:
+        return (self.column,)
+
+    def over(self, table: ir.Table) -> ir.BooleanValue:
+        """It on `table` in Ibis, as `Inferred.over`."""
+        return table[self.column].notnull()
+
+
+class InCalendar(str):
+    """The SQL condition that `column` is NULL or lies between the constants `lo` and `hi`, the
+    ends of the portable calendar, which a link asks of a date or a timestamp."""
+
+    column: str
+    ends: tuple[str, str]
+
+    def __new__(cls, column: str, lo: str, hi: str) -> InCalendar:
+        q = '"' + column.replace('"', '""') + '"'
+        out = super().__new__(cls, f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}")
+        out.column, out.ends = column, (lo, hi)
+        return out
+
+    def __getnewargs__(self) -> tuple[str, str, str]:  # pyrefly: ignore[bad-override]
+        return self.column, *self.ends
+
+    def over(self, table: ir.Table) -> ir.BooleanValue:
+        """It on `table` in Ibis, as `Inferred.over`."""
+        col: Any = table[self.column]
+        lo, hi = (_constant(x, col.type()) for x in self.ends)
+        return col.isnull() | col.between(lo, hi)
 
 
 _COMPARE = {

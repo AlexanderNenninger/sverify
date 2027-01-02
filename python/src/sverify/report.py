@@ -87,10 +87,12 @@ from sverify.conditions import (
     ROWS_SHOWN,
     ArrivesWithin,
     Discharged,
+    InCalendar,
     Inferred,
     Key,
     MaxRows,
     NonOverlapping,
+    NotNull,
     PlannedCondition,
     Postcondition,
     PreconditionError,
@@ -4386,6 +4388,28 @@ def _raw_source(table: ir.Table) -> tuple[Any, str]:
     return backend, str(ibis.to_sql(table, dialect=backend.name))
 
 
+def _readable_there(table: ir.Table, cond: Condition) -> Condition:
+    """`cond` in a form that the Ibis backend of `table` reads as the proof does. A condition
+    written as SQL is DuckDB's: SQLite reads `n/2` as integer division, and has no `DATE '…'`.
+    So another backend gets the Ibis form of a bound that sverify states itself (#6982, #6983).
+
+    Raises:
+        UnsupportedError: The caller wrote the SQL, and the backend isn't DuckDB."""
+    if not isinstance(cond, str):
+        return cond
+    backend: Any = ibis.get_backend(table)
+    if getattr(backend.dialect, "__name__", None) == "DuckDB":  # SQLGlot's dialect
+        return cond
+    ours = isinstance(cond, Inferred | InCalendar | NotNull)
+    if ours and (bound := cond.over(table)) is not None:
+        return bound
+    raise UnsupportedError(
+        f"the condition {label(cond)!r} is DuckDB's SQL, which {backend.name} can read "
+        "differently. Write it in Ibis, such as `lambda t: t.n > 0` for `n > 0` or "
+        "`lambda t: t.d >= ibis.date('2000-01-01')`, or read the table into sverify.connect()"
+    )
+
+
 def violations(
     table: ir.Table, cond: Condition, engine: Engine | None = None, semantics: str = "portable"
 ) -> int:
@@ -4413,6 +4437,7 @@ def violations(
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)
+    cond = _readable_there(table, cond)
     if isinstance(cond, str):
         backend, sql = _raw_source(table)
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
@@ -4893,6 +4918,7 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             return rows.to_pyarrow()
         if isinstance(cond, TableCondition):
             return None
+        cond = _readable_there(table, cond)
         if isinstance(cond, str):
             backend, sql = _raw_source(table)
             query = (

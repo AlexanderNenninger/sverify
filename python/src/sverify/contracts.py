@@ -127,6 +127,7 @@ from sverify._user_text import did_you_mean
 from sverify._verdict import apply_open_measures, contract_request, split_assumed, verdict
 from sverify.conditions import (
     ON_DATA,
+    InCalendar,
     Inferred,
     TableCondition,
     condition_key,
@@ -162,9 +163,13 @@ from sverify.engine import (
     checker_failed,
     connection_of,
     ibis_schema,
+    is_time,
+    keeps_times_as_text,
+    names_time,
     plan_and_differences,
     refuse_hidden_tables,
     run_checker,
+    step_names_time,
     tables_read_of,
 )
 from sverify.plan_json import NATIVE_VERDICT
@@ -3452,17 +3457,17 @@ def _in_calendar(schema: ibis.Schema) -> dict[str, str]:
     operation is refused (#6925). Once one is supported (#2318), it needs the range."""
     out = {}
     for c, t in schema.items():
-        q = '"' + c.replace('"', '""') + '"'
         if not _calendar_typed(t):
             continue
         if isinstance(t, dt.Timestamp) and (t.scale or 0) > 6:
+            q = '"' + c.replace('"', '""') + '"'
             out[c] = f"{q} IS NULL OR {q} IS NOT NULL"
             continue
         if t.is_date():
             lo, hi = "DATE '0001-01-01'", "DATE '9999-12-31'"
         else:
             lo, hi = "TIMESTAMP '0001-01-01 00:00:00'", "TIMESTAMP '9999-12-31 23:59:59.999999'"
-        out[c] = f"{q} IS NULL OR {q} BETWEEN {lo} AND {hi}"
+        out[c] = InCalendar(c, lo, hi)
     return out
 
 
@@ -4292,6 +4297,46 @@ class ContractedTransform:
         )
         return True
 
+    def _refuse_text_times(
+        self,
+        values: Sequence[ir.Table],
+        body: ir.Table,
+        report: Report | None,
+        requires: Mapping[str, Sequence[Condition]],
+        ensures: Sequence[Condition],
+        unread: Mapping[str, ibis.Schema] | None = None,
+    ) -> None:
+        """Refuse a timestamp or a time of day anywhere in the proof of `body`, where `values`
+        read a table on a backend of the caller's that keeps those as text, as SQLite does
+        (#6982, ruling 686 K): it compares the texts, and one time has several. Not a check of
+        the data, so `check_requires=False` doesn't skip it. Without a `report`, before the
+        proof, only what `body` and the conditions read and compute is known."""
+        tables = [t for v in values for t in _callers_tables(v)]
+        if not tables:
+            return
+        mentioned = _mentioning(body, requires, ensures)
+        schemas = {**leaf_tables(body), **(unread or {})}
+        columns = (c for s in schemas.values() for c, t in s.items() if mentioned(c) and is_time(t))
+        from sverify.ibis_substrait import SQLModel
+
+        op: Any = body.op()
+        computed = any(is_time(v.dtype) for v in op.find(ops.Value))
+        computed |= any(step_names_time(s.query, s.dialect) for s in op.find(SQLModel))
+        # The plans say it of a SQL step and of the conditions.
+        column = next(columns, None)
+        planned = report is not None and names_time(report._checked_request(), schemas)
+        if column is None and not computed and not planned:
+            return
+        for backend in {id(b): b for b in map(ibis.get_backend, tables)}.values():
+            if keeps_times_as_text(backend):
+                what = f"reads {column}" if column else "computes or names one"
+                raise _Unsupported(
+                    f"{self.name}: {backend.name} keeps a timestamp or a time of day as text and "
+                    "compares the text, where one time has several, so a proof doesn't hold "
+                    f"there. {self.name} {what}. Read the tables into sverify.connect() and run "
+                    "it on DuckDB, or keep the column as text or as a number"
+                )
+
     def _refuse_collations(
         self,
         body: ir.Table,
@@ -4433,6 +4478,8 @@ class ContractedTransform:
             # A plain Ibis expression guarantees nothing by itself, but its
             # obligations may still follow from its operations.
             inner, known = _abstract(value), []
+            # Before the check of the rows, which finds the text and asks to filter it out.
+            self._refuse_text_times([value], inner.body, None, inner.assumptions, conds)
             self._refuse_collations(inner.body, {}, inner.assumptions, conds)
             if self.check_requires:
                 self._check_ranges(inner.body, inner.assumptions)
@@ -4497,6 +4544,7 @@ class ContractedTransform:
             return out
         if prov is None:
             out.output = report.output
+            self._refuse_text_times([value], inner.body, report, inner.assumptions, needed)
             self._warn_assumed(value, report, stacklevel=4)
         # `portable`, as the report's verdict: a proof that rests on what the
         # observation ignores is no guarantee (#4471).
@@ -4808,6 +4856,10 @@ class ContractedTransform:
             unread,
             counterexamples,
         )
+        inputs_read = [value for _, value in bound_inputs.values()]
+        self._refuse_text_times(
+            [result, *inputs_read], abstraction.body, report, assumptions, ensures, unread
+        )
         # Also one that only a postcondition's `references()` names: its check joins it.
         beside = {*unread, *(c.table for c in ensures if isinstance(c, _References))}
         behind = {
@@ -4966,13 +5018,27 @@ def _marked_checked(report: Report) -> Report:
     return replace(report, ensures=ensures)
 
 
+def _drop_as_select(node: Any, changed: Mapping[str, Any] | None) -> Any:
+    """For `Node.replace`: a `drop` as the select of the columns that it keeps, which names
+    them. `mentions` takes a `drop` to read every column."""
+    node = node.__recreate__(changed) if changed else node
+    if not isinstance(node, ops.DropColumns):
+        return node
+    parent: Any = node.parent
+    kept: Any = node.schema
+    return ops.Project(parent, {c: ops.Field(parent, c) for c in kept.names})
+
+
 def _mentioning(
     body: ir.Table, requires: Mapping[str, Sequence[Condition]], ensures: Sequence[Condition]
 ) -> Callable[[str], bool]:
-    """Whether a column's name is one that `body` or a condition mentions (`_mentioned_names`)."""
+    """Whether a column's name is one that `body` or a condition mentions (`_mentioned_names`),
+    where a `drop` mentions the columns that it keeps."""
     from sverify.ibis_substrait.prune import EVERYTHING
 
-    names = {n.casefold() for n in _mentioned_names(body, requires, ensures)}
+    op: Any = body.op()
+    kept = op.replace(_drop_as_select).to_expr()
+    names = {n.casefold() for n in _mentioned_names(kept, requires, ensures)}
     return lambda column: EVERYTHING in names or column.casefold() in names
 
 

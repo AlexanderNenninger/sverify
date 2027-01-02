@@ -1,0 +1,29 @@
+{
+  "id": "IB-34",
+  "project": "ibis",
+  "kind": "bug",
+  "version": "12.0.0",
+  "status": "confirmed",
+  "status_note": "Reproduces on Ibis 12.0.0. Ibis's issues weren't searched for a duplicate, and Ibis main wasn't checked.",
+  "title": "SQLite: insert writes a timestamp with a T, and a literal has a space",
+  "summary": "SQLite compares timestamps as text. Ibis's `insert` writes `2024-01-01T00:00:00`, its literals are `2024-01-01 12:00:00`, and its interval arithmetic and its cast to a timestamp write `2024-01-01 12:00:00.000`. `T` sorts after a space and `12:00:00.000` after `12:00:00`, so a comparison of two of these is wrong: a table that Ibis filled returns midnight for `y >= 12:00`, and no row for a time it holds.",
+  "repro": "```python\nfrom datetime import datetime\nimport ibis, pyarrow as pa\ncon = ibis.sqlite.connect()\ncon.create_table('t', schema=ibis.schema({'y': 'timestamp'}))\ncon.insert('t', pa.table({'y': [datetime(2024, 1, 1)]}))\nt = con.table('t')\nt.filter(t.y >= ibis.timestamp('2024-01-01 12:00:00')).execute()  # midnight; no row is right\nt.filter(t.y == ibis.timestamp('2024-01-01 00:00:00')).execute()  # no row; midnight is right\n```",
+  "handling": "A transform with a timestamp or a time of day is refused on the caller's own SQLite connection (`keeps_times_as_text`).",
+  "found_by": "#6982",
+  "issues": [
+    6982
+  ],
+  "files": [
+    "python/src/sverify/engine.py",
+    "python/tests/test_sqlite_times.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-01",
+      "against": {
+        "ibis-framework": "12.0.0"
+      },
+      "note": "the repro above, with Python's sqlite3"
+    }
+  ]
+}
