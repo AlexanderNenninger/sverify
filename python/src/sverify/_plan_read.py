@@ -308,8 +308,8 @@ def _precision(body: Any) -> int | None:
 
 _LITERAL_KEYS = (
     "boolean", *_INTS, "fp32", "fp64", "string", "null", "decimal",
-    "precisionTimestamp", "timestamp", "date", "precisionTime", "time", "intervalDayToSecond",
-    "intervalYearToMonth", "intervalCompound", "list", "struct", "emptyList",
+    "precisionTimestamp", "precisionTimestampTz", "timestamp", "date", "precisionTime", "time",
+    "intervalDayToSecond", "intervalYearToMonth", "intervalCompound", "list", "struct", "emptyList",
 )  # fmt: skip
 
 
@@ -334,7 +334,7 @@ def literal(lit: Any, err: Err = ValueError) -> tuple[str, Any]:
     """A literal as a kind and its value:
 
     `bool`, `str`, `float`, `int` (its key and value), `null` (its type),
-    `decimal` (unscaled value, precision, scale), `time` and `tod`
+    `decimal` (unscaled value, precision, scale), `time`, `instant` and `tod`
     (microseconds), `date` (days), `interval` (months and microseconds),
     `list` and `struct` (their literals) and `emptyList` (its type)."""
     key = next((k for k in _LITERAL_KEYS if isinstance(lit, dict) and lit.get(k) is not None), None)
@@ -374,10 +374,12 @@ def literal(lit: Any, err: Err = ValueError) -> tuple[str, Any]:
             ym, ds = v.get("intervalYearToMonth"), v.get("intervalDayToSecond")
             months = 0 if ym is None else year_months(ym, err)
             return "interval", (months, 0 if ds is None else interval_micros(ds, err))
-        case "precisionTimestamp":
+        case "precisionTimestamp" | "precisionTimestampTz":
             if natural(v, "precision", err) != 6:
                 raise err("only microsecond timestamps are supported")
-            return "time", integer(_req(v, "value", err), err)
+            return "time" if key == "precisionTimestamp" else "instant", integer(
+                _req(v, "value", err), err
+            )
         case "timestamp":
             return "time", integer(v, err)
         case "date":

@@ -2941,7 +2941,7 @@ def _const_literal(j: dict) -> Const:
                     "month and year intervals are only supported added to a date or timestamp"
                 )
             return Const("int", micros, kind="interval")
-        case "time" | "date" | "tod":
+        case "time" | "instant" | "date" | "tod":
             return Const("int", v, kind=kind)
         case "int":
             return Const("int", v[1], kind="int")

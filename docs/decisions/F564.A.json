@@ -1,0 +1,13 @@
+{
+  "id": "F564.A",
+  "date": "2027-01-01",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "Two virtual tables with equal rows and other column types don't meet, so each keeps its own types and neither is refused. Where a query has them meet in one column or one list, F564's check holds. A sink written from such a plan is computed again, as for a changed query, and its table never mixes two types.",
+  "issues": [
+    7076
+  ],
+  "source": "fable-ruling-564-5715-values-that-meet-have-one-type-or-the-plan-is-refused.md",
+  "note": "Amendment A of F564. The same padding may keep projections apart (#7082)."
+}

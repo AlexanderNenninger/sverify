@@ -372,6 +372,8 @@ def literal(lit: dict) -> tuple[Any, DType]:
             return None, null_type(v)
         case "time":
             return _int(v), US
+        case "instant":
+            return _int(v), INSTANT
         case "date":
             return _int(v), pl.Date
         case "interval" if v[0] == 0:

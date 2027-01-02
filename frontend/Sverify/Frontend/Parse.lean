@@ -353,6 +353,65 @@ def columnTypes (schema : Json) : List Json :=
 
 def schemaKinds (schema : Json) : List Kind := (columnTypes schema).map typeKind
 
+/-- A virtual table's rows with `k` columns of NULLs after its own `n`, which are projected away. -/
+def paddedValues (n : Nat) (rows : Relation) (k : Nat) : Rel :=
+  .emit (.values (n + k) (rows.map (· ++ List.replicate k .null))) (List.range n)
+
+/-- Padding is undone by projecting it away. -/
+theorem map_padded {n k : Nat} {rows : Relation} (h : ∀ row ∈ rows, row.length = n) :
+    (rows.map (· ++ List.replicate k .null)).map (fun row => (List.range n).map (row.getD · .null)) =
+      rows := by
+  rw [List.map_map]
+  refine (List.map_congr_left fun row hr => ?_).trans (List.map_id rows)
+  refine List.ext_getElem (by simp [h row hr]) fun i hi _ => ?_
+  have hi : i < row.length := by simpa [h row hr] using hi
+  simp [List.getD_eq_getElem?_getD, List.getElem?_append_left hi, List.getElem?_eq_getElem hi]
+
+/-- The padded table is the table. -/
+theorem eval_paddedValues [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (rows : Relation)
+    (h : ∀ row ∈ rows, row.length = n) :
+    (paddedValues n rows k).eval cat I = (Rel.values n rows).eval cat I := by
+  simp only [paddedValues, Rel.eval]
+  exact map_padded h
+
+/-- The padded table has the results that the table has, under every profile. -/
+theorem allowedP_paddedValues [Boxes.Ambient] (t : ProfileTable) (cat : Catalog) (n k : Nat)
+    (rows out : Relation) (h : ∀ row ∈ rows, row.length = n) :
+    (paddedValues n rows k).AllowedP t cat out ↔ (Rel.values n rows).AllowedP t cat out := by
+  refine exists_congr fun I => and_congr_right fun _ => ?_
+  simp only [paddedValues, Rel.AllowedI]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    exact (hi.map _).trans (.of_eq (map_padded h))
+  · intro ho
+    exact ⟨_, ho.map _, (map_padded fun row hr => h row (ho.mem_iff.mp hr)).symm⟩
+
+/-- A virtual table as the plan holds it, with its entry in `Tables`: key, column count and
+schema. `Rel.values` has no types, and its entry is found by its rows, so a second table with the
+rows of one of other types gets columns of NULLs until no table of other types has its key
+(`paddedValues`, #7076). `names` tells types apart only by the fields of a struct. -/
+def valuesApart (tables : Tables) (n : Nat) (rows : Relation) (schema : Json) :
+    Rel × String × Nat × Json :=
+  let names (s : Json) := (s.getObjValAs? (Array Json) "names").toOption.getD #[]
+  let typesOf (s : Json) := (columnTypes s, if (names s).size ≤ (columnTypes s).length then #[] else names s)
+  let padded (k : Nat) : Rel × String × Nat × Json :=
+    if k == 0 then (.values n rows, valuesKey n rows, n, schema) else
+    let rows' := rows.map (· ++ List.replicate k .null)
+    let pad := Json.mkObj [("i64", Json.mkObj [("nullability", "NULLABILITY_NULLABLE")])]
+    (paddedValues n rows k, valuesKey (n + k) rows', n + k, Json.mkObj [
+      ("names", Json.arr (names schema ++ (List.range k).toArray.map fun i => Json.str s!"$null{i}")),
+      ("struct", Json.mkObj [("nullability", "NULLABILITY_REQUIRED"),
+        ("types", Json.arr (columnTypes schema ++ List.replicate k pad).toArray)])])
+  let free (k : Nat) : Bool :=
+    let (_, key, _, schema) := padded k
+    (tables.lookup key).all fun (_, was) => typesOf was == typesOf schema
+  let (rel, key, n, schema) := padded (((List.range (tables.length + 1)).find? free).getD 0)
+  -- A table read twice has its types alone, as the digests that sinks store have it.
+  let schema := if (tables.lookup key).isSome && (typesOf schema).2.isEmpty then
+      Json.mkObj [("struct", Json.mkObj [("types", Json.arr (columnTypes schema).toArray)])]
+    else schema
+  (rel, key, n, schema)
+
 /-- An argument type of a function signature (Substrait's short type names). -/
 inductive ArgSig where
   | kind (k : Kind)
@@ -4094,27 +4153,10 @@ def parseRead (fns : List (Nat × String)) (r : Json) : P Rel := do
         for ((cell, ty), i) in (row.zip types).zipIdx do
           if !literalFits ty cell then
             throw s!"VALUES column {i} cannot hold {repr cell}: its type is {ty.compress}"
-      -- Virtual tables with the same rows share an entry (`Rel.values` has no
-      -- schema): a column of decimals has the wider type, and one of NULLs no kind. Others
-      -- are refused: a value of an unknown kind would meet any other (ruling 564).
-      let key := valuesKey arity rows
       let schema ← field r "baseSchema"
-      let schema ← match (← get).lookup key with
-        | some (_, prev) =>
-          let typesOf (s : Json) : List Json := ((s.getObjVal? "struct").bind
-            (·.getObjValAs? (Array Json) "types")).toOption.getD #[] |>.toList
-          let merged ← ((typesOf schema).zip (typesOf prev)).zipIdx.mapM fun ((ty, was), i) => do
-            let (k, k') := (typeKind ty, typeKind was)
-            if k == k' then return ty
-            if rows.all fun row => row.getD i .null == .null then return Json.mkObj []
-            if let (.dec p s, .dec p' s') := (k, k') then
-              if s == s' then return if p' ≤ p then ty else was
-            throw s!"VALUES column {i} is {k.label} here, and {k'.label} where the same rows \
-              stand a second time: cast one to the other's type"
-          pure (Json.mkObj [("struct", Json.mkObj [("types", Json.arr merged.toArray)])])
-        | none => pure schema
-      modify ((key, arity, schema) :: ·)
-      pure (Rel.values arity rows)
+      let (rel, key, width, schema) := valuesApart (← get) arity rows schema
+      modify ((key, width, schema) :: ·)
+      pure rel
   -- `ReadRel.filter` must be applied exactly (`bestEffortFilter` may be
   -- ignored). It refers to the base schema, so it comes before the mask.
   let filtered ← match field? r "filter" with
@@ -4220,6 +4262,21 @@ def kindSchemaType : Kind → Json
 #guard [Kind.float, .time, .date, .tod, .str, .bool, .int, .dec 27 2, .dec 38 0, .timeNs, .timeTz,
     .timeTzNs, .list .str, .list (.list (.dec 9 2)), .struct [.int, .list .date]].all fun k =>
   typeKind (kindSchemaType k) == k
+
+/-- Tables of these types over one list of rows, each in the plan after those before it: the
+column counts, and the kinds found for each at the end. -/
+private def apartKinds (rows : Relation) (types : List Kind) :
+    List Nat × List (List Kind) :=
+  let (tables, keys) := types.foldl (init := (([] : Tables), ([] : List (String × Nat)))) fun (ts, ks) k =>
+    let schema := Json.mkObj [("names", Json.arr #["x"]), ("struct", Json.mkObj [("types", Json.arr #[kindSchemaType k])])]
+    let (_, key, width, schema) := valuesApart ts 1 rows schema
+    ((key, width, schema) :: ts, ks ++ [(key, width)])
+  (keys.map (·.2), keys.map fun (key, _) => ((tables.lookup key).elim [] (schemaKinds ·.2)).take 1)
+
+-- Each keeps its own type, also where the rows are NULLs or none, and equal types share an entry.
+#guard [[], [[.null]], [[.ts 0]]].all fun rows =>
+  apartKinds rows [.time, .timeTz, .time, .dec 9 2, .dec 18 2, .timeTz] ==
+    ([1, 2, 1, 3, 4, 2], [[.time], [.timeTz], [.time], [.dec 9 2], [.dec 18 2], [.timeTz]])
 
 /-- A `DECIMAL(9, 2)` column `m` in a union with a column of `NULL`s, which says nothing of the
 other's kind and leaves its precision: a `NULL` without a type, and `SUM(NULL)`, an integer. -/
