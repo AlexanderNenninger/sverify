@@ -131,7 +131,7 @@ profile is the portable profile by default. `semantics="duckdb"` is what
 DuckDB does, and `semantics="substrait"` is Substrait's extension YAMLs,
 open wherever they say nothing. Each profile narrows one core, which leaves
 open every point where engines or Substrait differ
-([core, profiles and engines](core-and-profiles.md)).
+([Core and profiles](core-and-profiles.md)).
 
 An engine computes its own semantics. A route says whether the proof holds for
 what the engine computes. `report.run(con, engine, route="auto")` and

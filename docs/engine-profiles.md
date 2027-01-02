@@ -4,7 +4,7 @@ Sverify proves a plan under the portable profile, and an engine runs the
 plan. This note sums up how the two relate: the design, and what the Lean
 theorems prove today. The evidence for each engine is in
 [`engines/<engine>/facts/`](../engines/).
-[Core, profiles and engines](core-and-profiles.md) describes the layers: the
+[Core and profiles](core-and-profiles.md) describes the layers: the
 core, its profiles and the engines that run them.
 [Which plans run on an engine](core-semantics.md#which-plans-run-on-an-engine)
 gives the classes of an engine's functions and which plans each engine runs.

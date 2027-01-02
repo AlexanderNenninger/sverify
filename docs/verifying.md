@@ -11,7 +11,7 @@ one a run took.
 ## Under the portable semantics
 
 By default, sverify proves the plan under the portable profile
-([The core and the profiles](core-and-profiles.md)). That is what
+([Core and profiles](core-and-profiles.md)). That is what
 `sv.verify(plan)` and `@sv.transform(...)` do, and what
 `semantics="portable"` asks for:
 

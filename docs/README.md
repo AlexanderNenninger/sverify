@@ -84,7 +84,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [engine-duckdb.md](engine-duckdb.md) | DuckDB: when you need it, install and version, what is proved, shims, known differences, settings, limits | Engines |
 | [engine-polars.md](engine-polars.md) | Polars, on its streaming engine: the same entries | Engines |
 | [engine-spark.md](engine-spark.md) | Spark 4.3: the same entries | Engines |
-| [engine-snowflake.md](engine-snowflake.md) | Snowflake: writing its SQL, running a plan on a connection, what is proved, settings, limits | Engines |
+| [engine-snowflake.md](engine-snowflake.md) | Snowflake: writing its SQL, what is proved, known differences, settings, limits | Engines |
 | [dbt-reference.md](dbt-reference.md) | What sverify-dbt reads: its adapters, how a model's tests become its contract, each dbt test with its condition, materializations, limits, the replay of dbt's suites | dbt |
 | [dbt-measurements.md](dbt-measurements.md) | sverify-dbt on public dbt projects: models read, tests proved, refusals by cause, time and memory, test queries skipped | dbt |
 | [action-check.md](action-check.md) | The check action: a workflow, inputs and outputs from `action.yml`, SARIF, pinning, permissions | CI and containers |
@@ -97,7 +97,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 
 | Page | Job | Site |
 |---|---|---|
-| [core-and-profiles.md](core-and-profiles.md) | The core, an abstract machine, and the profiles that narrow it: the portable semantics, each engine's, Substrait's | Design |
+| [core-and-profiles.md](core-and-profiles.md) | The core, which describes every engine's behaviour, and the profiles that narrow it: the portable semantics, each engine's, Substrait's | Semantics |
 | [what-sverify-proves.md](what-sverify-proves.md) | What the checker proves, the portable semantics and the engines, in a page | Design |
 | [verifying.md](verifying.md) | Verifying under the portable semantics or under an engine's profile, the routes each takes, and what the report says | Design |
 | [report.md](report.md) | What a report holds, and how a verdict traces to what supports it | Design |

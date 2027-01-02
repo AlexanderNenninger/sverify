@@ -1,17 +1,21 @@
 # Portable semantics
 
-Sverify proves every plan under the portable semantics,
-`semantics="portable"`, the default. For each construct, it gives the
-value a proved plan computes, the inputs where it raises, and the choices
-it leaves to the engine. Each function, type and option has its entry
+Engines disagree on details, such as what an integer overflow does, how NaN
+compares and which way a division rounds. Sverify describes all of their
+behaviours in one specification, the core, where each such point is an option. A
+profile picks from the options' values, and each engine has one
+([Core and profiles](core-and-profiles.md)).
+
+The portable semantics is the profile that sverify proves plans under by default
+(`semantics="portable"`), and it belongs to no engine. For each construct, this
+page gives the value a proved plan computes, the inputs where it raises, and the
+choices it leaves to the engine. Each function, type and option has its entry
 below.
 
-The portable semantics is one profile of the core, which leaves open every
-point where engines or Substrait differ. In Lean the portable profile is
-`Profile.reference`.
-[Terminology](core-semantics.md#terminology) defines the core, the
-profiles and the engines, and [What a result rests on](trusted-base.md)
-says what a result rests on. Every engine's row of the
+In Lean the portable profile is `Profile.reference`.
+[Terminology](core-semantics.md#terminology) defines the terms in full, and
+[What a result rests on](trusted-base.md) says what a result rests on. Every
+engine's row of the
 [realizability table](core-semantics.md#the-realizability-table) is that
 engine's difference from the portable semantics.
 
@@ -1292,7 +1296,7 @@ real run is trusted:
 
 - Why each choice was made, for contributors: [the decision log](decisions.md)
   and [The loose core](core-semantics.md).
-- The core and the profiles: [The core and the profiles](core-and-profiles.md).
+- The core and the profiles: [Core and profiles](core-and-profiles.md).
 - The engines sverify supports: [the engines](stability.md#engines).
 - DuckDB's findings, judged against this page:
   [`engines/duckdb/facts/`](../engines/duckdb/facts/).

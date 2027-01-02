@@ -20,7 +20,7 @@ engine's profile, proof and extra.
   Sverify refuses what a dialect cannot write (`UnsupportedError`).
 - `semantics=` on `verify` picks the profile the proof is under. That is
   the portable semantics by default, or an engine's own
-  ([The core and the profiles](core-and-profiles.md)).
+  ([Core and profiles](core-and-profiles.md)).
 
 DuckDB, Polars and Spark are in the 1.x promise, and so is the SQL
 sverify writes for Snowflake. The `all` extra installs every engine in the
