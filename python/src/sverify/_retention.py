@@ -4,7 +4,9 @@ Internal: not part of sverify's public API.
 
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
 batch inserts has `ts` at or after the watermark: the largest `ts` seen
-before the batch, minus the lateness. A row it deletes from a final
+before the batch, minus the lateness. Batches are taken in the columns that a
+view or a condition reads, after rows that agree on them cancel, so an update
+of any other column is no change here (ruling 666). A row it deletes from a final
 bucket of a view that retires buckets of `ts` is an expiry, the source's own
 retention: the view keeps the bucket as it is. The pipeline checks both on
 every batch (`check_batch`), and rejects a batch that inserts a late row, or
