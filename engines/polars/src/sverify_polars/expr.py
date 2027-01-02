@@ -433,7 +433,7 @@ class Val:
 
 def typed(v: Val, t: DType = pl.Int64) -> Val:
     """`v`, at the type `t` where it is an untyped NULL, for a function of Polars that takes
-    none: by default the plan's type for one (ruling 693)."""
+    none: by default the plan's type for one (ruling 693, polars-null-casts)."""
     return Val(v.expr.cast(t), t, v.issues) if v.dtype == pl.Null else v
 
 
@@ -1352,8 +1352,8 @@ class Exprs:
             if name == "replace" and len(arg_js) == 3:
                 # `Text.replace` is Python's `str.replace`, except that an empty
                 # pattern matches nowhere (D44).
-                s_, p_, r_ = (self(a) for a in arg_js)
-                if any(v.dtype not in (pl.String, pl.Null) for v in (s_, p_, r_)):
+                s_, p_, r_ = (typed(self(a), pl.String) for a in arg_js)
+                if any(v.dtype != pl.String for v in (s_, p_, r_)):
                     raise Unsupported(f"replace of {[s_.dtype, p_.dtype, r_.dtype]}")
                 if "literal" not in arg_js[1]:
                     raise Unsupported(
@@ -1376,19 +1376,19 @@ class Exprs:
                 if months is not None:
                     return self.once(lambda v: add_months(months, v), self(arg_js[0]))
             if name == "date_bin" and len(arg_js) == 3:
-                iv, ts = self(arg_js[0]), self(arg_js[1])
+                iv, ts = self(arg_js[0]), typed(self(arg_js[1]), US)
                 k, origin = self.constant(arg_js[0], "a bin"), self.constant(arg_js[2], "an origin")
                 if iv.dtype != INTERVAL or ts.dtype != US or not isinstance(origin, int) or k <= 0:
                     raise Unsupported(f"date_bin of {ts.dtype} by {k!r} from {origin!r}")
                 return self.once(lambda v: self.date_bin(k, origin, v), ts)
             if name == "strftime" and len(arg_js) == 2:
-                ts, fmt = self(arg_js[0]), self.constant(arg_js[1], "a strftime format")
+                ts, fmt = typed(self(arg_js[0]), US), self.constant(arg_js[1], "a strftime format")
                 if ts.dtype != US or not isinstance(fmt, str):
                     raise Unsupported(f"strftime of {ts.dtype} by {fmt!r}")
                 return strftime(fmt, ts)
             if name == "date_diff" and len(arg_js) == 2:
-                a, b = self(arg_js[0]), self(arg_js[1])
-                if a.dtype != pl.Date or b.dtype not in (pl.Date, pl.Null):
+                a, b = (typed(self(j), pl.Date) for j in arg_js)
+                if a.dtype != pl.Date or b.dtype != pl.Date:
                     raise Unsupported(f"date_diff of {a.dtype} and {b.dtype}")
                 return Val(_days(a) - _days(b), pl.Int64, issues(a, b))
             if name == "substring" and len(arg_js) in (2, 3):
@@ -1615,8 +1615,8 @@ class Exprs:
         value of type `dtype` where the pattern does not compile: NULL, with
         the issue that raises it (`UnFn.issue`), since the pattern is
         compiled whatever the input."""
-        s, p = self(args[0]), self.constant(args[1], "a regular expression")
-        if s.dtype not in (pl.String, pl.Null) or not isinstance(p, str):
+        s, p = typed(self(args[0]), pl.String), self.constant(args[1], "a regular expression")
+        if s.dtype != pl.String or not isinstance(p, str):
             raise Unsupported(f"{name} of {s.dtype} and {p!r}")
         groups = regex_groups(p)
         if groups is None:
@@ -1657,7 +1657,8 @@ class Exprs:
         return ascii_only(v, s.expr, f"regular expression {p!r}", True) if unicode_classes(p) else v
 
     def substring(self, s: Val, a: Val, n: int | None, wrap: bool = True) -> Val:
-        if s.dtype not in (pl.String, pl.Null) or a.dtype not in (pl.Int64, pl.Null):
+        s, a = typed(s, pl.String), typed(a)
+        if s.dtype != pl.String or a.dtype != pl.Int64:
             raise Unsupported(f"substring of {s.dtype} from {a.dtype}")
         # The proved entry over Polars's `str.slice` (`Polars.substrEntry`, ruling 286 B):
         # an offset out of `Text.substrInRange` (#336) raises before the slice.
@@ -1991,7 +1992,7 @@ class Exprs:
         if name == "cardinality" and isinstance(t, pl.List):
             return Val(e.list.len().cast(pl.Int64), pl.Int64, a.issues)
         if name == "not" and t in (pl.Boolean, pl.Null):
-            return Val(~e, pl.Boolean, a.issues)
+            return Val(~typed(a, pl.Boolean).expr, pl.Boolean, a.issues)
         if name == "is_null":
             return Val(e.is_null(), pl.Boolean, a.issues)
         if name in ("negate", "subtract"):
@@ -2002,8 +2003,7 @@ class Exprs:
                     pl.lit(0, pl.Int128) - wide(a), pl.Int64 if t == pl.Null else t, "negation", a
                 )
         if t in (pl.String, pl.Null):
-            if t == pl.Null:  # Polars's string functions take no untyped NULL (`SchemaError`)
-                e = e.cast(pl.String)
+            e = typed(a, pl.String).expr
             if name == "upper":
                 return case_only(Val(e.str.to_uppercase(), pl.String, a.issues), e, "upper")
             if name == "lower":
@@ -2016,7 +2016,9 @@ class Exprs:
                 return ascii_only(Val(reverse_chars(e), pl.String, a.issues), e, "reverse")
             if name == "ascii":
                 return ascii_only(Val(first_code_point(e), pl.Int64, a.issues), e, "ascii")
-        if t == pl.Float64:
+        if t in (pl.Float64, pl.Null):
+            a = typed(a, pl.Float64)
+            e, t = a.expr, a.dtype
             # Exact on doubles; ROUND's halves go away from zero (`roundMag`).
             # Values stay raw (D31): a zero result keeps its sign, IEEE's, the
             # reference's (D75). `ceil` and `round` are Polars's own, the table's native entries.
@@ -2100,6 +2102,7 @@ class Exprs:
         if name in floats and pl.Float64 in (ta, tb):
             if unify(ta, tb, name) != pl.Float64:
                 raise Unsupported(f"{name} of {ta} and {tb}")
+            a, b = typed(a, pl.Float64), typed(b, pl.Float64)
             x, y = a.expr, b.expr
             if name == "modulus":
                 # The reference's `%` of doubles is C's `fmod`, exact and with the
@@ -2265,10 +2268,12 @@ class Exprs:
 
     def string(self, name: str, a: Val, b: Val) -> Val:
         """The binary functions of `core/Sverify/Core/Text.lean`."""
+        a = typed(a, pl.String)
         if name == "substring":
             return self.substring(a, b, None)
         if name == "repeat":
-            if a.dtype not in (pl.String, pl.Null) or b.dtype not in (pl.Int64, pl.Null):
+            b = typed(b)
+            if a.dtype != pl.String or b.dtype != pl.Int64:
                 raise Unsupported(f"repeat of {a.dtype} and {b.dtype}")
             # `Text.repeatFits`, with the count capped so that the product fits,
             # and a negative count as 0, which repeats to '' (#4359, U22).
@@ -2287,7 +2292,8 @@ class Exprs:
             )
             out = pl.when(x.is_null() | b.expr.is_null()).then(None)
             return Val(out.otherwise(x.repeat_by(k).list.join("")), pl.String, (*issues(a, b), big))
-        if unify(a.dtype, b.dtype, name) not in (pl.String, pl.Null):
+        b = typed(b, pl.String)
+        if unify(a.dtype, b.dtype, name) != pl.String:
             raise Unsupported(f"{name} of {a.dtype} and {b.dtype}")
         x, y, found = a.expr, b.expr, issues(a, b)
         if name == "str_concat":
@@ -2320,7 +2326,8 @@ class Exprs:
     def like(self, name: str, a: Val, p: str | None) -> Val:
         """`LIKE`, `ILIKE` with a literal pattern: its regular expression is
         written once here (`like_regex`) and Polars matches it."""
-        if a.dtype not in (pl.String, pl.Null):
+        a = typed(a, pl.String)
+        if a.dtype != pl.String:
             raise Unsupported(f"{name} of {a.dtype}")
         if p is None:
             return Val(pl.lit(None, pl.Boolean), pl.Boolean, a.issues)
@@ -2338,6 +2345,7 @@ class Exprs:
         """`ROUND(x, 0)` with `rounding: TIE_TO_EVEN` (`UnFn.froundEven`, D55):
         Polars's own `round(0, mode=…)` with the mode `Polars.asks` states, halves to
         even (polars-round). NaN and `±∞` stay."""
+        a = typed(a, pl.Float64)
         if a.dtype != pl.Float64:
             raise Unsupported(f"round of {a.dtype}")
         return Val(lowering.native("Substrait.UnFn.froundEven", a.expr), pl.Float64, a.issues)
@@ -2351,6 +2359,7 @@ class Exprs:
         (polars-round). Any other `d` is refused (polars-round-digits)."""
         if "literal" not in digits or literal(digits["literal"])[1] != pl.Int64:
             raise Unsupported("ROUND digits must be an integer literal")
+        a = typed(a, pl.Float64)
         if a.dtype != pl.Float64:
             raise Unsupported(f"round of {a.dtype}")
         # Imported here: `sverify.sql` loads the engines, this one among them.

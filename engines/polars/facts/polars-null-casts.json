@@ -1,0 +1,39 @@
+{
+  "id": "polars-null-casts",
+  "engine": "polars",
+  "engine_version": "2.2.0",
+  "title": "A cast of a column that is NULL on every row keeps its NULLs",
+  "verdict": "NULL on every row, at the type of the cast",
+  "area": "casts",
+  "options": [],
+  "constructs": [
+    "cast"
+  ],
+  "settings": {
+    "engine": [
+      "in-memory",
+      "streaming"
+    ]
+  },
+  "description": "A column of dtype `Null`, or an `Int64` column that is NULL on every row, cast to `Int64`, `Float64`, `Boolean`, `String`, `Date`, `Time`, `Datetime`, `Duration`, `Decimal(38, 2)`, a list or a struct is NULL on every row and has that type. A cast back to `Null` keeps the rows too, and so does a cast of a struct's field or, in `list.eval`, of a list's elements. A NULL cast to a list is a NULL list, not a list that holds a NULL.",
+  "reference": "A NULL is NULL at every type. The Polars package reads a NULL without a type at the type that a function needs, and an aggregate or a window function reads it as an integer (`typed`, ruling 693).",
+  "status": "no-finding",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2027-01-02",
+      "method": "probe",
+      "checked_by": "Claude session silly-jang-f0eb09 (#7087)",
+      "evidence": [
+        {
+          "file": "engines/polars/probes/null_casts.py",
+          "note": "12 types, each from `Null`, from `Null` and back, from `Int64`, as a struct's field and as a list's elements, over 0, 1, 3 and 20,000 rows; in memory and streaming, 1 and 4 threads, default and 64-row morsels"
+        }
+      ],
+      "notes": "Polars 2.2.0, macOS arm64."
+    }
+  ],
+  "issues": [
+    7087
+  ]
+}

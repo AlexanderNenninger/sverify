@@ -6,12 +6,13 @@ from collections.abc import Callable
 from typing import Any
 
 import ibis
+import polars as pl
 import pyarrow as pa
 import pytest
 
 import sverify as sv
 from sverify.engine import written_plan
-from sverify_polars import engine
+from sverify_polars import engine, expr
 
 S = pa.struct([("p", pa.string()), ("q", pa.int64()), ("l", pa.list_(pa.string()))])
 ROWS: list[dict[str, Any]] = [
@@ -121,3 +122,78 @@ def test_a_function_that_takes_no_untyped_null_is_refused_before_the_run() -> No
     route = sv.verify(T.select("a", o=either.d.year())).route("polars")
     assert route.refused
     assert "date_part of Null" in route.why
+
+
+F0, F1 = ({"selection": {"directReference": {"structField": {"field": i}}}} for i in (0, 1))
+DAY = {"literal": {"intervalDayToSecond": {"days": 1}}}
+EPOCH = {"literal": {"precisionTimestamp": {"precision": 6, "value": "0"}}}
+
+
+def _text(s: str) -> dict:
+    return {"literal": {"string": s}}
+
+
+ONE = {"literal": {"i64": "1"}}
+#: A value of each type that a function takes.
+VALUES: dict[Any, Any] = {pl.String: "ab", pl.Int64: 2, pl.Float64: 0.5, pl.Boolean: True}
+VALUES |= {expr.US: 10**15, pl.Date: 20_000}
+TEXT, WHOLE, DOUBLE = pl.String, pl.Int64, pl.Float64
+#: Each scalar function that reads an untyped NULL at a type of its own: its arguments, and the
+#: types of its columns.
+FUNCTIONS: list[tuple[str, list[dict], list[Any]]] = [
+    *((f, [F0], [TEXT]) for f in ("upper", "lower", "reverse", "ascii", "character_length")),
+    *((f, [F0], [TEXT]) for f in ("octet_length", "strlen")),
+    *((f, [F0, F1], [TEXT, TEXT]) for f in ("strpos", "starts_with", "ends_with", "str_concat")),
+    *((f, [F0, F1], [TEXT, TEXT]) for f in ("btrim", "ltrim", "rtrim")),
+    ("repeat", [F0, F1], [TEXT, WHOLE]),
+    ("substring", [F0, F1], [TEXT, WHOLE]),
+    ("substring", [F0, F1, ONE], [TEXT, WHOLE]),
+    *((f, [F0, _text("a%")], [TEXT]) for f in ("like", "ilike")),
+    ("replace", [F0, _text("a"), F1], [TEXT, TEXT]),
+    ("regexp_extract", [F0, _text("a(b)"), ONE], [TEXT]),
+    ("regexp_replace", [F0, _text("a"), _text("c")], [TEXT]),
+    ("not", [F0], [pl.Boolean]),
+    *((f, [F0], [DOUBLE]) for f in ("floor", "ceil", "round", "abs")),
+    *((f, [F0], [DOUBLE]) for f in (*expr.FMATH_NATIVE, *expr.FMATH_LOGS)),
+    ("round", [F0, ONE], [DOUBLE]),
+    *((f, [F0, F1], [DOUBLE, DOUBLE]) for f in ("add", "multiply", "divide", "power", "atan2")),
+    ("strftime", [F0, _text("%Y")], [expr.US]),
+    ("date_bin", [DAY, F0, EPOCH], [expr.US]),
+    ("date_diff", [F0, F1], [pl.Date, pl.Date]),
+]
+
+
+def _column(t: Any, value: Any) -> pl.Series:
+    held = pl.Int32 if t == pl.Date else pl.Int64 if t == expr.US else t
+    return pl.Series([value] * 3, dtype=held).cast(t)
+
+
+def _call(name: str, args: list[dict], columns: list[pl.Series], executor: Any) -> Any:
+    """The values of a call over `columns`, and whether it raises an issue."""
+    call = {"functionReference": 1, "arguments": [{"value": a} for a in args]}
+    binds: expr.Binds = []
+    out = expr.Exprs({1: name}, [c.dtype for c in columns], binds=binds)({"scalarFunction": call})
+    lf = pl.LazyFrame({f"c{i}": c for i, c in enumerate(columns)})
+    for column, e in binds:
+        lf = lf.with_columns(e.alias(column))
+    flags = [i.flag.alias(f"i{k}") for k, i in enumerate(out.issues)]
+    got = lf.with_columns(out.expr.alias("o"), *flags).collect(engine=executor)
+    assert got["o"].dtype == out.dtype
+    return got["o"].to_list(), any(got[f"i{k}"].any() for k in range(len(flags)))
+
+
+@pytest.mark.parametrize("executor", ["in-memory", "streaming"])
+@pytest.mark.parametrize(
+    ("name", "args", "types"), FUNCTIONS, ids=[f"{f}/{len(a)}" for f, a, _ in FUNCTIONS]
+)
+def test_a_function_reads_an_untyped_null_at_its_type(
+    name: str, args: list[dict], types: list[Any], executor: str
+) -> None:
+    """NULL in each place, and in both: what a typed NULL gives (ruling 693, A4)."""
+    places = [{i} for i in range(len(types))] + [set(range(len(types)))]
+    for nulls in places:
+        typed = [_column(t, None if i in nulls else VALUES[t]) for i, t in enumerate(types)]
+        untyped = [c.cast(pl.Null) if i in nulls else c for i, c in enumerate(typed)]
+        got = _call(name, args, untyped, executor)
+        assert got == _call(name, args, typed, executor), nulls
+        assert got[0] == [None] * 3, nulls
