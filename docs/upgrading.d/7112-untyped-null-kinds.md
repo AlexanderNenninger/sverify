@@ -1,0 +1,3 @@
+### Tables with a cast beside an untyped NULL column are recomputed once
+
+Where a query casts a `coalesce`, an `ifelse` or a `fill_null` of an `ibis.null()` column and a double or a boolean to an integer, older releases stored the value without the cast: 1.5 instead of 2. The plan changes, so the next refresh of its sink computes the table again once, with the right values. The type of the stored column changes as well. Queries that read such a column in other ways may have a new plan too, and their tables are also computed again once. Their values were right ([#7112](https://github.com/AlexanderNenninger/sverify/issues/7112)).

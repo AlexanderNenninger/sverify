@@ -31,7 +31,7 @@ TABLE = pa.table(
 )
 T = ibis.table(ibis.schema(TABLE.schema), name="t")
 U = T.mutate(u=ibis.null())
-BOUNDED = [T.f.between(-9, 9)]
+BOUNDED = [T.f.between(-9, 9) | T.f.isnull()]
 
 Form = Callable[[ir.Table, str], ir.Value]
 FORMS: dict[str, Form] = {
@@ -73,6 +73,17 @@ def test_a_cast_to_an_integer_stays(form: str, column: str, engine: str) -> None
         assert check(query, engine)["r"].type == pa.int64()
 
 
+def check_sql(sql: str, engine: str) -> None:
+    """`sql` is proved, and its rows are DuckDB's."""
+    report = sv.verify(sql, tables={"t": T}, requires=BOUNDED, on_inferred="ignore")
+    assert report.verdict is sv.Verdict.PROVED
+    own, con = duckdb.connect(), sv.connect("duckdb")
+    own.register("t", TABLE)
+    con.put("t", TABLE)
+    got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
+    assert sorted(map(repr, got)) == sorted(map(repr, own.sql(sql).fetchall()))
+
+
 TWICE = U.select("a", "f", "u").select("a", "f", "u")
 CARRIED = {
     "two projections": TWICE,
@@ -95,9 +106,10 @@ def test_a_null_carried_through_steps(carried: str, engine: str) -> None:
 @pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize("null_first", [True, False])
 def test_a_union_with_a_double(null_first: bool, engine: str) -> None:
-    arms = [U.select("a", o="u"), U.select("a", o="f")]
-    union = ibis.union(*(arms if null_first else reversed(arms)))
-    check(union.select("a", r=union.o.cast("int64")), engine)
+    """In SQL: Ibis makes no union of an untyped column with a typed one."""
+    arms = ["SELECT a, NULL AS o FROM t", "SELECT a, f AS o FROM t"]
+    union = " UNION ALL ".join(arms if null_first else reversed(arms))
+    check_sql(f"SELECT a, o::BIGINT AS r FROM ({union}) q", engine)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
@@ -158,18 +170,12 @@ def test_the_sql_lift(null: str, engine: str) -> None:
     sql = f"""WITH q AS (SELECT a, {null} AS n, f FROM t),
         o AS (SELECT a, coalesce(n, f) AS o FROM q)
         SELECT a, o::BIGINT AS r, o + 1 AS p FROM o"""
-    report = sv.verify(sql, tables={"t": T}, requires=BOUNDED, on_inferred="ignore")
-    own, con = duckdb.connect(), sv.connect("duckdb")
-    own.register("t", TABLE)
-    con.put("t", TABLE)
-    want = own.sql(sql).fetchall()
-    got = [tuple(row.values()) for row in report.run(con, engine).to_pylist()]
-    assert sorted(map(repr, got)) == sorted(map(repr, want))
+    check_sql(sql, engine)
 
 
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_null_alone_and_a_source_column_keep_their_type(engine: str) -> None:
-    alone = check(U.select("a", "u").select("a", r="u", n=ibis._.u + 1), engine)
+    alone = check(U.select("a", "u").select("a", r="u", n=ibis._.u.isnull()), engine)
     assert alone["r"].type == pa.int8()
     source = check(
         T.select("a", o=ibis.coalesce(T.z, T.a)).select(r=ibis._.o.cast("int64")), engine

@@ -1,0 +1,13 @@
+{
+  "id": "F695",
+  "date": "2027-01-02",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#7112: an expression over a column that is NULL by its form has the kind that its other operands give, in every step that reads a kind. The column's stated kind counts only where the expression itself is NULL by its form, so that it can decide no value. Where the other operands give no kind, the expression has none. A cast is dropped only where no such stated kind decided it.",
+  "issues": [
+    7112
+  ],
+  "source": "fable-ruling-695-7112-an-expression-over-an-all-null-column-has-the-kind-its-other-operands-give.md",
+  "note": "Applies F556 and F564. Such a column alone keeps its stated type and width (F556, R7)."
+}
