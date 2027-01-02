@@ -428,7 +428,7 @@ def test_a_file_without_partition_values_raises(tmp_path):
 def test_a_pipeline_on_spark_reads_a_delta_source_as_its_files(tmp_path):
     """#2907: on a session that shares the driver's filesystem, a Delta source is
     held as its version's files (`Scan`); the pipeline keeps no copy, and the
-    report rests its deletes on the change log (ruling 325, V4)."""
+    report rests its deletes on the two versions' files (rulings 325, V4, and 694)."""
     from deltalake import write_deltalake
 
     import sverify as sv
@@ -446,7 +446,8 @@ def test_a_pipeline_on_spark_reads_a_delta_source_as_its_files(tmp_path):
     write_deltalake(uri, pa.table({"id": [4], "g": [2], "a": [8]}), mode="append")
     DeltaTable(uri).delete("id = 1")
     report = str(node.refresh(engine="spark"))
-    assert "o read as its v2 files; deletes valid by the change log of o, v0→v2" in report
+    assert "by the 1 file(s) removed and the 2 added; o read as its v2 files" in report
+    assert "change log" not in report
     assert node._stage is not None
     pipe = node._stage.pipe
     assert "o" not in pipe.inputs
