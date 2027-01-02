@@ -3,6 +3,8 @@ ruling 526). Each numbers its own reads, so at one version either may have
 read rows the other hasn't: the cursor names what a job read, and a job that
 finds another one's read in its sink starts over from it."""
 
+import random
+from collections import Counter
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -10,9 +12,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from deltalake import DeltaTable
+from ibis import _
 
 import sverify as sv
-from sverify.errors import ConcurrentWriteError
+from sverify.errors import ConcurrentWriteError, PreconditionError
 from sverify.io import Batch, DeltaSink, Sink, Source, from_files, from_query
 
 
@@ -446,3 +449,63 @@ def test_a_node_resumes_after_the_run_numbered_its_source_anew(tmp_path):
     both.refresh()
     assert held(tmp_path / "hourly") == want
     assert [r[0] for r in held(tmp_path / "out")] == [w[0] for w in want]
+
+
+class Latest(Source):
+    """The last of `tables` as a snapshot, which the cursor counts."""
+
+    def __init__(self, name: str, tables: list[list[Any]]):
+        super().__init__(name, schema=ints([]).schema)
+        self.tables = tables
+
+    def read(self, since):
+        n = len(self.tables)
+        return None if since == n else Batch(table=ints(self.tables[-1]), cursor=n, kind="snapshot")
+
+    def restore(self, cursor):
+        return ints(self.tables[cursor - 1])
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+def test_a_source_gives_each_version_it_keeps(engine, monkeypatch):
+    """A row that one batch added and a later one removed had no row to undo (#7096)."""
+    pytest.importorskip(f"sverify_{engine}")
+    monkeypatch.setenv("SVERIFY_ENGINE", engine)
+    draw = random.Random(7096)
+    source, read = Latest("t", []), {}
+    for _step in range(12):
+        # Few values, so that rows repeat, leave and come back; some tables are empty.
+        source.tables.append(draw.choices([None, 1, 2, 3], k=draw.randrange(5)))
+        read[source.latest()] = Counter(source.tables[-1])
+    assert len(read) > 5
+    for version, rows in read.items():
+        assert Counter(source.snapshot(version).table["k"].to_pylist()) == rows, version
+
+
+@pytest.mark.parametrize("query", [lambda t: t.select("k"), totals], ids=["rows", "groups"])
+def test_a_node_resumes_after_a_refused_batch_was_corrected(tmp_path, query):
+    """The second node was computed again, and stopped with `SinkKept` over the row that
+    the correction also removed (#7096)."""
+    one: list[list[Any]] = [[1, 2]]
+    two: list[list[Any]] = [[1, 2]]
+
+    def group():
+        a = Latest("a", one).pipe(sv.transform(requires={"a": [_.k >= 0]})(lambda a: a.select("k")))
+        a = a.write(DeltaSink(str(tmp_path / "a")))
+        both = a.pipe(lambda a, b: query(b.semi_join(a, "k")), b=Latest("b", two))
+        return sv.group(a, both.write(DeltaSink(str(tmp_path / "b"))))
+
+    group().refresh()
+    job = group()
+    for bad in (-1, -2):
+        one.append([1, 2, bad])
+        two.append([1, 2, 30, None])
+        with pytest.raises(PreconditionError):
+            job.refresh()
+    one.append([1, 2, 3])
+    two.append([1, 3])
+    done = job.refresh()
+    started = done.nodes[1].started or ""
+    assert started.startswith("resumed from")
+    assert "caught up" not in started  # from the job's own source
+    assert held(tmp_path / "b") == ([(1,), (3,)] if query is not totals else [(1, 4, 2)])
