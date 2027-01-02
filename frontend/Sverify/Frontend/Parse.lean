@@ -4343,8 +4343,7 @@ def nullUnionsSchema : Json :=
 #guard letI := Boxes.Ambient.none
   let null : Expr := .lit .null
   let schema (k : Kind) := Json.mkObj [("struct", Json.mkObj [("types", Json.arr #[kindSchemaType k])])]
-  let tables (k : Kind) : Tables := [("t", 1, schema k), (projectKey [null], 1, schema .int),
-    ("$project 1", 0, .null)]
+  let tables (k : Kind) : Tables := [("t", 1, schema k), (projectKey [null], 1, schema .int)]
   let (x, u) : Expr × Expr := (.field 0, .field 1)
   let either : Expr := .ifThen (.un .isNull u) x u
   let t : Rel := .project (.read "t") [null]
