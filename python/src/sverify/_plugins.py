@@ -13,16 +13,16 @@ myengine = "my_package:PLUGIN"
 
 A plugin is made of the parts the engine brings, each optional:
 
-- `profile`, a `Profile`: what the engine computes, proved by a Lean
-  package of its own (`EnginePlugin.profile`, `Profile.checker`).
+- `profile`, a `Profile`: what the engine computes, stated by the file that
+  `Profile.manifest` names.
 - `dialect`, the `sverify.engines.Dialect` that `to_sql` writes for it.
 - `sql`, a `SQLFrontEnd`: the SQL the engine's package reads.
 - `runner`, a `Runner`: runs plans on the engine.
 - `store`, a `Store` subclass: keeps an incremental pipeline's state there.
 
-Beside the parts, `refuses` says which functions the engine refuses, and why.
-The checker states which it runs, its guards and its settings
-(`_checker.engine_entry`).
+Beside the parts, `refuses` says which window frames the engine refuses a function
+over, and why. The checker states which functions it runs and refuses, its guards and
+its settings (`_checker.engine_entry`).
 
 One engine has one plugin, and `EnginePlugin` says what happens when
 two packages register it.
@@ -63,7 +63,7 @@ from typing import (
     get_type_hints,
 )
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, release
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST
 from sverify._unsupported import (
     FRAMELESS,
     EngineMissingError,
@@ -116,9 +116,6 @@ class Setting:
 
 #: The entry-point group a package registers its profile under.
 GROUP = "sverify.engines"
-#: The group before 0.13 (#5004), read only to say so (`_old_group`). It goes
-#: when `PLUGIN_API_OLDEST` next moves.
-_OLD_GROUP = "sverify.profiles"
 
 #: The name of the state, the first of the two weighted tables a merge plan
 #: adds up (`Store.merge`).
@@ -178,6 +175,7 @@ class SQLFrontEnd:
     `"portable"` and refuses any other before the lift; the lift may refuse
     `"portable"` (`Unsupported`), never by reading the query as another
     dialect."""
+    _: KW_ONLY
     assumes: str = ""
     """The engine version and settings the reading assumes, as a report
     names them after the front-end (`Spark 4.3.0, spark.sql.ansi.enabled=true,
@@ -202,6 +200,7 @@ class Lifted:
     """The Substrait plan, as protobuf JSON."""
     schema: ibis.Schema
     """The query's output schema."""
+    _: KW_ONLY
     differences: tuple[DialectDifference, ...] = ()
     """Where the portable semantics reads the text differently from DuckDB (`sverify._dialect`)."""
     context: Mapping[str, Any] | None = None
@@ -217,21 +216,13 @@ class Lifted:
     so for every column of a lift that leaves this out (ruling 675)."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Profile:
     """How the checker's profile of an engine is reached (Lean's
-    `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
-    here with the versions it assumes, its translation from the
-    portable semantics and the facts the Python side reads. The portable semantics is no
-    plugin's."""
+    `Profile.duckdb`, `Profile.polars`, …): the file that states it, and what the
+    package's own Python adds. The versions, the settings, the functions and the choices
+    of the engine are the manifest's alone. The portable semantics is no plugin's."""
 
-    checker: str | Path | None = None
-    """A `substrait-check` built over the built-in profiles and this one;
-    None: sverify's own, which holds the profiles of sverify's engines.
-    A profile from outside names the checker its Lean package builds.
-    `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles
-    that name different checkers raise `PluginConflictError` until
-    `$SVERIFY_CHECKER` names one built over both."""
     manifest: str | Path | None = None
     """The path of the engine's manifest, a JSON file that says what the engine runs and
     computes: sverify's own checker loads it when it starts, so the package needs no
@@ -239,22 +230,10 @@ class Profile:
     DuckDB, Polars or Spark, `sverify manifest seal` seals one written by hand, and the
     Lean package of an engine with proofs prints one. The engine profiles page
     shows all three. A manifest the checker refuses raises `PluginConflictError`
-    wherever the engine is used. A profile names a `manifest` or a `checker`, not both.
+    wherever the engine is used.
     A manifest's proofs count as tests where its build left generated proofs unchecked,
     where its header lists no axioms, or where they rest on an axiom that sverify
     doesn't trust."""
-    versions: tuple[str, ...] = ()
-    """The engine versions its facts were probed at. Empty for a profile the
-    checker carries the versions of (sverify's own)."""
-    version_range: tuple[str, str] | None = None
-    """The versions the profile covers: the lowest one and the first one above
-    them, `("1.2.0", "2.0")`. For a service, whose users don't choose the
-    version they run. A verified run on a version inside the range that is not
-    one of `versions` warns (`EngineVersionWarning`) and marks its route
-    (`Route.unprobed_version`); one outside it is refused. None: the minor
-    releases that hold a probed version, each from its lowest probed patch up.
-    Only a profile that states `versions` states a range, and every one of them
-    lies in it."""
     translation: str = ""
     """The translation from the portable profile to the engine, with what makes it
     sound, as a route line names it. It is only the words: the `manifest` decides
@@ -265,37 +244,12 @@ class Profile:
     the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a
     `manifest`, the name in its `theorems.guardFree`: another one is refused at the
     engine's first use."""
-    floor_division: bool = False
-    """The engine's integer `//` and `%` floor (the remainder takes the
-    divisor's sign): under its profile, the Ibis producer writes them as the
-    engine computes them (`division_type: FLOOR`), and no division hint is
-    given."""
     refuse_plan: Callable[[Any], None] | None = None
     """Raises `Unsupported` for a plan (Substrait JSON) its profile does not
     state what the engine computes for, called on every plan verified under
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
-
-    def __post_init__(self) -> None:
-        if self.version_range is None:
-            return
-        stated = f"Profile.version_range {self.version_range!r}"
-        bounds = tuple(self.version_range)
-        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
-            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
-        lo, hi = map(release, bounds)
-        if self.manifest is not None:
-            raise ValueError(f"{stated}: a profile with a manifest states its versions there")
-        if not self.versions:
-            raise ValueError(f"{stated} without versions: state the versions the facts hold at")
-        if lo is None or hi is None:
-            raise ValueError(f"{stated}: each bound needs a major and a minor, as in '2.0'")
-        if lo >= hi:
-            raise ValueError(f"{stated}: the first version must be below the second")
-        out = [v for v in self.versions if (r := release(v)) is None or not lo <= r < hi]
-        if out:
-            raise ValueError(f"{stated} leaves out the probed versions {', '.join(out)}")
 
 
 def probed_footer_type(t: pa.DataType) -> bool:
@@ -402,15 +356,18 @@ class Runner:
     restore: Callable[[Setting], str] | None = None
     """`restore(setting)`: how the user puts a setting back."""
     refuse_plan: Callable[[dict, Mapping[str, Any]], None] | None = None
-    """`refuse_plan(plan, tables)`, for an engine without a `Dialect`: raise
-    `ValueError` for a plan (Substrait JSON, parsed) this runner cannot run,
-    without running it, as `Dialect.refuse_plan` does for a SQL writer (#4359).
-    `tables` holds an empty Arrow table of the declared types for each table the
-    plan reads. A plan the runner cannot read is not refused here. Only the
-    route asks it, so it must refuse only what the runner's own translation
-    refuses at the run: a path without a route (`sverify.engines.run`, a sharded
-    run) then loses no refusal. A refusal the runner does not raise has no
-    place here."""
+    """`refuse_plan(plan, tables)`: raise `ValueError` for a plan (Substrait JSON,
+    parsed) this runner cannot run, without running it (#4359). `tables` holds an
+    empty Arrow table of the declared types for each table the plan reads. The route
+    asks it, after `Dialect.refuse_plan` where the engine has a dialect, and the first
+    refusal is the one shown. Where the plan doesn't give a column's type (a struct, a
+    binary, a map), the table has the type of the schema the plan was verified for, and
+    the run asks again with the types of its own tables, before it runs anything. So
+    in a refresh of several nodes an earlier one may be written already when the run
+    of a later one is refused, which writes nothing of that node.
+
+    It must refuse only what the runner refuses at the run anyway: a path
+    without a route (`sverify.engines.run`, a sharded run) then loses no refusal."""
     refuse_declared_types: Callable[[Any, Any], None] | None = None
     """`refuse_declared_types(backend, table_op)` refuses an Ibis base table of
     the engine's backend by the types the engine declares for its columns (those
@@ -816,17 +773,13 @@ class EnginePlugin:
     keeps none, and a node refreshed on it is an error. A plugin with a store
     names a runner too. `sverify.testing.assert_store` and `assert_refresh` test
     a store."""
-    refuses: (
-        Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
-    ) = field(default_factory=dict)
-    """The functions it refuses with a reason of their own: by plan name, the
-    reason and what tracks it (an issue or an upstream bug), `""` where the
-    engine refuses the function for good.
-
-    A pair of the name and a window frame, as `("nth_value", "RANGE offset")`,
-    refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for
-    every frame of the unit, and with ` offset` for one with a bound of n
-    `PRECEDING` or `FOLLOWING`.
+    refuses: Mapping[tuple[str, FrameKind], tuple[str, str]] = field(default_factory=dict)
+    """The window frames it refuses a function over: by the function's plan name and
+    the frame, as `("nth_value", "RANGE offset")`, the reason and what tracks it (an
+    issue or an upstream bug), `""` where the engine refuses the frame for good.
+    `"ROWS"` or `"RANGE"` stands for every frame of the unit, and with ` offset` for
+    one with a bound of n `PRECEDING` or `FOLLOWING`. A function that the engine refuses
+    everywhere is in its manifest's `functions.refused`.
 
     A window without a frame has one too, over the whole partition where there is
     no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions,
@@ -921,6 +874,14 @@ def _invalid(plugin: EnginePlugin) -> str | None:
         return f"is built for plugin interface {n}, newer than this sverify: {takes}"
     if n < lo:
         return f"is built for plugin interface {n}, older than this sverify takes: {takes}"
+    if isinstance(plugin.refuses, Mapping) and (
+        names := sorted(k for k in plugin.refuses if isinstance(k, str))
+    ):
+        return (
+            f"lists refuses {', '.join(map(repr, names))}, and refuses takes only a function "
+            "with a window frame: state a function that the engine refuses in "
+            "`functions.refused` of its manifest"
+        )
     if why := _mistyped(plugin):
         return why
     # `find` and a connection look a name up in lower case.
@@ -931,8 +892,6 @@ def _invalid(plugin: EnginePlugin) -> str | None:
         return f"has a store that leaves out {left}; an engine that keeps no state names no store"
     if plugin.store is not None and plugin.runner is None:
         return "has a store and no runner, and only an engine that runs plans keeps state"
-    if plugin.profile is not None and None not in (plugin.profile.checker, plugin.profile.manifest):
-        return "names a checker and a manifest: a checker built over its profile reads no manifest"
     return None
 
 
@@ -950,14 +909,13 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
     from sverify import black_box
 
     known = black_box.standard_names() | black_box.NAMES
-    names = {k[0] if isinstance(k, tuple) else k for k in plugin.refuses}
-    if unknown := sorted(names - known):
+    if unknown := sorted({name for name, _ in plugin.refuses} - known):
         return f"lists refuses {', '.join(map(repr, unknown))}, which sverify has no function of"
     for key in plugin.refuses:
-        if isinstance(key, tuple) and (len(key) != 2 or key[1] not in get_args(FrameKind)):
+        if key[1] not in get_args(FrameKind):
             kinds = ", ".join(map(repr, get_args(FrameKind)))
             return f"lists refuses {key!r}, whose frame is none of {kinds}"
-        if isinstance(key, tuple) and key[0] in FRAMELESS:
+        if key[0] in FRAMELESS:
             return f"lists refuses {key!r}, but {key[0]} reads no frame"
     if plugin.sql is not None and plugin.sql.read != plugin.engine:
         # A dialect of another name is an alias, as Fabric reads `tsql`.
@@ -969,6 +927,32 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
                 "nor a dialect SQLGlot knows"
             )
     return None
+
+
+#: Each field of a record that went, and what replaces it. A package that still passes one
+#: fails while its module loads, before its `built_for` is read, with Python's own `TypeError`.
+_GONE = {
+    "checker": "name the engine's manifest in `Profile.manifest` (`sverify manifest derive`)",
+    "versions": "state them in `header.versions` of the engine's manifest",
+    "version_range": "state it in `header.version_range` of the engine's manifest",
+    "floor_division": "the manifest's `table` says it, with `FLOOR` alone at `division_type` "
+    "for `int.div` and `int.mod`",
+}
+
+
+def _replacement(err: BaseException) -> str:
+    """What a record's author changes where `err`, raised while the record's module loaded,
+    is Python's word on a field that went or that is now given by name; else empty."""
+    if not isinstance(err, TypeError):
+        return ""
+    text = str(err)
+    if gone := re.search(r"\bProfile\.__init__\(\) got an unexpected .* '(\w+)'", text):
+        field_ = gone[1]
+        if field_ in _GONE:
+            return f". `Profile.{field_}` is gone since plugin interface 22: {_GONE[field_]}"
+    elif named := re.search(r"\b(Profile|SQLFrontEnd)\.__init__\(\) takes .* positional", text):
+        return f". Since plugin interface 22, `{named[1]}` takes its optional fields by name"
+    return ""
 
 
 def _misnamed(name: str, engine: str) -> str | None:
@@ -1149,29 +1133,6 @@ class _Registry(dict[str, EnginePlugin]):
 
 
 @functools.cache
-def _old_group() -> dict[str, str]:
-    """The packages that register an engine only under the group sverify no
-    longer reads, by the engine's name: read from the metadata, nothing is
-    loaded. A package under both groups, for a release that also works with
-    0.12, is not among them. Warns once per process, at the registry's first
-    use."""
-    new = {ep.name.lower() for ep in entry_points(group=GROUP)}
-    old = entry_points(group=_OLD_GROUP)
-    found = {ep.name.lower(): _dist(ep) for ep in old if ep.name.lower() not in new}
-    for name, dist in found.items():
-        warnings.warn(f"{_moved(name, dist)}; it is skipped", EnginePluginWarning, stacklevel=3)
-    return found
-
-
-def _moved(name: str, dist: str) -> str:
-    return (
-        f"{dist} registers the engine {name!r} under the entry-point group "
-        f"{_OLD_GROUP!r}, which sverify no longer reads: install a release of it that "
-        f"registers under {GROUP!r}"
-    )
-
-
-@functools.cache
 def plugins() -> dict[str, EnginePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
     point that loads no `EnginePlugin` warns and is skipped, and so does a
@@ -1192,7 +1153,6 @@ def plugins() -> dict[str, EnginePlugin]:
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
     failed: set[str] = set()
-    _old_group()
     eps = list(entry_points(group=GROUP))
     if not any(_builtin(ep) for ep in eps):
         warnings.warn(MISSING_BUILTINS, EnginePluginWarning, stacklevel=2)
@@ -1212,6 +1172,7 @@ def plugins() -> dict[str, EnginePlugin]:
         except (Exception, SystemExit) as err:  # a broken plugin must not break sverify
             why = repr(err) if isinstance(err, SystemExit) else err
             msg = f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) did not load: {why}"
+            msg += _replacement(err)
             warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked.setdefault(ep.name.lower(), msg)
             failed.add(ep.name.lower())
@@ -1303,15 +1264,11 @@ def facts_of(engine: str) -> str:
 def not_installed(name: object) -> EngineMissingError | None:
     """The error for a name of an engine sverify installs as an extra, where
     the engine's package or a module it runs on is missing: it names the
-    extra. An engine registered only under the old group is missing too, and
-    the error says so. None for any other name."""
+    extra. None for any other name."""
     from importlib.util import find_spec
 
     if not isinstance(name, str):
         return None
-    old = _old_group().get(name.lower())
-    if old is not None and dict.get(plugins(), name.lower()) is None:
-        return EngineMissingError(_moved(name.lower(), old))
     if (module := _engine_extras().get(name.lower())) is None:
         return None
     p = dict.get(plugins(), name.lower())  # a record that did not load is None here
@@ -1732,16 +1689,14 @@ def runtime(engine: Any) -> dict[str, str | None]:
 
 def unstated(plugin: EnginePlugin) -> bool:
     """Whether the record of an engine from outside names nothing that states what the
-    engine runs: neither a manifest nor a checker of its own (ruling 688 A, #6846). Only a
-    checker that `SVERIFY_CHECKER` names can state it then. Never so for
-    sverify's own records and the engines it has an extra for, so no checker is asked
-    about those."""
+    engine runs: no manifest (ruling 688 A, #6846). Only a checker that
+    `SVERIFY_CHECKER` names can state it then. Never so for sverify's own records and the
+    engines it has an extra for, so no checker is asked about those."""
     if (profile := plugin.profile) is None:
         return True
     own = sys.modules.get(f"sverify._builtin.{plugin.engine}")
     return (
         profile.manifest is None
-        and profile.checker is None
         and plugin.engine not in _engine_extras()
         and plugin is not getattr(own, "PLUGIN", None)
     )
@@ -1757,32 +1712,6 @@ def manifests() -> dict[str, str | Path]:
     has none here."""
     named = {e: _manifest(p) for e, p in sorted(plugins().items())}
     return {e: path for e, path in named.items() if path is not None}
-
-
-def checker() -> tuple[Path, str] | None:
-    """The checker the installed profiles name, with the first engine (by
-    name) whose profile names it; None where none names one.
-
-    Raises:
-        PluginConflictError: Two profiles name different checkers: neither
-            is a superset of the other, so set `SVERIFY_CHECKER`.
-    """
-    named = {
-        e: Path(p.profile.checker)
-        for e, p in plugins().items()
-        if p.profile is not None and p.profile.checker is not None
-    }
-    paths = set(named.values())
-    if len(paths) > 1:
-        raise PluginConflictError(
-            "the engine profiles "
-            + ", ".join(sorted(named))
-            + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"
-        )
-    if not named:
-        return None
-    first = min(named)
-    return named[first], first
 
 
 def check_declared_types(expr: Any) -> None:

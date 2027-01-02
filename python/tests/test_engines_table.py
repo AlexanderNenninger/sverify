@@ -44,19 +44,20 @@ def _engine_profiles() -> set[str]:
     return {e for e, p in _checker_profiles().items() if p.get("engine")}
 
 
-#: The engines whose package builds a checker of its own, with its profile
-#: (`engines/snowflake/`, #3856): sverify's checker does not carry it.
-OWN_CHECKER = {"snowflake"}
+#: The engine whose profile its package's manifest holds (`engines/snowflake/`), which a
+#: checkout may not have built.
+OWN_MANIFEST = {"snowflake"}
 
 
 def test_semantics_are_the_checker_s_profiles() -> None:
     """A plan is verified under any profile of the checker but the core: the
     reference (`"portable"` to the user), DuckDB's through its lift, and each
     plugin's that has one (`EnginePlugin.profile`, #1189)."""
-    named = {"portable" if p == "reference" else p for p in _checker_profiles()}
-    assert set(semantics_names()) - OWN_CHECKER == named - {"core"}
+    of_checker = set(_checker_profiles()) - OWN_MANIFEST
+    named = {"portable" if p == "reference" else p for p in of_checker}
+    assert set(semantics_names()) - OWN_MANIFEST == named - {"core"}
     with_profile = {e for e, p in _plugins.plugins().items() if p.profile is not None}
-    assert with_profile - OWN_CHECKER == set(_checker_profiles()) - {"core", "reference"}
+    assert with_profile - OWN_MANIFEST == of_checker - {"core", "reference"}
 
 
 def test_an_engines_semantics_need_its_package(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -212,11 +213,17 @@ def test_a_dialect_has_its_engine_s_name(install_plugins: Callable[..., None]) -
     assert dialect_of("duckdb").name == "duckdb"
 
 
-def test_a_direct_run_refuses_what_the_plugin_declares(
-    install_plugins: Callable[..., None],
+def test_floors_is_what_the_choice_table_says() -> None:
+    """`division_type` with `FLOOR` alone, for `//` and `%` (#6904); no record states it."""
+    assert {e for e in ("duckdb", "polars", "spark") if _checker.floors(e)} == {"polars"}
+    assert not _checker.floors("an engine without a table")
+
+
+def test_a_direct_run_refuses_what_the_manifest_declares(
+    install_plugins: Callable[..., None], state_engine: Callable[..., None]
 ) -> None:
     """#6021: a runner without a dialect gets no plan with a function its
-    record refuses, by no route too."""
+    manifest refuses, by no route too."""
     import ibis
 
     from sverify.engine import writer_plan
@@ -226,8 +233,9 @@ def test_a_direct_run_refuses_what_the_plugin_declares(
         engine="acme",
         built_for=PLUGIN_API,
         runner=Runner(run=print),
-        refuses={"md5": ("acme has no MD5", "")},
     )
+    md5 = _checker.RefusedFunction("md5", "acme has no MD5", (), None)
+    state_engine("acme", refused={"md5": md5})
     install_plugins(("acme", acme))
     t = ibis.table({"g": "string"}, name="t")
     writer_plan(to_substrait_json(t.select("g")), acme, stated=True)

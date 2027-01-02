@@ -16,5 +16,5 @@ PLUGIN = EnginePlugin(
     engine="fabric",
     title="Fabric Warehouse",
     sql=SQLFrontEnd("tsql", lift_tsql, assumes=ASSUMES, types=MSSQLType),
-    built_for=21,
+    built_for=22,
 )
