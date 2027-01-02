@@ -295,7 +295,8 @@ def rowTheorems : List (String × Option String × List String) :=
    ("Polars.round_half_away", some "polars", ["rounding"]),
    ("Polars.decimal_round_half_away", some "polars", ["decimal_rescale"]),
    ("Polars.decimal_div_half_away", some "polars", ["decimal_rescale"]),
-   ("Polars.substrWrap_agree", some "polars", ["string_positions", "substring_range"]),
+   ("Polars.substrWrap_agree", some "polars", ["string_positions", "substring_range", "zero_start"]),
+   ("Shim.substr_from_one", none, ["zero_start"]),
    ("Polars.strpos_agree", some "polars", ["string_positions"]),
    ("Polars.corr_degenerate_null", some "polars", ["stat_degenerate"]),
    -- It assumes that the engine's own body meets `varStat` on finite values, which `core_var_chan` shows of

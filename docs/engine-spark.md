@@ -42,7 +42,7 @@ The profile is a sibling of the others, and it refines neither DuckDB's nor Pola
 ## Shims
 
 <!-- shims:start -->
-Spark gives the portable profile's value natively for 39 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Spark gives the portable profile's value natively for 39 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -51,6 +51,7 @@ Spark gives the portable profile's value natively for 39 options. For the rest, 
 | `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
 | `decimal_cast` | writes a double-to-decimal cast as the portable semantics rounds it | expression | cast.dec: `decimal_rescale` |
 | `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
+| `substr_from_one` | takes a substring that starts before the string from position 1 | expression | `zero_start` |
 | `int_avg_decimal` | computes an integer `AVG` as the exact sum divided by the count | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `writer_sort` | sorts on the keys, so that ties are picked by the portable profile's order | sort | agg.first: `tie_pick`, agg.list: `tie_order` |

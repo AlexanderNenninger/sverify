@@ -89,5 +89,7 @@ theorem Engine.snowflake_sound : Engine.snowflake.Sound Engine.SnowflakeSide := 
   nativeOffIs Profile.snowflake.table Profile.snowflake.obs Lowering.snowflake.nativeUn
     Lowering.snowflake.nativeBin
     []
+    -- C7: the writer calls `SUBSTR` with starts of at least 1 (`Shim.substr_from_one`).
+    [(.bin (.substr none true), "zero_start", "sf-ev-040")]
 
 end Substrait

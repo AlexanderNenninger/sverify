@@ -283,6 +283,8 @@ end Example
 #guard letI := Boxes.Ambient.none
   nativeOffIs Profile.spark.table Profile.spark.obs Lowering.spark.nativeUn Lowering.spark.nativeBin
     []
+    -- C7: the writer calls Spark's `substring` with starts of at least 1 (`Shim.substr_from_one`).
+    [(.bin (.substr none true), "zero_start", "spark-substring")]
 
 /-- The functions `Profile.spark` states as the reference's where Spark differs, with
 their fact and the entry that keeps them unreached (P2, P3). -/

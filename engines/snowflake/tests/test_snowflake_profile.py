@@ -105,6 +105,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
+        "substr_from_one",
         "canon_key",
         "null_order",
         "sort on the keys",
