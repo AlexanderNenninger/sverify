@@ -49,6 +49,9 @@ print(rollup.refresh())  # samples until 4:50, so the hours before 2:00 are fina
   batch, minus two hours. The first refresh checks that `ts` has no NULLs.
   Every later batch is checked at refresh, and a late row rejects the batch
   with `PreconditionError`, so nothing is applied.
+- An update of an old row counts as a late row only if it changes a column that
+  a view or a condition of the job reads. You can add a column to the source and
+  fill it for old rows, and the job goes on.
 - Retention needs a sink that keeps what the state drops. `DeltaSink` does,
   and a custom sink that does sets `keeps_retired = True`. With a sink that
   may rewrite its whole table, such as `IcebergSink` or `sink_from`, the node

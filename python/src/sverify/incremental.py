@@ -5324,12 +5324,15 @@ class Pipeline:
         return ""
 
     def _kept_columns(self, t: str, names: Sequence[str]) -> frozenset[str] | None:
+        """The columns of source `t` that its store keeps, where that is fewer than all:
+        those read (`_read_columns`), or all where `t` sets rows aside, since quarantine
+        tells rows apart by every column (#4297)."""
+        return None if self._quarantining(t) else self._read_columns(t, names)
+
+    def _read_columns(self, t: str, names: Sequence[str]) -> frozenset[str] | None:
         """The columns of source `t` its views and conditions read (`_needed`), where that
-        is fewer than all (#1329, reduction 2). None where nothing is left out, nothing is
-        read of a table whose every column is nested, or `t` sets rows aside:
-        quarantine tells rows apart by every column (#4297)."""
-        if self._quarantining(t):
-            return None
+        is fewer than all (#1329, reduction 2). None where nothing is left out, or nothing
+        is read of a table whose every column is nested."""
         keep = self._needed(t, names, self._views, self.requires.get(t, []))
         if not keep:
             # Nothing is read (`SELECT 1`). A state of weights alone has no columns to write
@@ -5823,7 +5826,7 @@ class Pipeline:
         if (seed := self.seed.get(t)) is not None:
             # Rows an earlier run set aside are not new.
             report = _quarantine.report(
-                t, _quarantine.Moves(pa.table({}), q, q.added_since(seed), 0, 0)
+                t, _quarantine.Moves(pa.table({}), pa.table({}), q, q.added_since(seed), 0, 0)
             )
         self.quarantine.append(report)
 
@@ -6020,7 +6023,8 @@ class Pipeline:
         gone: Mapping[str, _Since] | None = None,
     ) -> tuple[list[Discharged], dict, dict[str, int]]:
         """Check `arrives_within` on a batch: every row the source changed at or
-        after the watermark. Rows that a quarantine set aside or released (`moved`)
+        after the watermark, as seen in the columns that a view or a condition reads
+        (ruling 666). Rows that a quarantine set aside or released (`moved`)
         are neither late nor expired; a final bucket stays as it is (ruling 569).
         So a late row with a repeated key, set aside as it arrives, is never judged:
         released later, it is left out of a final bucket and counted in
@@ -6038,10 +6042,13 @@ class Pipeline:
             since = (gone or {}).get(t)
             if since is not None and since.change is not None:
                 kept = since.change
-            ch = kept if moves is None else moves.own(self.store)
+            judged: _quarantine.Judged | None = None
             for c in self._lateness(t):
-                if not ch.num_rows and (moves is None or not moves.changes):
+                if judged is None:
+                    judged = self._judged(t, kept, moves)
+                if judged.empty:
                     continue
+                ch = judged.change
                 before: Any = self.latest.get((t, c.col))
                 # A delete is an expiry for a view that holds it in a final bucket.
                 retiring = self._retiring(t, c.col)
@@ -6053,7 +6060,7 @@ class Pipeline:
                         "NULL; the batch was rejected, nothing was applied",
                         source=t,
                         condition=c,
-                        rows=_rows(_retention.late_rows, ch, c.col, None, ROWS_SHOWN),
+                        rows=_rows(self._late_rows, kept, moves, ch, c.col, None),
                     )
                 if bad is not None and bad.open:
                     raise PreconditionError(
@@ -6086,14 +6093,14 @@ class Pipeline:
                         "applied",
                         source=t,
                         condition=c,
-                        rows=_rows(_retention.late_rows, ch, c.col, bad.watermark, ROWS_SHOWN),
+                        rows=_rows(self._late_rows, kept, moves, ch, c.col, bad.watermark),
                     )
                 if moves is not None:
                     seen = _retention.latest_of(positive(kept).column(c.col))
                     if seen is not None and (before is None or seen > before):
                         latest[(t, c.col)] = seen
                     ends = [spec.final_before(at) for spec, at in finals]
-                    more = self._moved_final(moves, c.col, ends)
+                    more = self._moved_final(moves, judged, c.col, ends)
                     expired = [a + b for a, b in zip(expired, more, strict=True)]
                 wm = (
                     "no watermark yet"
@@ -6111,17 +6118,46 @@ class Pipeline:
                 found.append(Discharged(t, label(c), f"{ON_DATA}, {wm}"))
         return found, latest, dropped
 
-    def _moved_final(self, moves: _quarantine.Moves, col: str, ends: Sequence[Any]) -> list[int]:
+    def _judged(self, t: str, ch: pa.Table, moves: _quarantine.Moves | None) -> _quarantine.Judged:
+        """The change `ch` of source `t`, or what a quarantine made of it (`moves`), for
+        `arrives_within`. Only a batch that inserts and deletes can update a row, so only
+        one is compared in the columns read."""
+        given = ch if moves is None else moves.change
+        names = rows_of(ch).schema.names
+        read = None
+        if has_negative(given) and positive(given).num_rows:
+            read = self._read_columns(t, names)
+        columns = None if read is None else [c for c in names if c in read]
+        if moves is not None:
+            return moves.judged(self.store, columns)
+        if columns is not None:
+            ch = self.store.consolidated(ch.select([*columns, WEIGHT]))
+        none = ch.slice(0, 0)
+        return _quarantine.Judged(ch, none, none, none)
+
+    def _late_rows(
+        self, ch: pa.Table, moves: _quarantine.Moves | None, late: pa.Table, col: str, mark: Any
+    ) -> pa.Table:
+        """Up to `ROWS_SHOWN` rows, with every column, that a batch inserts before `mark`
+        (None: with `col` NULL) and that are in `late`, the change judged."""
+        full = ch if moves is None else moves.judged(self.store).change
+        rows = _retention.late_rows(full, col, mark)
+        seen = self.store.weights_in(late, rows.select(rows_of(late).schema.names))
+        return rows.filter(_call("greater", seen, 0)).slice(0, ROWS_SHOWN)
+
+    def _moved_final(
+        self, moves: _quarantine.Moves, judged: _quarantine.Judged, col: str, ends: Sequence[Any]
+    ) -> list[int]:
         """Count, for the report, the rows of final buckets that a quarantine set aside
         or released, where the views' final buckets end at `ends`. Returns, for each,
         how many rows set aside the source deleted from final buckets: they are expired, as
         the bucket may hold them."""
         for end in ends:
-            out = _retention.count_before(moves.out, col, end)
+            out = _retention.count_before(judged.out, col, end)
             moves.out_final = max(moves.out_final, out)
-            back = _retention.count_before(moves.back, col, end)
+            back = _retention.count_before(judged.back, col, end)
             moves.back_final = max(moves.back_final, back)
-        return [_retention.count_before(moves.gone, col, end) for end in ends]
+        return [_retention.count_before(judged.gone, col, end) for end in ends]
 
     def _retiring(self, t: str, col: str | None = None) -> list[IncrementalView]:
         """The views that drop final buckets of source `t`'s time column `col`
