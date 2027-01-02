@@ -3758,6 +3758,13 @@ def issueFree : Expr → Bool
   | .un .itof a => issueFree a
   | _ => false
 
+/-- The aggregates a window takes. Not `array_agg`: no engine writes it over a window, and the
+proofs of the engines' rows at `agg.list` read a group's `FILTER` alone (ruling 354 L1). -/
+def windowAggregates : List String :=
+  ["count", "sum", "avg", "min", "max", "variance", "std_dev", "first", "last", "string_agg"]
+
+#guard !windowAggregates.contains "array_agg"
+
 /-- A `windowFunction` expression: its `PARTITION BY`, `ORDER BY` and function.
 The frame matters to aggregates and `FIRST_VALUE`/`LAST_VALUE`/`NTH_VALUE`
 only; ranks and `ROW_NUMBER`, `LAG`, `LEAD` ignore it. -/
@@ -3862,11 +3869,7 @@ def parseWindow (fns : List (Nat × String)) (cols : List Kind) (bits : List Nat
       -- `first`/`last` over a frame take its first (last) non-NULL value in
       -- the window's order (the frame's rows are in it, and the measure has
       -- no sort of its own): `FIRST_VALUE(x IGNORE NULLS)` (#811).
-      -- `array_agg` is refused: `WinFn.AllowedP` does not read `empty_group_aggregates`,
-      -- which it needs over a frame of no values. Its docstring says what to add first.
-      if !["count", "sum", "avg", "min", "max", "variance", "std_dev", "first", "last",
-        "string_agg"].contains n
-      then
+      if !windowAggregates.contains n then
         throw s!"unsupported window function: {n}"
       -- `null_handling: IGNORE_NULLS` is the `nulls` shim's filter, `NOT arg IS NULL`, the
       -- one filter a window measure carries (ruling 353).

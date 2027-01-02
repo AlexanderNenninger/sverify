@@ -187,6 +187,13 @@ theorem MeasureExtra.false_of_nearRef {m : Measure} {rows : Relation} {I : Impl}
   rw [ProfileTable.refAt_allows_of_not_mem (by simp [floatOnlyOptions, aggInterpreted])]
   exact hb
 
+/-- `empty_group_aggregates` is not a double option either. -/
+theorem Measure.EmptyExtra.false_of_nearRef {m : Measure} {rows : Relation} {I : Impl}
+    (hl : ∀ p ∈ ctorReads (.agg m.fn), NearRef t p) : ¬m.EmptyExtra t rows I := fun h =>
+  have hx := h.1.refAt (os := floatOnlyOptions) (by simp [floatOnlyOptions, aggInterpreted])
+  have ⟨_, _, _, _, _, _, _, hb, hn⟩ := hx.monoOn (fun p hp _ => hl p hp) h.2
+  hn hb
+
 theorem Measure.allowedP_noDouble (hI : I.Within t) {m : Measure} (hm : m.mayDouble = false)
     (hl : ∀ p ∈ m.reads, NearRef t p) {rows : Relation} (hr : NoDoubles rows) {v : Value}
     (h : m.AllowedP t I rows v) :
@@ -291,15 +298,16 @@ theorem WinFn.allowedP_noDouble {f : WinFn} (hf : f.mayDouble = false)
         rcases hs with hs | hs <;> simp [hs, AggFn.mayDouble] at this
     · rename_i ho
       simp only [ho, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨w, hw, hv⟩ := h
-      replace hw := hw.resolve_right fun hk => MeasureExtra.false_of_nearRef (fun p hp =>
+      have hl : ∀ p ∈ ctorReads (.agg m.fn), NearRef t p := fun p hp =>
         hl p (List.mem_append_left _ (List.mem_append_right _
-          (List.mem_append_left _ (List.mem_append_left _ hp))))) hk.1
+          (List.mem_append_left _ (List.mem_append_left _ hp))))
+      obtain ⟨w, hw, hv⟩ := h.resolve_right (Measure.EmptyExtra.false_of_nearRef hl)
+      replace hw := hw.resolve_right fun hk => MeasureExtra.false_of_nearRef hl hk.1
       have hd : w.hasDouble = false := by
         rw [← Value.hasDouble_canonV, WinFn.Allowed.canon hw, Value.hasDouble_canonV]
         exact WinFn.valueIn_hasDouble (f := .agg m sort fr) hf hr
       obtain rfl := Value.eq_of_canonV (v := v) (w := w) (hv.elim (· ▸ rfl) (·.2.1)) hd
-      exact ⟨⟨v, .inl hw, .inl rfl⟩, hd⟩
+      exact ⟨.inl ⟨v, .inl hw, .inl rfl⟩, hd⟩
   | _ => exact ⟨h, by rw [show v = _ from h]; exact WinFn.valueIn_hasDouble hf hr⟩
 
 theorem windowRowsP_noDouble {part : List Nat} {fns : List WinFn}

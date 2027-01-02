@@ -46,7 +46,7 @@ theorem aggShimKinds_sortFree : AggShimKind.SortFree aggShimKinds := by
 
 /-- Every measure is covered: each option is read only by its function's group,
 `array_agg` reads `empty_group_aggregates` and `agg_nulls` and takes the
-collect kind, the sums read `empty_group_aggregates`, and `first` and `last`
+collect kind, the sums and `string_agg` read `empty_group_aggregates`, and `first` and `last`
 `agg_nulls`. -/
 theorem Measure.covered_aggShimKinds (t : ProfileTable) (m : Measure) :
     m.Covered aggShimKinds t := by
@@ -89,8 +89,7 @@ theorem Measure.covered_aggShimKinds (t : ProfileTable) (m : Measure) :
         · exfalso
           have hm : (ctorReads (.agg m.fn)).any (·.2.1 == "agg_nulls") = true :=
             List.any_eq_true.mpr ⟨p, hr, by simp [ho]⟩
-          rcases AggFn.sums_of_emptyOpen he with h | h | h | h <;> rw [h] at hm <;>
-            exact absurd hm (by decide +kernel)
+          exact Bool.false_ne_true ((AggFn.nullsBlind_of_emptyOpen he).symm.trans hm)
       exact ⟨AggShimKind.nulls, by
         simp [AggShimKind.kindOf, aggShimKinds, AggShimKind.collect, AggShimKind.empty,
           AggShimKind.nulls, hk, he, hn],
@@ -127,11 +126,11 @@ theorem Rel.covered_aggShimKinds (t : ProfileTable) (r : Rel) : r.Covered aggShi
 theorem CallExtra.refAt_aggOnly {t : ProfileTable} {os : List String} (hos : ∀ o ∈ os, AggOnly o)
     {c : Functions.Ctor} {args : List Value} (hc : ∀ f, c ≠ .agg f) :
     CallExtra t c args → CallExtra (t.refAt os) c args := by
-  rintro ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
+  rintro ⟨o, hx, hs⟩
   have hno : o ∉ os := fun hm => by
     obtain ⟨f, rfl⟩ := hos o hm c (optionApplies_of_scope hs)
     exact hc f rfl
-  exact ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
+  exact ⟨o, hx.refAt hno, hs⟩
 
 theorem Impl.Within.refAt_aggShimOptions {t : ProfileTable} {I : Impl} (h : I.Within t) :
     I.Within (t.refAt aggShimOptions) :=

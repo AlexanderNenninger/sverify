@@ -133,6 +133,7 @@ from sverify._weighted import (
     _indices,
     _is_in,
     beyond_rounding,
+    change_of,
     concat,
     deleted_count,
     expanded,
@@ -315,12 +316,7 @@ def change_table(ch: Changes, schema: pa.Schema, given: pa.Schema | None = None)
     """`ch` as one weighted table (`sverify._weighted`): each insert with
     weight 1, each delete with -1, in that order and not added up. Tuples are
     in the order of `given`, a batch's own schema, where it names one."""
-    return concat(
-        [
-            weighted(_as_table(ch.inserts, schema, given), 1),
-            weighted(_as_table(ch.deletes, schema, given), -1),
-        ]
-    )
+    return change_of(_as_table(ch.inserts, schema, given), _as_table(ch.deletes, schema, given))
 
 
 def snapshot_diff(old: pa.Table, new: pa.Table, store: _plugins.Store | None = None) -> pa.Table:

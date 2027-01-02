@@ -277,6 +277,11 @@ def Profile.polars.obs : ObsTable := [
   -- a `SUM` or `AVG` with its `COUNT` beside it, NULL where that is 0.
   (none, "empty_group_aggregates", (ObsRow.shimmed "sum_empty_null"
       "a SUM of no rows written as NULL" ["polars-sum-int", "polars-avg-int", "polars-mean-float-streaming", "polars-sum-float-streaming"]).proved "Rel.AllowedI.aggShims"),
+  -- `str.join` of no values is the empty string, as the global `ZERO` says: the same guard
+  -- (ruling 626, amendment B).
+  (some "agg.seq", "empty_group_aggregates", (ObsRow.shimmed "concat_empty_null"
+      "a string_agg of no values written as NULL"
+    ["polars-string-join-empty"]).proved "Rel.AllowedI.aggShims"),
   -- A list of no values is `[]`, as the global `ZERO` says: the checker writes NULL through
   -- a `COUNT` (`AggShimKind.collect`, rulings 316, 330).
   (some "agg.list", "empty_group_aggregates", (ObsRow.shimmed "collect_nulls_empty"
@@ -432,7 +437,7 @@ the generated lowering's templates (`sverify_polars.lowering`). -/
 def Profile.polars.shimCosts : List (String × ShimCost) :=
   [("null_order", .argument), ("round_half_away", .argument),
    ("int_div_trunc", .expression), ("int_mod_trunc", .expression),
-   ("sum_empty_null", .expression), ("collect_nulls_empty", .expression),
+   ("sum_empty_null", .expression), ("concat_empty_null", .expression), ("collect_nulls_empty", .expression),
    ("avg_int_declared", .expression), ("strpos from the split", .expression),
    ("substring from the slice", .expression),
    ("decimal_round_half_away", .expression), ("decimal_div_half_away", .expression),

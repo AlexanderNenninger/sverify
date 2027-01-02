@@ -5,13 +5,25 @@
   "title": "`string_agg` of no values is NULL: over no rows, and over only NULLs",
   "verdict": "No non-NULL value (no rows, only NULLs, a window of NULLs): NULL, not an empty string",
   "area": "aggregates",
+  "options": [
+    "empty_group_aggregates"
+  ],
+  "rows": [
+    {
+      "group": "agg.seq",
+      "option": "empty_group_aggregates",
+      "types": [
+        "any"
+      ]
+    }
+  ],
   "constructs": [
     "string_agg"
   ],
   "description": [
     "`string_agg(s, sep)` skips NULLs and gives NULL where no value is left: ungrouped over no rows, ungrouped over only NULLs, a group of only NULLs (a group of no rows doesn't exist), with `ORDER BY` in the aggregate, and over a window. One empty string gives the empty string (duckdb-list-functions-nulls has the NULL-skipping)."
   ],
-  "reference": "The reference's `string_agg` of no values is NULL, as the other aggregates of no values are (`empty_group_aggregates`); no option states it for `agg.seq` yet (ruling 626, #6273).",
+  "reference": "The reference's `string_agg` of no values is NULL, as the other aggregates of no values are (`empty_group_aggregates`, ruling 626).",
   "status": "no-finding",
   "evidence": "probe",
   "provenance": [

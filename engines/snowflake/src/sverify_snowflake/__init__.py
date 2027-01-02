@@ -34,9 +34,7 @@ from sverify.engines import (
     Runner,
     Setting,
     SQLFrontEnd,
-    UnsupportedError,
 )
-from sverify.engines.plan import function_names
 
 __all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "manifest"]
 
@@ -359,29 +357,6 @@ RUNNER = Runner(
 )
 
 
-#: The functions whose value on Snowflake the choice table can't state, by Substrait
-#: name, each with the difference: the function reads no option that has the value. The
-#: table's rows for them hold only for the plans `_refuse_unstated` admits (ruling 626).
-#: `string_agg`'s is #6273.
-UNSTATED = {
-    "string_agg": (
-        "string_agg (group_concat, LISTAGG) under semantics='snowflake': over no values, "
-        "no rows or only NULLs, Snowflake's LISTAGG gives an empty string, where sverify's "
-        "portable semantics gives NULL "
-        "(https://docs.snowflake.com/en/sql-reference/functions/listagg); "
-        "verify under semantics='portable' (#6273)"
-    ),
-}
-
-
-def _refuse_unstated(plan: Any) -> None:
-    """Refuse a plan that names a function of `UNSTATED`, grouped or over a
-    window, from any frontend: Snowflake's `Profile.refuse_plan`."""
-    for name in function_names(plan, UnsupportedError).values():
-        if why := UNSTATED.get(name.partition(":")[0]):
-            raise UnsupportedError(why)
-
-
 #: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`), its
 #: SQL front-end (`FRONT_END`) and its runner. Snowflake keeps no pipeline state, so it
 #: names no store and a refresh on it is refused by name. `to_sql` reads `context_native`
@@ -394,7 +369,6 @@ PROFILE = EnginePlugin(
     profile=Profile(
         manifest=manifest(),
         translation=TRANSLATION,
-        refuse_plan=_refuse_unstated,
     ),
     dialect=_dialect,
     sql=FRONT_END,

@@ -400,7 +400,7 @@ fix, as [Proofs](#proofs) describes, and a security fix.
 Sverify states here, and only here, which engines it supports. The
 portable semantics is the portable profile, written in Lean
 ([portable semantics](portable-semantics.md)). It is one of the profiles
-that narrow the core ([core, profiles and engines](core-and-profiles.md)).
+that narrow the core ([Core and profiles](core-and-profiles.md)).
 An engine runs a plan by a route that the checker justifies against that
 engine
 ([routes, classes and profiles](how-to-engines-and-sql.md#routes-classes-and-profiles)).

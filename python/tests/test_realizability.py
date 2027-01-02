@@ -159,11 +159,12 @@ def test_shim_counts(table):
     `last` and `array_agg` (#2824). Polars's `corr_degenerate_null`, the NULL and NaN cases
     of `COVAR_*` and `CORR` (ruling 374), and DuckDB's, of `CORR`
     (ruling 665). Spark's integer `power` and `log(b, x)` domain guards (#3740).
-    Polars's `exact_division`, the divisor written at the dividend's length (ruling 673).
+    Polars's `exact_division`, the divisor written at the dividend's length (ruling 673),
+    and its `concat_empty_null`, a `string_agg` of no values as NULL (ruling 626).
     Spark's `substr_from_one`, its `substring` from position 1 (D83)."""
     assert {k: len(e["shims"]) for k, e in table.items()} == {
         "duckdb": 13,
-        "polars": 17,
+        "polars": 18,
         "spark": 13,
     }
 

@@ -18,7 +18,6 @@ from ibis import _
 import sverify as sv
 import sverify_snowflake
 from sverify import _checker, _engine_settings, contracts, routes
-from sverify.engines import UnsupportedError
 from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError, RouteError
@@ -179,62 +178,53 @@ def test_a_double_the_plan_never_compares_leaves_nothing_open() -> None:
     assert m.verdict == sv.Verdict.UNPROVED and m.open == ("zero_sign",), m
 
 
-#: Per function the profile refuses, its calls: without keys, grouped, over a window, ….
-UNSTATED_CALLS = {
-    "string_agg": {
-        "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
-        "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
-        "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
-        "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
-        # The issue's plan (#6273): whether it is NULL is what differs.
-        "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
-    },
-}
-
-#: What verifies a plan under a semantics. Each asks the checker through one step
-#: (`contracts`'s `plan`), which calls `Profile.refuse_plan`.
-WAYS = {
-    "verify": lambda f, t: sv.verify(f(t), semantics="snowflake"),
-    "transform": lambda f, t: sv.transform(semantics="snowflake")(f)(t),
+#: `string_agg`, without keys, grouped, over a window, ….
+STRING_AGGS = {
+    "global": lambda t: t.aggregate(a=t.k.group_concat(",")),
+    "grouped": lambda t: t.group_by("i").aggregate(a=t.k.group_concat(",")),
+    "ordered": lambda t: t.aggregate(a=t.k.group_concat(",", order_by=t.i)),
+    "window": lambda t: t.select("i", a=t.k.group_concat(",").over(group_by="i")),
+    # The issue's plan (#6273): whether it is NULL is what differs.
+    "is null": lambda t: t.aggregate(a=t.k.group_concat(",")).select(b=lambda x: x.a.isnull()),
 }
 
 
-def test_each_function_the_profile_refuses_has_a_plan() -> None:
-    assert set(UNSTATED_CALLS) == set(sverify_snowflake.UNSTATED)
+@pytest.mark.parametrize("call", STRING_AGGS)
+def test_string_agg_that_may_meet_no_values_is_open(call: str) -> None:
+    """Over no values Snowflake may give another value than the reference's NULL (ruling 626)."""
+    m = _meaning(STRING_AGGS[call](_table()))
+    assert m.verdict == sv.Verdict.UNPROVED and "empty_group_aggregates" in m.open, m
 
 
-@pytest.mark.parametrize("way", WAYS)
-@pytest.mark.parametrize(("fn", "call"), [(f, c) for f, cs in UNSTATED_CALLS.items() for c in cs])
-def test_a_function_the_table_cannot_state_is_refused(fn: str, call: str, way: str) -> None:
-    """The table's row at the function holds only for the plans the profile
-    admits, so the refusal is what keeps such a plan from being proved (ruling 626)."""
-    with pytest.raises(UnsupportedError) as e:
-        WAYS[way](UNSTATED_CALLS[fn][call], _table())
-    assert sverify_snowflake.UNSTATED[fn] in str(e.value), e.value
+def test_a_string_agg_with_a_value_in_every_group_leaves_no_values_closed() -> None:
+    t = _table()
+    r = sv.verify(STRING_AGGS["grouped"](t), requires={"t": [t.k.notnull()]}, semantics="snowflake")
+    assert r.meaning is not None and "empty_group_aggregates" not in r.meaning.open, r
 
 
-def test_the_refusal_of_string_agg_names_the_difference() -> None:
-    why = sverify_snowflake.UNSTATED["string_agg"]
-    for words in ("string_agg", "over no values", "an empty string", "gives NULL", "'portable'"):
-        assert words in why, why
+@pytest.mark.parametrize("call", STRING_AGGS)
+def test_the_writer_still_refuses_string_agg(call: str) -> None:
+    """A run on Snowflake stays refused: the writer writes no `string_agg`."""
+    with pytest.raises(RouteError, match="refused on snowflake: group_concat"):
+        sv.verify(STRING_AGGS[call](_table())).to_sql("snowflake")
 
 
 def test_the_table_states_the_difference_of_string_agg(tables: dict) -> None:
     """The row says what Snowflake gives over no values, so a portable report calls no
     route to Snowflake exact there."""
-    row = _rows(tables["choices"]["snowflake"])[("agg.seq", "tie_order")]
+    row = _rows(tables["choices"]["snowflake"])[("agg.seq", "empty_group_aggregates")]
     assert "an empty string" in row["note"] and "gives NULL" in row["note"], row
-    r = sv.verify(UNSTATED_CALLS["string_agg"]["global"](_table()))
+    r = sv.verify(STRING_AGGS["global"](_table()))
     v = (r._engines or {})["snowflake"]
     assert v["class"] == "refused", v
     refused = [(x["group"], x["option"]) for x in v["problems"] if x["code"] == "option_refused"]
-    assert refused == [("agg.seq", "tie_order")], v
+    assert refused == [("agg.seq", "empty_group_aggregates")], v
 
 
 @pytest.mark.parametrize("semantics", ["portable", "duckdb"])
 def test_string_agg_is_proved_under_the_other_semantics(semantics: str) -> None:
-    """Snowflake's refusal moves no other verdict."""
-    plan = UNSTATED_CALLS["string_agg"]["is null"](_table())
+    """Snowflake's row moves no other verdict."""
+    plan = STRING_AGGS["is null"](_table())
     r = sv.verify(plan, semantics=semantics)
     assert r.verdict == sv.Verdict.PROVED, r
 
