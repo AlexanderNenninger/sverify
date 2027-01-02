@@ -126,6 +126,10 @@ def test_one_list_of_values_at_two_types():
     ]
     plan = written_plan(both(micros, zoned))
     assert "precisionTimestampTz" in plan and '"precisionTimestamp"' in plan
+    # A union of the two meets in one column, and stays refused.
+    union = {"set": {"op": "SET_OP_UNION_ALL", "inputs": [micros, zoned]}}
+    with pytest.raises(UnsupportedError, match="time zone"):
+        written_plan(json.dumps({"relations": [{"root": {"input": union, "names": ["x"]}}]}))
     raw = base64.b64encode((150).to_bytes(16, "little")).decode()
     narrow, wide = [
         values(TYPES[ty], {"decimal": {"value": raw, "scale": 2, "precision": p}})

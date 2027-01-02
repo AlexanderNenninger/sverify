@@ -10,7 +10,6 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.engine import connect
-from sverify.errors import UnsupportedError
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 
 deltalake = pytest.importorskip("deltalake")
@@ -149,14 +148,6 @@ def test_three_tables_with_the_same_rows(engine):
         {"s": 7, "d": 7, "e": 7},
         {"s": None, "d": None, "e": None},
     ]
-
-
-def test_values_that_meet_are_still_refused():
-    """Each list keeps its type, so a union of the two is refused, as of any two kinds."""
-    lists = [f"SELECT s FROM (VALUES ({t} '2026-01-01')) x(s)" for t in ("DATE", "TIMESTAMP")]
-    for a, b in (lists, lists[::-1]):
-        with pytest.raises(UnsupportedError):
-            sv.verify(f"{a} UNION ALL {b}")
 
 
 @pytest.mark.parametrize("engine", PROFILED)
