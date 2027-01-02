@@ -30,8 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sverify import _engines
-from sverify._lean_tables import EXPORTS
+from sverify._lean_tables import EXPORTS, checker_engines
 
 ROOT = Path(__file__).resolve().parents[3]
 _LEAN = ROOT / "python" / "src" / "sverify" / "_lean_tables"
@@ -217,8 +216,7 @@ TABLES = (
     Generated("realizability", ROOT / "docs" / "realizability.md", _realizability),
     *(
         Generated(f"{e}-shims", ROOT / "docs" / f"engine-{e}.md", _shims(e), "shims")
-        for e in _engines.translations()
-        if (ROOT / "docs" / f"engine-{e}.md").exists()
+        for e in checker_engines()
     ),
     Generated("upstream-report", ROOT / "docs" / "upstream" / "REPORT.md", _upstream_report),
     Generated("ledger", ROOT / "docs" / "ledger.md", _ledger),
