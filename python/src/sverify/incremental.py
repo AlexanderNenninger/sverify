@@ -46,7 +46,9 @@ snapshot is diffed against the view's state instead and the views reading it
 are recomputed (`ChangeFeed.of_diff`). A source whose schema changed is read
 in the schema the views were checked against where its data still fits
 (added columns, widened types); otherwise the views reading it are planned
-and checked again on the new schema and recomputed (`SchemaChange`).
+and checked again on the new schema and recomputed (`SchemaChange`). A source
+that sets rows aside is held with its added columns, and its rows are split
+again with them (#6650).
 """
 
 from __future__ import annotations
@@ -721,6 +723,14 @@ def _conform(table: pa.Table, schema: pa.Schema) -> pa.Table:
         _check_fits(col, back, f)
         cols.append(back)
     return pa.Table.from_arrays(cols, schema=schema)
+
+
+def _with_added(old: pa.Schema, new: pa.Schema) -> pa.Schema:
+    """`old` with the columns that `new` adds, in the order of `new`, as a restarted job reads
+    them. They may be NULL: a row held before has no value in them."""
+    return pa.schema(
+        [old.field(f.name) if f.name in old.names else f.with_nullable(True) for f in new]
+    )
 
 
 def _bucket_range(r: Any, keys: pa.Table) -> tuple[Any, Any, Any] | None:
@@ -5733,11 +5743,23 @@ class Pipeline:
             if forgets(self.sources[t]):
                 old = self.sunk[t] if t in self.sunk else self.seed[t]
                 now = self.quarantined.get(t) or Quarantined(old.schema)
+                if old.schema.names != now.schema.names:
+                    old = old.fitted(now.schema)  # written before the source gained a column
                 q = now.since(old, self.ahead.get(t, self.versions[t]))
                 self._mark_deleted(t, q, old)
                 if q.entries or t in out:
                     out[t] = q
         return out
+
+    def _held_rows(self, t: str) -> _Rows:
+        """What the pipeline holds of source `t`."""
+        return _Rows(
+            self.con.get(t),
+            self.quarantined.get(t),
+            self.seed.get(t),
+            self.beyond.get(t),
+            self.waiting.get(t),
+        )
 
     def _mark_deleted(self, t: str, q: Quarantined, old: Quarantined) -> None:
         """Say of the copies that `q` lets go which ones the source deleted: those that the
@@ -5764,7 +5786,7 @@ class Pipeline:
         return self.store.weights_in(self.store.consolidated(weighted(kept, 1)), rows).to_pylist()
 
     def _brought_again(
-        self, t: str, ch: pa.Table, given: pa.Table
+        self, t: str, ch: pa.Table, given: pa.Table, held: _Rows
     ) -> tuple[pa.Table, Quarantined | None, str]:
         """The change `ch`, the first after a stop between the quarantine's write and the
         sink's, and the rows set aside before it. It may bring again the copies that the lost
@@ -5772,12 +5794,12 @@ class Pipeline:
         out copies that it adds, as they may be the lost batch's (#6681). A copy that it
         doesn't bring is forgotten, or was deleted and never named; it is kept, and the text
         returned says so (ruling 672, amendment A)."""
-        q, waiting = self.quarantined.get(t), self.waiting.get(t)
-        if t not in self.ahead or not waiting or q is None:
+        q, waiting, seed = held.quarantined, held.waiting, held.seed
+        if t not in self.ahead or not waiting or q is None or seed is None:
             return ch, q, ""
         q, keys = q.copy(), list(waiting)
         added = self.store.consolidated(positive(given))
-        rows = to_schema(rows_of(self.seed[t].weighted(keys)), rows_of(ch).schema)
+        rows = to_schema(rows_of(seed.weighted(keys)), rows_of(ch).schema)
         brought = self.store.weights_in(added, rows).to_pylist()
         for k in keys:
             if not waiting[k]:
@@ -5786,7 +5808,7 @@ class Pipeline:
             if left := e.copies - waiting[k]:
                 q.entries[k] = replace(e, copies=left)
         again = [max(waiting[k] - n, 0) for k, n in zip(keys, brought, strict=True)]
-        back = to_schema(self.seed[t].weighted(keys, again), ch.schema)
+        back = to_schema(seed.weighted(keys, again), ch.schema)
         said = (
             f"; kept {sum(again)} row(s) that a refresh which stopped between its writes had "
             "set aside, and that the source no longer returns"
@@ -6337,7 +6359,8 @@ class Pipeline:
         changes nothing and a retry does not apply a batch twice.
 
         A source whose schema changed is read in the old schema if its data
-        fits (added columns are left out, widened columns cast back). If not,
+        fits (added columns are left out, but for a source that sets rows aside,
+        and widened columns cast back). If not,
         the views reading it are planned again on the new schema and
         recomputed; a view with a contract cannot be (`SchemaError`).
 
@@ -6390,6 +6413,7 @@ class Pipeline:
         snapshot_facts: dict[str, list[Fact]] = {}
         recompute: set[str] = set()
         rebuild: dict[str, tuple[pa.Table, SourceRefresh]] = {}
+        grown: dict[str, _Rows] = {}
         whole: dict[str, pa.Table | Native] = {}
         report: list[SourceRefresh] = []
         moved: dict[str, _quarantine.Moves] = {}
@@ -6435,7 +6459,7 @@ class Pipeline:
                     # A source that reads its table itself may have missed
                     # rows its batches assume away: read it again in full.
                     reread = src._reread(start)
-                    _audit_source(t, src, self._unlike(t, reread), start, start)
+                    _audit_source(t, src, self._unlike(t, reread, self._held_rows(t)), start, start)
                 report.append(SourceRefresh(t, start, start, "unchanged"))
                 continue
             schema = self._stated(t)
@@ -6443,12 +6467,20 @@ class Pipeline:
                 instants_schema(schema), instants_schema(batch.schema or schema)
             )
             note = schema_note = ""
+            held = self._held_rows(t)
             if evolved:
                 try:
                     if not evolved.compatible:
                         raise ValueError("the old schema cannot hold the new data")
+                    how = "read in the old schema"
+                    if grows := bool(evolved.added) and self._quarantining(t):
+                        # Its rows are told apart by every column (ruling 666).
+                        schema = _with_added(schema, instants_schema(batch.schema or schema))
+                        how = "read from now on, and the rows judged with it"
                     batch = _conform_batch(batch, schema)
-                    note = f"; schema: {evolved}, read in the old schema"
+                    if grows:
+                        held = grown[t] = held.grown(schema)
+                    note = f"; schema: {evolved}, {how}"
                     schema_note = str(evolved)
                 except (ValueError, pa.ArrowException) as e:
                     snap = batch.snapshot
@@ -6474,7 +6506,9 @@ class Pipeline:
             # A table held as files stays so: at `end`, it is the files of `end`.
             native = self._native(src, batch.end) if scanned and not evolved else None
             gone = _files_gone(current)
-            if batch.changes is None or gone:
+            # A table may give the rows it had a value in an added column, and no change.
+            again = t in grown and not forgets(src)
+            if batch.changes is None or gone or again:
                 new = batch.snapshot if batch.changes is None else None
                 if new is None:
                     new = read(src.snapshot, batch.end).table
@@ -6514,11 +6548,14 @@ class Pipeline:
                         # The change has NULL in the columns that no view reads.
                         self._refuse_rows(t, _in_order(arrow_of(new), schema.names))
                         compared.add(t)
-                    ch = self._diff(t, new)
+                    ch = self._diff(t, new, held)
                     if native is not None:
                         whole[t] = native.scan
-                    detail = f"{batch.fallback}; Δ = snapshot v{batch.end} − state"
-                if gone or ch.num_rows or t in others:
+                    reason = f"{batch.fallback}; " if batch.fallback else ""
+                    detail = f"{reason}Δ = snapshot v{batch.end} − state"
+                if batch.changes is not None and not gone and t not in others:
+                    mode = "snapshot_diff"  # the views take the difference
+                elif gone or ch.num_rows or t in others:
                     # Vacuumed files leave no state to diff against, so even
                     # an empty snapshot recomputes the views (#4294). Another table
                     # with the same rows brings back the buckets that a view
@@ -6528,8 +6565,8 @@ class Pipeline:
                     detail += "; its watermark starts from the new table"
                 given = ch
             else:
-                held = self.con.schema(t)
-                given = change_table(batch.changes, held, batch.schema)
+                into = schema if t in grown else self.con.schema(t)
+                given = change_table(batch.changes, into, batch.schema)
                 ch = self.store.consolidated(given)
                 summed.add(t)
                 facts[t] = batch.facts
@@ -6541,14 +6578,14 @@ class Pipeline:
                         self._refuse_lost({t: unread[t]}, whole=True)
                         raise ValueError(f"cannot delete {row!r} from {t}: no such row")
                     whole[t] = native.scan
-            if audit and batch.changes is not None and not gone:
+            if audit and batch.changes is not None and not gone and not again:
                 # A source that reads its table itself reads it again in full.
                 reread = getattr(src, "_reread", None)
                 want = reread(batch.end) if reread else read(src.snapshot, batch.end).table
                 if evolved:
                     want = _conform(want, schema)
                 try:
-                    unlike = self._unlike(t, want, applying=ch)
+                    unlike = self._unlike(t, want, held, applying=ch)
                 except ValueError:  # a delete found no row, as the files' reader kept the NULL
                     self._refuse_lost({t: unread[t]}, whole=True)
                     raise
@@ -6565,9 +6602,13 @@ class Pipeline:
                 # source's own table at `end`, never its table read later; no copy here.
                 whole[t] = read(src.snapshot, batch.end).table
             counts = inserted_count(ch), deleted_count(ch)
-            ch, aside, kept = self._brought_again(t, ch, given)
+            ch, aside, kept = self._brought_again(t, ch, given, held)
             if self._quarantining(t):
-                moves = self._split_batch(t, ch, batch.end, aside)
+                moves = self._split_batch(t, ch, batch.end, aside, held)
+                if t in grown:
+                    whole[t] = _apply_change(_as_arrow(held.kept), moves.kept, t, self.store)
+                    # The views' plans don't have the new column.
+                    moves = moves.narrowed(self.con.schema(t).names, self.store)
                 ch, moved[t] = moves.kept, moves
                 summed.discard(t)
                 # Facts about the batch's files say nothing of released rows.
@@ -6640,6 +6681,7 @@ class Pipeline:
             self.latest = seen
         pending.expired.update(dict.fromkeys(uncounted))
         pending.others = others
+        pending.grown = {t: rows for t, rows in grown.items() if t not in rebuild}
         pending.quarantined.update({t: moves.quarantined for t, moves in moved.items()})
         if not rebuild:
             self._commit(pending)
@@ -6685,27 +6727,31 @@ class Pipeline:
             quarantine=[_quarantine.report(t, m) for t, m in moved.items()],
         )
 
-    def _unlike(self, t: str, new: pa.Table, applying: pa.Table | None = None) -> pa.Table:
+    def _unlike(
+        self, t: str, new: pa.Table, held: _Rows, applying: pa.Table | None = None
+    ) -> pa.Table:
         """`_diff` for an audit: a row that the source had forgotten when the job
         started, and that the quarantine table had (`beyond`), is no difference."""
-        diff = self._diff(t, new, applying)
-        beyond = self.beyond.get(t)
-        if not beyond or not has_negative(diff):
+        diff = self._diff(t, new, held, applying)
+        beyond, seed = held.beyond, held.seed
+        if not beyond or seed is None or not has_negative(diff):
             return diff
         gone = negative(diff)
-        held = self.seed[t].weighted(list(beyond), list(beyond.values()))
-        known = self.store.weights_in(to_schema(held, gone.schema), rows_of(gone))
+        forgot = seed.weighted(list(beyond), list(beyond.values()))
+        known = self.store.weights_in(to_schema(forgot, gone.schema), rows_of(gone))
         known = _call("min_element_wise", known, _call("negate", gone.column(WEIGHT)))
         return self.store.consolidated(diff, _quarantine._moved(gone, known))
 
-    def _diff(self, t: str, new: pa.Table, applying: pa.Table | None = None) -> pa.Table:
-        """The change turning the rows of source `t` (with `applying`, a change,
+    def _diff(
+        self, t: str, new: pa.Table, held: _Rows, applying: pa.Table | None = None
+    ) -> pa.Table:
+        """The change turning the rows `held` of source `t` (with `applying`, a change,
         added) into `new`, as a weighted table. A sealed source's rows are in the
         store: the store's merge adds `new` to their negation on the engine, and
         only the change comes back (#1329, C3 and C4); one held as files, or set
-        aside by a quarantine, is read as Arrow."""
-        if t not in self.inputs:
-            current = self._with_quarantined(t, self.con.get(t))
+        aside by a quarantine, is read as Arrow, and so is one that gained a column."""
+        if t not in self.inputs or held.kept is not self.con.get(t):
+            current = held.every()
             if applying is not None:
                 current = _apply_change(current, applying, t, self.store)
             return snapshot_diff(current, new, self.store)
@@ -6747,24 +6793,15 @@ class Pipeline:
         ]
         return pa.table([*cols, rows.column(WEIGHT)], names=[*schema.names, WEIGHT])
 
-    def _with_quarantined(self, t: str, current: pa.Table | Native) -> pa.Table:
-        """The source's rows as the pipeline holds them: the base table's,
-        and those set aside."""
-        rows = _as_arrow(current)
-        q = self.quarantined.get(t)
-        if q is None or not q.entries:
-            return rows
-        return concat([rows, to_schema(expanded(q.weighted()), rows.schema)])
-
     def _split_batch(
-        self, t: str, ch: pa.Table, version: int, q: Quarantined | None
+        self, t: str, ch: pa.Table, version: int, q: Quarantined | None, held: _Rows
     ) -> _quarantine.Moves:
         """Split the source-level change `ch` of `t` into the base table's
         change and the rows set aside (`sverify._quarantine`). A row that
         breaks a condition whose policy raises raises `PreconditionError`;
         one that holds the batch, `Held`."""
         row_conds, keys = self._rules(t)
-        current = _as_arrow(self.con.get(t))
+        current = _as_arrow(held.kept)
         q = q or Quarantined(current.schema)
         moves = _quarantine.split_batch(
             self.con,
@@ -6779,9 +6816,9 @@ class Pipeline:
             stored=self.stored_keys.get(t),
         )
         self._judge(t, moves.set_aside)
-        if t in self.ahead:
+        if t in self.ahead and held.seed is not None:
             for k, e in moves.quarantined.entries.items():
-                if (old := self.seed[t].entries.get(k)) is not None:
+                if (old := held.seed.entries.get(k)) is not None:
                     e = replace(e, version=min(old.version, version), at=old.at)
                     moves.quarantined.entries[k] = e
         return moves
@@ -6826,10 +6863,11 @@ class Pipeline:
             dict(self.kept),
             dict(self.quarantined),
             dict(self.digested),
+            (dict(self.seed), dict(self.beyond), dict(self.waiting)),
         )
 
     def _restore(self, backup: tuple) -> None:
-        tables, views, versions, latest, inputs, ids, kept, quarantined, digested = backup
+        tables, views, versions, latest, inputs, ids, kept, quarantined, digested, asides = backup
         _put_back(self.con, tables)
         for v in self._views:
             state = views[v.name]
@@ -6838,6 +6876,7 @@ class Pipeline:
         self.versions, self.latest, self.inputs = versions, latest, inputs
         self.table_ids = ids
         self.kept, self.quarantined, self.digested = kept, quarantined, digested
+        self.seed, self.beyond, self.waiting = asides
 
     def _audit_rules(
         self,
@@ -7149,6 +7188,7 @@ class Pipeline:
         versions, latest = dict(self.versions), dict(self.latest)
         ids, inputs, digested = dict(self.table_ids), dict(self.inputs), dict(self.digested)
         aside, ahead = dict(self.quarantined), dict(self.ahead)
+        asides = dict(self.seed), dict(self.beyond), dict(self.waiting)
         names = {*pending.in_place, *pending.states, *pending.deltas, *pending.groups}
         anew = {v.name for t in pending.others for v in self._retiring(t)}
         retired = "expired_rows", "retired_through", "retired_rows", "committed_latest"
@@ -7172,12 +7212,21 @@ class Pipeline:
             self.versions, self.latest, self.inputs = versions, latest, inputs
             self.table_ids, self.digested, self.quarantined = ids, digested, aside
             self.ahead = ahead
+            self.seed, self.beyond, self.waiting = asides
             for n, was in saved.items():
                 vars(views[n]).update(was)
 
         with _Changing(self, back):
             for t in pending.changes:
                 put_table(self.con, t, pending.new_tables[t])
+            for t, rows in pending.grown.items():
+                self.inputs.pop(t, None)  # sealed again, with the new column
+                if rows.seed is not None:
+                    self.seed[t] = rows.seed
+                if rows.beyond is not None:
+                    self.beyond[t] = rows.beyond
+                if rows.waiting is not None:
+                    self.waiting[t] = rows.waiting
             self.inputs.update(pending.inputs)
             self.versions.update(pending.versions)
             self.table_ids.update(
@@ -7292,6 +7341,45 @@ def _consumed(source: object, reader: object, version: int) -> None:
 
 
 @dataclass
+class _Rows:
+    """What a pipeline holds of a source: its rows, those set aside, and what the quarantine
+    table said of them (`Pipeline.seed`, `beyond` and `waiting`)."""
+
+    kept: pa.Table | Native
+    quarantined: Quarantined | None
+    seed: Quarantined | None
+    beyond: dict[str, int] | None
+    waiting: dict[str, int] | None
+
+    def every(self) -> pa.Table:
+        """The source's rows: those kept, and those set aside."""
+        rows, q = _as_arrow(self.kept), self.quarantined
+        if q is None or not q.entries:
+            return rows
+        return concat([rows, to_schema(expanded(q.weighted()), rows.schema)])
+
+    def grown(self, schema: pa.Schema) -> _Rows:
+        """The same in `schema`, which has columns more: NULL in each row (ruling 666)."""
+        rows, seed = _as_arrow(self.kept), self.seed
+        cols = [
+            rows.column(f.name) if f.name in rows.schema.names else pa.nulls(len(rows), f.type)
+            for f in schema
+        ]
+        renamed: dict[str, str] = {}
+        if seed is not None:
+            was, seed = seed, seed.fitted(schema)
+            if len(seed.entries) == len(was.entries):
+                renamed = dict(zip(was.entries, seed.entries, strict=True))
+        return _Rows(
+            pa.table(cols, schema=schema),
+            None if self.quarantined is None else self.quarantined.fitted(schema),
+            seed,
+            None if self.beyond is None else {renamed[k]: n for k, n in self.beyond.items()},
+            None if self.waiting is None else {renamed[k]: n for k, n in self.waiting.items()},
+        )
+
+
+@dataclass
 class _Commit:
     """A pipeline's state after a batch, computed but not yet in place."""
 
@@ -7318,6 +7406,9 @@ class _Commit:
     """The sources that are another table than they were before the batch."""
     quarantined: dict[str, Quarantined] = field(default_factory=dict)
     """The rows of each source set aside after the batch, where it changed them."""
+    grown: dict[str, _Rows] = field(default_factory=dict)
+    """Each source that sets rows aside and gained columns with the batch, with what the
+    pipeline held of it, in the new schema."""
     checked: list[Discharged] = field(default_factory=list)
     """The views' runtime-checked postconditions, checked on the batch."""
     touched: dict[str, int] = field(default_factory=dict)

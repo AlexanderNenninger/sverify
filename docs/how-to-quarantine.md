@@ -87,6 +87,10 @@ bucket](#final-time-buckets):
   row is set aside beside it, and the kept row stays. The rule needs no
   order between rows, so it gives the same answer under every profile
   ([tie order](portable-semantics.md#tie-order-and-determinism)).
+  A column added to the source counts from the refresh that first reads it, and
+  the rows the node holds are judged again with it: two rows of an `id` that
+  differ only there are both set aside. If the source no longer returns an old
+  row, that row has NULL in the new column.
 - `max_rows`, `arrives_within` and the other conditions on a table as a whole
   have no rule for which rows break them. A batch that breaks one holds the
   node, as `"hold"` does, and the report says why. After a restart, they are
