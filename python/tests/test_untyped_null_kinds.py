@@ -121,7 +121,7 @@ def test_conditions_and_keys(engine: str) -> None:
     keys = T.select(k="f")
     check(o.join(keys, o.o == keys.k).select("a"), engine)
     check(o.order_by("o").limit(2).select("a", "o"), engine)
-    check(o.group_by("o").agg(n=o.a.sum()), engine)
+    check(o.group_by("o").agg(n=o.a.max()), engine)
     check(o.select("a", r=ibis.dense_rank().over(ibis.window(order_by=o.o))), engine)
 
 
