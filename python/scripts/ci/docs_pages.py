@@ -319,15 +319,18 @@ def front(
 ) -> str:
     """The page's front matter and style. `gfm_ids` makes Pandoc give
     headings GitHub's anchors (`#d13-choosing-the-route`), so a page copied
-    from `docs/` keeps the anchors its links use. `full` gives a ledger page
+    from `docs/` keeps the anchors its links use. Such a page opens by saying what
+    it is about, so `description` is only for search engines and link previews
+    there, and isn't shown under the title. `full` gives a ledger page
     the window's width, with no table of contents. `aliases` are the page's
     old URLs, relative to its section: Quarto writes a redirect page at each."""
     reader = "from: markdown+gfm_auto_identifiers\n" if gfm_ids else ""
     layout = "page-layout: full\ntoc: false\nsidebar: false\n" if full else ""
     moved = "".join(f"  - {a}\n" for a in aliases)
     moved = f"aliases:\n{moved}" if moved else ""
+    key = "description-meta" if gfm_ids else "description"
     return (
-        f'---\ntitle: "{title}"\ndescription: "{description}"\n{reader}{layout}{moved}---\n\n'
+        f'---\ntitle: "{title}"\n{key}: "{description}"\n{reader}{layout}{moved}---\n\n'
         + PAGE_STYLE
     )
 
@@ -1020,16 +1023,21 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         ),
     ],
     "engines": [
-        ("docs/engine-duckdb.md", "DuckDB", "sverify-duckdb: the default engine and table store"),
+        ("docs/engine-duckdb.md", "DuckDB", "Run proved plans on DuckDB, sverify's table store"),
         (
             "docs/engine-polars.md",
             "Polars",
-            "sverify-polars: Polars as an engine, its lazy frames on the streaming engine",
+            "Run proved plans on Polars's streaming engine",
         ),
         (
             "docs/engine-spark.md",
             "Spark",
-            "sverify-spark: Apache Spark 4 as an engine, and its SQL",
+            "Run proved plans on Spark 4.3, or write them as Spark SQL",
+        ),
+        (
+            "docs/engine-snowflake.md",
+            "Snowflake",
+            "Write proved plans as Snowflake SQL, and run them in your account",
         ),
     ],
     "semantics": [
@@ -1127,7 +1135,7 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         (
             "docs/how-to-dbt.md",
             "Checking a dbt project",
-            "sverify-dbt: the tests and contracts it proves, its options and its limits",
+            "Prove a dbt project's tests and contracts before its models run",
         ),
         (
             "docs/dbt-reference.md",

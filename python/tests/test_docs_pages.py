@@ -91,7 +91,10 @@ READER_PAGES = [
     *(ROOT / name for name in ("README.md", "python/README.md", "dbt/README.md")),
     *(ROOT / "docs" / name for name in ("landing.md", "getting-started.md", "action-check.md")),
     *sorted((ROOT / "docs").glob("how-to-*.md")),
-    *(ROOT / "docs" / f"engine-{engine}.md" for engine in ("duckdb", "polars", "spark")),
+    *(
+        ROOT / "docs" / f"engine-{engine}.md"
+        for engine in ("duckdb", "polars", "spark", "snowflake")
+    ),
 ]
 
 #: A label that names a thing ("The contract") or turns its verb into a noun
