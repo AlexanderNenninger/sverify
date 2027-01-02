@@ -45,7 +45,7 @@ The profile is a sibling of the others, and it refines neither DuckDB's nor the 
 ## Shims
 
 <!-- shims:start -->
-Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 17 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 18 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -63,6 +63,7 @@ Polars gives the portable profile's value natively for 27 options. For the rest,
 | `null_order` | writes the NULL placement of every sort key | argument | `null_order` |
 | `sort on the keys` | sorts on the keys where the plan needs rows clustered | sort | `clustered` |
 | `sum_empty_null` | writes a sum of no values as the portable semantics states it | expression | `empty_group_aggregates` |
+| `concat_empty_null` | writes a `string_agg` of no values as the portable semantics states it | expression | agg.seq: `empty_group_aggregates` |
 | `collect_nulls_empty` | writes list aggregates over NULLs and empty groups as the portable semantics states them | expression | agg.list: `agg_nulls`, agg.list: `empty_group_aggregates` |
 | `agg_nulls` | writes `FIRST` over NULLs as the portable semantics states it | expression | agg.first: `agg_nulls` |
 | `strpos from the split` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | str.match: `string_positions` |

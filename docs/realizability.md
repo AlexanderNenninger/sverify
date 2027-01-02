@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 13 | 39 | 1 | 4 | 14 | 0 | 10 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 17 | 27 | 1 | 6 | 18 | 4 | 12 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 13 | 39 | 1 | 7 | 12 | 6 | 10 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 13 | 40 | 1 | 4 | 14 | 0 | 10 | 0 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 18 | 27 | 1 | 6 | 18 | 4 | 12 | 5 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 13 | 40 | 1 | 7 | 12 | 6 | 10 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 38 | 4 | 30 | 0 | 0 | 0 | 11 |
-| Polars | 52 | 1 | 26 | 0 | 0 | 0 | 12 |
-| Spark | 38 | 27 | 13 | 0 | 0 | 0 | 12 |
+| DuckDB | 38 | 4 | 31 | 0 | 0 | 0 | 11 |
+| Polars | 53 | 1 | 26 | 0 | 0 | 0 | 12 |
+| Spark | 38 | 27 | 14 | 0 | 0 | 0 | 12 |
 
 ## Shims
 
@@ -82,6 +82,7 @@ Rows per evidence level:
 | Polars | `null_order` | argument | `null_order` |
 | Polars | `sort on the keys` | sort | `clustered` |
 | Polars | `sum_empty_null` | expression | `empty_group_aggregates` |
+| Polars | `concat_empty_null` | expression | agg.seq: `empty_group_aggregates` |
 | Polars | `collect_nulls_empty` | expression | agg.list: `agg_nulls`, agg.list: `empty_group_aggregates` |
 | Polars | `agg_nulls` | expression | agg.first: `agg_nulls` |
 | Polars | `strpos from the split` | expression | str.match: `string_positions` |
@@ -179,6 +180,7 @@ Rows per evidence level:
 | every | `cast_failure` | raise | `THROW_EXCEPTION` | `THROW_EXCEPTION`, `RETURN_NULL` | not characterized | missing |  |
 | every | `distribution` | choose | `SAMPLE` | `SAMPLE` | native | probe | tested: [duckdb-var-distribution](../engines/duckdb/facts/duckdb-var-distribution.json) |
 | every | `empty_group_aggregates` | choose | `NULL` | `NULL` | native | probe | tested: [duckdb-sum-double](../engines/duckdb/facts/duckdb-sum-double.json), [duckdb-avg-int](../engines/duckdb/facts/duckdb-avg-int.json) |
+| agg.seq | `empty_group_aggregates` | choose | `NULL` | `NULL` | native | probe | tested: [duckdb-string-agg-empty](../engines/duckdb/facts/duckdb-string-agg-empty.json) |
 | every | `agg_nulls` | choose | `SKIP` | none | not characterized | missing |  |
 | agg.first | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `agg_nulls` (expression) | proof | proved `Rel.AllowedI.aggShims`; `../engines/duckdb/tests/test_duckdb_first_nulls.py::test_first_and_last_skip_nulls`, `../engines/duckdb/tests/test_duckdb_window_first_nulls.py::test_first_and_last_skip_nulls`, [duckdb-first-last-rendering](../engines/duckdb/facts/duckdb-first-last-rendering.json), [duckdb-agg-keeps-nulls](../engines/duckdb/facts/duckdb-agg-keeps-nulls.json) |
 | agg.list | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `collect_nulls_empty` (expression) | proof | proved `Rel.AllowedI.aggShims`; `../engines/duckdb/tests/test_duckdb_first_nulls.py::test_filtered_measures_and_lists_skip_nulls`, [duckdb-collect-empty](../engines/duckdb/facts/duckdb-collect-empty.json), [duckdb-agg-keeps-nulls](../engines/duckdb/facts/duckdb-agg-keeps-nulls.json) |
@@ -191,7 +193,7 @@ Rows per evidence level:
 
 ## Polars 2.2.0
 
-17 shims (2 argument, 13 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
+18 shims (2 argument, 14 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
 
 | Group | Option | Portable tool | Portable | Polars | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -274,6 +276,7 @@ Rows per evidence level:
 | every | `cast_failure` | raise | `THROW_EXCEPTION` | `THROW_EXCEPTION`, `RETURN_NULL` | not characterized | missing |  |
 | every | `distribution` | choose | `SAMPLE` | `SAMPLE` | native | probe | tested: [polars-var-std-streaming](../engines/polars/facts/polars-var-std-streaming.json) |
 | every | `empty_group_aggregates` | choose | `NULL` | `ZERO` | shim `sum_empty_null` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-sum-int](../engines/polars/facts/polars-sum-int.json), [polars-avg-int](../engines/polars/facts/polars-avg-int.json), [polars-mean-float-streaming](../engines/polars/facts/polars-mean-float-streaming.json), [polars-sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json) |
+| agg.seq | `empty_group_aggregates` | choose | `NULL` | `ZERO` | shim `concat_empty_null` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-string-join-empty](../engines/polars/facts/polars-string-join-empty.json) |
 | agg.list | `empty_group_aggregates` | choose | `NULL` | `ZERO` | shim `collect_nulls_empty` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-collect-empty](../engines/polars/facts/polars-collect-empty.json) |
 | every | `agg_nulls` | choose | `SKIP` | none | not characterized | missing |  |
 | agg.first | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `agg_nulls` (expression) | proof | proved `Rel.AllowedI.aggShims`; [polars-first-last](../engines/polars/facts/polars-first-last.json) |
@@ -382,6 +385,7 @@ Refused on Polars, with no expression there:
 | every | `distribution` | choose | `SAMPLE` | `SAMPLE` | native | fuzz | tested: [spark-var-stddev](../engines/spark/facts/spark-var-stddev.json) |
 | every | `empty_group_aggregates` | choose | `NULL` | `NULL` | native | fuzz | tested: [spark-sum-int](../engines/spark/facts/spark-sum-int.json), [spark-sum-double](../engines/spark/facts/spark-sum-double.json) |
 | agg.list | `empty_group_aggregates` | choose | `NULL` | `ZERO` | shim `collect_nulls_empty` (expression) | proof | proved `Rel.AllowedI.aggShims`; [spark-collect-empty](../engines/spark/facts/spark-collect-empty.json) |
+| agg.seq | `empty_group_aggregates` | choose | `NULL` | `NULL` | native | probe | tested: [spark-string-agg](../engines/spark/facts/spark-string-agg.json) |
 | every | `agg_nulls` | choose | `SKIP` | none | not characterized | missing |  |
 | agg.first | `agg_nulls` | choose | `SKIP` | `KEEP` | shim `agg_nulls` (expression) | proof | proved `Rel.AllowedI.aggShims`; [spark-first-last](../engines/spark/facts/spark-first-last.json), [spark-first-last-rendering](../engines/spark/facts/spark-first-last-rendering.json) |
 | agg.list | `agg_nulls` | choose | `SKIP` | `SKIP` | native | probe | tested: [spark-collect-empty](../engines/spark/facts/spark-collect-empty.json) |
