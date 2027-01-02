@@ -10,6 +10,8 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.engine import connect
+from sverify.ibis_substrait import to_substrait_json
+from sverify.incremental import plan_digest, written_plan
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 
 deltalake = pytest.importorskip("deltalake")
@@ -74,6 +76,18 @@ def test_each_memtable_keeps_its_types(engine, kind, held, flip):
     report = sv.verify(both(ibis.table({"a": "int64"}, name="t"), x, y))
     assert report.verdict == sv.Verdict.PROVED
     check(report.run(con, engine), x, y)
+
+
+def test_a_memtable_read_once_or_twice_keeps_its_digest():
+    """The digests from before #7076, which sinks have stored."""
+    x = pa.table({"a": IDS["a"], "s": pa.array([7, None], pa.int32())})
+    t, m = ibis.table({"a": "int64"}, name="t"), ibis.memtable(x)
+    once = t.join(m, "a").select("a", "s")
+    twice = once.join(m.rename(d="s"), "a").select("a", "s", "d")
+    assert [plan_digest(written_plan(to_substrait_json(q))) for q in (once, twice)] == [
+        "e3d1964276209afaee08217f251dc36f56af3ac1be2422489fa69651089dfc20",
+        "fb838f6b011dad59657fcc08ef9379d78ba7cba3526f1193e523cb19e8674b81",
+    ]
 
 
 @pytest.mark.parametrize("sink", ["delta", "iceberg"])
