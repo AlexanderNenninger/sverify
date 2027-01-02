@@ -207,17 +207,27 @@ def Rel.tables : Rel → List String
 
 `Rel.delta δ r` is a plan that reads the old tables `t` and the change
 tables `δ t` and outputs `ΔQ`. Since it is an ordinary `Rel`, it can be
-serialized back to Substrait and run by an engine. -/
+serialized back to Substrait and run by an engine.
+
+A virtual table never changes. Its delta keeps its rows under a filter that
+drops them, as the rows are what its column types are found by
+(`Parse.valuesKey`), and an input of a product or a join that reads no table
+has no term of its own. -/
 
 def Rel.delta (δ : String → String) : Rel → Rel
   | .read t => .read (δ t)
-  | .values n _ => .values n []
+  | .values n rows => .filter (.values n rows) (.lit (.bool false))
   | .filter r c => .filter (r.delta δ) c
   | .project r es => .project (r.delta δ) es
   | .emit r m => .emit (r.delta δ) m
-  | .cross a b => .unionAll (.cross (a.delta δ) (.unionAll b (b.delta δ))) (.cross a (b.delta δ))
+  | .cross a b =>
+      if b.tables.isEmpty then .cross (a.delta δ) b
+      else if a.tables.isEmpty then .cross a (b.delta δ)
+      else .unionAll (.cross (a.delta δ) (.unionAll b (b.delta δ))) (.cross a (b.delta δ))
   | .join a b ty on =>
-      .unionAll (.join (a.delta δ) (.unionAll b (b.delta δ)) ty on) (.join a (b.delta δ) ty on)
+      if b.tables.isEmpty then .join (a.delta δ) b ty on
+      else if a.tables.isEmpty then .join a (b.delta δ) ty on
+      else .unionAll (.join (a.delta δ) (.unionAll b (b.delta δ)) ty on) (.join a (b.delta δ) ty on)
   | .unionAll a b => .unionAll (a.delta δ) (b.delta δ)
   | .fetch r o c => .fetch (r.delta δ) o c
   | .window r p s f => .window (r.delta δ) p s f
@@ -308,6 +318,51 @@ theorem Rel.evalK_seam {cat : WCatalog K} {S S' : Seam K} :
   | .fetch _ _ _, h | .window _ _ _ _, h | .semi _ _ _ _, h | .distinct _, h
   | .aggregate _ _ _, h | .unnest _ _, h => h.elim
 
+/-- A plan that reads no table has no change. -/
+theorem Rel.delta_evalK_nil {C : WCatalog K} {δ : String → String} :
+    ∀ {r : Rel}, r.Incremental → r.tables = [] → (r.delta δ).evalK I C = []
+  | .read _, _, h => by simp [tables] at h
+  | .values _ _, _, _ => by simp [delta, evalK, WSet.filter, WSet.lift, Expr.eval, Value.isTrue]
+  | .filter r _, h, ht => by
+      simp only [delta, evalK, delta_evalK_nil (r := r) h ht, WSet.filter, List.filter_nil]
+  | .project r _, h, ht | .emit r _, h, ht => by
+      simp only [delta, evalK, delta_evalK_nil (r := r) h ht, WSet.map, List.map_nil]
+  | .orderBy r _, h, ht => by
+      simp only [delta, evalK, delta_evalK_nil (r := r) h ht, List.mergeSort_nil]
+  | .cross a b, h, ht | .join a b .inner _, h, ht => by
+      simp only [tables, List.append_eq_nil_iff] at ht
+      simp [delta, evalK, ht.2, delta_evalK_nil (r := a) h.1 ht.1, WSet.cross, WSet.filter]
+  | .unionAll a b, h, ht => by
+      simp only [tables, List.append_eq_nil_iff] at ht
+      simp only [delta, evalK, delta_evalK_nil (r := a) h.1 ht.1, delta_evalK_nil (r := b) h.2 ht.2,
+        List.append_nil]
+  | .join _ _ .left _, h, _ | .fetch _ _ _, h, _ | .window _ _ _ _, h, _ | .semi _ _ _ _, h, _
+  | .distinct _, h, _ | .aggregate _ _ _, h, _ | .unnest _ _, h, _ => h.elim
+
+/-- The change of a product: the terms `Rel.delta` leaves out have no rows. -/
+theorem Rel.delta_cross_evalK {C : WCatalog K} {δ : String → String} {a b : Rel}
+    (ha : a.Incremental) (hb : b.Incremental) :
+    ((Rel.cross a b).delta δ).evalK I C =
+      WSet.cross ((a.delta δ).evalK I C) (b.evalK I C ++ (b.delta δ).evalK I C) ++
+        WSet.cross (a.evalK I C) ((b.delta δ).evalK I C) := by
+  simp only [delta]
+  split
+  · rename_i h
+    simp [evalK, delta_evalK_nil (r := b) hb (List.isEmpty_iff.mp h), WSet.cross]
+  · split
+    · rename_i h
+      simp [evalK, delta_evalK_nil (r := a) ha (List.isEmpty_iff.mp h), WSet.cross]
+    · simp only [evalK]
+
+/-- The change of an inner join is that of the product, filtered. -/
+theorem Rel.delta_join_evalK {C : WCatalog K} {δ : String → String} {a b : Rel} {on : Expr} :
+    ((Rel.join a b .inner on).delta δ).evalK I C =
+      WSet.filter (fun row => (on.eval row I).isTrue) (((Rel.cross a b).delta δ).evalK I C) := by
+  simp only [delta]
+  split
+  · simp only [evalK]
+  · split <;> simp only [evalK, WSet.filter, List.filter_append]
+
 /-- **Incremental maintenance is sound**, for any weights: the new result is
 the old result plus the output of the delta plan `Rel.delta δ r`, run on the
 engine's catalog `C` (old tables under their own names, change tables under
@@ -319,7 +374,7 @@ theorem Rel.incrementalK_sound {C cat Δ : WCatalog K} {δ : String → String} 
       (∀ t ∈ r.tables, C t = cat t) → (∀ t ∈ r.tables, C (δ t) = Δ t) →
       (r.evalK I (cat + Δ)).Perm (r.evalK I cat ++ (r.delta δ).evalK I C)
   | .read t, _, _, hδ => by simp [evalK, delta, WCatalog.add_apply, hδ t (by simp [tables])]
-  | .values _ _, _, _, _ => by simp [evalK, delta, WSet.lift]
+  | .values _ _, h, _, _ => by rw [delta_evalK_nil h rfl, List.append_nil]; rfl
   | .filter r _, h, hold, hδ => by
       simp only [evalK, delta, WSet.filter, ← List.filter_append]
       exact (incrementalK_sound (r := r) h hold hδ).filter _
@@ -332,16 +387,19 @@ theorem Rel.incrementalK_sound {C cat Δ : WCatalog K} {δ : String → String} 
         (List.Perm.append (List.mergeSort_perm _ _).symm (List.mergeSort_perm _ _).symm))
   | .cross a b, h, hold, hδ => by
       simp only [tables, List.mem_append] at hold hδ
-      simp only [evalK, delta, evalK_congr (r := a) (fun t ht => hold t (.inl ht)),
+      rw [delta_cross_evalK h.1 h.2, evalK_congr (r := a) (fun t ht => hold t (.inl ht)),
         evalK_congr (r := b) (fun t ht => hold t (.inr ht))]
+      simp only [evalK]
       exact (WSet.cross_perm
         (incrementalK_sound (r := a) h.1 (fun t ht => hold t (.inl ht)) (fun t ht => hδ t (.inl ht)))
         (incrementalK_sound (r := b) h.2 (fun t ht => hold t (.inr ht))
           (fun t ht => hδ t (.inr ht)))).trans (WSet.cross_add _ _ _ _)
   | .join a b .inner _, h, hold, hδ => by
       simp only [tables, List.mem_append] at hold hδ
-      simp only [evalK, delta, evalK_congr (r := a) (fun t ht => hold t (.inl ht)),
-        evalK_congr (r := b) (fun t ht => hold t (.inr ht)), WSet.filter, ← List.filter_append]
+      rw [delta_join_evalK, delta_cross_evalK h.1 h.2,
+        evalK_congr (r := a) (fun t ht => hold t (.inl ht)),
+        evalK_congr (r := b) (fun t ht => hold t (.inr ht))]
+      simp only [evalK, WSet.filter, ← List.filter_append]
       exact ((WSet.cross_perm
         (incrementalK_sound (r := a) h.1 (fun t ht => hold t (.inl ht)) (fun t ht => hδ t (.inl ht)))
         (incrementalK_sound (r := b) h.2 (fun t ht => hold t (.inr ht))
@@ -372,7 +430,9 @@ theorem Rel.delta_evalK_eq {C C' cat Δ : WCatalog K} {δ δ' : String → Strin
       simp only [delta, evalK, delta_evalK_eq (r := r) h1 h2 h3 h4]
   | .cross a b, h1, h2, h3, h4 | .join a b .inner _, h1, h2, h3, h4 => by
       simp only [tables, List.mem_append] at h1 h2 h3 h4
-      simp only [delta, evalK,
+      simp only [delta]
+      repeat' split
+      all_goals simp only [evalK,
         delta_evalK_eq (r := a) (fun t ht => h1 t (.inl ht)) (fun t ht => h2 t (.inl ht))
           (fun t ht => h3 t (.inl ht)) (fun t ht => h4 t (.inl ht)),
         delta_evalK_eq (r := b) (fun t ht => h1 t (.inr ht)) (fun t ht => h2 t (.inr ht))
@@ -390,7 +450,9 @@ theorem Rel.delta_evalK_eq {C C' cat Δ : WCatalog K} {δ δ' : String → Strin
           (fun t ht => h3 t (.inr ht)) (fun t ht => h4 t (.inr ht))]
   | .join a b .left _, h1, h2, h3, h4 => by
       simp only [tables, List.mem_append] at h1 h2 h3 h4
-      simp [delta, evalK,
+      simp only [delta]
+      repeat' split
+      all_goals simp [evalK,
         delta_evalK_eq (r := a) (fun t ht => h1 t (.inl ht)) (fun t ht => h2 t (.inl ht))
           (fun t ht => h3 t (.inl ht)) (fun t ht => h4 t (.inl ht)),
         evalK_congr (r := a) (fun t ht => h1 t (.inl ht)),
