@@ -170,8 +170,9 @@ def _default_fits(name: str, column: Any, default: Any) -> None:
     """Refuse a default of `lag` or `lead` that its conversion to the column's type changes."""
     ty = default.dtype
     if column.is_null():
-        # The plan holds a column of NULLs as integers, and the default with it.
-        if ty.is_integer() or ty.is_null():
+        # The plan holds a column of NULLs as 8-bit integers, and the default with it.
+        value = default.value if isinstance(default, ops.Literal) else None
+        if ty.is_null() or ty.is_integer() and (value is None or -128 <= value < 128):
             return
         what = "of a column of NULLs without a type"
         hint = f'give the column that type where it is made: ibis.null("{ty}")'
