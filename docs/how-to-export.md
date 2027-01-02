@@ -127,7 +127,7 @@ The manifest has these keys:
 sidecar file. `sv.Report.from_substrait(exported)` reads a plan back, in either
 format, and proves its contract again with the checker. The report it
 returns has the same postconditions and verdict.
-[Step 10 of Getting started](getting-started.md#10-a-proved-plan-for-any-substrait-consumer)
+[Step 10 of Getting started](getting-started.md#10-export-a-proved-plan-for-any-substrait-consumer)
 exports a plan and shows the three modes.
 
 ## ODCS contracts
