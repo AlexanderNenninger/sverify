@@ -750,8 +750,10 @@ def _check_fits(col: pa.ChunkedArray, back: pa.ChunkedArray, f: pa.Field) -> Non
     if col.type == f.type:
         return
     for was, now in zip(_leaves(col), _leaves(back), strict=True):
-        if was.type != now.type and pa.types.is_floating(now.type) and not _round_trips(was, now):
-            raise ValueError(misfit(f))
+        if was.type == now.type or not pa.types.is_floating(now.type):
+            continue
+        if (value := _rounded(was, now)) is not None:
+            raise ValueError(f"{misfit(f)}: {value}")
 
 
 def _leaves(col: pa.ChunkedArray) -> list[pa.ChunkedArray]:
@@ -772,13 +774,14 @@ def _leaves(col: pa.ChunkedArray) -> list[pa.ChunkedArray]:
     return [col]
 
 
-def _round_trips(col: pa.ChunkedArray, back: pa.ChunkedArray) -> bool:
-    """Whether `back`, `col` cast to a narrower float, gives `col` again: NaN
-    for NaN, NULL for NULL."""
+def _rounded(col: pa.ChunkedArray, back: pa.ChunkedArray) -> float | None:
+    """The first value of `col` that `back`, `col` cast to a narrower float, doesn't give
+    again, NaN for NaN and NULL for NULL; None where it gives each."""
     again = back.cast(col.type)
     nan = _call("and", _call("is_nan", again), _call("is_nan", col))
     same = _call("or", _call("equal", again, col), nan)
-    return _call("all", same).as_py() is not False  # NULLs skipped; no value, no mismatch
+    at = same.index(False).as_py()  # NULLs skipped
+    return None if at < 0 else col[at].as_py()
 
 
 def _facts_within(facts: Sequence[Fact], names: Sequence[str]) -> list[Fact]:

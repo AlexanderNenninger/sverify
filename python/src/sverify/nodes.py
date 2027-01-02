@@ -104,6 +104,7 @@ from sverify.incremental import (
     _checked_text,
     _files_gone,
     changes_of,
+    fitted,
     forgets,
     joined_report,
     known_changes,
@@ -621,7 +622,10 @@ class Node:
         Raises:
             RuntimeError: The node has not been refreshed yet.
         """
-        return self._view().table
+        view = self._view()
+        table = view.table
+        types = ibis_schema(pa.schema(_retyped(view, view.con.schema(view.name))))
+        return table.mutate(**{c: table[c].cast(t) for c, t in types.items()}) if types else table
 
     @property
     def versions(self) -> dict[str, int]:
@@ -644,7 +648,18 @@ class Node:
             RuntimeError: The node has not been refreshed yet.
         """
         view = self._view()
-        return view.con._arrow[view.name]
+        rows = view.con._arrow[view.name]
+        for f in _retyped(view, rows.schema):
+            i, was = rows.schema.get_field_index(f.name), rows.schema.field(f.name).type
+            try:
+                column = fitted(rows.select([i]), pa.schema([f]))
+            except ValueError as e:  # Arrow's own too
+                raise ValueError(
+                    f"{self.name}: column {f.name!r} is {f.type} in the node's report, and the "
+                    f"engine gave a value as {was} that doesn't fit ({_first_line(e)})"
+                ) from e
+            rows = rows.set_column(i, f, column.column(0))
+        return rows
 
     def quarantined(self, source: str | None = None) -> pa.Table:
         """The rows of the node's sources set aside by `on_violation=
@@ -958,6 +973,15 @@ class Node:
         out.preconditions = list(stage.pipe.preconditions)
         out.postconditions = list(stage.view.postconditions)
         out.quarantine = list(stage.pipe.quarantine)
+
+
+def _retyped(view: IncrementalView, engine: pa.Schema) -> list[pa.Field]:
+    """The columns of a node's state, of the schema `engine`, that its report gives another
+    type, with that type: the one that a new sink stores (`sink_types`, ruling 660 C)."""
+    from sverify.io._sink import reported, sink_types
+
+    given = sink_types(None, engine, reported(view))
+    return [f for f, was in zip(given, engine, strict=True) if f.type != was.type]
 
 
 class _Source(Node):
