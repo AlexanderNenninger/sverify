@@ -206,7 +206,7 @@ except floats, where a bound is below only itself
 ([`FloatObs.le`](../core/Sverify/Core/Observations.lean)), so `plan` and a
 tolerance have no common coarser level.
 
-## Common errors
+## Fixing common errors
 
 - A component you leave out of `sv.equivalent` is exact, doubles included
   ([the default lenses](core-semantics.md#the-default-observation)). An

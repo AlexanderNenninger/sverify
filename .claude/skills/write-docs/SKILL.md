@@ -146,7 +146,9 @@ Before handing back, check each item:
 5. Every example ran, and its output is pasted from the run.
 6. Every identifier is copied from the source; every factual claim links its support.
 7. The voice rules hold, and nothing from the word list remains.
-8. Headings and formatting follow [reference/voice.md](reference/voice.md).
+8. Headings and formatting follow [reference/voice.md](reference/voice.md). On
+   the landing page, a tutorial or a quick start, read the labels alone, in
+   order: each says what the reader does.
 9. A notebook keeps its opening, speaks to the reader as "you" throughout, and
    keeps its closing link.
 10. The fresh reviewer's marks are resolved or answered.
