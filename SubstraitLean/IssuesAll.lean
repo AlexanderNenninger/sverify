@@ -427,8 +427,9 @@ theorem Rel.sumsPer_sound_all (hcat : cat.WF)
     exact sumsPer_sound_all hcat hA hF hT hK hP (r := r) hw hs h
   | _, .window r _ _ _, _, hw, hs, h => by
     simp only [HasIssueAll] at h; simp only [sumsPer, List.mem_append, List.mem_filterMap]
-    rcases h with h | ⟨_, _, ⟨m, hm, hf, heq, _⟩ | ⟨_, _, heq, _⟩ | ⟨_, _, heq, _⟩⟩
+    rcases h with h | ⟨_, _, h⟩
     · exact .inl (sumsPer_sound_all hcat hA hF hT hK hP hw.1 hs.2 h)
+    obtain ⟨m, hm, _, -, ⟨hf, heq, -⟩ | ⟨heq, -⟩ | ⟨heq, -⟩⟩ := h.rows
     · simp only [Prod.mk.injEq] at heq
       exact .inr ⟨m, hm, by simp [hf, heq.2]⟩
     · exact (sumWraps_ne_domain heq).elim

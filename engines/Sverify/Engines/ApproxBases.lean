@@ -82,10 +82,11 @@ theorem Rel.hasIssueAllI_of_hitsAllI {vt : ProfileTable} {cat : Catalog} {os : L
     rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssueAllI_of_hitsAllI hos u (r := r) hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · obtain ⟨m, hm, s, ⟨hs, hlen⟩, hh⟩ := hw.rows
-      rcases Measure.issue_of_scope (hab.2 m hm) (.refl s) hh with ⟨hsum, hok⟩ | hn
-      · exact ⟨_, .inr ⟨i, hi, .inl ⟨m, hm, hsum, rfl, s, hs, hlen, hok⟩⟩⟩
-      · exact ⟨_, .inr ⟨i, hi, .inr (.inl ⟨m, hm, rfl, s, hs, hn⟩)⟩⟩
+    · obtain ⟨m, ms, fr, hm, f, hf, s, hs, hh⟩ := hw
+      rcases Measure.issue_of_scope (hab.2 m (List.mem_filterMap.mpr ⟨_, hm, rfl⟩)) hs hh with
+        ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr ⟨i, hi, m, ms, fr, hm, f, hf, .inl ⟨hsum, rfl, hok⟩⟩⟩
+      · exact ⟨_, .inr ⟨i, hi, m, ms, fr, hm, f, hf, .inr (.inl ⟨rfl, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hl, hab, h => by
     simp only [Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hab
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
