@@ -390,16 +390,25 @@ theorem allowedP_paddedValues [Boxes.Ambient] (t : ProfileTable) (cat : Catalog)
 def paddedProject (n : Nat) (r : Rel) (es : List Expr) (k : Nat) : Rel :=
   .emit (.project r (es ++ List.replicate k (.lit .null))) (List.range (n + es.length))
 
-/-- The padded projection is the projection. -/
-theorem eval_paddedProject [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (r : Rel)
-    (es : List Expr) (h : ∀ row ∈ r.eval cat I, row.length = n) :
-    (paddedProject n r es k).eval cat I = (Rel.project r es).eval cat I := by
-  simp only [paddedProject, Rel.eval]
+/-- Its rows are the projection's. -/
+theorem paddedProject_rows [Boxes.Ambient] (I : Impl) {n k : Nat} {es : List Expr} {i : Relation}
+    (h : ∀ row ∈ i, row.length = n) :
+    (i.map fun row => row ++ List.map (fun e : Expr => e.eval row I)
+        (es ++ List.replicate k (Expr.lit .null))).map
+        (fun row => (List.range (n + es.length)).map (row.getD · .null)) =
+      i.map fun row => row ++ List.map (fun e : Expr => e.eval row I) es := by
   refine .trans ?_ (map_padded (n := n + es.length) (k := k) ?_)
   · simp [Expr.eval]
   · intro row hr
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
     simp [h a ha]
+
+/-- The padded projection is the projection. -/
+theorem eval_paddedProject [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (r : Rel)
+    (es : List Expr) (h : ∀ row ∈ r.eval cat I, row.length = n) :
+    (paddedProject n r es k).eval cat I = (Rel.project r es).eval cat I := by
+  simp only [paddedProject, Rel.eval]
+  exact paddedProject_rows I h
 
 /-- The padded projection has the results that the projection has, under every profile. -/
 theorem allowedP_paddedProject [Boxes.Ambient] (t : ProfileTable) (cat : Catalog) (n k : Nat)
@@ -407,22 +416,12 @@ theorem allowedP_paddedProject [Boxes.Ambient] (t : ProfileTable) (cat : Catalog
     (h : ∀ I i, r.AllowedI t I cat i → ∀ row ∈ i, row.length = n) :
     (paddedProject n r es k).AllowedP t cat out ↔ (Rel.project r es).AllowedP t cat out := by
   refine exists_congr fun I => and_congr_right fun _ => ?_
-  have same (i : Relation) (hi : r.AllowedI t I cat i) :
-      List.map (fun row : Row => (List.range (n + es.length)).map (row.getD · .null))
-          (List.map (fun row : Row => row ++ (es ++ List.replicate k (.lit .null)).map
-            fun e => e.eval row I) i) =
-        List.map (fun row : Row => row ++ es.map fun e => e.eval row I) i := by
-    refine .trans ?_ (map_padded (n := n + es.length) (k := k) ?_)
-    · simp [Expr.eval]
-    · intro row hr
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
-      simp [h I i hi a ha]
   simp only [paddedProject, Rel.AllowedI]
   constructor
   · rintro ⟨_, ⟨i, hi, rfl⟩, rfl⟩
-    exact ⟨i, hi, same i hi⟩
+    exact ⟨i, hi, paddedProject_rows I (h I i hi)⟩
   · rintro ⟨i, hi, rfl⟩
-    exact ⟨_, ⟨i, hi, rfl⟩, (same i hi).symm⟩
+    exact ⟨_, ⟨i, hi, rfl⟩, (paddedProject_rows I (h I i hi)).symm⟩
 
 /-- A virtual table as the plan holds it, with its entry in `Tables`: key, column count and
 schema. `Rel.values` has no types, and its entry is found by its rows, so a second table with the
