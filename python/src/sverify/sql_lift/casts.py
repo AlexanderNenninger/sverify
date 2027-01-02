@@ -16,6 +16,7 @@ from sverify.plan_json import (
     Unsupported,
     cast_json,
     literal,
+    refuse_interval_cast,
     type_json,
 )
 from sverify.plan_json import same_type as _same
@@ -131,11 +132,11 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
     try_ = isinstance(node, sge.TryCast) or bool(node.args.get("safe"))
     if node.args.get("format"):
         raise SqlUnsupported("CAST … FORMAT is not supported", construct="CAST FORMAT")
-    try:
-        t: Any = declared_types(lf.surface.types).to_ibis(node.to).copy(nullable=True)
-    except Exception as e:  # noqa: BLE001 - Ibis raises a variety
-        raise SqlUnsupported(f"CAST to {_sql(node.to)} is not supported", construct="CAST") from e
-    if node.to.this == sge.DataType.Type.NULL:
+    t: Any = None
+    if node.to.this != sge.DataType.Type.NULL:
+        with contextlib.suppress(Exception):  # Ibis raises a variety
+            t = declared_types(lf.surface.types).to_ibis(node.to).copy(nullable=True)
+    if t is None:
         raise SqlUnsupported(f"CAST to {_sql(node.to)} is not supported", construct="CAST")
     check_precision(node.to)
     if node.to.this in (sge.DataType.Type.INT128, sge.DataType.Type.UINT128):
@@ -171,6 +172,7 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
         )
     type_json(t)  # refuses the types outside the model
     a = sub(node.this)
+    refuse_interval_cast(a.type, t)
     if t.is_string() and a.type.is_decimal() and a.type.precision == a.type.scale:
         # DuckDB prints a DECIMAL(p, p) without its integer part (`.500`), the reference with
         # it (`0.500`): neither reading is the SQL's, so the lift refuses it (D72, ruling 245).
@@ -281,6 +283,10 @@ def _cast(lf: _Lift, node: sge.Cast, sub: Sub, scope: list[Column]) -> E:
             return lf.to(a, t, written=True)
     if a.constant and a.type.is_date() and t.is_timestamp():
         return lf.to(a, t, written=True)  # the timestamp at the date's midnight
+    if t.is_array() and _same(a.type, t):
+        # Only `Lifted.typed_lists` says that the query gives the type (ruling 675, #6737): a
+        # cast in the plan would be one of each element.
+        return E(a.json, t, declared=True)
     narrow = t.is_integer() and t.nbytes < 8 and _same(a.type, t)
     if narrow and not a.gives_type and range_of(a.json, scope) is Range.SOME:
         # `CAST(COALESCE(a, a) AS SMALLINT)` is a SMALLINT, and only the cast says so: a

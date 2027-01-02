@@ -6,12 +6,12 @@ One in-memory database serves every connection's Ibis backend, the DuckDB
 engine and the weighted-table helpers, each through cursors of its own: a
 cursor's registered tables, temporary tables and settings are its own. A
 database per connection would start a thread pool per connection, which
-lives until the cyclic garbage collector frees the connection (its backend
+exists until the cyclic garbage collector frees the connection (its backend
 refers back to it): a few hundred connections reach macOS's per-process
 thread limit.
 
 Tables DuckDB holds between calls (`Resident`, such as a view's
-state) live in the database's main schema under names of their own, so every
+state) are in the database's main schema under names of their own, so every
 cursor reads them. A resident's table is dropped once nothing refers to it:
 the garbage collector queues it (`forget`), and the next cursor that asks
 (`collect`) drops it, since a finalizer may run while a cursor is busy.
@@ -26,7 +26,7 @@ import tempfile
 import threading
 import uuid
 import weakref
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, Any
 
@@ -235,7 +235,7 @@ def shared_cursor(owner: str, *, sweep: bool = False) -> Iterator[duckdb.DuckDBP
 
 
 def fetched(db: duckdb.DuckDBPyConnection, sql: str) -> list[tuple]:
-    """The rows of `sql` on a connection that lives on, such as the one a job's
+    """The rows of `sql` on a connection that stays open, such as the one a job's
     tables are on. An interrupt before `fetchall` leaves the result open, and
     DuckDB then refuses every `register` on the connection (#6151)."""
     try:
@@ -357,9 +357,13 @@ class Resident(Native):
         return drop
 
     def to_arrow(self) -> pa.Table:
+        return self._values(self.schema.names)
+
+    def _values(self, columns: Sequence[str]) -> pa.Table:
         db = cursor()
         try:
-            return to_schema(db.sql(f"SELECT * FROM {self.ref}").to_arrow_table(), self.schema)
+            rows = db.sql(f"SELECT {', '.join(map(_q, columns))} FROM {self.ref}").to_arrow_table()
+            return to_schema(rows, pa.schema([self.schema.field(c) for c in columns]))
         finally:
             db.close()
 

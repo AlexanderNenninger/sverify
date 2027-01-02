@@ -9,6 +9,7 @@ from typing import Any
 
 import ibis
 import pytest
+import sverify as sv
 
 import sverify_dbt
 from sverify_dbt import adapters, mapping
@@ -129,20 +130,32 @@ def test_a_spark_project_is_checked_under_the_spark_profile(tmp_path: Path) -> N
     assert "UPPER(status)" in (res["shouted"].refused or "")
 
 
-def test_a_spark_model_in_pipe_syntax_is_refused(tmp_path: Path) -> None:
-    """#5276: SQLGlot's tree filters before the limit, and the model written
-    back from it has no `|>` left for the lift to refuse."""
+@pytest.mark.parametrize(
+    ("sql", "says"),
+    [
+        (
+            "from `raw`.`orders` |> order by id |> limit 1 |> where id > 1"
+            " |> select id, amount * 2 as doubled, status",
+            "pipe syntax",
+        ),
+        (
+            "select id, amount * 2 as doubled, status from `raw`.`orders`"
+            " where status in ('new' 'paid')",
+            "side by side",
+        ),
+    ],
+)
+def test_what_sqlglots_tree_no_longer_shows_is_refused(tmp_path: Path, sql: str, says: str) -> None:
+    """#5276, #6937: SQLGlot's tree filters before the limit, and joins the two strings.
+    The model reaches the lift as written, which refuses both."""
     root = _spark_project(tmp_path)
     path = root / "target" / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    manifest["nodes"]["model.shop.stg_orders"]["compiled_code"] = (
-        "from `raw`.`orders` |> order by id |> limit 1 |> where id > 1"
-        " |> select id, amount * 2 as doubled, status"
-    )
+    manifest["nodes"]["model.shop.stg_orders"]["compiled_code"] = sql
     path.write_text(json.dumps(manifest), encoding="utf-8")
     res = {m.name: m for m in sverify_dbt.check(root, counterexamples=0).models}
     stg = res["stg_orders"]
-    assert "pipe syntax" in (stg.refused or "")
+    assert says in (stg.refused or "")
     assert all(t.status != "proved" for t in stg.tests)
 
 
@@ -159,11 +172,89 @@ def test_a_contract_mismatch_names_spark(tmp_path: Path) -> None:
     ]
 
 
+TABLES = [("raw", "orders"), ("analytics", "held"), ("analytics", "last")]
+CONSTRAINTS: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]] = {
+    "column not_null": ({"constraints": [{"type": "not_null"}]}, []),
+    "column primary_key": ({"constraints": [{"type": "primary_key"}]}, []),
+    "model not_null": ({}, [{"type": "not_null", "columns": ["id"]}]),
+    "model primary_key": ({}, [{"type": "primary_key", "columns": ["id"]}]),
+}
+
+
+@pytest.mark.parametrize("adapter", ["spark", "duckdb"])
+@pytest.mark.parametrize("stated", CONSTRAINTS)
+@pytest.mark.parametrize("tested", [False, True], ids=["id may be NULL", "id is tested"])
+def test_a_contract_is_trusted_only_where_dbt_stops_on_a_null(
+    tmp_path: Path, adapter: str, stated: str, tested: bool
+) -> None:
+    """dbt builds the table with a NULL, or several, under each of these on Spark (dbt-spark
+    1.11.1, a Parquet table), and on DuckDB under the model's `not_null`. dbt's `unique` passes
+    them by. Two fail a reader's `unique_combination_of_columns`, which is proved there only
+    where the SELECT is proved to give no NULL (#6490)."""
+    if adapter == "duckdb":
+        pytest.importorskip("sverify_duckdb")
+    q = "`" if adapter == "spark" else '"'
+    orders, built, read = (f"{q}{s}{q}.{q}{t}{q}" for s, t in TABLES)
+    src, held, last = "source.shop.raw.orders", "model.shop.held", "model.shop.last"
+    column, constraints = CONSTRAINTS[stated]
+    nodes = {
+        held: _node(
+            "model",
+            "held",
+            relation_name=built,
+            compiled_code=f"select id from {orders}",
+            depends_on={"nodes": [src]},
+            config={"materialized": "table", "contract": {"enforced": True}},
+            columns={"id": {"data_type": "bigint", **column}},
+            constraints=constraints,
+        ),
+        last: _node(
+            "model",
+            "last",
+            relation_name=read,
+            compiled_code=f"select id from {built}",
+            depends_on={"nodes": [held]},
+            config={"materialized": "view"},
+        ),
+        "test.shop.held_id": _test("held_id", held, "unique", "id"),
+        "test.shop.last_key": _test(
+            "last_key",
+            last,
+            "dbt_utils.unique_combination_of_columns",
+            None,
+            combination_of_columns=["id"],
+        ),
+    }
+    if tested:
+        nodes["test.shop.src_id"] = _test("src_id", src, "not_null", "id")
+        nodes["test.shop.src_key"] = _test("src_key", src, "unique", "id")
+    source = _node(
+        "source",
+        "orders",
+        source_name="raw",
+        relation_name=orders,
+        columns={"id": {"data_type": "bigint"}},
+    )
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": adapter, "project_name": "shop"},
+        "nodes": nodes,
+        "sources": {src: source},
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    proved = tested or (adapter == "duckdb" and stated != "model not_null")
+    result = sverify_dbt.check(tmp_path, counterexamples=0)
+    [reader] = [m for m in result.models if m.name == "last"]
+    assert [t.status for t in reader.tests] == ["proved" if proved else "not_proved"]
+    assert [t.name for t in result.skippable if t.name == "last_key"] == ["last_key"] * proved
+
+
 def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     """A test is proved only from the verdict on its adapter's engine (F375).
     The portable route proves both tests of a sum over doubles in [0, 1];
     Spark's own profile leaves the order of the sum, NaNs and overflow open,
-    so neither is proved, nor skippable (#3696)."""
+    so neither is proved, nor skippable (#3696). The tests of the key, which
+    none of that reaches, are (#6507)."""
     src, m = "source.shop.raw.pay", "model.shop.totals"
     nodes = {
         m: _node(
@@ -178,6 +269,9 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
         "test.shop.amount_range": _test(
             "amount_range", src, "dbt_utils.accepted_range", "amount", min_value=0, max_value=1
         ),
+        "test.shop.g_nn": _test("g_nn", src, "not_null", "g"),
+        "test.shop.key_nn": _test("key_nn", m, "not_null", "g"),
+        "test.shop.key_unique": _test("key_unique", m, "unique", "g"),
         "test.shop.total_nn": _test("total_nn", m, "not_null", "total"),
         "test.shop.total_range": _test(
             "total_range", m, "dbt_utils.accepted_range", "total", min_value=0
@@ -207,12 +301,114 @@ def test_a_test_spark_does_not_prove_is_not_proved(tmp_path: Path) -> None:
     [totals] = result.models
     assert all(t.counterexample is None for t in totals.tests)
     assert {t.name: (t.status, t.reason) for t in totals.tests} == {
+        "key_nn": ("proved", None),
+        "key_unique": ("proved", None),
         "total_nn": ("not_proved", "profile_open"),
         "total_range": ("not_proved", "profile_open"),
         "total_small": ("not_proved", "profile_open"),
     }
-    assert all("Spark's own profile leaves options open" in (t.why or "") for t in totals.tests)
-    assert not result.skippable
+    open_ = [t for t in totals.tests if t.status == "not_proved"]
+    assert all("Spark's own profile leaves options open" in (t.why or "") for t in open_)
+    assert {t.name for t in result.skippable} == {"key_nn", "key_unique"}
+    [note] = [n for n in totals.notes if "No proved test depends" in n]
+    assert "sum_order" in note
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected"),
+    [
+        (
+            "select g, sum(amount) as total, sum(cents) as c from `raw`.`pay` group by g",
+            {"g_nn": "skippable", "g_unique": "skippable", "c_nn": "runs", "total_nn": "open"},
+        ),
+        (
+            "select g, total, 1 as c from"
+            " (select g, sum(amount) as total from `raw`.`pay` group by g) where total > 1",
+            {"g_nn": "open", "g_unique": "open", "c_nn": "open", "total_nn": "open"},
+        ),
+        (
+            "select s as g, count(*) as c, max(s) as total from"
+            " (select g, sum(amount) as s from `raw`.`pay` group by g) group by s",
+            {"g_nn": "open", "g_unique": "open", "c_nn": "open", "total_nn": "open"},
+        ),
+        (
+            "select a.g, 1 as c, 1 as total from"
+            " (select g, sum(amount) as s from `raw`.`pay` group by g) a join"
+            " (select g, sum(amount) as s from `raw`.`pay` group by g) b"
+            " on a.g = b.g and a.s = b.s",
+            {"g_nn": "open", "g_unique": "open", "c_nn": "open", "total_nn": "open"},
+        ),
+    ],
+    ids=["output", "filter", "group key", "join key"],
+)
+def test_each_test_has_the_checkers_verdict_under_sparks_profile(
+    tmp_path: Path, sql: str, expected: dict[str, str]
+) -> None:
+    """#6507: an option that Spark's profile leaves open keeps a test unproved only where it
+    reaches a column the test reads, or the rows. A proof that assumes that a `SUM` fits its
+    type runs, as before (F631). The tests' verdicts are the checker's own, row for row."""
+    src, m = "source.shop.raw.pay", "model.shop.totals"
+    columns = {"g": "bigint", "amount": "double", "cents": "bigint"}
+    of_model = [("g", "not_null"), ("g", "unique"), ("c", "not_null"), ("total", "not_null")]
+    names = ["g_nn", "g_unique", "c_nn", "total_nn"]
+    nodes = {
+        m: _node(
+            "model",
+            "totals",
+            relation_name="`analytics`.`totals`",
+            compiled_code=sql,
+            depends_on={"nodes": [src]},
+            config={"materialized": "table"},
+        ),
+        **{f"test.shop.src_{c}": _test(f"src_{c}", src, "not_null", c) for c in columns},
+        **{
+            f"test.shop.{n}": _test(n, m, kind, c)
+            for n, (c, kind) in zip(names, of_model, strict=True)
+        },
+    }
+    sources = {
+        src: _node(
+            "source",
+            "pay",
+            source_name="raw",
+            relation_name="`raw`.`pay`",
+            columns={c: {"data_type": t} for c, t in columns.items()},
+        )
+    }
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": nodes,
+        "sources": sources,
+    }
+    (tmp_path / "target").mkdir()
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    [totals] = sverify_dbt.check(tmp_path, counterexamples=0).models
+    assert totals.refused is None
+
+    def outcome(t: sverify_dbt.TestResult) -> str:
+        if t.status == "proved":
+            return "skippable" if t.skippable else "runs"
+        return "open" if t.reason == "profile_open" else str(t.why)
+
+    assert {t.name: outcome(t) for t in totals.tests} == expected
+    assert any("No proved test depends" in n for n in totals.notes) == (
+        "skippable" in expected.values()
+    )
+
+    report = sv.verify(
+        sql.replace("`raw`.`pay`", "pay"),
+        tables={"pay": columns},
+        requires={"pay": [f"{c} is not null" for c in columns]},
+        ensures=[sv.unique(c) if k == "unique" else f"{c} is not null" for c, k in of_model],
+        dialect="spark",
+        semantics="spark",
+        counterexamples=0,
+    )
+    assert report.meaning is not None
+    rows = [c.portable and c.meaning is not None and c.meaning.proved for c in report.ensures]
+    assert dict(zip(names, rows, strict=True)) == {
+        t.name: t.status == "proved" for t in totals.tests
+    }
 
 
 @pytest.mark.parametrize(
@@ -233,8 +429,7 @@ def test_a_threshold_on_a_double_sum_is_not_proved_on_spark(
     proves the test; Spark's own profile leaves the sum's order open, so a
     model with `having sum(amount) > avg(amount)` is `not_proved` and runs under
     `dbt build`. That keeps the margin check, which only `Report.run` makes,
-    out of a proof (#5215). The control counts rows: on Spark any double sum
-    leaves `sum_order` open, so a plain sum would be `not_proved` too."""
+    out of a proof (#5215). The control counts rows."""
     src, m = "source.shop.raw.pay", "model.shop.totals"
     nodes = {
         m: _node(
@@ -405,8 +600,7 @@ def test_the_settings_a_hook_changes_without_their_names(
 
 @pytest.mark.parametrize("on", ["source.shop.raw.orders", "model.shop.stg_orders"])
 def test_an_argument_that_does_not_parse_leaves_the_other_tests(tmp_path: Path, on: str) -> None:
-    """The one argument mapped as it is written, `value`: in Spark's backticks it is no SQL
-    in the conditions' dialect."""
+    """`value` in Spark's backticks is read as Spark's: it is no SQL in the conditions'."""
     root = _spark_project(tmp_path)
     path = root / "target" / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -435,3 +629,56 @@ def test_the_clocks_hint_names_forms_the_adapter_reads(adapter: str, time: str) 
     hint = adapters.engine(adapter).clock_hint
     assert time in hint
     assert "`'{{ run_started_at.date() }}'::date`" in hint and "`{{ var() }}`" in hint
+
+
+def _two_orders(root: Path, sql: str) -> sverify_dbt.ModelResult:
+    """A model over the tables `orders` of two schemas, of which only `old`'s has a test."""
+    model, old, cur = "model.shop.m", "source.shop.old.orders", "source.shop.cur.orders"
+    names = {"old": "db.old.orders", "cur": "db.cur.orders"}
+    manifest = {
+        "metadata": {"dbt_schema_version": V12, "adapter_type": "spark", "project_name": "shop"},
+        "nodes": {
+            model: _node(
+                "model",
+                "m",
+                relation_name="db.main.m",
+                compiled_code=sql.format(**names),
+                depends_on={"nodes": [old, cur]},
+                config={"materialized": "table"},
+            ),
+            "test.shop.src": _test(
+                "src", old, "dbt_utils.accepted_range", "k", min_value=0, max_value=1000
+            ),
+            "test.shop.v": _test("v", model, "dbt_utils.accepted_range", "v", min_value=0),
+        },
+        "sources": {
+            uid: _node(
+                "source",
+                "orders",
+                source_name=schema,
+                relation_name=names[schema],
+                columns={"k": {"data_type": "bigint"}},
+            )
+            for uid, schema in ((old, "old"), (cur, "cur"))
+        },
+    }
+    (root / "target").mkdir(parents=True)
+    (root / "target" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return sverify_dbt.check(root, counterexamples=0)["m"]
+
+
+def test_a_column_written_through_source_is_not_read_from_another_schema(tmp_path: Path) -> None:
+    """`{{ source('cur', 'orders') }}.k` was read from `old.orders`, whose test proved the
+    model's, and `dbt build` left that out, though it fails at a negative `cur.orders.k`
+    (#7036). No engine plans a Spark project's SQL first, as DuckDB does."""
+    sql = "select (select max({cur}.k + {old}.k) from {old} where {old}.k > 0) as v from {cur}"
+    m = _two_orders(tmp_path, sql)
+    [t] = m.tests
+    assert (t.status, t.skippable) == ("not_checked", False)
+    assert "cannot tell which table" in (m.refused or "")
+
+
+def test_the_same_columns_with_aliases_are_read(tmp_path: Path) -> None:
+    sql = "select (select max(o.k) from {old} as o where o.k > 0) as v from {cur} as c"
+    [t] = _two_orders(tmp_path, sql).tests
+    assert (t.status, t.skippable) == ("proved", True)

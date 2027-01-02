@@ -150,6 +150,10 @@ reference, a black box's value is any value that keeps its row's laws. The
 catalogue's evaluator is one such value. That an engine's function keeps the
 laws is a fact of that engine, with evidence in its package.
 
+The checker gives no value for a call that Lean can't evaluate: it refuses to
+print rows, and a row without an evaluator is always refused so. A row can't
+have the name of a function that sverify knows (`Parse.knowsName`).
+
 A report and its routes use these terms:
 
 - A profile's raise set is where the profile may raise. The reference's
@@ -388,7 +392,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | core | `fp.floor` | `floor`, `ceil` | `round_zero_sign` (`ceil` of a negative value above `-1`), `float_to_int` (where they return a `BIGINT`) |
 | core | `cmp` | `equal`, `lt`, `greatest`, `least`, `nanvl`, `is_null`, `not`, `and`, `or` | `nan_equality`, `nan_order`, `zero_sign` (doubles only) |
 | core | `sverify` | `sverify_raise`, `sverify_is_number` (a shim's guards, #185), `sverify_pair` (a two-argument aggregate's argument), `sverify_approx` (a source mark, D52), `sverify_split_first` (the prefix before the first match, which Polars's `strpos` template writes and no frontend produces, ruling 286) | none |
-| strings | `str.sub` | `substring` | `negative_start`, `substring_range`, `string_positions` |
+| strings | `str.sub` | `substring` | `negative_start`, `zero_start`, `substring_range`, `string_positions` |
 | strings | `str.match` | `like`, `strpos`, `starts_with`, `ends_with`, `replace` | `case_sensitivity`, `string_positions` |
 | strings | `str.case` | `upper`, `lower` | `char_set`, `case_mapping` |
 | strings | `str.ascii` | `reverse`, `ascii`, `levenshtein`, `ilike`, `regexp_match`, `regexp_extract`, `regexp_replace` | `non_ascii_text` |
@@ -563,7 +567,7 @@ def Profile.reference.table : ProfileTable := {
     (none, "overflow", .asked ["ERROR", "SILENT", "SATURATE"] ["ERROR"]),
     (some "int.abs", "overflow", .asked ["ERROR"] ["ERROR"]),
     (none, "zero_sign", .oneOf ["ONE_ZERO"]),
-    (none, "sum_order", .oneOf ["ANY"]),
+    (none, "sum_order", .oneOf ["EXACT"]),
     … ] }
 ```
 
@@ -892,6 +896,7 @@ state them.
 | `nan_order` | `cmp` | `UNORDERED` | `GREATEST` | choose |
 | `nan_kind` | all others | `IEEE` | `ONE_NAN` | choose |
 | `negative_start` | all others | `WRAP_FROM_END`, `LEFT_OF_BEGINNING`, `ERROR` | `WRAP_FROM_END`, `LEFT_OF_BEGINNING`; `WRAP_FROM_END` by default | choose |
+| `zero_start` | all others | `LEFT_OF_BEGINNING`, `AS_FIRST` | `LEFT_OF_BEGINNING` | choose |
 | `substring_range` | all others | `COMPUTE` | `ERROR` | raise |
 | `non_ascii_text` | all others | `COMPUTE` | `ERROR` | raise |
 | `case_mapping` | all others | `COMPUTE` | `ERROR` | raise |

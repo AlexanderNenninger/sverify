@@ -7,9 +7,9 @@
   "summary": {
     "agree": 123,
     "disagree": 1,
-    "refused": 18,
+    "refused": 19,
     "unproved": 12,
-    "skipped": 11
+    "skipped": 10
   },
   "results": {
     "test_big_timestamp[duckdb]": {
@@ -292,8 +292,9 @@
       "outcome": "agree"
     },
     "test_temporal_binop[duckdb-date-subtract-date]": {
-      "outcome": "skipped",
-      "reason": "harness: ArrowNotImplementedError: Unsupported cast from int64 to month_day_nano_interval using function cast_month_day_nano_interval"
+      "outcome": "refused",
+      "construct": "ProducerUnsupported: an output column that holds an interval, tmp, is not supported unless it is the time between two timestamps; select a number of one unit in",
+      "design": "the plan computes such an interval as its microseconds, and a run would return that integer (#6739); the message says which number to return instead"
     },
     "test_temporal_binop[duckdb-date-subtract-interval]": {
       "outcome": "agree"

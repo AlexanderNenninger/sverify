@@ -5,10 +5,96 @@
    "Overflow in a RANGE frame bound"
   ],
   "refused": [
-   [
-    "sverify_raise",
-    "Snowflake's SQL of the date guards grows past what it runs: a date from columns writes 208 MB of nested CASEs"
-   ]
+   {
+    "ids": null,
+    "issue": 2849,
+    "name": "sverify_raise",
+    "reason": "Snowflake's SQL of the date guards grows past what it runs: a date from columns writes 208 MB of nested CASEs"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "sqrt",
+    "reason": "Snowflake's SQRT is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "exp",
+    "reason": "Snowflake's EXP is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "ln",
+    "reason": "Snowflake's LN is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "log10",
+    "reason": "Snowflake's LOG10 is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "log2",
+    "reason": "Snowflake's LOG2 is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "sin",
+    "reason": "Snowflake's SIN is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "cos",
+    "reason": "Snowflake's COS is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "tan",
+    "reason": "Snowflake's TAN is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "asin",
+    "reason": "Snowflake's ASIN is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "acos",
+    "reason": "Snowflake's ACOS is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "atan",
+    "reason": "Snowflake's ATAN is not documented to be C's libm, which the Lean model uses"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "atan2",
+    "reason": "Snowflake's ATAN2 is not documented to be C's libm"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "bitwise_shift_left",
+    "reason": "Snowflake's bit shifts are not 64-bit (bitwise_shift_left)"
+   },
+   {
+    "ids": null,
+    "issue": null,
+    "name": "bitwise_shift_right",
+    "reason": "Snowflake's bit shifts are not 64-bit (bitwise_shift_right)"
+   }
   ],
   "window": []
  },
@@ -69,6 +155,24 @@
      "timestamp_ntz"
     ],
     "name": "TIMESTAMP_TYPE_MAPPING",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "the first day of a week in Snowflake SQL",
+    "expected": [
+     "0"
+    ],
+    "name": "WEEK_START",
+    "options": []
+   },
+   {
+    "action": "refuse",
+    "affects": "which week of the year a date is in, in Snowflake SQL",
+    "expected": [
+     "0"
+    ],
+    "name": "WEEK_OF_YEAR_POLICY",
     "options": []
    },
    {

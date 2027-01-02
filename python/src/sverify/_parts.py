@@ -34,7 +34,7 @@ An engine supplies a `Backend`: the frames it computes lazily, writing one as
 a part, reading parts as they lie, and running the merge plan over two
 frames, with a few small frame operations. `PartsStore` is the rest.
 
-The state location is where the parts live: a temporary directory for a local
+The state location is where the parts are: a temporary directory for a local
 session, else `SVERIFY_STATE_LOCATION`, a directory or a URI (`s3://bucket/state`,
 `hdfs://...`) that every executor and the driver read and write. A part's
 row count and weight range come from its Parquet footers, which the driver
@@ -67,7 +67,7 @@ from sverify._plugins import Store
 from sverify._scan import Native, _q
 from sverify._store import State
 from sverify._threads import holding
-from sverify._weighted import WEIGHT
+from sverify._weighted import WEIGHT, weighted_schema
 
 if TYPE_CHECKING:
     import duckdb
@@ -128,13 +128,16 @@ def _sweep(parent: str, prefix: str) -> None:
 def _run_dir(parent: str, prefix: str) -> str:
     """A new run directory `<prefix>...` in `parent`, its lock held by this
     process. It is locked under a name no sweep matches and only then
-    renamed, so no sweep sees it unlocked."""
+    renamed, so no sweep sees it unlocked. Where the lock fails (NFS can run out
+    of them) it is `unlocked-<prefix>...`, which no sweep matches either: another
+    process whose locks work would take this one for crashed (#5826)."""
     global _HELD
     hidden = tempfile.mkdtemp(prefix=f".{prefix}", dir=parent)
     with open(os.path.join(hidden, _LOCK), "wb"):
         pass
     _HELD = _locked(hidden)
-    path = os.path.join(parent, os.path.basename(hidden)[1:])
+    name = os.path.basename(hidden)[1:]
+    path = os.path.join(parent, name if _HELD is not None else f"unlocked-{name}")
     os.rename(hidden, path)
     return path
 
@@ -506,6 +509,13 @@ class PartsState(Native):
     def to_arrow(self) -> pa.Table:
         return self.backend.arrow(self.view(), self.schema)
 
+    def _values(self, columns: Sequence[str]) -> pa.Table:
+        """Read from the parts as they lie, not added up: each row left is a row of a part."""
+        schema = pa.schema([self.schema.field(c) for c in columns])
+        if not self.parts:
+            return schema.empty_table()
+        return self.backend.arrow(self.backend.read(self.parts, schema), schema)
+
     def readable(self) -> bool:
         return all(os.path.isdir(p.path) for p in self.parts)
 
@@ -522,7 +532,7 @@ class Expanded(Native):
     is linear, so the two are the sum's copies. A weight that adds up
     negative raises when the rows are read."""
 
-    #: Its rows carry no weight: nothing is left to add up.
+    #: Its rows have no weight: nothing is left to add up.
     consolidated = True
 
     def __init__(self, state: PartsState, schema: pa.Schema):
@@ -571,6 +581,9 @@ class Expanded(Native):
 
     def to_arrow(self) -> pa.Table:
         return self.backend.arrow(self.view(), self.schema)
+
+    def _values(self, columns: Sequence[str]) -> pa.Table:
+        return self.state._values(columns)
 
     def readable(self) -> bool:
         """Whether its parts can still be read here: a Spark state on an
@@ -764,10 +777,8 @@ class PartsStore(Store[Any]):
     def weighted(self, rows: Any, weight: int = 1) -> State:
         if not isinstance(rows, PartsState | Lazy):
             return super().weighted(rows, weight)
-        out = pa.schema([*rows.schema, pa.field(WEIGHT, pa.int64())])
-        backend = rows.backend
-        frame = backend.with_weight(rows.view(), weight)
-        return Lazy(frame, out, backend)
+        out = weighted_schema(rows.schema)  # first: a frame would replace the user's column
+        return Lazy(rows.backend.with_weight(rows.view(), weight), out, rows.backend)
 
     def negated(self, z: State) -> State:
         if not isinstance(z, PartsState | Lazy):

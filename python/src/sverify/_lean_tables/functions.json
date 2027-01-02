@@ -833,6 +833,7 @@
   "name": "substring",
   "options": [
    "negative_start",
+   "zero_start",
    "substring_range",
    "string_positions"
   ],

@@ -7,6 +7,7 @@ import functools
 import hashlib
 import json
 import math
+import operator
 import re
 import threading
 from collections import OrderedDict
@@ -29,6 +30,7 @@ from sverify import (
     _support,
     black_box,
 )
+from sverify._checker import per_install
 from sverify._functions import FixedKind
 from sverify._support import OPEN_COVERAGE
 from sverify._threads import holding, locked
@@ -53,6 +55,14 @@ class Lst:
     (`Kind.list`). `None` is an element kind the model does not know."""
 
     elem: Any
+
+
+@dataclass(frozen=True)
+class Rec:
+    """A struct with fields of the kinds `fields` (#94), which only `read_plan` meets: no
+    writer reads a struct column."""
+
+    fields: tuple[Any, ...]
 
 
 Kind = (
@@ -112,6 +122,7 @@ LeanKind = (
     Literal["int", "float", "time", "timeNs", "instant", "date", "str", "bool", "tod", "other"]
     | Dec
     | Lst
+    | Rec
 )
 """`Parse.Kind`: what Lean's parser knows about a value. The parser decides
 between integer and double arithmetic by it, so this module tracks it too."""
@@ -129,6 +140,7 @@ class Unsupported(_Unsupported):
     """
 
 
+STRUCT_FIELDS = "struct fields have no SQL form yet (#94)"
 #: What a refusal says where a constant is needed (#176).
 CONSTANT_FIX = "use a literal, or write each case as a CASE (ifelse in Ibis)"
 RANGE_HINT = "change the constant, or the cast's type, so the value fits"
@@ -206,6 +218,10 @@ class Dialect:
     """The engine orders lists as `Value.le` does, a NULL element greatest
     (#209). Without it the writer refuses a sort key that holds a list (#3004)."""
 
+    binds_in_arms: ClassVar[bool] = False
+    """A `CASE` in a subquery computes each arm only on the rows that take it, wherever
+    the engine moves it, so the writer may compute an arm's operand once below (F681)."""
+
     name: str
     guards: bool = True
     """Write the run-time checks of `analysis/Sverify/Analysis/Safety.lean`'s issues:
@@ -277,7 +293,7 @@ class Dialect:
     def fn(self, name: str, *args: str) -> str:
         """The function `name` of `args` (SQL text), as this dialect spells it
         (`spellings`) or else as the function table does (`sverify._functions`).
-        Refused where its engine's plugin refuses it (`EnginePlugin.refuses`),
+        Refused where its engine's manifest refuses it (`functions.refused`),
         also where the plan calls it by another name (a logarithm to a base is
         written with `ln`)."""
         row = _functions.BY_NAME[name]
@@ -560,6 +576,13 @@ class Dialect:
     def float_neg(self, a: str) -> str:
         """IEEE negation; NaN stays NaN, and `-0.0` is the portable profile's too (D31)."""
         return f"(- {a})"
+
+    def float_abs(self, a: str) -> str:
+        """IEEE's absolute value (D57): a zero of either sign is `0.0`, NaN stays NaN. An
+        engine whose own `ABS` gives it, by a fact, writes that."""
+        zero = self.float_lit(0.0)
+        other = self.case_when(self.float_eq(a, zero), zero, a)
+        return self.case_when(self.float_lt(a, zero), self.float_neg(a), other)
 
     def int_to_float(self, a: str) -> str:
         return self.cast(a, "float")
@@ -1473,7 +1496,8 @@ class Field:
 
 # The operations of `Un` and `Bin`, by area: a new one goes into its area's.
 CoreUnOp = Literal[
-    "not", "is_null", "neg", "itof", "fneg", "ffloor", "fceil", "fround", "froundEven", "froundTo",
+    "not", "is_null", "neg", "itof", "fneg", "fabs", "ffloor", "fceil", "fround",
+    "froundEven", "froundTo",
     "ftoi", "narrow", "itos", "dtext", "fmath", "dtrunc", "dtof", "fit", "ftoi_or_null",
     "narrow_or_null", "black_box", "raise", "fwiden",
 ]  # fmt: skip
@@ -1589,7 +1613,17 @@ class DecOp:
     value: int = 0
 
 
-Expr = Lit | Field | Un | Bin | If | DecOp
+@dataclass(frozen=True)
+class Opaque:
+    """An expression that has no SQL form, a struct's field or a lambda's function, as
+    `read_plan` keeps it: what it reads (`args`) and its kind. No writer gets one. Two that
+    are equal may still give different values: another field, or another lambda."""
+
+    args: tuple[Expr, ...]
+    kind: LeanKind = "other"
+
+
+Expr = Lit | Field | Un | Bin | If | DecOp | Opaque
 
 
 def _literal(e: Expr) -> tuple[int, int] | None:
@@ -1868,39 +1902,82 @@ def kinds(r: Rel) -> list[Kind | None]:
 
 
 def lean_kinds(r: Rel) -> list[LeanKind]:
+    """`Rel.kinds`."""
+    return _kinds_and_nulls(r)[0]
+
+
+def _kinds_and_nulls(r: Rel) -> tuple[list[LeanKind], list[bool]]:
+    """Of each column, the kind, and whether it holds only NULLs by the form of `r`
+    (`Rel.nullCols`). One walk gives both: a union needs its arms' NULLs for its own kinds."""
+    ks: list[LeanKind]
     match r:
-        case Read():
-            return list(r.lean_kinds)
-        case Values():
-            # `Rel.kinds` reads them from the `baseSchema`, as for tables.
-            return list(r.lean_kinds)
+        case Read() | Values():
+            # `Rel.kinds` reads a `Values`' from the `baseSchema`, as for tables.
+            ks = list(r.lean_kinds)
         case Filter(input=i) | Fetch(input=i) | OrderBy(input=i) | Distinct(input=i):
-            return lean_kinds(i)
+            return _kinds_and_nulls(i)
         case Semi(left=a):
-            return lean_kinds(a)
+            ks = lean_kinds(a)
         case Aggregate(input=i, groups=gs, measures=ms):
             ks = lean_kinds(i)
-            return [lean_expr_kind(g, ks) for g in gs] + [
+            ks = [lean_expr_kind(g, ks) for g in gs] + [
                 _measure_kind(m, ks, lean_expr_kind) for m in ms
             ]
         case Project(input=i, exprs=es):
-            ks = lean_kinds(i)
-            return ks + [lean_expr_kind(e, ks) for e in es]
+            ks, nulls = _kinds_and_nulls(i)
+            own = [_is_null(e) for e in es]
+            stated = [
+                _stated_kind(e) if null else lean_expr_kind(e, ks)
+                for e, null in zip(es, own, strict=True)
+            ]
+            return ks + stated, nulls + own
         case Emit(input=i, mapping=m):
-            ks = lean_kinds(i)
-            return [ks[j] if j < len(ks) else "other" for j in m]
+            ks, nulls = _kinds_and_nulls(i)
+            return (
+                [ks[j] if j < len(ks) else "other" for j in m],
+                [j < len(nulls) and nulls[j] for j in m],
+            )
         case Cross(left=a, right=b) | Join(left=a, right=b):
-            return lean_kinds(a) + lean_kinds(b)
+            ks = lean_kinds(a) + lean_kinds(b)
         case UnionAll(inputs=xs):
-            arms = zip(*map(lean_kinds, xs), strict=True)
-            return [functools.reduce(lambda k, o: _wider(k, lambda: o), c) for c in arms]
+            arms = [zip(*_kinds_and_nulls(x), strict=True) for x in xs]
+            columns = list(zip(*arms, strict=True))
+            # A column of NULLs in one arm says nothing of the others' kind (`Rel.kinds`).
+            says = [[k for k, null in c if not null] or [k for k, _ in c] for c in columns]
+            return (
+                [functools.reduce(lambda k, o: _wider(k, lambda: o), c) for c in says],
+                [all(null for _, null in c) for c in columns],
+            )
         case Unnest(input=i, col=c):
             ks = lean_kinds(i)
             k = ks[c]
-            return [*ks[:c], k.elem if isinstance(k, Lst) else "other", *ks[c + 1 :]]
+            ks = [*ks[:c], k.elem if isinstance(k, Lst) else "other", *ks[c + 1 :]]
         case Window(input=i, fns=fns):
             ks = lean_kinds(i)
-            return ks + [_win_kind(f, ks, "other") for f in fns]
+            ks = ks + [_win_kind(f, ks, "other") for f in fns]
+    return ks, [False] * len(ks)
+
+
+def _is_null(e: Expr) -> bool:
+    """`Expr.nullForm`, or an element of a NULL list: `e` is NULL whatever the row."""
+    match e:
+        case Lit(value=None):
+            return True
+        case If(then=t, orelse=o):
+            return _is_null(t) and _is_null(o)
+        case Un(op="list_elem", arg=a):
+            return _is_null(a)
+    return False
+
+
+def _stated_kind(e: Expr) -> LeanKind:
+    """The kind of a projected NULL, as the plan states it (`Parse.recordDeclaredKinds`,
+    #6709). `_const_literal` leaves out an integer's."""
+    if isinstance(e, If):
+        k = _stated_kind(e.then)
+        return _stated_kind(e.orelse) if k == "int" else k
+    k = expr_kind(e, [])
+    return "int" if k in (None, "interval") else k
 
 
 def _win_kind[K](f: WinFn, cols: list[K], unknown: K) -> Any:
@@ -2000,29 +2077,48 @@ def _get(ks: list, i: int) -> Any:
 
 def _lean_lit_kind(e: Lit) -> LeanKind:
     """`litKind`: a constant's kind is its value's. An interval is an integer of
-    microseconds, a NULL says nothing, and a list is of its first element's kind."""
+    microseconds, a NULL says nothing, and a list is of the element's kind that says most."""
     if e.value is None:
         return "other"
     if isinstance(e.value, tuple):
         elem = e.kind.elem if isinstance(e.kind, Lst) else None
-        return Lst(_lean_lit_kind(Lit(e.value[0], elem))) if e.value else "other"
+        k: LeanKind = "other"
+        for v in e.value:
+            k = _more(k, functools.partial(_lean_lit_kind, Lit(v, elem)))
+        return Lst(k) if e.value else "other"
     if e.kind in (None, "interval"):
         return "bool" if isinstance(e.value, bool) else "str" if isinstance(e.value, str) else "int"
     return Dec(38, e.kind.s) if isinstance(e.kind, Dec) else e.kind  # pyrefly: ignore
 
 
+def _open_depth(k: LeanKind) -> int | None:
+    """How many lists deep a kind is that says no type (`Kind.isOpen`), else None."""
+    depth = 0
+    while isinstance(k, Lst):
+        k, depth = k.elem, depth + 1
+    return depth if k == "other" else None
+
+
+def _more(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
+    """`orKind`: the kind of a value that is one of two, `k`, or the second's where that says
+    more, as beside a NULL, a `CASE` of NULLs (#5262) and a list of them (#6775)."""
+    depth = _open_depth(k)
+    if depth is None:
+        return k
+    second = _open_depth(o := other())
+    return o if second is None or depth < second else k
+
+
 def _or_kind(a: Expr, b: Expr, cols: list[LeanKind]) -> LeanKind:
-    """`orKind`: the kind of a value that is one of two, `a`'s, or `b`'s where
-    `a` says nothing, as a NULL and a `CASE` of NULLs do (#5262)."""
-    k = lean_expr_kind(a, cols)
-    return lean_expr_kind(b, cols) if k == "other" else k
+    return _more(lean_expr_kind(a, cols), lambda: lean_expr_kind(b, cols))
 
 
 #: The result kinds of operations whose result kind is fixed, by `Un.op` and
 #: `Bin.op` (`Expr.kind`): the core ones here, each area module's registered by
 #: it (`register`).
 UN_KINDS: dict[str, FixedKind] = {
-    "itof": "float", "fneg": "float", "ffloor": "float", "fceil": "float", "fround": "float",
+    "itof": "float", "fneg": "float", "fabs": "float", "ffloor": "float", "fceil": "float",
+    "fround": "float",
     "froundEven": "float", "froundTo": "float", "ftoi": "int", "ftoi_or_null": "int",
     "narrow_or_null": "int", "narrow": "int", "fit": "int", "itos": "str", "dtext": "str",
     "fwiden": "float",
@@ -2037,6 +2133,8 @@ BIN_KINDS: dict[str, FixedKind] = {
 
 def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
     match e:
+        case Opaque(kind=k):
+            return k
         case DecOp(p=p, s=sc):
             return Dec(p, sc)
         case Un(op="dtrunc"):
@@ -2059,13 +2157,9 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
             k = lean_expr_kind(a, cols)
             return k.elem if isinstance(k, Lst) else "other"
         case Bin(op="list_prepend", left=x, right=lst):
-            k = lean_expr_kind(lst, cols)
-            known = isinstance(k, Lst) and k.elem != "other"
-            return k if known else Lst(lean_expr_kind(x, cols))
+            return _more(lean_expr_kind(lst, cols), lambda: Lst(lean_expr_kind(x, cols)))
         case Bin(op="list_concat", left=a, right=b):
-            k = lean_expr_kind(a, cols)
-            known = isinstance(k, Lst) and k.elem != "other"
-            return k if known else lean_expr_kind(b, cols)
+            return _or_kind(a, b, cols)
         case Un(op="add_months", param=k):
             return "time" if k == "time" else "date"
         case Un(op="black_box", param=n) | Bin(op="black_box", param=n):
@@ -2089,10 +2183,7 @@ def lean_expr_kind(e: Expr, cols: list[LeanKind]) -> LeanKind:
         case If(then=Un(op="raise"), orelse=o):
             return lean_expr_kind(o, cols)
         case If(then=t, orelse=o):
-            k = lean_expr_kind(t, cols)
-            if k == "other":
-                return lean_expr_kind(o, cols)
-            return _widest(k, lambda: lean_expr_kind(o, cols))
+            return _wider(lean_expr_kind(t, cols), lambda: lean_expr_kind(o, cols))
 
 
 def _widest(k: Any, other: Callable[[], Any]) -> Any:
@@ -2149,12 +2240,14 @@ def _typed(e: Expr, k: Kind) -> Expr:
 
 
 def _wider(k: LeanKind, other: Callable[[], LeanKind]) -> LeanKind:
-    """`widerKind`: `_widest`, or the second's where `k` says nothing, as a NULL does (#6190)."""
-    return other() if k == "other" else _widest(k, other)
+    """`widerKind`: the wider of two decimals, else `_more`."""
+    return _widest(k, other) if isinstance(k, Dec) else _more(k, other)
 
 
 def expr_kind(e: Expr, cols: list[Kind | None]) -> Kind | None:
     match e:
+        case Opaque():
+            return None
         case DecOp(p=p, s=sc):
             return Dec(p, sc)
         case Un(op="dtrunc"):
@@ -2311,30 +2404,130 @@ _DATE_OPS = frozenset(
 )  # fmt: skip
 
 
-def _always_evaluated(e: Expr) -> bool:
-    """Is every part of `e` evaluated on every row? Double arithmetic over
-    columns and literals is: a branch or a short-circuit would leave arms
-    unevaluated, and the errors of an arm no row takes must stay unraised."""
+_READS_BOTH = frozenset(
+    {
+        "fadd", "fsub", "fmul", "fdiv", "fdivIeee", "fmod", "fpow", "fatan2", "flogb",
+        "add", "sub", "mul", "date_add", "date_diff", "greatest", "least", "eq", "lt",
+        "idiv", "imod", "bit", "ipow",
+        *(f.op for f in _functions.area("strings") if len(f.args) == 2),
+    }
+)  # fmt: skip
+_READS_ARG = frozenset(
+    {
+        "neg", "fneg", "fabs", "itof", "fwiden", "fmath", "ffloor", "fceil", "fround", "froundEven",
+        "froundTo", "ftoi", "ftoi_or_null", "narrow", "not", "is_null", "itos", "dtext", "dtof",
+        "dtrunc", "fit", "time_add", "time_trunc",
+        *(f.op for f in _functions.area("strings") if len(f.args) == 1),
+    }
+)  # fmt: skip
+
+
+def _reads_all(e: Expr) -> bool:
+    """Does `e` compute every operand on each row it is computed on? Double, integer
+    and date arithmetic does, a function's guard included, which raises or reads its
+    operand. `AND`, `OR` and `COALESCE` may leave an operand uncomputed, and its error
+    must stay unraised; in an arm of a `CASE` the writer binds under the arm's
+    conditions (`_Writer.arm`)."""
     match e:
-        case Field() | Lit():
+        case Field() | Lit() | If():
             return True
-        case Bin(
-            op="fadd" | "fsub" | "fmul" | "fdiv" | "fdivIeee" | "fmod" | "fpow", left=a, right=b
-        ):
-            return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="fneg" | "itof" | "neg" | "fwiden", arg=a):
-            return _always_evaluated(a)
-        case Un(op=op, arg=a) if op in _DATE_OPS:
-            return _always_evaluated(a)
-        case Bin(op="date_add" | "date_diff", left=a, right=b):
-            return _always_evaluated(a) and _always_evaluated(b)
-        # Integer arithmetic reads both operands, and a narrowing reads its
-        # operand in its range test, on every row (#3298).
-        case Bin(op="add" | "sub" | "mul", left=a, right=b):
-            return _always_evaluated(a) and _always_evaluated(b)
-        case Un(op="narrow", arg=a):
-            return _always_evaluated(a)
+        case Bin(op=op):
+            return op in _READS_BOTH
+        case Un(op=op):
+            return op in _READS_ARG or op in _DATE_OPS
     return False
+
+
+def _computed(e: Expr) -> list[Expr]:
+    """The operands of `e` that every row computes it is computed on: of a `CASE` its first
+    condition alone, also where the reference computes the arms of a Boolean one (D19)."""
+    if isinstance(e, If):
+        return [e.cond]
+    return list(_operands(e)) if _reads_all(e) else []
+
+
+_ARITHMETIC: dict[str, Callable[[int, int], int]] = {
+    "add": operator.add, "sub": operator.sub, "mul": operator.mul,
+}  # fmt: skip
+
+
+def _bin(op: CoreBinOp | StringBinOp | TemporalBinOp | NestedBinOp, a: Expr, b: Expr) -> Expr:
+    """`Bin(op, a, b)`, worked out where both are integer constants: a comparison, and a
+    sum, difference or product that fits in 64 bits. `substr(s, 0, 3)` has the start
+    `0 + 1`, which the guards compare and repeat."""
+    x, y = _int_lit(a), _int_lit(b)
+    if x is None or y is None:
+        return Bin(op, a, b)
+    if op in ("eq", "lt"):
+        return Lit(x == y if op == "eq" else x < y, "bool")
+    if op in _ARITHMETIC and -(2**63) <= (v := _ARITHMETIC[op](x, y)) < 2**63:
+        return Lit(v, "int")
+    return Bin(op, a, b)
+
+
+def _not(a: Expr) -> Expr:
+    """`NOT a`, worked out for a constant."""
+    if isinstance(a, Lit) and a.kind == "bool" and a.value is not None:
+        return Lit(not a.value, "bool")
+    return Un("not", a)
+
+
+def _operands(e: Expr) -> tuple[Expr, ...]:
+    """What `e` is written from."""
+    match e:
+        case Un(arg=a):
+            return (a,)
+        case Bin(left=a, right=b):
+            return a, b
+        case If(cond=c, then=t, orelse=o):
+            return c, t, o
+        case DecOp(args=args) | Opaque(args=args):
+            return args
+    return ()
+
+
+class _Numbers:
+    """A number for each expression, the same for two that are written alike, in time linear
+    in their size. `==` won't do: `0.0 == -0.0`, and comparing nested expressions level by
+    level takes quadratic time."""
+
+    def __init__(self) -> None:
+        self.by_id: dict[int, tuple[Expr, int]] = {}  # keeps the expression, so its id stays its
+        self.by_text: dict[tuple[Any, ...], int] = {}
+
+    def of(self, e: Expr) -> int:
+        if (known := self.by_id.get(id(e))) is not None:
+            return known[1]
+        inner = _operands(e)
+        own = [
+            (k, v) for k, v in vars(e).items() if v is not inner and not any(v is x for x in inner)
+        ]
+        key = (type(e), repr(own), *(self.of(x) for x in inner))
+        n = self.by_text.setdefault(key, len(self.by_text))
+        self.by_id[id(e)] = e, n
+        return n
+
+    def repeated(self, e: If) -> list[Expr]:
+        """The largest operands that `e`'s condition computes on every row and that an arm
+        of `e` has as well."""
+        in_arms: set[int] = set()
+        todo: list[Expr] = [e.then, e.orelse]
+        while todo:
+            x = todo.pop()
+            if (n := self.of(x)) not in in_arms:
+                in_arms.add(n)
+                todo += _operands(x)
+        found: dict[int, Expr] = {}
+        todo = _computed(e.cond)
+        while todo:
+            x = todo.pop()
+            if isinstance(x, Lit | Field):
+                continue
+            if (n := self.of(x)) in in_arms:
+                found[n] = x
+            else:
+                todo += _computed(x)
+        return list(found.values())
 
 
 def _decided(c: Expr) -> Expr:
@@ -2342,11 +2535,8 @@ def _decided(c: Expr) -> Expr:
     `x AND TRUE` is `x`, `x AND FALSE` is `FALSE` (also for a NULL `x`), and
     `OR` the other way. Not a `Lit` bool where the data decides."""
     match c:
-        case Bin(op="lt" | "eq" as op, left=a, right=b) if None not in (
-            x := _int_lit(a),
-            y := _int_lit(b),
-        ):
-            return Lit(x < y if op == "lt" else x == y, "bool")  # pyrefly: ignore
+        case Bin(op="lt" | "eq" as op, left=a, right=b):
+            return _bin(op, a, b)
         case Bin(op="and" | "or" as op, left=a, right=b):
             stop = op == "or"
             a, b = _decided(a), _decided(b)
@@ -2357,12 +2547,7 @@ def _decided(c: Expr) -> Expr:
                     return w
             return Bin(op, a, b)
         case Un(op="not", arg=a):
-            a = _decided(a)
-            return (
-                Lit(not a.value, "bool")
-                if isinstance(a, Lit) and a.kind == "bool" and a.value is not None
-                else Un("not", a)
-            )
+            return _not(_decided(a))
     return c
 
 
@@ -2448,6 +2633,8 @@ def _type_kinds(ty: Any) -> tuple[LeanKind, Kind | None]:
             # A list (#94): its elements' kinds.
             lean, sql = _type_kinds(elem)
             return Lst(lean), Lst(sql)
+        case "struct", fields:
+            return Rec(tuple(_lean_type_kind(f) for f in fields)), None
     return "other", None
 
 
@@ -3205,9 +3392,56 @@ def _asof_join_below(r: Rel) -> Join | None:
     return r
 
 
+def _closed(e: Any, depth: int = 0) -> bool:
+    """Whether the expression `e` of a plan, in the bodies of `depth` lambdas, reads their
+    parameters and constants only. What isn't listed here, such as a subquery, may read
+    anything."""
+    if not isinstance(e, dict) or len(e) != 1:
+        return False
+    ((key, v),) = e.items()
+    match key, v:
+        case "literal", _:
+            return depth > 0
+        case "lambda", {"body": body, **rest}:
+            return rest.keys() <= {"parameters"} and _closed(body, depth + 1)
+        case "cast", {"input": x}:
+            return depth > 0 and _closed(x, depth)
+        case "scalarFunction", _:
+            args = v.get("arguments") or []
+            return depth > 0 and all(
+                a.keys() == {"value"} and _closed(a["value"], depth) for a in args
+            )
+        case "ifThen", {"ifs": ifs, **rest}:
+            parts = [x for i in ifs for x in (i.get("if"), i.get("then"))]
+            parts += [rest["else"]] if "else" in rest else []
+            return depth > 0 and all(_closed(x, depth) for x in parts)
+        case "selection", {"directReference": _, "expression": x, **rest}:
+            return depth > 0 and not rest and _closed(x, depth)
+        case "selection", {"directReference": _, "lambdaParameterReference": p, **rest}:
+            return not rest and int(p.get("stepsOut", 0)) < depth
+    return False
+
+
+def _holds_opaque(e: Expr) -> bool:
+    match e:
+        case Opaque():
+            return True
+        case Un(arg=a):
+            return _holds_opaque(a)
+        case Bin(left=a, right=b):
+            return _holds_opaque(a) or _holds_opaque(b)
+        case If(cond=c, then=t, orelse=o):
+            return _holds_opaque(c) or _holds_opaque(t) or _holds_opaque(o)
+        case DecOp(args=args):
+            return any(map(_holds_opaque, args))
+    return False
+
+
 class _Parser:
-    def __init__(self, plan: dict, dialect: Dialect | None = None):
+    def __init__(self, plan: dict, dialect: Dialect | None = None, *, reads: bool = False):
         self.fns = _plan_read.function_names(plan, Unsupported)
+        self.reads = reads
+        """The caller writes no SQL (`read_plan`): what has no SQL form is kept."""
         self.dialect = dialect
         """The dialect the plan is written for, which decides the as-of joins."""
         self.sites: dict[int, dict] = {}
@@ -3233,6 +3467,8 @@ class _Parser:
         if (lit := _field(j, "literal")) is not None:
             if _field(lit, "list") is not None or _field(lit, "emptyList") is not None:
                 return None
+            if self.reads and _holds_struct(_field(lit, "null")):
+                return Const("null")
             # Months are not microseconds: `temporal_arith` reads these.
             if (iv := _interval_lit(j)) is not None and iv[0] != 0:
                 return None
@@ -3253,6 +3489,58 @@ class _Parser:
         return None
 
     # Expressions
+
+    def no_sql(self, what: str, args: tuple[Expr, ...], kind: LeanKind = "other") -> Opaque:
+        """An expression without a SQL form that reads `args`, for `read_plan`; for a
+        writer, the refusal `what`."""
+        if not self.reads:
+            raise Unsupported(what)
+        return Opaque(args, kind)
+
+    def segments(self, e: Expr, seg: Any, cols: _Cols) -> Expr:
+        """The value a reference takes from `e`, segment by segment: an element of a list, or
+        a field of a struct (#94)."""
+        while seg is not None:
+            if (le := _field(seg, "listElement")) is not None:
+                e = Un("list_elem", e, digits=int(_field(le, "offset") or 0))
+                seg = _field(le, "child")
+                continue
+            sf = _field(seg, "structField")
+            of = lean_expr_kind(e, cols.lean)
+            i = 0 if sf is None else _nat_d(sf, "field")
+            known = isinstance(of, Rec) and i < len(of.fields)
+            e = self.no_sql(STRUCT_FIELDS, (e,), of.fields[i] if known else "other")
+            seg = _field(sf, "child")
+        return e
+
+    def higher_order(self, name: str, args: list, cols: _Cols) -> Expr:
+        """A list function that takes a lambda. The model's lambdas are closed (#94): the
+        body reads its parameter and constants, so the call reads what its lists read."""
+        lists: list[Expr] = []
+        for a in args if self.reads else ():
+            if _field(a, "lambda") is None:
+                lists.append(self.expr(a, cols))
+            elif not _closed(a):
+                raise WriterUnsupported(
+                    "a lambda that reads more than its element is not supported"
+                )
+        kind: LeanKind = "bool" if name in ("any_match", "all_match") else Lst("other")
+        if name == "filter" and lists:
+            kind = lean_expr_kind(lists[0], cols.lean)
+        elif name == "transform" and lists:
+            kind = Lst(self.body_kind(args[-1]))
+        return self.no_sql("lambdas have no SQL form yet (#348)", tuple(lists), kind)
+
+    def body_kind(self, j: Any) -> LeanKind:
+        """The kind of what the lambda `j` gives for an element, which a cast or a sum of it
+        asks for (#6738): its body's, with its parameters as the columns."""
+        fn = _field(j, "lambda") or {}
+        params = [_type_kinds(t) for t in _arr(_field(fn, "parameters") or {}, "types")]
+        cols = _Cols([lean for lean, _sql in params], [sql for _lean, sql in params])
+        try:
+            return lean_expr_kind(self.expr(_req(fn, "body"), cols), cols.lean)
+        except Unsupported:  # such as a TRY_CAST to a decimal
+            return "other"
 
     def expr(self, j: Any, cols: _Cols) -> Expr:
         """`parseExpr`."""
@@ -3276,20 +3564,11 @@ class _Parser:
                     raise WriterUnsupported("outer references are not supported")
                 ref = _req(v, "directReference")
                 if (base := _field(v, "expression")) is not None:
-                    # Elements of a list (#94), segment by segment.
-                    e = self.expr(base, cols)
-                    seg: Any = ref
-                    while seg is not None:
-                        le = _field(seg, "listElement")
-                        if le is None:
-                            raise Unsupported("struct fields have no SQL form yet (#94)")
-                        e = Un("list_elem", e, digits=int(_field(le, "offset") or 0))
-                        seg = _field(le, "child")
-                    return e
+                    return self.segments(self.expr(base, cols), ref, cols)
                 sf = _field(ref, "structField")
-                if sf is None or _field(sf, "child"):
-                    raise Unsupported("struct fields have no SQL form yet (#94)")
-                return Field(_nat_d(sf, "field"))
+                if sf is None:
+                    raise Unsupported(STRUCT_FIELDS)
+                return self.segments(Field(_nat_d(sf, "field")), _field(sf, "child"), cols)
             case "scalarFunction":
                 full_name = self.name(_nat_d(v, "functionReference"))
                 name = _base_name(full_name)
@@ -3299,7 +3578,7 @@ class _Parser:
                     name = full_name = "modulus"
                 arg_js = [_req(a, "value") for a in _arr(v, "arguments")]
                 if name in ("any_match", "all_match", "transform", "filter"):
-                    raise Unsupported("lambdas have no SQL form yet (#348)")
+                    return self.higher_order(name, arg_js, cols)
                 # `array_length(regexp_match(s, p))`: NULL if `p` does not match.
                 if name == "array_length" and len(arg_js) == 1:
                     g = _field(arg_js[0], "scalarFunction")
@@ -3316,14 +3595,19 @@ class _Parser:
                             )
                         return Un("regex_match", self.expr(gargs[0], cols), param=pat.value)
                 out_kind = _lean_type_kind(_field(v, "outputType"))
-                if (t := self.temporal_arith(name, arg_js, cols, out_kind)) is not None:
-                    return t
+                parsed: list[Expr] = []
+                if name in ("add", "subtract") and len(arg_js) == 2:
+                    parsed = [self.expr(arg_js[0], cols)]
+                    t = self.temporal_arith(name == "subtract", parsed[0], arg_js, cols, out_kind)
+                    if t is not None:
+                        return t
                 if name in _COMPARISONS and any(_calendar_interval(a) for a in arg_js):
                     raise Unsupported(
                         f"{name} with an interval of days or months is not modelled yet "
                         "(their length varies, #342); write it in hours or seconds"
                     )
-                parsed = [self.expr(a, cols) for a in arg_js]
+                # Each operand is parsed once, or a sum takes twice as long per term (#6901).
+                parsed += [self.expr(a, cols) for a in arg_js[len(parsed) :]]
                 if name == "date_diff" and any(
                     _arg_kind(cols.lean, a, e) != "date"
                     for a, e in zip(arg_js, parsed, strict=True)
@@ -3529,11 +3813,14 @@ class _Parser:
                 orelse = _field(v, "else")
                 acc = Lit(None, None) if orelse is None else self.expr(orelse, cols)
                 for clause in reversed(_arr(v, "ifs")):
-                    acc = If(
-                        self.expr(_req(clause, "if"), cols),
-                        self.expr(_req(clause, "then"), cols),
-                        acc,
-                    )
+                    cond = self.expr(_req(clause, "if"), cols)
+                    then = self.expr(_req(clause, "then"), cols)
+                    taken = then if isinstance(cond, Lit) and cond.value is True else acc
+                    # An integer constant keeps its type without the other arm.
+                    if isinstance(cond, Lit) and _int_lit(taken) is not None:
+                        acc = taken
+                    else:
+                        acc = If(cond, then, acc)
                 return acc
             case "cast":
                 inp = _req(v, "input")
@@ -3633,14 +3920,12 @@ class _Parser:
             hint=MALFORMED_PLAN,
         )
 
-    def temporal_arith(self, name: str, arg_js: list, cols: _Cols, out: LeanKind) -> Expr | None:
+    def temporal_arith(
+        self, sub: bool, a: Expr, arg_js: list, cols: _Cols, out: LeanKind
+    ) -> Expr | None:
         """`temporalArith`: `x ± interval` of a DATE, or of a timestamp and an
-        interval with months."""
-        if name not in ("add", "subtract") or len(arg_js) != 2:
-            return None
-        sub = name == "subtract"
+        interval with months, where `a` is the first operand, parsed."""
         aj, bj = arg_js
-        a = self.expr(aj, cols)
         ka = _arg_kind(cols.lean, aj, a)
         if ka == "tod":
             # Lean's `timeOfDay (a + c)`, `c` brought into one day.
@@ -3658,6 +3943,8 @@ class _Parser:
         if ka == "date" and out == "time":
             raise WriterUnsupported("a date plus an interval typed as a timestamp is not supported")
         iv = _interval_lit(bj)
+        if ka == "time" and (iv is None or iv[0] == 0):
+            return None
         b = Lit(iv[1], "interval") if iv is not None else self.expr(bj, cols)
         if ka == "date" and _arg_kind(cols.lean, bj, b) == "date":
             raise Unsupported(
@@ -3669,8 +3956,6 @@ class _Parser:
         else:
             months, rest = 0, b
         if ka == "time":
-            if months == 0:
-                return None
             x = Un("add_months", a, digits=months, param="time")
             return x if rest is None else Bin("sub" if sub else "add", x, rest)
         x = a if months == 0 else Un("add_months", a, digits=months, param="date")
@@ -3816,7 +4101,7 @@ class _Parser:
                     raise Unsupported(
                         "avg of DECIMAL over a window is written as SUM and COUNT (#27)"
                     )
-                if not _issue_free(m.arg):
+                if not _issue_free(m.arg) and not _holds_opaque(m.arg):
                     raise Unsupported(
                         "window aggregates of expressions are not supported; use a column"
                     )
@@ -3938,7 +4223,7 @@ class _Parser:
         types = _schema_types(schema)
         # A struct compares as DuckDB's own equality and order
         # (duckdb-struct-equality), which no profile states yet.
-        if any(map(_plan_read.nested_names, types)):  # also one in a list (#6515)
+        if not self.reads and any(map(_plan_read.nested_names, types)):  # also in a list (#6515)
             raise Unsupported("struct columns have no SQL form yet (#94)")
         sql_kinds = tuple(_type_kinds(t)[1] for t in types) + (None,) * (arity - len(types))
         lean = [_lean_type_kind(t) for t in types]
@@ -3947,7 +4232,7 @@ class _Parser:
         if key == "namedTable":
             base = Read(
                 tuple(_arr(v, "names")),
-                tuple(_arr(schema, "names")),
+                tuple(_plan_read.column_names(schema)),
                 sql_kinds,
                 tuple(lean),
                 nanoseconds=_holds_nanoseconds(types),
@@ -4655,7 +4940,7 @@ def _map_fields(e: Expr, f: Callable[[int], int]) -> Expr:
             return replace(e, left=_map_fields(a, f), right=_map_fields(b, f))
         case If(cond=c, then=t, orelse=o):
             return If(_map_fields(c, f), _map_fields(t, f), _map_fields(o, f))
-        case DecOp(args=args):
+        case DecOp(args=args) | Opaque(args=args):
             return replace(e, args=tuple(_map_fields(a, f) for a in args))
 
 
@@ -4672,7 +4957,7 @@ def _reads_field(e: Expr) -> bool:
             return _reads_field(a) or _reads_field(b)
         case If(cond=c, then=t, orelse=o):
             return _reads_field(c) or _reads_field(t) or _reads_field(o)
-        case DecOp(args=args):
+        case DecOp(args=args) | Opaque(args=args):
             return any(_reads_field(a) for a in args)
     return False
 
@@ -4756,26 +5041,26 @@ def _call(name: str, args: list[Expr]) -> Expr:
         case (("negate" | "subtract"), [a]):
             return Un("neg", a)
         case "add", [a, b]:
-            return Bin("add", a, b)
+            return _bin("add", a, b)
         case "subtract", [a, b]:
-            return Bin("sub", a, b)
+            return _bin("sub", a, b)
         case "multiply", [a, b]:
-            return Bin("mul", a, b)
+            return _bin("mul", a, b)
         case "equal", [a, b]:
-            return Bin("eq", a, b)
+            return _bin("eq", a, b)
         case "not_equal", [a, b]:
-            return Un("not", Bin("eq", a, b))
+            return _not(_bin("eq", a, b))
         case "sverify_raise", [a, Lit(value=str(msg))]:
             # `UnFn.raise`: a guard of the lift's (`make_date`, #809).
             return Un("raise", a, param=msg)
         case "lt", [a, b]:
-            return Bin("lt", a, b)
+            return _bin("lt", a, b)
         case "gt", [a, b]:
-            return Bin("lt", b, a)
+            return _bin("lt", b, a)
         case "lte", [a, b]:
-            return Un("not", Bin("lt", b, a))
+            return _not(_bin("lt", b, a))
         case "gte", [a, b]:
-            return Un("not", Bin("lt", a, b))
+            return _not(_bin("lt", a, b))
         case "normalized_interval", [a]:
             return a
         case "sverify_approx", [a, Lit()]:
@@ -4870,6 +5155,27 @@ def _without_null_skip(m: Measure) -> tuple[Expr | None, bool]:
             return f, False
 
 
+def constructor(e: Expr) -> list[Expr] | None:
+    """The elements of `list_prepend(a, list_prepend(b, … []))`: a chain ending
+    in an empty list literal, whose lists are never NULL; None for any other
+    `list_prepend` (ruling 372)."""
+    items: list[Expr] = []
+    while isinstance(e, Bin) and e.op == "list_prepend":
+        items.append(e.left)
+        e = e.right
+    return items if isinstance(e, Lit) and e.value == () else None
+
+
+def _listed(m: Measure) -> Expr | None:
+    """`x` of a `first` or `last` over the list `[x]`, which the SQL lift writes for a function
+    that keeps NULLs. The writer runs the engine's own call on `x` and builds the list around its
+    result, on an engine whose own call keeps a NULL (`Dialect.keeps_nulls`;
+    duckdb-agg-keeps-nulls). DuckDB's `first` of a list gives its canonical value, so `[-0.0]`
+    came back as `[0.0]` (duckdb-first-last-ties; ruling 655, amendment H, #7007)."""
+    items = constructor(m.arg) if m.fn in ("first", "last") else None
+    return items[0] if items is not None and len(items) == 1 else None
+
+
 def _option(f: dict, name: str, default: str) -> str:
     """`Parse.optionPref`: the first preference of option `name`, or `default`
     when the plan omits it."""
@@ -4884,7 +5190,7 @@ def _div_by_zero_mode(f: dict) -> str:
     return _option(f, "on_division_by_zero", "ERROR")
 
 
-@functools.cache
+@per_install(maxsize=64)
 def var_guard_free(engine: str) -> bool:
     """Does `engine`'s profile state its `agg.var` `stat_algo` row without the
     NaN guard (`Stat.nanGuard_varStat`, DD-3)? Lean's table decides; no row
@@ -4915,8 +5221,6 @@ def _floor(kind: str, a: Expr, b: Expr) -> Expr:
         if t["fn"] == "ffloor":
             return Un("ffloor", args[0])
         x, y = args
-        if t["fn"] == "lt" and None not in (i := [_int_lit(v) for v in args]):
-            return Lit(i[0] < i[1], "bool")  # pyrefly: ignore
         if t["fn"] in ("and", "or"):
             stop = t["fn"] == "or"
             if any(isinstance(v, Lit) and v.value is stop for v in args):
@@ -4924,7 +5228,7 @@ def _floor(kind: str, a: Expr, b: Expr) -> Expr:
             rest = [v for v in args if not isinstance(v, Lit)]
             if len(rest) == 1:
                 return rest[0]
-        return Bin(t["fn"], x, y)
+        return _bin(t["fn"], x, y)
 
     from sverify.sql import lowering
 
@@ -4985,8 +5289,7 @@ def _float_call(name: str, args: list[Expr]) -> Expr:
         case (("subtract" | "negate"), [a]):
             return Un("fneg", a)
         case "abs", [a]:  # `Expr.absOf` (D57): a zero of either sign is `0.0`.
-            z = Lit(0.0, "float")
-            return If(Bin("lt", a, z), Un("fneg", a), If(Bin("eq", a, z), z, a))
+            return Un("fabs", a)
         case "power", [a, b]:
             return Bin("fpow", a, b)
         case "floor", [a]:
@@ -5115,15 +5418,32 @@ def parse_plan(plan: dict, dialect: Dialect | None = None) -> Plan:
     `dialect`: the dialect the plan is written for. `Plan.native` then has the
     plan's as-of joins (`asof_joins`), each as the dialect's own as-of join; a
     plan with one the dialect does not write is refused (`native_asof`).
-    Without a dialect the plan is read as it is, for a caller that writes no
-    SQL from it."""
+    Without a dialect the plan is read as it is."""
+    return _parse_plan(plan, dialect)
+
+
+def read_plan(plan: dict) -> Rel:
+    """The relations of a plan, for a caller that asks something about them and writes no
+    SQL: what has no SQL form, a struct column or a lambda, is no reason to refuse here
+    (#6730). An expression without one is an `Opaque`. Two equal `Opaque`s may differ in
+    value, so don't compare the result with another plan's, use it as a key or share it
+    between plans.
+
+    Raises:
+        Unsupported: The plan can't be read. The caller can't tell what it holds, so it must
+            assume the worst.
+    """
+    return _parse_plan(plan, reads=True).root
+
+
+def _parse_plan(plan: dict, dialect: Dialect | None = None, *, reads: bool = False) -> Plan:
     root = next((_field(r, "root") for r in _arr(plan, "relations") if _field(r, "root")), None)
     if root is None:
         raise WriterUnsupported(
             "plan has no root relation",
             hint=MALFORMED_PLAN,
         )
-    p = _Parser(plan, dialect)
+    p = _Parser(plan, dialect, reads=reads)
     top = _req(root, "input")
     if dialect is not None:
         _read_sites(p, plan, top)
@@ -5251,7 +5571,7 @@ def expr_refs(e: Expr) -> set[int]:
                 todo += (a, b)
             case If(cond=c, then=t, orelse=o):
                 todo += (c, t, o)
-            case DecOp(args=args):
+            case DecOp(args=args) | Opaque(args=args):
                 todo += args
     return found
 
@@ -5461,6 +5781,22 @@ def open_choices(r: Rel, _memo: dict[int, frozenset[int]] | None = None) -> list
     return found + [n for k in inputs(r) for n in open_choices(k, memo)]
 
 
+UNNAMED_CHOICE = "a choice the checker finds in the check's plan"
+"""The choice of a plan in which the walk (`open_choices`) names none: the checker found one,
+such as an open measure or a double group key below a site (ruling 482, amendments R Y3 and
+S V5), or the plan can't be read, so it may hold any."""
+
+
+@functools.lru_cache(maxsize=64)
+def plan_choices(plan: str) -> tuple[str, ...]:
+    """The `open_choices` of a plan as JSON text, `UNNAMED_CHOICE` for one that can't be read.
+    A run asks for a check's several times."""
+    try:
+        return tuple(open_choices(read_plan(json.loads(plan))))
+    except Unsupported:
+        return (UNNAMED_CHOICE,)
+
+
 def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
     """The slots of each node of `r` whose expressions run without their checks,
     by node (`id`), from a contract report's `unchecked` (`Rel.marksJson`).
@@ -5497,6 +5833,30 @@ def unchecked_slots(r: Rel, marks: dict) -> dict[int, frozenset[int]]:
 
     walk(r, marks)
     return out
+
+
+def same_slots(a: Rel, b: Rel) -> bool:
+    """Whether `a` and `b` have the same nodes, each with as many slots, so that the marks
+    which fit one (`unchecked_slots`) name the same slots in the other. It compares the
+    model's nodes: one JSON `project` is an `Emit`, or an `Emit` of a `Project` (#6768). A
+    measure of another function, or with a filter of its own, has another slot."""
+    todo = [(a, b)]
+    while todo:
+        x, y = todo.pop()
+        match x, y:
+            case Project(exprs=es), Project(exprs=fs):
+                same = len(es) == len(fs)
+            case Aggregate(measures=ms), Aggregate(measures=ns):
+                same = [(m.fn, m.filter is None) for m in ms] == [
+                    (n.fn, n.filter is None) for n in ns
+                ]
+            case _:
+                same = type(x) is type(y)
+        below = inputs(x), inputs(y)
+        if not same or len(below[0]) != len(below[1]):
+            return False
+        todo += zip(*below, strict=True)
+    return True
 
 
 ORD = "o"
@@ -5581,26 +5941,90 @@ class _Writer:
     enums: Mapping[str, Collection[str]] = field(default_factory=dict)
     """The columns of each table to read as text (`to_sql`)."""
     binds: list[tuple[str, str]] | None = None
-    """While a projection's expressions are written: the subexpressions bound once
-    as columns of a layer below it, as (name, SQL); None elsewhere."""
+    """While the expressions of a projection, a filter or an aggregate are written
+    (`layer`): the subexpressions bound once as columns of a layer below it, as (name,
+    SQL); None elsewhere."""
     bind_alias: str = ""
+    shared: dict[tuple[Callable[[int], str], int], str] = field(default_factory=dict)
+    """The SQL of the operands that a `CASE` around what is being written computes in its
+    condition (`sharing`), by how their columns are read and their number (`numbers`)."""
+    numbers: _Numbers = field(default_factory=lambda: _Numbers())
     bind_on: bool = False
-    """Binding is sound for the expression being written: it holds no branch
-    (`If`, `coalesce`, `AND`) whose arms may stay unevaluated, so a bound
-    subexpression is evaluated on every row in the original too."""
+    """Binding is sound for the operand being written: it is evaluated on every row that
+    takes the arms of `path`, and nothing else above it (`AND`, `OR`) may leave it
+    unevaluated (`_reads_all`)."""
+    path: tuple[tuple[str, bool], ...] = ()
+    """The arms of `CASE` around the operand being written, from the outside: the condition
+    of each, and whether it is the `THEN` (or the `ELSE`)."""
 
     def bind(self, sql: str) -> str:
-        """`sql` as a column of the layer below the projection being written,
+        """`sql` as a column of the layer below the expressions being written,
         where a guard repeats it (#1608); `sql` itself where there is no such
         layer or binding it could change its meaning (an earlier binding
-        in it, a lambda)."""
-        if self.binds is None or not self.bind_on or len(sql) < 120 or "->" in sql:
+        in it, a lambda).
+
+        In an arm of a `CASE` the column is that `CASE` cut down to the arm, so the engine
+        computes it on the rows that take the arm, as in the original (F681). An operand
+        shorter than its conditions stays: the column would cost more than it saves."""
+        if self.binds is None or not self.bind_on or "->" in sql:
             return sql
-        name = next((n for n, text in self.binds if text == sql), None)
+        if len(sql) < max(120, sum(len(c) for c, _ in self.path)):
+            return sql
+        # A column that more rows compute already, outside of some arms, serves as well.
+        texts = [self.in_arms(sql, self.path[:n]) for n in range(len(self.path) + 1)]
+        name = next((n for n, text in self.binds if text in texts), None)
         if name is None:
             name = f"b{len(self.binds)}"
-            self.binds.append((name, sql))
+            self.binds.append((name, texts[-1]))
         return self.ref(self.bind_alias, self.d.quote(name))
+
+    def in_arms(self, sql: str, path: tuple[tuple[str, bool], ...]) -> str:
+        """`sql` on the rows that take the arms of `path`, and NULL on the others."""
+        for cond, then in reversed(path):
+            sql = self.d.case_when(cond, *((sql, "NULL") if then else ("NULL", sql)))
+        return sql
+
+    @contextmanager
+    def arm(self, cond: str, then: bool) -> Iterator[None]:
+        """Write the `THEN` or the `ELSE` of a `CASE` with the condition `cond`."""
+        old = self.path, self.bind_on
+        self.path, self.bind_on = (*old[0], (cond, then)), old[1] and self.d.binds_in_arms
+        try:
+            yield
+        finally:
+            self.path, self.bind_on = old
+
+    @contextmanager
+    def layer(self, alias: str, on: bool = True) -> Iterator[list[tuple[str, str]]]:
+        """Write the expressions over the relation `alias` and collect what they bind
+        (`bind`) where `on`; `over` writes it below them."""
+        old = self.binds, self.bind_alias, self.bind_on, self.path
+        binds: list[tuple[str, str]] = []
+        self.binds, self.bind_alias, self.bind_on, self.path = binds, alias, on, ()
+        try:
+            yield binds
+        finally:
+            self.binds, self.bind_alias, self.bind_on, self.path = old
+
+    def over(
+        self, binds: list[tuple[str, str]], i: Rel, sql: str, alias: str, ordered: bool
+    ) -> str:
+        """The input `i`, written as `sql`, with a column for each of `binds`; one that
+        reads another goes a layer higher."""
+        d = self.d
+        src = d.subquery(sql, alias)
+        level: dict[str, int] = {}
+        for name, text in binds:
+            level[name] = 1 + max((level[n] for n in level if d.quote(n) in text), default=0)
+        for k in range(1, max(level.values(), default=0) + 1):
+            inner = self.passthrough(alias, arity(i), ordered, keep=self.keep(i))
+            for name, text in binds:
+                if level[name] < k:
+                    inner.append(f"{self.ref(alias, d.quote(name))} AS {d.quote(name)}")
+                elif level[name] == k:
+                    inner.append(f"{text} AS {d.quote(name)}")
+            src = d.subquery(self.select(inner, src), alias)
+        return src
 
     @property
     def stable(self) -> bool:
@@ -5861,11 +6285,12 @@ class _Writer:
                 nl = arity(i.left) if isinstance(i, Cross) else 0
                 cols = _sources(i, self.sources)
                 stay = _stay_in_filter(cond, nl, cols, self.equated, self.keyed_by_risk)
-                with self.slot(r, 0):
+                # A product's condition stays on the product: an engine joins by it.
+                with self.layer(a, on=not isinstance(i, Cross)) as binds, self.slot(r, 0):
                     where = self.terms(cond, lambda j: self.ref(a, self.c(j)), ks, stay)
                 return self.select(
                     self.passthrough(a, n, ordered, keep=self.keep(r)),
-                    d.subquery(self.rel(i, ordered), a),
+                    self.over(binds, i, self.rel(i, ordered), a, ordered),
                     f"WHERE {where}",
                 )
             case Project(input=i, exprs=es):
@@ -5878,38 +6303,17 @@ class _Writer:
                     for j in range(m)
                     if keep is None or j in keep
                 ]
-                self.binds, self.bind_alias = [], a
-                try:
+                with self.layer(a) as binds:
                     for j, e in enumerate(es):
                         self.check_refs(e, m)
-                        self.bind_on = _always_evaluated(e)
                         with self.slot(r, j):
                             sql = self.expr(
                                 e, lambda x: self.ref(a, self.c(x)), ks, expr_kind(e, ks)
                             )
                         items.append(f"{sql} AS {self.c(m + j)}")
-                    binds = self.binds
-                finally:
-                    self.binds = None
                 if ordered:
                     items.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
-                src = d.subquery(self.rel(i, ordered), a)
-                # Each repeated subexpression is computed once, in a layer below the
-                # projection; one that reads another binding goes a layer higher.
-                level: dict[str, int] = {}
-                for name, text in binds:
-                    level[name] = 1 + max(
-                        (level[n] for n in level if d.quote(n) in text), default=0
-                    )
-                for k in range(1, max(level.values(), default=0) + 1):
-                    inner = self.passthrough(a, m, ordered, keep=self.keep(i))
-                    for name, text in binds:
-                        if level[name] < k:
-                            inner.append(f"{self.ref(a, d.quote(name))} AS {d.quote(name)}")
-                        elif level[name] == k:
-                            inner.append(f"{text} AS {d.quote(name)}")
-                    src = d.subquery(self.select(inner, src), a)
-                return self.select(items, src)
+                return self.select(items, self.over(binds, i, self.rel(i, ordered), a, ordered))
             case Emit(input=i, mapping=mapping):
                 a = self.alias()
                 m = arity(i)
@@ -6126,40 +6530,54 @@ class _Writer:
         f_cols: dict[int, str] = {}
         # The measures whose `FILTER` skips their argument's NULLs.
         skipping: set[int] = set()
+        # The picks of a list `[x]` written as `[first(x)]` (`_listed`), with their elements.
+        # An `x` without a kind is always NULL: it has no sign to lose, and keeps the list's form.
+        listed = {
+            k: x
+            for k, ms in enumerate(measures)
+            if d.keeps_nulls(ms.fn)
+            and (x := _listed(ms)) is not None
+            and expr_kind(x, ks) is not None
+        }
         try:
-            g_sql = [self.expr(g, ref, ks, k) for g, k in zip(groups, g_kinds, strict=True)]
-            items = [f"{x} AS {c}" for x, c in zip(g_sql, g_cols, strict=True)]
-            # Measures of one argument (`SUM(x)` and `AVG(x)`) read one column:
-            # the engine then shares their aggregation.
-            column_of: dict[str, str] = {}
-            for j, (ms, c) in enumerate(zip(measures, m_cols, strict=True)):
-                k = expr_kind(ms.arg, ks)
-                x = self.expr(ms.arg, ref, ks, k)
-                kept, skips = ms.filter, False
-                if d.keeps_nulls(ms.fn):
-                    kept, skips = _without_null_skip(ms)
-                if kept is not None:
-                    # The argument and its checks only on the rows the filter keeps:
-                    # an engine evaluates a bare column on every row
-                    # (duckdb-filter-argument, spark-filter-argument).
-                    keep = d.is_true(self.expr(kept, ref, ks, "bool"))
-                    x = d.case_when(keep, x, d.null(k))
-                    if d.keeps_nulls(ms.fn) and not skips:
-                        f_cols[j] = d.quote(f"f{j}")
-                        items.append(f"{keep} AS {f_cols[j]}")
-                if skips:
-                    skipping.add(j)
-                if x in column_of:
-                    m_cols[j] = column_of[x]
-                else:
-                    column_of[x] = c
-                    items.append(f"{x} AS {c}")
-                if ms.fn in VAR_FNS and not ms.distinct:
-                    part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
-                    shifted = d.stat_input(x, part)
-                    if shifted is not None:
-                        t_cols[j] = d.quote(f"t{j}")
-                        items.append(f"{shifted} AS {t_cols[j]}")
+            with self.layer(a) as binds:
+                g_sql = [self.expr(g, ref, ks, k) for g, k in zip(groups, g_kinds, strict=True)]
+                items = [f"{x} AS {c}" for x, c in zip(g_sql, g_cols, strict=True)]
+                # Measures of one argument (`SUM(x)` and `AVG(x)`) read one column:
+                # the engine then shares their aggregation.
+                column_of: dict[str, str] = {}
+                for j, (ms, c) in enumerate(zip(measures, m_cols, strict=True)):
+                    arg = listed.get(j, ms.arg)
+                    k = expr_kind(arg, ks)
+                    kept, skips = ms.filter, False
+                    if d.keeps_nulls(ms.fn):
+                        kept, skips = _without_null_skip(ms)
+                    # `[x]` is never NULL: a pick of `x` itself has no NULL to skip.
+                    skips = skips and j not in listed
+                    with self.binding(kept is None):
+                        x = self.expr(arg, ref, ks, k)
+                    if kept is not None:
+                        # The argument and its checks only on the rows the filter keeps:
+                        # an engine evaluates a bare column on every row
+                        # (duckdb-filter-argument, spark-filter-argument).
+                        keep = d.is_true(self.expr(kept, ref, ks, "bool"))
+                        x = d.case_when(keep, x, d.null(k))
+                        if d.keeps_nulls(ms.fn) and not skips:
+                            f_cols[j] = d.quote(f"f{j}")
+                            items.append(f"{keep} AS {f_cols[j]}")
+                    if skips:
+                        skipping.add(j)
+                    if x in column_of:
+                        m_cols[j] = column_of[x]
+                    else:
+                        column_of[x] = c
+                        items.append(f"{x} AS {c}")
+                    if ms.fn in VAR_FNS and not ms.distinct:
+                        part = [d.canon_key(g, k) for g, k in zip(g_sql, g_kinds, strict=True)]
+                        shifted = d.stat_input(x, part)
+                        if shifted is not None:
+                            t_cols[j] = d.quote(f"t{j}")
+                            items.append(f"{shifted} AS {t_cols[j]}")
         finally:
             self.d = d
         # `first`, `last` and `string_agg` (#55): each measure's sort keys, as
@@ -6203,7 +6621,7 @@ class _Writer:
         needs = needs or (picks and (self.seq or modes))
         if needs:
             items.append(f"{self.ordinal(a)} AS {d.quote(ORD)}")
-        level = self.select(items, d.subquery(self.child(i, needs), a))
+        level = self.select(items, self.over(binds, i, self.child(i, needs), a, needs))
         b = self.alias()
 
         def col(c: str) -> str:
@@ -6258,6 +6676,14 @@ class _Writer:
                     sql = d.mode(v, order)
                 else:
                     sql = d.pick(ms.fn, v, order, **keep)
+                if k in listed:
+                    of = expr_kind(ms.arg, ks)
+                    assert isinstance(of, Lst)
+                    sql = d.list_lit([sql], of)
+                    if keep or not groups:
+                        # No row kept: NULL, and not the list of a NULL.
+                        rows = f"COUNT(*){d.agg_filter(keep.get('keep'))}"
+                        sql = d.case_when(f"{rows} > 0", sql, d.null(of))
             else:
                 shifted = col(t_cols[k]) if k in t_cols else None
                 with self.without_checks(k in marked):
@@ -7023,15 +7449,54 @@ class _Writer:
 
         def write(e: Expr) -> str:
             if isinstance(e, Bin) and e.op == "and":
-                return self.d.and3(write(e.left), write(e.right))
+                with self.binding(False):
+                    return self.d.and3(write(e.left), write(e.right))
             sql = self.expr(e, col, ks, "bool")
             return sql if id(e) in stay else self.d.join_term(sql)
 
         return write(on)
 
+    @contextmanager
+    def binding(self, on: bool) -> Iterator[None]:
+        """Write operands that are evaluated on every row only where `on`, and only where
+        what holds them is (`bind_on`)."""
+        old, self.bind_on = self.bind_on, self.bind_on and on
+        try:
+            yield
+        finally:
+            self.bind_on = old
+
     def expr(
         self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
     ) -> str:
+        if self.shared and (sql := self.shared.get((ref, self.numbers.of(e)))) is not None:
+            return sql
+        with self.binding(_reads_all(e)), self.sharing(e, ref, cols):
+            return self.written(e, ref, cols, ctx)
+
+    @contextmanager
+    def sharing(
+        self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None]
+    ) -> Iterator[None]:
+        """Write the `CASE` `e` with each operand that its condition computes and an arm
+        repeats written, and bound (`bind`), once: `abs`, `COALESCE` and `NULLIF` are such
+        cases. Its condition is evaluated wherever the `CASE` is, so the arms may read the
+        column."""
+        old = self.shared
+        if isinstance(e, If) and self.bind_on and self.binds is not None:
+            for x in self.numbers.repeated(e):
+                if (k := expr_kind(x, cols)) is not None and not _says_nothing(x):
+                    sql = self.bind(self.expr(x, ref, cols, k))
+                    self.shared = {**self.shared, (ref, self.numbers.of(x)): sql}
+        try:
+            yield
+        finally:
+            self.shared = old
+
+    def written(
+        self, e: Expr, ref: Callable[[int], str], cols: list[Kind | None], ctx: Kind | None
+    ) -> str:
+        """`expr`, each of whose operands is evaluated where `bind_on` says so."""
         d = self.d
 
         def go(x: Expr, k: Kind | None = None) -> str:
@@ -7073,6 +7538,8 @@ class _Writer:
             # engine's identity boundaries treat the two zeros as one.
             case Un(op="fneg", arg=a):
                 return d.float_neg(self.float_operand(a, ref, cols))
+            case Un(op="fabs", arg=a):
+                return d.float_abs(self.float_operand(a, ref, cols))
             case Un(op="ffloor" | "fceil" | "fround" as op, arg=a):
                 f = {"ffloor": d.float_floor, "fceil": d.float_ceil, "fround": d.float_round}[op]
                 return f(self.float_operand(a, ref, cols))
@@ -7141,7 +7608,7 @@ class _Writer:
                 bad = d.case_when(d.or3(d.is_null(x), d.is_null(base)), d.bool_lit(False), bad)
                 return self.domain(x, bad, d.float_logb(x, base))
             case Bin(op="bit", left=a, right=b, param=name):
-                sa, sb = (self.int_operand(e, ref, cols, name) for e in (a, b))
+                sa, sb = (self.bind(self.int_operand(e, ref, cols, name)) for e in (a, b))
                 if (low := d.lowered(f"bit:{name}", [sa, sb], "int")) is not None:
                     return low
                 sql = d.fn(name, sa, sb)
@@ -7209,6 +7676,9 @@ class _Writer:
                 sa = self.int_operand(a, ref, cols, what)
                 sb = self.int_operand(b, ref, cols, what)
                 consts = [_int_lit(a), _int_lit(b)]
+                if not consts[1]:
+                    # The guards against a zero repeat both.
+                    sa, sb = self.bind(sa), self.bind(sb)
                 if (low := d.lowered(op, [sa, sb], "int", consts)) is not None:
                     return low
                 k = consts[1]
@@ -7267,7 +7737,11 @@ class _Writer:
                     if (sql := d.not_distinct(go(ab[0], k), go(ab[1], k))) is not None:
                         return sql
                 k = kind(e) or ctx
-                return d.case_when(go(c, "bool"), go(t, k), go(o, k))
+                cond = go(c, "bool")
+                with self.arm(cond, True):
+                    then = go(t, k)
+                with self.arm(cond, False):
+                    return d.case_when(cond, then, go(o, k))
         for case in EXPRS:
             if (sql := case(self, e, ref, cols, ctx)) is not None:
                 return sql
@@ -7721,9 +8195,11 @@ class _Writer:
             # interval is written (`Time`: intervals are integers).
             t, n = (a, b) if ka == "time" else (b, a)
             us = self.int_operand(n, ref, cols, "adding to a timestamp")
-            ts = self.expr(t, ref, cols, "time")
+            ts = self.bind(self.expr(t, ref, cols, "time"))
+            us = self.bind(us)
             return self.ts_sum(ts, us, op == "sub", d.time_add_micros(ts, us, op == "sub"))
-        sa, sb = self.expr(a, ref, cols, ka or kb), self.expr(b, ref, cols, kb or ka)
+        # The guard against a timestamp past the engine's repeats both.
+        sa, sb = (self.bind(self.expr(e, ref, cols, k)) for e, k in ((a, ka or kb), (b, kb or ka)))
         match op, ka or kb, kb or ka:
             case "add", "time", "interval":
                 return self.ts_interval(sa, sb, False, d.time_add_interval(sa, sb))
@@ -7935,7 +8411,7 @@ def to_sql(
         dialect = dialect_of(dialect)
     if rows is None:
         rows = dialect.rows
-    from sverify._checker import checker_build
+    from sverify._checker import installed_at
 
     text = plan if isinstance(plan, str) else json.dumps(plan)
     key = (
@@ -7948,7 +8424,7 @@ def to_sql(
         rows,
         frozenset((t, frozenset(cs)) for t, cs in (enums or {}).items()),
         PRUNE_COLUMNS,
-        checker_build(),
+        installed_at(),
     )
     if (kept := _kept(key)) is not None:
         return kept
@@ -7969,10 +8445,11 @@ def to_sql(
 #: The SQL `to_sql` wrote, least recently used first, by every input the
 #: writer reads (#4359): the dialect (a frozen dataclass, so its class and
 #: fields), a digest of the plan's text, each option, the `PRUNE_COLUMNS`
-#: switch, and the build of the checker, which answers for the plan's as-of
-#: joins and for the engine's NULLs (`asof_sites`, `keeps_nulls`,
-#: `observations`). The writer reads no environment variable itself. A route's
-#: dry run (`Dialect.refuse_plan`) and the run that follows write once, and an
+#: switch, and what is installed (`installed_at`): the engine's record says what
+#: it refuses, and the checker answers for the plan's as-of joins and for the
+#: engine's NULLs (`asof_sites`, `keeps_nulls`, `observations`). The writer
+#: reads no environment variable itself. A route's dry run
+#: (`Dialect.refuse_plan`) and the run that follows write once, and an
 #: incremental view's delta plans once for every batch.
 _WRITTEN: OrderedDict[tuple[Any, ...], str] = OrderedDict()
 

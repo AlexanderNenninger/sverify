@@ -17,9 +17,19 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import re
 import threading
-from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -51,9 +61,10 @@ from sverify._keys import canonical_key
 from sverify._plan_read import objects
 from sverify._plugins import SQL_DIALECT, Finite, Lifted, lift_sql, sql_front_end
 from sverify._scan import Native, Scan
+from sverify._to_schema import times_in_micros
 from sverify._unsupported import SverifyError, UnsupportedError
-from sverify._weighted import instants_in_utc
-from sverify.ibis_substrait import to_substrait_json
+from sverify._weighted import modelled
+from sverify.ibis_substrait._base import plan_and_differences as ibis_plan
 from sverify.sql_lift.surface import CONTEXT, keyed_table
 
 Engine = str
@@ -178,7 +189,7 @@ class Connection:
       another.
 
     Args:
-        engine: `"duckdb"` or `"polars"`. Default: the engine
+        engine: As `sverify.connect` takes it. Default: the engine
             `SVERIFY_ENGINE` names, or else the only one installed.
 
     Attributes:
@@ -192,7 +203,7 @@ class Connection:
         plugin = _plugins.find(engine if engine is not None else _engines.default())
         if plugin is None or plugin.runner is None or not plugin.runner.local:
             raise _engines.not_installed(plugin.engine if plugin else engine) or ValueError(
-                f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
+                _no_engine(engine, plugin)
             )
         self.engine: Engine = plugin.engine  # type: ignore[assignment] - an installed engine's name
         self._tables: dict[str, pa.Table | Native] = {}
@@ -244,7 +255,7 @@ class Connection:
             tables = optional(lambda store: store.ibis(), _shared(self.engine))
             if tables is not None:
                 for name, table in self._tables.items():
-                    tables.put(name, table, _calendar_columns(name, table, rows_checked=True))
+                    tables.put(name, table, _ranged_columns(name, table, rows_checked=True))
             self._ibis_tables = tables
         return self._ibis_tables
 
@@ -258,6 +269,23 @@ class Connection:
         if tables is None:
             return _Refusal(self.engine)()  # raises
         backend = tables.backend
+        if not hasattr(backend, "_sverify_connection"):
+            # The connection's own instance: what reads a table through Ibis compiles it here.
+            compile_ = backend.compile
+
+            def compile(expr: Any, *args: Any, **kwargs: Any) -> Any:
+                refuse_hidden_tables(expr)
+                return compile_(expr, *args, **kwargs)
+
+            backend.compile = compile
+            # `create_table` and `cache` write their SQL without `compile`, after these hooks.
+            hooks = backend._run_pre_execute_hooks
+
+            def run_hooks(expr: Any) -> None:
+                refuse_hidden_tables(expr)
+                hooks(expr)
+
+            backend._run_pre_execute_hooks = run_hooks
         backend._sverify_connection = self
         return backend
 
@@ -323,13 +351,13 @@ class Connection:
                 table = replace(table, schema=plain_schema(table.schema))
         else:
             _check_times(table.schema)
-            _check_calendar(table)
+            check_values(table)
             table = _widen_timestamps(table)
         tables = self._in_ibis()
-        calendar = _calendar_columns(name, table, rows_checked=tables is not None)
+        ranged = _ranged_columns(name, table, rows_checked=tables is not None)
         old = self._tables.get(name)
         try:
-            self._replace(name, table, tables, calendar)
+            self._replace(name, table, tables, ranged)
         except BaseException:
             if old is None:
                 self.drop(name)
@@ -339,16 +367,16 @@ class Connection:
             raise
 
     def _replace(
-        self, name: str, table: pa.Table | Native, tables: Any, calendar: Sequence[tuple[str, str]]
+        self, name: str, table: pa.Table | Native, tables: Any, ranged: Sequence[tuple[str, str]]
     ) -> None:
         """Hold `table` as `name`, here and in Ibis's `tables`, where the
-        engine checks the rows of its `calendar` columns."""
+        engine checks the rows of its `ranged` columns."""
         self._facts.pop(name, None)
         if tables is not None and name in self._tables:
             tables.drop(name)
         self._tables[name] = table
         if tables is not None:
-            tables.put(name, table, calendar)
+            tables.put(name, table, ranged)
 
     def drop(self, name: str) -> None:
         """Remove table `name`; nothing happens if there is none."""
@@ -363,12 +391,28 @@ class Connection:
 _UNASKED: Any = object()
 
 
+def _no_engine(engine: Any, plugin: Any) -> str:
+    """Why nothing runs plans on `engine`: no `plugin` is installed, it brings no runner,
+    or a connection was asked for and its runner isn't local (#6855)."""
+    if plugin is None:
+        why = f"unknown engine {engine!r}"
+    elif plugin.runner is None:
+        why = f"the package of the engine {plugin.engine!r} brings no runner, so it runs no plan"
+    else:
+        why = (
+            f"a connection can't run its plans on {plugin.engine!r} by default, since its runner "
+            f"isn't local (`Runner.local`): name it in a run, `report.run(con, {plugin.engine!r})`"
+        )
+    return f"{why}; expected one of {_engines.LOCAL}"
+
+
 def connect(engine: Engine | None = None) -> Connection:
     """A new, empty connection whose plans run on `engine`.
 
     Args:
-        engine: `"duckdb"` or `"polars"` (see
-            `sverify.engines.ENGINES`). Default: the engine
+        engine: `"duckdb"`, `"polars"`, or an installed engine from outside
+            sverify whose runner is local (`sverify.engines.ENGINES` lists
+            them). Default: the engine
             `SVERIFY_ENGINE` names, or else the only one installed.
 
     Returns:
@@ -379,6 +423,53 @@ def connect(engine: Engine | None = None) -> Connection:
         ValueError: `engine` is unknown.
     """
     return Connection(engine)
+
+
+_NUMBERED = re.compile(r"t\d+", re.IGNORECASE)
+
+
+def refuse_hidden_tables(expr: Any, later: bool = False) -> None:
+    """Refuse `expr` where Ibis's SQL for it reads a CTE in place of a table (IB-35, #7005).
+
+    Ibis names the CTE of a relation that is read twice `t0`, `t1` and so on, and that of
+    `alias(name)` as the user does, and doesn't look whether the query reads a table of that
+    name. With `later`, any table named `t<number>` beside such a CTE counts: a step added to
+    `expr` gives the CTEs other numbers."""
+    from sverify._unsupported import UnsupportedError
+
+    op = expr.op()
+    tables = {t.name.lower(): t.name for t in op.find(ops.PhysicalTable) if not _schema_of(t)}
+    texts = op.find((ops.SQLQueryResult, ops.SQLStringView))
+    for text in texts:
+        own = getattr(text.parent, "name", None) if isinstance(text, ops.SQLStringView) else None
+        named = sg.parse_one(text.query, read=ibis.get_backend(expr).dialect).find_all(sge.Table)
+        tables.update((t.name.lower(), t.name) for t in named if not t.db and t.name != own)
+    if not (any(map(_NUMBERED.fullmatch, tables)) or (tables and op.find(ops.AliasedRelation))):
+        return  # no compilation, for nearly every query
+    backend = ibis.get_backend(expr)
+    compiler = getattr(backend, "compiler", None)
+    if not hasattr(compiler, "to_sqlglot"):
+        return  # a backend without SQL, such as Polars's
+    ctes = {c.alias.lower() for c in compiler.to_sqlglot(expr).ctes}
+    numbered = later and any(map(_NUMBERED.fullmatch, ctes))
+    for key, name in tables.items():
+        if key in ctes or (numbered and _NUMBERED.fullmatch(key)):
+            own = hasattr(backend, "_sverify_connection")
+            raise UnsupportedError(
+                f"the table {name!r} has the name of a CTE that Ibis writes into the SQL of this "
+                "query, or may write once a step is added, and would be read as that CTE: "
+                + (
+                    "put it under another name, or run the plan with Report.run"
+                    if own
+                    else f"read it with its schema, as con.table({name!r}, database=...), "
+                    "or rename it"
+                )
+            )
+
+
+def _schema_of(table: Any) -> str | None:
+    """The schema a table is read from, where its name says one: no CTE hides that table."""
+    return getattr(getattr(table, "namespace", None), "database", None)
 
 
 def connection_of(table: ir.Table) -> Connection | None:
@@ -413,8 +504,8 @@ def plan_json_over(
 def plan_and_differences(
     schemas: Mapping[str, ibis.Schema], query: ir.Table | str, semantics: str = "portable"
 ) -> tuple[str, tuple[DialectDifference, ...]]:
-    """`plan_json_over`, and for SQL where the portable semantics reads the text
-    differently from DuckDB (`Report.dialect_differences`)."""
+    """`plan_json_over`, and where the portable semantics reads DuckDB's SQL differently from
+    DuckDB (`Report.dialect_differences`): a query's, or the SQL inside an Ibis one."""
     with _stages.stage("lift"):
         if isinstance(query, str):
             lifted = lift_sql_plan(query, schemas, semantics)
@@ -422,7 +513,8 @@ def plan_and_differences(
         # `ibis.now()` and `ibis.today()` read the context, as `verify` reads them
         # (D80); an `ibis.param` stays refused: no report binds it here.
         query, _, _ = _context.of_ibis(query, semantics, first=None)
-        return to_substrait_json(query, semantics), ()
+        plan, differences = ibis_plan(query, semantics)
+        return json.dumps(plan), differences
 
 
 def substrait_json(con: Connection, sql: str, semantics: str = "portable") -> str:
@@ -531,7 +623,8 @@ def delta_plans(plan_json: str) -> list[str]:
     The delta plan reads the view's input tables `t` at their old contents
     and their changes as tables `t$delta`, which have the columns of `t` and
     an extra `__weight` column (+1 for an inserted row, -1 for a deleted
-    one). Its output has the view's columns and a weight column likewise.
+    one). Its output has the view's columns and a weight column likewise: the last
+    one, also where the view has a column of that name.
 
     Args:
         plan_json: A Substrait plan as protobuf JSON, as
@@ -545,7 +638,8 @@ def delta_plans(plan_json: str) -> list[str]:
     Raises:
         sverify.errors.NotIncrementalError: The plan has an operator without a
             verified delta rule.
-        ValueError: The checker rejects the plan.
+        ValueError: The checker rejects the plan, or a table or a column of a
+            table has a name that the changes use.
     """
     code, out, err = run_checker(("--delta",), plan_json)
     if code == 3:
@@ -656,7 +750,7 @@ def options_table() -> dict:
     return _options()
 
 
-@functools.cache
+@_checker.per_install(maxsize=64)
 def _shims_open(engine: str) -> bool:
     """Does `engine`'s table leave the portable profile's choice at an option the
     aggregate shims decide, so that `Rel.aggShims` may write something into its
@@ -755,7 +849,7 @@ def writer_plan(plan_json: str, dialect: Any, *, stated: bool = False) -> str:
     (DuckDB's, Spark's), so the shims its proofs cover reach the SQL (#2902),
     else the plan as stated (`stated_plan`); then the dialect's own refusals
     (`Dialect.refuse_plan`) run on that plan, the one it writes (#4606). An
-    engine without a `Dialect` is asked for the functions its plugin declares
+    engine without a `Dialect` is asked for the functions the checker states for it
     (`_support.check`), and refuses the rest as its runner translates the plan,
     which is what its route asked (`writer_refusal`).
 
@@ -794,24 +888,72 @@ def _engine_form(plan_json: str, dialect: Any, *, stated: bool = False) -> tuple
     return (plan_json if stated else stated_plan(plan_json)), dialect
 
 
-def writer_refusal(plan_json: str, target: Any) -> str | None:
+def writer_refusal(
+    plan_json: str, target: Any, inputs: Mapping[str, Any] | None = None
+) -> str | None:
     """Why `target`, a `Dialect` or an engine's `EnginePlugin`, cannot run
     `plan_json`, or None: what a route asks before anything runs (#4359). A
     dialect is asked as `writer_plan` asks it, so the run that follows asks
-    nothing more; an engine without one through `Runner.refuse_plan`, over
-    empty tables of the types the plan declares, where they are known."""
+    nothing more. An engine's runner is asked after its dialect (`Runner.refuse_plan`),
+    over empty tables of the types the plan declares, or of the Ibis schemas `inputs`
+    where the plan doesn't give a type. Where neither does, the run asks
+    (`_refused_at_run`)."""
+    runner, engine, dialect = None, "", target
+    if isinstance(target, _plugins.EnginePlugin):
+        runner, engine, dialect = target.runner, target.engine, _plugins.writes(target)
+    if dialect is not None:
+        plan_json, dialect = _engine_form(plan_json, dialect)
+        if (reason := _ask_dialect(dialect, plan_json)) is not None:
+            return reason
+    if runner is None or runner.refuse_plan is None:
+        return None
+
+    def declared(table: str) -> pa.Schema | None:
+        schema = (inputs or {}).get(table)
+        try:
+            return None if schema is None else schema.to_pyarrow()
+        except (KeyError, TypeError, NotImplementedError):
+            return None  # Ibis has no Arrow type for a column: the run knows it
+
+    return _ask_runner(runner, engine, plan_json, declared)
+
+
+def _ask_runner(
+    runner: _plugins.Runner,
+    engine: str,
+    plan_json: str,
+    actual: Callable[[str], pa.Schema | None],
+) -> str | None:
+    """`_ask` of `Runner.refuse_plan`, over empty tables (`empty_inputs`). Their types
+    are in the key where the plan alone doesn't give them."""
     from sverify._run_schema import empty_inputs
 
-    dialect = target
-    if isinstance(target, _plugins.EnginePlugin):
-        if target.dialect is None:
-            refuse = target.runner.refuse_plan if target.runner is not None else None
-            if refuse is None or (tables := empty_inputs(json.loads(plan_json))) is None:
-                return None
-            return _ask(refuse, target.engine, plan_json, lambda plan: refuse(plan, tables))
-        dialect = _plugins.writes(target)
-    out, dialect = _engine_form(plan_json, dialect)
-    return _ask_dialect(dialect, out)
+    refuse, plan = runner.refuse_plan, json.loads(plan_json)
+    tables = None if refuse is None else empty_inputs(plan, actual)
+    if refuse is None or tables is None:
+        return None
+    types = tuple(sorted((t, str(rows.schema)) for t, rows in tables.items()))
+    return _ask((refuse, types), engine, plan_json, lambda plan: refuse(plan, tables))
+
+
+class RefusedAtRun(UnsupportedError):
+    """`Runner.refuse_plan` refused the plan at its run, where the types were known first."""
+
+    def __init__(self, why: str):
+        hint = "verify the plan for another engine, or rewrite the step it refuses"
+        super().__init__(f"{why}; {hint}", hint=hint, why=why)
+
+
+def _refused_at_run(con: Connection, runner: _plugins.Runner, engine: str, plan_json: str) -> None:
+    """Ask `Runner.refuse_plan` with the types of the run's own tables, before the engine
+    runs anything, where the plan doesn't give them all: its route knew only the schema
+    the plan was verified for (ruling 688, D-3)."""
+    from sverify._run_schema import empty_inputs
+
+    if runner.refuse_plan is None or empty_inputs(json.loads(plan_json)) is not None:
+        return
+    if reason := _ask_runner(runner, engine, plan_json, con.schema):
+        raise RefusedAtRun(reason)
 
 
 def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
@@ -824,16 +966,14 @@ def _ask_dialect(dialect: Any, plan_json: str) -> str | None:
 def _ask_functions(engine: str, plan_json: str) -> str | None:
     """`_ask` of the functions `engine` runs and its plugin refuses, for a runner
     without a dialect; a SQL writer asks for its own (#6021)."""
-    record = _plugins.plugins()[engine]
-    asked = (_support.check, _checker.engine_entry(record), tuple(record.refuses))
-    return _ask(asked, engine, plan_json, lambda plan: _support.check(plan, engine))
+    return _ask(_support.check, engine, plan_json, lambda plan: _support.check(plan, engine))
 
 
-#: Each engine's answer for a plan it was asked about, keyed by what was
-#: asked, its name and the plan's bytes (ruling 482, F2): a run of the
-#: plan the route checked, or of the same plan again, writes nothing more to
-#: ask. The reason, or None where it is written.
-_REFUSALS: dict[tuple[Any, str, str], str | None] = {}
+#: Each engine's answer for a plan it was asked about, keyed by the engines
+#: installed (`_checker.installed_at`), what was asked, its name and the plan's
+#: bytes (ruling 482, F2): a run of the plan the route checked, or of the same
+#: plan again, writes nothing more to ask. The reason, or None where it is written.
+_REFUSALS: dict[tuple[Any, Any, str, str], str | None] = {}
 
 
 def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) -> str | None:
@@ -841,7 +981,7 @@ def _ask(asked: Any, name: str, plan_json: str, refuse: Callable[[dict], None]) 
     a `Dialect.refuse_plan` or a `Runner.refuse_plan`), or None: the one place
     sverify asks it, for the route choice and for every path that writes
     (#4359)."""
-    key = (asked, name, plan_json)
+    key = (_checker.installed_at(), asked, name, plan_json)
     # Read in one step: another thread may clear the answers (`run_sharded`).
     known = _REFUSALS.get(key, _UNASKED)
     if known is not _UNASKED:
@@ -1004,28 +1144,14 @@ def run_plan(
     return cast(pa.Table, out)  # a table the engine holds only with `keep`, the internal runner's
 
 
-#: The `Rel` kinds of Substrait's protobuf JSON.
-REL_KEYS = frozenset({
-    "read", "filter", "fetch", "aggregate", "sort", "join", "project", "set", "cross",
-    "reference", "window", "extensionSingle", "extensionMulti", "extensionLeaf",
-})  # fmt: skip
+def _same_slots(written: str, plan_json: str) -> bool:
+    """Whether the marks of `plan_json` are for the slots of `written` too (`same_slots`)."""
+    from sverify.sql.core._base import Unsupported, read_plan, same_slots
 
-
-def _shape(plan_json: str) -> list[tuple[str, int]]:
-    """A plan's relations in order, each with its measures' count: what a
-    plan's marks (`Rel.marks`) are matched against node by node."""
-    out: list[tuple[str, int]] = []
-    stack: list[Any] = [json.loads(plan_json)]
-    while stack:
-        n = stack.pop()
-        if isinstance(n, dict):
-            for k, v in n.items():
-                if k in REL_KEYS:
-                    out.append((k, len(v.get("measures", ())) if isinstance(v, dict) else 0))
-            stack.extend(reversed(list(n.values())))
-        elif isinstance(n, list):
-            stack.extend(reversed(n))
-    return out
+    try:
+        return same_slots(read_plan(json.loads(written)), read_plan(json.loads(plan_json)))
+    except Unsupported:
+        return False
 
 
 def _refuse_unbound_context(con: Connection, plan_json: str) -> None:
@@ -1076,11 +1202,10 @@ def _run_plan(
     plugin = _plugins.find(engine)
     runner = plugin.runner if plugin is not None else None
     if plugin is None or runner is None:
-        raise _engines.not_installed(engine) or ValueError(
-            f"unknown engine {engine!r}; expected one of {_engines.LOCAL}"
-        )
+        raise _engines.not_installed(engine) or ValueError(_no_engine(engine, plugin))
     _refuse_unbound_context(con, plan_json)
     written = writer_plan(plan_json, plugin)
+    _refused_at_run(con, runner, plugin.engine, written)
     # A session of the caller's (Spark's) runs the plan there; a name, on the
     # engine's own.
     session = None if isinstance(engine, str) else engine
@@ -1088,7 +1213,7 @@ def _run_plan(
     if (
         unchecked is not None
         and "unchecked" in inspect.signature(runner.run).parameters
-        and (written == plan_json or _shape(written) == _shape(plan_json))
+        and (written == plan_json or _same_slots(written, plan_json))
     ):
         # The marks are the plan's (`Rel.marks`). Where the checker wrote the
         # engine's shims into it (`Rel.aggShims`), the plan the writer takes
@@ -1104,7 +1229,7 @@ def _run_plan(
     if runner.credentials or credentials:
         extra["credentials"] = _credentials(plugin.engine, runner.credentials, credentials or {})
     out = runner.run(con, plan_json, session, keep=keep, finite=finite, tie_free=tie_free, **extra)
-    return instants_in_utc(out) if isinstance(out, pa.Table) else out
+    return modelled(out) if isinstance(out, pa.Table) else out
 
 
 def _credentials(engine: str, takes: Mapping[str, str], given: Mapping[str, Any]) -> dict[str, Any]:
@@ -1128,9 +1253,11 @@ def runs_guard_free(engine: str, theorem: str | None) -> bool:
     """Whether `theorem`, the one the checker names for `engine`
     (`"guard_free_theorem"`), is the one its record names for its writer without the
     per-row checks (`Profile.guard_free_theorem`). An engine whose manifest names a
-    theorem and whose record names none keeps its checks."""
+    theorem keeps its checks where its record names none or its runner has no `run_tables`."""
     plugin = _plugins.find(engine)
     if not theorem or plugin is None or plugin.profile is None:
+        return False
+    if plugin.runner is None or plugin.runner.run_tables is None:
         return False
     return theorem == plugin.profile.guard_free_theorem
 
@@ -1166,9 +1293,11 @@ def run_guard_free(
             + (f" ({theorem} is not its writer's)" if theorem else "")
         )
     plan_json = writer_plan(plan_json, plugin)
+    assert runner is not None
+    _refused_at_run(con, runner, engine, plan_json)
     tables = _as_read(con, read_tables(json.loads(plan_json)), runner)
     extra = {"rows": rows} if rows is not None else {}
-    return run(plan_json, tables, guard_free=True, finite=finite, **extra)
+    return modelled(run(plan_json, tables, guard_free=True, finite=finite, **extra))
 
 
 def _as_read(con: Connection, names: Iterable[str], runner: Any) -> dict[str, pa.Table | Native]:
@@ -1215,6 +1344,8 @@ def put_table(con: Connection, name: str, table: pa.Table | Native) -> None:
 
 _DAY_MIN, _DAY_MAX = _plan_read.DAY_MIN, _plan_read.DAY_MAX
 _TS_MIN, _TS_MAX = _plan_read.TS_MIN, _plan_read.TS_MAX
+_MOST = 10**38 - 1
+_WHOLE = pa.decimal128(38, 0)
 _PER_UNIT = {"s": 1_000_000, "ms": 1000, "us": 1}
 
 
@@ -1273,6 +1404,14 @@ def _widen_timestamps(table: pa.Table) -> pa.Table:
     return table.cast(pa.schema(fields)) if fields != list(table.schema) else table
 
 
+def check_values(table: pa.Table) -> None:
+    """Refuse a value outside the range that the checker takes a column read to have by its
+    type (`ContractCheck.typeEnv`), where an Arrow type holds more: a date or timestamp
+    outside the calendar, a whole number of more than 38 digits."""
+    _check_calendar(table)
+    _check_digits(table)
+
+
 def _check_calendar(table: pa.Table) -> None:
     """Refuse a DATE or TIMESTAMP column with a value outside the portable profile's
     0001-01-01 to 9999-12-31 (D32): the checker takes a column read to lie in
@@ -1294,6 +1433,416 @@ def _check_calendar(table: pa.Table) -> None:
         count = pc.call_function("sum", [bad]).as_py()
         example = column.filter(bad).cast(pa.string())[0].as_py()
         raise _calendar_error(name, what, count, example)
+
+
+def _digits_error(column: str, count: int, example: object) -> Exception:
+    from sverify.plan_json import Unsupported
+
+    return Unsupported(
+        f"{column} holds integers of more than 38 digits ({count}, e.g. {example}); sverify "
+        "reads a HUGEINT as DECIMAL(38, 0). Filter them, or read the column as text or DOUBLE."
+    )
+
+
+def _check_digits(table: pa.Table) -> None:
+    """Refuse a `DECIMAL(38, 0)` column with a value of more than 38 digits, as
+    `_check_calendar` does a date: the checker takes a column read to have its type's
+    digits. DuckDB's `HUGEINT` comes as this Arrow type and holds more (#6872); nothing in
+    the Arrow schema tells the two apart, so a real decimal is looked at too."""
+    for name, column in _leaves(table):
+        if column.type != _WHOLE:
+            continue
+        mm = pc.call_function("min_max", [column]).as_py()
+        if mm["min"] is None or (mm["min"] >= -_MOST and mm["max"] <= _MOST):
+            continue
+        lo, hi = (pa.scalar(Decimal(x), column.type) for x in (-_MOST, _MOST))
+        bad = pc.call_function(
+            "or",
+            [pc.call_function("less", [column, lo]), pc.call_function("greater", [column, hi])],
+        )
+        count = pc.call_function("sum", [bad]).as_py()
+        raise _digits_error(name, count, column.filter(bad)[0].as_py())
+
+
+def check_values_there(
+    table: ir.Table, columns: Collection[str], computed: Mapping[str, dt.DataType] | None = None
+) -> None:
+    """`check_values` for the `columns` of a table on an Ibis backend of the
+    caller's, counted there: one query for the table, and one for each list
+    in it, whose elements are read as rows of their own. A map is a leaf, and a
+    time-zoned timestamp gets no range (`typeEnv`).
+
+    With `computed`, each column's type in the proof, the `table` is a query, and Ibis's type
+    needn't be the engine's. So each value has to be one of the proof's type: DuckDB computes
+    the `SUM` of a `BIGINT` as a `HUGEINT`, an average of decimals as a double, and a date plus
+    an interval as a timestamp.
+
+    SQLite takes any value into a column of any type, so there a table's own columns are held
+    to their types too. It has no decimals: a stored one is a double with the type's digits.
+
+    Raises:
+        UnsupportedError: A value lies outside, or the backend has no form
+            for the check.
+    """
+    backend = ibis.get_backend(table)
+    text = backend.name == "sqlite"
+    schema = None if computed is None else _own_schema(backend, table)
+    stored = text and computed is None
+    told = _decimals_name(backend) if stored or (computed is not None and schema is None) else None
+    typed = told is not None
+    # Whether the engine's name for a type tells a whole number from one with a scale.
+    named = typed and not re.fullmatch(r"(big)?(decimal|num\w+)", told or "", re.IGNORECASE)
+
+    def kinds(t: dt.DataType) -> str:
+        return "^(integer|real)$" if stored and t.is_decimal() else _kinds(t, text)
+
+    own = {} if schema is None else dict(schema.items())
+    # Each value with its type in the proof, and the engine's own where its schema tells that.
+    todo: list[tuple[ir.Table, list[tuple[str, Any, dt.DataType, dt.DataType | None]]]] = [
+        (
+            table,
+            [(c, table[c], (computed or {}).get(c, table[c].type()), own.get(c)) for c in columns],
+        )
+    ]
+    while todo:
+        rows, values = todo.pop(0)
+        asked: list[tuple[str, str | None, Any]] = []
+        measures: dict[str, Any] = {}
+        while values:
+            name, x, t, theirs = values.pop(0)
+            if theirs is not None and not _same_kind(t, theirs, text):
+                raise _kind_error(name, t, str(theirs), backend.name)
+            if t.is_struct():
+                values += [
+                    (f"{name}.{f}", x[f], t[f], theirs and theirs[f])  # type: ignore[attr-defined]
+                    for f in t.names  # type: ignore[attr-defined]
+                ]
+                continue
+            if t.is_array():
+                if computed is not None or _ranged_type(t):
+                    items = rows.select(x=x.unnest())
+                    of = t.value_type  # type: ignore[attr-defined]
+                    theirs = theirs and theirs.value_type  # type: ignore[attr-defined]
+                    todo.append((items, [(f"{name}[]", items.x, of, theirs)]))
+                continue
+            what = _ranged_type(t, computed is not None or stored)
+            if stored and t.is_boolean():
+                what = "numbers"  # SQLite's are integers, and it keeps a 7 too
+            if computed is not None and not typed and theirs is None:
+                raise UnsupportedError(
+                    f"{name} is computed and has the type {t} in the proof, and {backend.name} "
+                    f"can't state which type it computes. {_ELSEWHERE}"
+                )
+            if what is None and not (typed and kinds(t)):
+                continue
+            i = len(asked)
+            if typed and kinds(t):
+                kind = x.typeof()
+                measures[f"k{i}"] = kind.min(where=x.notnull())
+                measures[f"l{i}"] = kind.max(where=x.notnull())
+            if what is not None:
+                if stored and t.is_boolean():
+                    shown = x.cast("int64")
+                    bad = (shown != 0) & (shown != 1)
+                elif what == "numbers" and stored and t.is_decimal():
+                    bad, shown = _outside_digits(x, t)
+                elif what == "numbers":
+                    bad, shown = _outside_type(x, t, named=named)
+                else:
+                    bad, shown = _outside_there(x, what, text=text)
+                measures[f"n{i}"] = rows.count(where=bad)
+                measures[f"x{i}"] = shown.min(where=bad)
+            asked.append((name, what, t))
+        if not asked:
+            continue
+        try:
+            found = rows.aggregate(**measures).to_pyarrow()
+        except Exception as e:  # each backend raises its own driver's errors
+            raise UnsupportedError(
+                f"sverify could not check on {backend.name} that "
+                f"{', '.join(f'{name} ({kind})' for name, _, kind in asked)} "
+                "lies in the range its proof takes from the type: "
+                "dates and timestamps in 0001–9999, whole numbers of at most 38 digits"
+                f"{', a computed number within its type' if computed is not None else ''} "
+                f"({e}). Leave the column out, or read the table into sverify.connect()"
+            ) from e
+        for i, (name, what, kind) in enumerate(asked):
+            for k in (f"k{i}", f"l{i}"):
+                called = found[k][0].as_py() if k in measures else None
+                if called and not re.search(kinds(kind), called, re.IGNORECASE):
+                    if stored:
+                        raise _stored_error(name, kind, f"values that SQLite keeps as {called}")
+                    raise _kind_error(name, kind, called, backend.name)
+            if what is not None and (count := found[f"n{i}"][0].as_py()):
+                example = found[f"x{i}"][0].as_py()
+                if what == "numbers" and stored:
+                    raise _stored_error(name, kind, f"{count} values outside it, e.g. {example}")
+                if what == "numbers":
+                    raise UnsupportedError(
+                        f"{name} is computed and has the type {kind} in the proof, and "
+                        f"{count} of its values are none of that type, e.g. {example}: "
+                        f"{backend.name} computes in a wider one. If {name} is a "
+                        "SUM, it probably passes its type: bound the values it adds up, or cast "
+                        "them to a double"
+                    )
+                if what == "integers":
+                    raise _digits_error(name, count, example)
+                raise _calendar_error(name, what, count, example)
+
+
+#: Texts of which none meets a comparison of `_same_text` or `_between` where texts are compared
+#: by their code points, as in the proof. Each meets one under a collation that ignores case,
+#: accents, spaces at the end or the form of Unicode, or that sorts as a language does.
+_WORDS = ("A", "ä", "a ", "e\u0301", "b")
+
+
+def _same_text(x: Any) -> Any:
+    return (x == "a") | (x == "\u00e9")
+
+
+def _between(x: Any) -> Any:
+    return (x > "a") & (x < "B")
+
+
+def _texts(name: str, x: Any) -> Iterator[tuple[str, Any]]:
+    """Each text in the column `x`, called `name`, also in a list, a struct or a map, where it
+    keeps its collation."""
+    kind = x.type()
+    if kind.is_string():
+        yield name, x
+    elif kind.is_array():
+        yield from _texts(name, x[0])
+    elif kind.is_map():
+        yield from _texts(name, x.keys()[0])
+        yield from _texts(name, x.values()[0])
+    elif kind.is_struct():
+        for field in kind.names:
+            yield from _texts(f"{name}.{field}", x[field])
+
+
+def check_collations(table: ir.Table, columns: Sequence[str]) -> None:
+    """Refuse a column among `columns` with a text that the Ibis backend of `table` compares by
+    a collation and not by its code points, as DuckDB does a `COLLATE NOCASE` one, or any text
+    after `SET default_collation` (#6984). No catalogue shows that of a view or a query, so the
+    backend compares `_WORDS`, each as a value of the column. One that a program registers on
+    SQLite can pass, if it treats those as their code points do. It reads no row
+    (duckdb-column-collation, spark-column-collation).
+
+    Raises:
+        UnsupportedError: A column has such a collation, or the backend can't run the query.
+    """
+    backend = ibis.get_backend(table)
+    texts = [t for c in columns for t in _texts(c, table[c])]
+    # A text of no column has the session's collation.
+    names = {"c": "", **{f"c{i}": c for i, (c, _) in enumerate(texts)}}
+    never: Any = ibis.literal(False)
+    rows = table.filter(never).select(
+        c=ibis.literal(""), **{f"c{i}": x for i, (_, x) in enumerate(texts)}
+    )
+    for word in _WORDS:
+        one = ibis.literal(word).name("c").as_table()
+        rows = rows.union(one.select(**{n: ibis.literal(word, rows[n].type()) for n in names}))
+    tests = {"same": _same_text, "between": _between}
+    asked = rows.aggregate(
+        **{f"{k}_{n}": f(rows[n]).any() for k, f in tests.items() for n in names}
+    )
+    try:
+        [found] = asked.to_pyarrow().to_pylist()
+    except Exception as e:  # each backend raises its own driver's errors
+        asked_of = ", ".join(dict.fromkeys(c for c, _ in texts)) or "text"
+        raise UnsupportedError(
+            f"sverify could not check on {backend.name} how it compares {asked_of} "
+            f"({str(e).strip().partition(chr(10))[0]}). {_ELSEWHERE}"
+        ) from e
+    for key, shown in (
+        ("same", "takes two different texts, such as 'a' and 'A' or 'a' and 'ä', as equal"),
+        ("between", "sorts texts in another order, such as 'b' before 'B'"),
+    ):
+        wrong = list(dict.fromkeys(c for n, c in names.items() if found[f"{key}_{n}"]))
+        if not wrong:
+            continue
+        # The first is no column's, and is of the session.
+        session = not wrong[0]
+        raise UnsupportedError(
+            f"{backend.name} {shown}, "
+            + ("in this session" if session else f"in {', '.join(wrong)}")
+            + ". A proof compares text by its code points. Give the "
+            + ("session" if session else "column")
+            + " a collation that does so too, or read the table into sverify.connect()"
+        )
+
+
+_ELSEWHERE = "Leave the column out, or read the tables into sverify.connect()"
+
+
+def _own_schema(backend: Any, query: ir.Table) -> ibis.Schema | None:
+    """The types that the engine gives the columns of `query`, where Ibis compiles it to a
+    frame that has them: Polars's `LazyFrame`, which runs nothing for them. `to_polars` won't
+    do, since Ibis casts its result to its own types."""
+    if _writes_sql(backend):
+        return None
+    return ibis.Schema.from_polars(backend.compile(query).collect_schema())
+
+
+def _same_kind(t: dt.DataType, theirs: dt.DataType, text: bool) -> bool:
+    """Whether the engine's type `theirs` is of the kind of the proof's `t` (`_kinds`)."""
+    if t.is_array() or t.is_struct():
+        same = t.is_array() == theirs.is_array() and t.is_struct() == theirs.is_struct()
+        return same and (t.is_array() or t.names == theirs.names)  # type: ignore[attr-defined]
+    return re.search(_kinds(t, text), str(theirs), re.IGNORECASE) is not None
+
+
+def _kind_error(name: str, t: dt.DataType, theirs: str, engine: str) -> UnsupportedError:
+    """A computed column that the `engine` gives another kind of type than the proof's `t`."""
+    return UnsupportedError(
+        f"{name} is computed and has the type {t} in the proof, and {engine} computes it as "
+        f"{theirs}. {_cast(t, theirs)}{_ELSEWHERE}"
+    )
+
+
+def _stored_error(name: str, t: dt.DataType, held: str) -> UnsupportedError:
+    """A column of a SQLite table that holds something else than its type `t`."""
+    return UnsupportedError(
+        f"{name} has the type {t} and holds {held}: SQLite doesn't hold a column to its type. "
+        "Filter these rows out, or declare the column with a type that has them"
+    )
+
+
+def _writes_sql(backend: Any) -> bool:
+    """Whether Ibis writes SQL for `backend`, and not a frame of its library."""
+    from ibis.backends.sql import SQLBackend
+
+    return isinstance(backend, SQLBackend)
+
+
+def _decimals_name(backend: Any) -> str | None:
+    """What `backend`'s `typeof` calls a `DECIMAL(4, 2)`: with its scale on DuckDB, `numeric`
+    alone on Postgres, and `real` on SQLite, which has none. None where it doesn't run one."""
+    try:
+        return str(backend.execute(ibis.literal(Decimal("1.25"), "decimal(4, 2)").typeof()))
+    except Exception:  # each backend raises its own driver's errors
+        return None
+
+
+def _cast(t: dt.DataType, theirs: str) -> str:
+    """How to get a value of the proof's type `t` where the engine computes `theirs`."""
+    if t.is_date() and theirs.lower().startswith(("timestamp", "datetime")):
+        return 'Write `.cast("timestamp").cast("date")` after it. '
+    if t.is_decimal() and theirs.lower().startswith(("double", "float", "real")):
+        return 'Compute it from doubles, with `.cast("float64")` on its inputs. '
+    return ""
+
+
+def _kinds(t: dt.DataType, text: bool) -> str:
+    """The names, as a pattern, that an engine's `typeof` may give a computed value whose type
+    in the proof is `t`; empty for a type without a check. With `text`, SQLite's, which keeps
+    dates as text and booleans as integers."""
+    # Numbers of any width: `_outside_type` decides by the values.
+    if t.is_integer():
+        whole = r"u?(tiny|small|medium|big|huge)?int(eger|\d+)?\b"
+        return rf"^(nullable\()?({whole}|(big)?(decimal|num\w+)(\(\d+, ?0\)|$))"
+    if t.is_decimal():
+        return r"^(nullable\()?((big)?(decimal|num)|u?\w*int)"
+    if t.is_float32():
+        return r"^(nullable\()?(float(4|32)?\b|real)"
+    if t.is_floating():
+        return r"^(nullable\()?(float|double|real)"
+    if t.is_boolean():
+        return "^integer$" if text else r"^(nullable\()?bool"
+    if t.is_string():
+        return r"^(nullable\()?(text|string|(var)?char|character)"
+    if t.is_date():
+        return "^text$" if text else r"^(nullable\()?date(32)?\b"
+    if isinstance(t, dt.Timestamp) and t.timezone is not None:
+        return "^text$" if text else r"^(nullable\()?timestamp.*(with time zone|tz|\(')"
+    if isinstance(t, dt.Timestamp):
+        return (
+            "^text$" if text else r"^(nullable\()?(timestamp|datetime)(?!.*with time zone|tz|\(')"
+        )
+    return ""
+
+
+def _ranged_type(t: dt.DataType, computed: bool = False) -> str | None:
+    """`_ranged` for an Ibis type; of a list or a struct, whether it holds such a type. Where
+    the value is `computed`, "numbers" for every integer and decimal."""
+    if t.is_array():
+        return _ranged_type(t.value_type, computed)  # type: ignore[attr-defined]
+    if t.is_struct():
+        found = (_ranged_type(f, computed) for f in t.types)  # type: ignore[attr-defined]
+        return next(filter(None, found), None)
+    if computed and (t.is_integer() or t.is_decimal() and t.precision):  # type: ignore[attr-defined]
+        return "numbers"
+    if t.is_date():
+        return "dates"
+    if isinstance(t, dt.Timestamp):
+        return "timestamps" if t.timezone is None else None
+    return "integers" if t.is_decimal() and (t.precision, t.scale) == (38, 0) else None  # type: ignore[attr-defined]
+
+
+@ibis.udf.scalar.builtin(name="date")
+def _sqlite_date(text: str) -> str:  # type: ignore[empty-body]
+    """SQLite's `date(text)`."""
+
+
+def _outside_there(x: Any, what: str, *, text: bool = False) -> tuple[Any, Any]:
+    """Whether the Ibis value `x` lies outside the range of `_ranged_type`'s `what`, and `x` as
+    a value that Ibis can fetch. With `text`, the backend keeps dates as text and compares them
+    as text, where `10000-01-01` comes before `9999-12-31`: their form decides, and whether
+    SQLite gives the day back, which is NULL of a 13th month and March 2 of February 30."""
+    if what == "integers":
+        # DuckDB casts a HUGEINT to compare it with a DECIMAL, which fails on just the values
+        # looked for. So a double decides, and the digits do where 38 and 39 of them round to
+        # the same one. As text only there: DuckDB fails to write -2^127 of a DECIMAL.
+        size, most = x.cast("float64").abs(), float(_MOST)
+        digits = x.cast("string").replace("-", "").length()
+        return (size > most) | ibis.ifelse(size == most, digits > 38, False), x.cast("float64")
+    # As text, since Arrow has none for an infinite date.
+    shown = x.cast("string")
+    if text:
+        # SQLite reads the hour 24 too, and `hour()` gives it.
+        clock = r"[ T]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?"
+        # `\Z`, since `$` matches before a line break at the end too.
+        form = r"^\d{4}-\d\d-\d\d" + (rf"({clock})?\Z" if what == "timestamps" else r"\Z")
+        day = shown.substr(0, 10)
+        is_day = (_sqlite_date(day) == day).fill_null(False)
+        ok = shown.re_search(form) & is_day & (shown >= "0001")
+        return shown.notnull() & ~ok, shown
+    if what == "dates":
+        return (x < ibis.date("0001-01-01")) | (x > ibis.date("9999-12-31")), shown
+    if not _writes_sql(ibis.get_backend(x)):
+        # Ibis gives Polars a timestamp in nanoseconds, which don't reach the year 1.
+        return (x.year() < 1) | (x.year() > 9999), shown
+    first, last = "0001-01-01 00:00:00", "9999-12-31 23:59:59.999999"
+    x = x.cast("timestamp(6)")
+    return (x < ibis.timestamp(first)) | (x > ibis.timestamp(last)), shown
+
+
+def _outside_type(x: Any, t: dt.DataType, *, named: bool) -> tuple[Any, Any]:
+    """`_outside_there` for a computed number and its type `t` in the proof: an integer's
+    bounds, or a decimal's digits before the point, and the digits after it. Where the engine's
+    name for the type gives its scale (`named`), `_kinds` keeps an integer whole."""
+    shown = x.cast("string")
+    scale = 0 if t.is_integer() else t.scale or 0  # type: ignore[attr-defined]
+    finer = shown.re_search(rf"\.\d{{{scale}}}\d*[1-9]")
+    if t.is_integer():
+        outside = (x < t.bounds.lower) | (x > t.bounds.upper)  # type: ignore[attr-defined]
+        return (outside if named else outside | finer), shown
+    whole = t.precision - scale  # type: ignore[attr-defined]
+    # As in `_outside_there`: a double decides, and the digits where it is the limit itself.
+    size, limit = x.cast("float64").abs(), float(10**whole)
+    digits = shown.replace("-", "").re_replace(r"\..*$", "").length()
+    outside = (size > limit) | ibis.ifelse(size == limit, digits > whole, False)
+    return outside | finer, x.cast("float64").cast("string")
+
+
+def _outside_digits(x: Any, t: dt.DataType) -> tuple[Any, Any]:
+    """Whether the number `x` that SQLite keeps, an integer or a double, has more digits than
+    the decimal type `t`, before the point or after it, and `x` as text."""
+    d = x.cast("float64")
+    limit = float(10 ** (t.precision - t.scale))  # type: ignore[attr-defined]
+    # A double from 2^53 on is whole, and Ibis rounds through an INTEGER of 64 bits.
+    finer = ibis.ifelse(d.abs() < 2.0**53, d.round(t.scale) != d, False)  # type: ignore[attr-defined]
+    return (d.abs() >= limit) | finer, x.cast("string")
 
 
 def _field(i: int) -> Any:
@@ -1323,18 +1872,27 @@ def _leaves(table: pa.Table) -> Iterator[tuple[str, pa.ChunkedArray]]:
             yield name, x
 
 
-def _parquet_in_calendar(
+def _parquet_in_range(
     files: tuple[str, ...], columns: list[str], nested: list[str] | None = None
 ) -> bool:
     """Whether the Parquet files' min/max statistics put every value of
-    `columns`, and of the date and timestamp leaves inside each of the
-    `nested` columns, in the portable profile's calendar. Python's dates and
+    `columns`, and of the leaves of `_ranged`'s types inside each of the
+    `nested` columns, in its range (`check_values`). Python's dates and
     datetimes span exactly 0001 to 9999, so a statistic that reads as one is
     in range; one that is missing, or does not read as one, sends the read to
     the rows."""
     import datetime as dt
 
     import pyarrow.parquet as pq
+
+    def ranged(c: Any) -> bool:
+        kind = c.logical_type.type
+        return kind in ("DATE", "TIMESTAMP") or (
+            kind == "DECIMAL" and (c.precision, c.scale) == (_WHOLE.precision, _WHOLE.scale)
+        )
+
+    def inside(v: object) -> bool:
+        return -_MOST <= v <= _MOST if isinstance(v, Decimal) else isinstance(v, dt.date)
 
     try:
         for path in files:
@@ -1345,8 +1903,7 @@ def _parquet_in_calendar(
                 [
                     i
                     for i, p in enumerate(paths)
-                    if p.startswith(f"{c}.")
-                    and schema.column(i).logical_type.type in ("DATE", "TIMESTAMP")
+                    if p.startswith(f"{c}.") and ranged(schema.column(i))
                 ]
                 for c in nested or ()
             ]
@@ -1358,59 +1915,75 @@ def _parquet_in_calendar(
                     stats = group.column(i).statistics
                     if stats is None or not stats.has_min_max:
                         return False
-                    if not all(isinstance(v, dt.date) for v in (stats.min, stats.max)):
+                    if not (inside(stats.min) and inside(stats.max)):
                         return False
     except Exception:  # noqa: BLE001 - statistics that do not read: check the rows
         return False
     return True
 
 
-def _holds_calendar(t: pa.DataType) -> bool:
-    """Whether a list's elements or a struct's fields in `t` are dates or
-    timestamps without a time zone, at any depth: the values `typeEnv` takes
-    to lie in the calendar (a map is a leaf, a time-zoned timestamp gets no
-    range)."""
+def _ranged(t: pa.DataType) -> str | None:
+    """What the values of a column of type `t` are called, where `check_values` holds them to a
+    range (`"dates"`, `"timestamps"`, `"integers"`); None for another type."""
+    if t == _WHOLE:
+        return "integers"
+    r = _calendar_range(t)
+    return r and r[3]
 
-    def calendar(x: pa.DataType) -> bool:
+
+def _holds_ranged(t: pa.DataType) -> bool:
+    """Whether a list's elements or a struct's fields in `t` are of a type of
+    `_ranged`, at any depth: the values `typeEnv` takes to lie in its range (a
+    map is a leaf, a time-zoned timestamp gets no range)."""
+
+    def ranged(x: pa.DataType) -> bool:
         tz = pa.types.is_timestamp(x) and x.tz is not None  # type: ignore[attr-defined]
-        return (_calendar_range(x) is not None and not tz) or _holds_calendar(x)
+        return (_ranged(x) is not None and not tz) or _holds_ranged(x)
 
     if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
-        return calendar(t.value_type)  # type: ignore[attr-defined]
+        return ranged(t.value_type)  # type: ignore[attr-defined]
     if pa.types.is_struct(t):
-        return any(calendar(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
+        return any(ranged(t.field(i).type) for i in range(t.num_fields))  # type: ignore[attr-defined]
     return False
 
 
-def _calendar_columns(
+def _ranged_columns(
     name: str, table: pa.Table | Native, *, rows_checked: bool
 ) -> list[tuple[str, str]]:
-    """`_check_calendar` for a table an engine reads where it is: its date and
-    timestamp columns, with what their values are called (`"dates"`,
-    `"timestamps"`), that the files' Parquet statistics do not show to lie in
-    the portable profile's calendar (Delta and Iceberg write them). The engine that
-    holds the table checks those columns' rows (`Store.ibis`); where none
-    does (`rows_checked` false), such a column refuses the table. An Arrow
-    table has none: `_check_calendar` read its rows."""
+    """`check_values` for a table an engine reads where it is: its columns of
+    `_ranged`'s types, with what their values are called, that the engine which
+    holds the table is to check (`Store.ibis`). An Arrow table has none:
+    `check_values` read its rows.
+
+    Of a scan, the files' Parquet statistics decide first (Delta and Iceberg
+    write them). Where they don't, a column inside a list or struct, or any
+    column where no engine checks rows (`rows_checked` false), refuses the
+    table. A table with no files of the user's, a view's state, is read to Arrow
+    and checked here in those two cases (#6891)."""
     if not isinstance(table, Native):
         return []
-    nested = [f.name for f in table.schema if _holds_calendar(f.type)]
-    if nested and not (isinstance(table, Scan) and _parquet_in_calendar(table.files, [], nested)):
+    nested = [f.name for f in table.schema if _holds_ranged(f.type)]
+    columns = [(f.name, what) for f in table.schema if (what := _ranged(f.type)) is not None]
+    if not isinstance(table, Scan):
+        here = nested + ([] if rows_checked else [c for c, _ in columns])
+        if here:
+            check_values(table._values(here))
+        return columns if rows_checked else []
+    if nested and not _parquet_in_range(table.files, [], nested):
         raise UnsupportedError(
-            f"table {name!r} has dates or timestamps inside {', '.join(nested)} that the files' "
-            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32), and no "
+            f"table {name!r} has dates, timestamps or DECIMAL(38, 0) values inside "
+            f"{', '.join(nested)} that the files' statistics do not show to lie within "
+            "0001-01-01 to 9999-12-31 (D32) or 38 digits (D46), and no "
             "engine checks nested values where it reads them: put the table as an Arrow "
             "table, whose rows sverify checks, or rewrite the files with Parquet statistics"
         )
-    columns = [(f.name, r[3]) for f in table.schema if (r := _calendar_range(f.type)) is not None]
-    if not columns:
-        return []
-    if isinstance(table, Scan) and _parquet_in_calendar(table.files, [c for c, _ in columns]):
+    if not columns or _parquet_in_range(table.files, [c for c, _ in columns]):
         return []
     if not rows_checked:
         raise UnsupportedError(
-            f"table {name!r} has date or timestamp columns that the files' statistics do not "
-            "show to lie within 0001-01-01 to 9999-12-31 (D32), and this connection's engine "
+            f"table {name!r} has date, timestamp or DECIMAL(38, 0) columns that the files' "
+            "statistics do not show to lie within 0001-01-01 to 9999-12-31 (D32) or 38 digits "
+            "(D46), and this connection's engine "
             "does not check the rows: put it on a connection whose engine checks them, or "
             "rewrite the files with Parquet statistics"
         )
@@ -1424,19 +1997,8 @@ def _check_times(schema: pa.Schema) -> None:
     the nanoseconds (#627)."""
     from sverify.plan_json import Unsupported
 
-    def walk(t: pa.DataType) -> bool:
-        if pa.types.is_time64(t):
-            return t.unit == "ns"
-        if pa.types.is_struct(t):
-            return any(walk(t.field(i).type) for i in range(t.num_fields))
-        if pa.types.is_list(t) or pa.types.is_large_list(t) or pa.types.is_fixed_size_list(t):
-            return walk(t.value_type)
-        if pa.types.is_map(t):
-            return walk(t.key_type) or walk(t.item_type)
-        return False
-
     for f in schema:
-        if walk(f.type):
+        if times_in_micros(f.type) != f.type:
             raise Unsupported(
                 f"column {f.name}: times in nanoseconds ({f.type}) are not supported; "
                 "cast them to microseconds (time64[us])"

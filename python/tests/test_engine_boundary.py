@@ -78,8 +78,9 @@ TOOLKIT_USE = {
     # `DECIMAL_MOD_38` since #5004, which `sverify.profiles` held. `objects` since
     # #6045: DuckDB and Polars both walk a plan's JSON (amendment J). `settings_of`
     # since #5011: the settings the checker states. `stop_message` since #6141: the
-    # error of a check at an engine's own limit.
-    "sverify.engines.plan": 14,
+    # error of a check at an engine's own limit. `per_install` since #6831: DuckDB and Spark
+    # both keep what they read of the checker's tables.
+    "sverify.engines.plan": 15,
     # One of them since #4448: `part_files`, a published name the stores need
     # to list parts' files as the core does (ruling 403 G-2(3)). Five since
     # #5004: `WEIGHT`, `MERGE_A`, `MERGE_B`, `fresh` and `probed_footer_type`,
@@ -130,6 +131,7 @@ PRIVATE = {
     # the lift's private helpers: moved, Spark would read those.
     "sverify.sql_lift": {"_number", "_option", "_overflow", "generated_elementary", "modulus"},
     "sverify.sql_lift.surface": {"CONTEXT_WORDS", "_KNOWN", "context_column", "full_name"},
+    "sverify._weighted": {"weighted_schema"},
 }
 
 
@@ -301,18 +303,17 @@ def test_the_engines_use_no_more_of_the_toolkits():
 #: private modules (Amendment J): each copy, by module, and the core's original.
 _COPIES = {
     "DUCKDB_ONLY": (("sverify_polars.expr", "sverify_spark.dialect"), "sverify._unsupported"),
-    "ISSUE_2849": (("sverify_polars", "sverify_spark"), None),
     "ISSUE_3833": (("sverify_polars.engine",), "sverify._unsupported"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(_COPIES))
 def test_an_engines_copy_of_a_message_is_the_cores(name: str) -> None:
-    """A message an engine copies says what the core's says, and copies of one
-    message in two engines agree, so a refusal reads alike on every engine."""
+    """A message an engine copies says what the core's says, so a refusal reads alike
+    on every engine."""
     copies, origin = _COPIES[name]
     values = {m: getattr(pytest.importorskip(m), name) for m in copies}
-    want = getattr(importlib.import_module(origin), name) if origin else values[copies[0]]
+    want = getattr(importlib.import_module(origin), name)
     assert values == dict.fromkeys(copies, want)
 
 

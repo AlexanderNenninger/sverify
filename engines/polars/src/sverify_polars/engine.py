@@ -134,10 +134,12 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     nested,
     of_unscaled,
     ordered,
+    physical_type,
     positional_type,
     relabel,
     type_of,
     unify,
+    unnamed,
 )
 from sverify_polars.expr import (
     BadCast as BadCast,
@@ -284,6 +286,24 @@ def read_types(schema: dict) -> list[DType]:
             out.append(named_type(dtype, iter(below)) if len(below) == n else dtype)
         i += 1 + n
     return out
+
+
+def cell(lit: dict, t: Any, where: str) -> Any:
+    """A literal as a value of the nested type `t` that its table declares. A literal has no
+    names for its struct's fields, and a NULL in it no type (#7039)."""
+    kind, v = _plan_read.literal(lit, Unsupported)
+    if kind == "null":
+        return None
+    if kind == "struct" and isinstance(t, pl.Struct) and len(v) == len(t.fields):
+        return {f.name: cell(e, f.dtype, where) for e, f in zip(v, t.fields, strict=True)}
+    if kind in ("list", "emptyList") and isinstance(t, pl.List):
+        return [cell(e, t.inner, where) for e in v] if kind == "list" else []
+    value, have = literal(lit)
+    # The producer writes a decimal with 38 digits; Polars raises on one too long for `t`.
+    wide = is_decimal(t) and is_decimal(have) and t.scale == have.scale  # pyrefly: ignore
+    if have != t and not wide:
+        raise Unsupported(f"{where} of {t} and {have}")
+    return value
 
 
 def top_level_names(schema: dict) -> list[str]:
@@ -1374,10 +1394,11 @@ class Translator:
             if len(fields) != arity:
                 raise Unsupported(f"virtual table row has {len(fields)} fields, not {arity}")
             vals = []
-            for f in fields:
+            for i, (f, t) in enumerate(zip(fields, declared, strict=True)):
                 if "literal" not in f:
                     raise Unsupported("virtual table fields must be literals")
-                vals.append(literal(f["literal"]))
+                lit, where = f["literal"], f"virtual table column {i}"
+                vals.append((cell(lit, t, where), t) if nested(t) else literal(lit))
             rows.append(vals)
         dtypes: list[DType] = []
         for i in range(arity):
@@ -1390,11 +1411,7 @@ class Translator:
 
         def series(i: int, dt: DType) -> pl.Series:
             cells = [row[i][0] for row in rows]
-            if dt == pl.Time:
-                # A TIME literal counts microseconds and Polars's TIME
-                # nanoseconds (#4359, U32).
-                return pl.Series([None if c is None else c * 1000 for c in cells], dtype=pl.Int64)
-            return pl.Series(cells, dtype=pl.Int64 if dt in INTEGRAL else dt)
+            return pl.Series(cells, dtype=pl.Int64 if dt in (*INTEGRAL, pl.Time) else dt)
 
         data = {col(i): series(i, dt) for i, dt in enumerate(dtypes)}
         lf = pl.LazyFrame(data).with_columns(
@@ -1429,7 +1446,7 @@ class Translator:
         # Every expression is evaluated on every row, used later or not.
         lf = self.guard(self.bound(lf, binds), new).with_columns(
             [
-                v.expr.cast(t).alias(col(n + k))
+                v.expr.cast(physical_type(t)).alias(col(n + k))
                 for k, (v, t) in enumerate(zip(new, out, strict=True))
             ]
         )
@@ -1470,7 +1487,9 @@ class Translator:
                     if "literal" not in args[2]:
                         raise Unsupported(f"{name} defaults must be literals")
                     v, dt = literal(args[2]["literal"])
-                    unify(t, dt, f"{name} default")
+                    both = unify(t, dt, f"{name} default")
+                    if nested(t) and positional_type(both) != positional_type(t):
+                        raise Unsupported(f"{name} default of {t} and {dt}")
                     default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
                 e = c.shift(offset if name == "lag" else -offset, fill_value=default)
             else:
@@ -1948,14 +1967,16 @@ class Translator:
             matches = left.join(right, how="cross", maintain_order=self.join_order)
         if rest:
             # The rest of the condition, as one `and3` evaluated on every match.
-            conds = [ex(c) for c in rest]
+            binds: Binds = []
+            of_match = self.exprs(dtypes, binds)
+            conds = [of_match(c) for c in rest]
             for c in conds:
                 if c.dtype not in (pl.Boolean, pl.Null):
                     raise Unsupported(f"join condition of type {c.dtype}")
             on = conds[0].expr
             for c in conds[1:]:
                 on = and3(on, c.expr)
-            matches = self.guard(matches, conds).filter(is_true(on))
+            matches = self.guard(self.bound(matches, binds), conds).filter(is_true(on))
         if how in ("semi", "anti"):
             # `Rel.semi`: the left rows with (`anti`: without) a match, in order.
             order: Literal["left", "none"] = "left" if self.sequence else "none"
@@ -2233,7 +2254,10 @@ class Translator:
             out.append(t)
         frames = [
             lf.with_columns(
-                [relabel(pl.col(col(i)), ts[i], t).cast(t).alias(col(i)) for i, t in enumerate(out)]
+                [
+                    relabel(pl.col(col(i)), ts[i], t).cast(physical_type(t)).alias(col(i))
+                    for i, t in enumerate(out)
+                ]
             )
             for lf, ts in inputs
         ]
@@ -2270,6 +2294,13 @@ def _translate(
     names = roots[0].get("names") or [col(i) for i in range(len(dtypes))]
     if len(names) != len(dtypes):
         raise Unsupported(f"root names {names} do not match arity {len(dtypes)}")
+    if built := [n for n, t in zip(names, dtypes, strict=True) if unnamed(t)]:
+        # A plan has no names for them, and a name made up here would reach the caller, or a
+        # view whose rows are cast by name, where the values became NULL (#6896).
+        raise Unsupported(
+            f"a struct that the query builds loses its field names on Polars ({', '.join(built)}): "
+            "select its fields as columns of their own (engine='duckdb' and 'spark' refuse it too)"
+        )
     return lf.select([pl.col(col(i)).cast(materialize(t)) for i, t in enumerate(dtypes)]), names
 
 

@@ -122,8 +122,8 @@ class EngineProfile:
     """The engine versions the profile's facts were probed at
     (`engines/<engine>/facts/`)."""
     version_range: tuple[str, str] | None = None
-    """The versions the profile covers, where it states them itself
-    (`sverify.engines.Profile.version_range`)."""
+    """The versions the profile covers, where its manifest states them itself
+    (`header.version_range`)."""
 
 
 #: How a route line names a route without a class (#687).
@@ -507,6 +507,8 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     Raises:
         EngineVersionError: The version is outside the range.
     """
+    from sverify import _plugins
+
     prof = profiles().get(engine)
     if prof is None or not prof.versions:
         return None
@@ -519,12 +521,15 @@ def check_version(engine: str, version: str | None = None) -> str | None:
     if not _in_range(version, prof.versions, stated):
         # Nobody installs the version of a service, whose profile states its range.
         fix = f"needs a version of {engine}" if stated else f"install a version of {engine}"
+        if not stated and engine not in _plugins._engine_extras():
+            # An engine from outside may run on another and report that one's version (ruling 683).
+            fix = f"needs the version that {engine}'s runner reports to be"
         raise EngineVersionError(
             f'{engine} {version} is outside the range of semantics="{engine}", '
             f"whose facts were probed at {probed}: {fix} in "
             f"{' or '.join(f'>={floor},<{ceiling}' for floor, ceiling in ranges)}, "
             f"or run(..., unverified=True) to run it anyway; running {version} verified "
-            f"needs its facts probed again (engines/{engine}/facts/)"
+            f"needs its facts probed again ({_plugins.facts_of(engine)})"
         )
     # A stated range reaches past the last probed version: that one is the nearest known.
     known = (
@@ -556,12 +561,14 @@ def check_settings(
 
     Returns:
         A warning per setting that differs where the plan relies on nothing
-        it changes, also issued as an `EngineSettingsWarning`.
+        it changes, also issued as an `EngineSettingsWarning`. A setting the
+        runner reported no value for counts as one that differs.
 
     Raises:
         EngineSettingsError: A setting differs that a choice-table row the
             plan depends on reads, or that every run needs; the message says
             how to restore it.
+        PluginConflictError: The engine's runner reads no settings.
     """
     from sverify import _engine_settings as es
 
@@ -573,7 +580,7 @@ def check_settings(
             "; ".join(
                 f"{es.describe(engine, s, v)}, "
                 + ("which this plan relies on" if s.options else "and sverify refuses every run")
-                + f": restore it with `{es.restore(engine, s)}`"
+                + f": {es.fix(engine, s, v)}"
                 for s, v in refused
             )
         )
@@ -602,22 +609,17 @@ def _functions_json() -> list[dict]:
 
 def profiles() -> dict[str, EngineProfile]:
     """The engine profiles: the checker's (`--options`, "profiles"), whose
-    versions are those its facts were probed at, over those of the installed
-    profiles from outside sverify."""
-    from sverify import _plugins as plugged
-
-    out: dict[str, EngineProfile] = {}
-    for e, p in plugged.plugins().items():
-        if p.profile is not None and p.profile.versions:
-            # A profile from outside; sverify's own are the checker's.
-            out[e] = EngineProfile(e, p.profile.versions, p.profile.version_range)
+    versions are those its facts were probed at."""
     # `_checker._options` refused an engine profile without versions (#4993).
-    for name, p in (_options_json().get("profiles") or {}).items():
-        if p.get("engine"):
-            # A package's own checker lists its profile too; the range is the record's.
-            stated = out[name].version_range if name in out else None
-            out[name] = EngineProfile(p["engine"], tuple(p["versions"]), stated)
-    return out
+    return {
+        name: EngineProfile(
+            p["engine"],
+            tuple(p["versions"]),
+            tuple(p["version_range"]) if p.get("version_range") else None,
+        )
+        for name, p in (_options_json().get("profiles") or {}).items()
+        if p.get("engine")
+    }
 
 
 def _failure_text(f: Mapping[str, Any], source: str, target: str) -> str:
@@ -776,6 +778,8 @@ def _tested_because(v: Mapping[str, Any]) -> tuple[str, ...]:
     gives the codes (`"tested_because"`)."""
     codes = [*(v.get("tested_because") or ()), *(v.get("realized") or {}).get("tested_because", ())]
     unknown = ", ".join(_where(d["group"], d["option"]) for d in v.get("without_row", ()))
+    if new := sorted({*codes} - {*_BECAUSE, "without_row"}):
+        raise ValueError(f"the checker gave a reason sverify doesn't know: {', '.join(new)}")
     words = {**_BECAUSE, "without_row": f"no recorded fact says what the engine does at {unknown}"}
     return tuple(dict.fromkeys(words[c] for c in codes))
 
@@ -960,6 +964,25 @@ def verdict(report: Report, engine: str) -> Mapping[str, Any] | None:
     return (report._engines or {}).get(engine)
 
 
+def outdated(report: Report, engine: str) -> str | None:
+    """Why the report's answers on `engine` no longer count (ruling 689), or None: they
+    come from the manifest the report names by its seal, and another one is loaded now,
+    or one where there was none, or none where there was one. The portable verdict and the
+    other engines' answers stand."""
+    from sverify import _checker, _plugins
+
+    made: Mapping[str, Any] = (report._checker.get("manifests") or {}).get(engine) or {}
+    if not made and engine not in _plugins.manifests():
+        return None  # an engine the checker holds itself
+    was = made.get("seal")
+    now = _checker._loaded_manifests().get(engine, {}).get("seal")
+    if was == now:
+        return None
+    then = f"the manifest of {engine} with seal {was}" if was else f"no manifest of {engine}"
+    loaded = f"the one loaded now has seal {now}" if now else "none is loaded now"
+    return f"the report was made with {then}, and {loaded}: run `sv.verify` on the plan again"
+
+
 def epsilon_on(report: Report, engine: str) -> Mapping[str, Mapping[str, Any]]:
     """The bounds on the plan's doubles on `engine`: its own entry's, else the
     report's (`Report._epsilon`), which speak for sverify's own engines.
@@ -1030,6 +1053,21 @@ def realization(engine: str, verdict: Mapping[str, Any] | None, report: Report) 
     )
 
 
+def picks_read(engine: str, report: Report) -> str | None:
+    """Why no route carries the plan to `engine` under any postcondition, or None: the plan reads
+    the value a `first` or `last` picks in a way that may tell -0.0 from 0.0, and nothing says the
+    engine gives a row's own value there (`"picks_read"`, `Realize.picksRead`)."""
+    if not (verdict(report, engine) or {}).get("picks_read"):
+        return None
+    return (
+        f"the plan reads a list, a struct or a FLOAT that first or last picks, and {engine} may "
+        "give another zero or NaN there than the row's own: the filter, join, LIMIT or "
+        "expression above may then decide otherwise; pick the value the plan reads, such as "
+        "first(l[1]) for first(l)[1], or a DOUBLE, such as first(f::DOUBLE) for a FLOAT f, "
+        "or read the pick only in the result"
+    )
+
+
 def open_members(engine: str, report: Report) -> str | None:
     """Why no route carries the plan to `engine` under a postcondition that reads the members
     of a class of doubles (`Lenses.reads_members`), or None: the engine leaves open which one
@@ -1047,6 +1085,8 @@ def open_members(engine: str, report: Report) -> str | None:
     # A key, a product, and a MIN or MAX beside a LIMIT stay open whatever stands above them.
     if all(p["tie_down"] for p in found):
         way += f", or fix the member in an outer query: {TIE_DOWN}, with c the column"
+    if any(p.get("group") == "agg.first" for p in options):
+        way += ", or pick a DOUBLE, such as first(f::DOUBLE ORDER BY i) for a FLOAT f"
     if silent:
         way += (
             f". Nothing says which one {engine} returns at {', '.join(silent)}: state it in the "
@@ -1075,6 +1115,13 @@ def _problem(engine: str, p: Mapping[str, Any], report: Report) -> str:
             return (
                 f"{lead}: the postcondition {label} reads {p['column']}, which the plan "
                 f"computes; write it as sv.approx({label}), or run on an engine with a profile"
+            )
+        if p.get("reason") == "stated":
+            stated = seen_by(report)
+            asks = stated.floats if isinstance(stated.floats, Within) else "exact doubles"
+            return (
+                f"{lead}: the postcondition asks {asks} of {p['column']}, which the plan "
+                'computes; state sv.equivalent(floats="plan"), or run on an engine with a profile'
             )
         return (
             f"{lead}: the plan's rows depend on a double it computes (a filter, grouping key "
@@ -1290,6 +1337,34 @@ def translated_evidence(v: Mapping[str, Any], got: Realized) -> Evidence | None:
     return "tested" if got.evidence == "proved" and v.get("tested_because") else got.evidence
 
 
+def no_route(report: Report, engine: str) -> str | None:
+    """Why no route reaches `engine` whatever the plan, for a report under the portable
+    semantics; None where one may."""
+    from sverify import _plugins as plugged
+
+    if report.semantics != "portable" or engine in translations():
+        return None
+    out = f"no translation from portable semantics to {engine}"
+    plugin = plugged.find(engine)
+    if plugin is None or not plugged.unstated(plugin):
+        return out
+    return (
+        f"{out}: its package names no manifest (`Profile.manifest`), so nothing says which "
+        f"functions {engine} runs (docs/build-an-engine-plugin.md shows how to make one); "
+        "run(..., unverified=True) runs it anyway"
+    )
+
+
+def _exact_runs(engine: str) -> tuple[str, str | None] | None:
+    """The theorems that cover `engine`'s run on its exact route end to end, as its entry
+    in the checker in use names them, a loaded manifest's included (#6849): the
+    postconditions' and the reported keys', which may be missing (`EngineProfile.exactRuns`
+    and `exactKeys`; ruling 478 amendment H, R2). None where no theorem covers it, or where
+    a manifest's proofs count as tests."""
+    got = (_options_json()["profiles"].get(engine) or {}).get("exact_runs")
+    return (got["posts"], got["keys"]) if got else None
+
+
 def exact_run_text(engine: str, theorems: Sequence[str]) -> str:
     """What an exact run's theorems mean, in words (ruling 478 F1, amendment H R2)."""
     return (
@@ -1349,11 +1424,10 @@ def with_exact_run(report: Report, route: Route, plan: str, *, checked: bool) ->
     plan as written. Nothing else about the route changes: its kind, the plan
     it runs, its class and its evidence word."""
     from sverify import _engine_settings
-    from sverify._lean_tables import exact_runs
     from sverify.engine import written_plan
 
     e = route.engine
-    theorems = exact_runs(e)
+    theorems = _exact_runs(e)
     if route.taken != "translated" or theorems is None:
         return route
     if report.verdict == "unproved" or not all(report._holds(c) for c in report.ensures):
@@ -1623,7 +1697,7 @@ def _rerun_problem(engine: str, p: Mapping[str, Any], report: Report, required: 
             f"sverify has no profile of {engine}, so nothing states what two runs on it give; "
             "run on an engine with a profile"
         )
-    where = _where(p.get("group"), p["option"])
+    where = _where(p.get("group"), p.get("option", "this plan"))
     if code == "rerun_missed":
         return (
             f"{where}: two runs on {engine} agree only up to {from_json(p['observed'])}, and a "
@@ -1771,7 +1845,8 @@ def unverified(report: Report, engine: Any, reason: str | None = None) -> Route:
     engine's version was refused (D70)."""
     e = engine_name(engine)
     if reason is None:
-        reason = not_verified(report).removesuffix("; run(..., unverified=True) runs it anyway")
+        why = not_verified(report) if not verified(report) else no_route(report, e) or ""
+        reason = why.removesuffix("; run(..., unverified=True) runs it anyway")
     return Route(e, "unverified", report.semantics, reason, report._engine_deterministic)
 
 
@@ -1801,11 +1876,11 @@ def written_by(report: Report, target: Any, *, rewrite: bool) -> str | None:
     if (
         rewrite
         and report._run_plan is not None
-        and writer_refusal(json.dumps(report._run_plan), target) is None
+        and writer_refusal(json.dumps(report._run_plan), target, report.inputs) is None
     ):
         return None
     try:
-        return writer_refusal(written_plan(report.internal_plan), target)
+        return writer_refusal(written_plan(report.internal_plan), target, report.inputs)
     except ValueError as e:
         return str(e)
 
@@ -1860,9 +1935,16 @@ def choose(
     from sverify import _engine_settings
 
     # Read once, on a caller's session (Spark's) or the one the run uses, and
-    # recorded on the route (#1130).
-    values = _engine_settings.current(e, None if isinstance(engine, str) else engine)
-    notes += check_settings(e, values, depends=depends)
+    # recorded on the route (#1130). An engine named without a version has no session to
+    # read: it isn't installed, or nothing has connected to it. A run connects and has the
+    # version before it asks (`run_version`).
+    p = _plugins.find(e)
+    values: dict[str, Any] = {}
+    session = None if isinstance(engine, str) else engine
+    connected = session is not None or version is not None
+    if p is not None and p.runner and connected:
+        values = _engine_settings.current(e, session)
+        notes += check_settings(e, values, depends=depends)
     read = tuple(sorted(values.items()))
     source = report.semantics
     # The reference's determinism stands for the engine's own profile only
@@ -1891,6 +1973,8 @@ def choose(
                 suggested=cap.suggested if cap else {},
             )
         return refuse(not_verified(report))
+    if (changed := outdated(report, e)) is not None:
+        return refuse(changed)
     rerun_evidence: Evidence | None = None
     if reproducible is not None:
         problems, rerun_evidence = reproducibility(report, e, reproducible)
@@ -1950,7 +2034,7 @@ def choose(
                 f"report's verdict is under {report._profile}'s"
             )
         # A rerun statement is a fact of the engine, whichever profile the verdict is under.
-        if (members := open_members(e, report)) is not None:
+        if (members := picks_read(e, report) or open_members(e, report)) is not None:
             return refuse(members)
         if kind != "translated":
             # The report is proved where one engine meets the stated doubles; this run is on `e`.
@@ -2020,6 +2104,8 @@ def choose(
         )
 
     translated = translations()
+    if unreached := no_route(report, e):
+        return refuse(unreached)
     tried = ROUTES if route == "auto" else (route,)
     why_not: list[str] = []
     failures: list[dict] = []
@@ -2036,11 +2122,7 @@ def choose(
                     'verified under semantics="portable"; '
                     f"the translation to {e} is {translated[e]}",
                 )
-            why_not.append(
-                'not verified under semantics="portable"'
-                if source != "portable"
-                else f"no translation from portable semantics to {e}"
-            )
+            why_not.append('not verified under semantics="portable"')
         elif kind == "transfer":
             if source in ("portable", e):
                 why_not.append(f'no transfer from semantics="{source}" needed')

@@ -197,7 +197,9 @@ LOOKUPS = {
     "report.py:Report._streaming": "part of a run, which raises first",
     "routes.py:run_version": "`choose`, which takes the version, raises",
     "routes.py:engine_name": "raises for a session no engine recognises",
+    "routes.py:choose": "`need`, called before it, raises",
     "routes.py:choose.taken": "`choose` raises first",
+    "routes.py:no_route": "`choose` raises first; the reason names no package then",
     "sql/__init__.py:dialect_of": "raises",
     "testing.py:duckdb_rows": "raises",
 }

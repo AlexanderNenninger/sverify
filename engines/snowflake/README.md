@@ -36,14 +36,14 @@ The directory holds the whole engine package:
 - `Sverify/Snowflake/`, `Main.lean` and `lakefile.lean`: its Lean half, the
   Lake package `sverify-snowflake`. It holds the choice table, the shims,
   `Profile.snowflake`, its lowering, the `Engine` value and its entry. Unlike
-  DuckDB's, Polars's and Spark's, it is not built into `substrait-check`: the
-  package builds a checker of its own, `substrait-check-snowflake`, which is
-  `checkerMain` over `builtinEntries ++ [snowflake]`, as an engine from outside
-  does ([engines from outside](../../docs/templates/engine/outside/)).
+  DuckDB's, Polars's and Spark's, it is not built into `substrait-check`. Its
+  build prints a [manifest](../../docs/engine-profiles.md#an-engines-manifest), `snowflake.json`.
+  The wheel ships it and sverify's own checker loads it, as for any
+  [engine from outside](../../docs/templates/engine/outside/).
 - `scripts/RegenLoweringSnowflake.lean`: the generator of
   `Sverify/Snowflake/LoweringOn/`.
-- `tests/`: its tests. They need the package's checker and run in the
-  `Snowflake` workflow, not in sverify's test session. The live runs are
+- `tests/`: its tests. They need the manifest and run in the
+  `Snowflake` workflow, outside sverify's test session. The live runs are
   skipped without a connection.
 
 ## What is proved and what is tested
@@ -57,11 +57,16 @@ calls a route tested where Snowflake's profile doesn't carry the plan
 
 ## Building
 
+You need `lake` ([elan](https://github.com/leanprover/elan)). From the repository root:
+
 ```bash
-cd engines/snowflake
-lake build substrait-check-snowflake
-uv pip install -e ../../python -e ".[run]"
+python3 engines/snowflake/hatch_build.py
+uv pip install -e python -e "engines/snowflake[run]"
 ```
+
+The first command builds the Lean half with every proof checked, and writes the manifest beside the package's
+Python code. It fails if the manifest doesn't say that the proofs were checked, since sverify would then
+call them tested.
 
 The connection is the connector's: `$SNOWFLAKE_CONNECTION_NAME`, else the
 connections file's default.

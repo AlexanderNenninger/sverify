@@ -51,6 +51,11 @@ IBIS = {
 }
 
 
+def _type(column: pa.ChunkedArray) -> pa.DataType:
+    """The type of a column, text of either size being text."""
+    return pa.string() if pa.types.is_large_string(column.type) else column.type
+
+
 def run(report: sv.Report, engine: str) -> pa.Table:
     pytest.importorskip({"spark": "pyspark"}.get(engine, engine))
     con = sv.connect()
@@ -101,7 +106,7 @@ SQL |= {
 @pytest.mark.parametrize("form", SQL)
 @pytest.mark.parametrize("engine", PROFILED)
 def test_a_typed_null_converts_as_the_dialect_does(form: str, engine: str) -> None:
-    """The cast that DuckDB makes of the value stands in the plan; the `NULL` adds none."""
+    """The cast that DuckDB makes of the value is in the plan; the `NULL` adds none."""
     own = duckdb.connect()
     own.register("t", TABLE)
     report = sv.verify(SQL[form], tables={"t": TABLE.schema})
@@ -250,16 +255,78 @@ def test_a_whole_default_of_an_integer_column() -> None:
     assert rows(run(sv.verify(whole), "duckdb")) == ["(1, 2, None)", f"(2, {BIG}, {BIG})"]
 
 
+#: Lists of nothing but typed NULLs. Polars and Spark have no `list_concat`.
+LISTS = [
+    "[NULL::VARCHAR]",
+    "[NULL::VARCHAR, NULL]",
+    "CASE WHEN a > 0 THEN [NULL::VARCHAR] END",
+    "[[NULL::VARCHAR]][1]",
+    "list_concat([NULL::VARCHAR], [NULL::VARCHAR])",
+]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("value", LISTS)
+def test_a_list_of_nulls_keeps_its_type_in_a_group(value: str, engine: str) -> None:
+    """The text beside its element came back as the number 7."""
+    if "list_concat" in value and engine != "duckdb":
+        pytest.skip("runs on DuckDB alone")
+    for step in (
+        f"SELECT a, {value} AS x FROM t",
+        f"SELECT {value} AS x, count(*) AS n FROM t GROUP BY 1",
+        f"SELECT any_value({value}) AS x FROM t",
+    ):
+        query = f"SELECT coalesce(x[1], '007') AS c FROM ({step}) q"
+        out = run(sv.verify(query, tables={"t": T}), engine)["c"]
+        assert _type(out) == pa.string(), query
+        assert set(out.to_pylist()) == {"007"}, query
+
+
+#: Calls with a NULL beside a value or in its place, where another argument must stay a
+#: constant: the column's type and rows by `a`.
+OVER = "OVER (ORDER BY a)"
+ROWS = "OVER (ORDER BY a ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)"
+CONSTANTS = {
+    f"lag(i, 1, NULL) {OVER}": (pa.int64(), [None, BIG]),
+    f"lead(i, 1, NULL::BIGINT) {OVER}": (pa.int64(), [BIG + 2, None]),
+    f"lag(s, 1, NULL::VARCHAR) {OVER}": (pa.string(), [None, "007"]),
+    f"lag(NULL::BIGINT, 1, NULL::BIGINT) {OVER}": (pa.int64(), [None, None]),
+    f"lag(NULL::DATE, 1) {OVER}": (pa.date32(), [None, None]),
+    f"nth_value(NULL::DATE, 2) {ROWS}": (pa.date32(), [None, None]),
+    f"avg(NULL::BIGINT) {OVER}": (pa.float64(), [None, None]),
+}
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_constant_argument_stays_one_beside_a_null(engine: str) -> None:
+    """#6709: a NULL that a call reads as a value becomes a column below it, and an offset or
+    a default doesn't. Alone and beside each other."""
+    columns = [f"{call} AS c{i}" for i, call in enumerate(CONSTANTS)]
+    for picked in [[c] for c in columns] + [columns]:
+        query = f"SELECT a, {', '.join(picked)} FROM t"
+        out = run(sv.verify(query, tables={"t": T}), engine).sort_by("a")
+        for name in out.column_names[1:]:
+            type_, want = CONSTANTS[list(CONSTANTS)[int(name[1:])]]
+            assert _type(out[name]) == type_, (query, name)
+            assert out[name].to_pylist() == want, (query, name)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
 @pytest.mark.parametrize(
-    ("value", "other", "why"),
+    ("value", "other", "want"),
     [
-        # An element of a list of NULLs, whose type is not kept: DuckDB and Spark read the text
-        # beside it as the number 7.
-        ("first(NULL::VARCHAR ORDER BY i)", "'007'", r"column 2 .*beside text: .*AS VARCHAR\)"),
-        ("max(NULL::DOUBLE)", "2.5::DOUBLE", "max of this type is not supported"),
+        # DuckDB and Spark read the text beside a NULL without a type as the number 7.
+        ("first(NULL::VARCHAR ORDER BY i)", "'007'", pa.scalar("007")),
+        ("last((NULL::VARCHAR[])[1] ORDER BY i)", "'007'", pa.scalar("007")),
+        ("first(([NULL::VARCHAR, NULL])[1] ORDER BY i)", "'007'", pa.scalar("007")),
+        ("first(greatest(NULL::VARCHAR, NULL) ORDER BY i)", "'007'", pa.scalar("007")),
+        ("first(NULL::BOOLEAN ORDER BY i)", "true", pa.scalar(True)),
+        ("max(NULL::DOUBLE)", "2.5::DOUBLE", pa.scalar(2.5)),
     ],
 )
-def test_a_null_of_a_group_is_refused(value: str, other: str, why: str) -> None:
+def test_a_null_of_a_group_keeps_its_type(
+    value: str, other: str, want: pa.Scalar, engine: str
+) -> None:
     step = sv.sql(
         f"""SELECT a, coalesce(x, {other}) AS c
         FROM (SELECT a, {value} AS x FROM t GROUP BY a) q""",
@@ -267,5 +334,6 @@ def test_a_null_of_a_group_is_refused(value: str, other: str, why: str) -> None:
     )
     con = sv.connect()
     con.put("t", TABLE)
-    with pytest.raises(SverifyError, match=why):
-        sv.verify(step).run(con, "duckdb")
+    out = sv.verify(step).run(con, engine)
+    assert _type(out["c"]) == want.type
+    assert out["c"].to_pylist() == [want.as_py()] * len(set(TABLE["a"].to_pylist()))

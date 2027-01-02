@@ -17,8 +17,9 @@
     ]
   },
   "description": [
-    "`mode(v)` gives one of the group's most frequent non-NULL values, and NULL without values. NaN counts as one value and -0.0 and 0.0 as one, as in grouping (spark-nan-equality); the sign of the zero it returns is not checked.",
-    "Of values that tie for most frequent, `mode(v)` returns any one: Spark counts the values in a map per partition and merges the maps, so the pick may depend on the partitioning. `mode(v, true)` returns the lowest of the tied values and `mode() WITHIN GROUP (ORDER BY v DESC)` the highest (spark-first-last, from the source and Spark's own `mode.sql` tests: -10 of -10, 0, 10); sverify writes `mode(v, true)` for a `MODE` sorted by its own value."
+    "`mode(v)` gives one of the group's most frequent non-NULL values, and NULL without values. NaN counts as one value and -0.0 and 0.0 as one, as in grouping (spark-nan-equality).",
+    "Of values that tie for most frequent, `mode(v)` returns any one: Spark counts the values in a map per partition and merges the maps, so the pick may depend on the partitioning. `mode(v, true)` returns the lowest of the tied values and `mode() WITHIN GROUP (ORDER BY v DESC)` the highest (spark-first-last, from the source and Spark's own `mode.sql` tests: -10 of -10, 0, 10); sverify writes `mode(v, true)` for a `MODE` sorted by its own value.",
+    "The value returned is the canonical one of its class: `0.0` for rows of `-0.0`, and the plain NaN for a NaN of any sign or payload, over doubles, floats, lists and structs, for `mode(x)` and `mode() WITHIN GROUP (ORDER BY x)`. No row need hold it."
   ],
   "reference": "`MODE` (#53): the most frequent value, and of the values that tie, the first in the measure's sort order; without a sort every value ties on order, so the pick among tied values is open.",
   "status": "open",
@@ -34,6 +35,18 @@
         }
       ],
       "notes": "400 random groups per type (double, int64, string), each of 0, 1, 2, 3, 4, 5, 7, 10, 26 or 50 rows plus one NULL, about 10 % NULLs; the doubles draw from NaN, ±0.0, ±inf, ±1.0, 2.5, ±1e308, 5e-324 and the integers −5 to 5. Twelve fractions q: 0, 0.001, 0.1, 0.25, 0.3, 0.333, 0.5, 0.6, 0.75, 0.9, 0.999, 1. Each result is compared with a Python model of the reference (core/Sverify/Core/Aggregate.lean): `discIndex` (the value at ⌈n·q⌉, at least the first, of the sorted non-NULL values, NaN greatest, one zero), `contAllowed` (the value at the exact position or any double between its neighbours) and the modes (the most frequent values, NaN one value, ±0 one value). "
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583), homelab job 0101-071855-782694",
+      "evidence": [
+        {
+          "sql": "SELECT mode(x), mode() WITHIN GROUP (ORDER BY x) FROM t, and the same with GROUP BY g",
+          "observed": "the canonical bits (0.0, and the NaN 0x7ff8000000000000, for a float 0x7fc00000) in every case"
+        }
+      ],
+      "notes": "Spark 4.3.0. t: 20,000 rows repartitioned over 4 partitions by k, x a double, a float, a list and a struct of a double, holding -0.0, a negative NaN, a NaN with another payload, or NaNs of both signs; the results read as bits through `toArrow()`."
     }
   ]
 }

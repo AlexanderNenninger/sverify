@@ -1,8 +1,8 @@
-"""The manifests of the installed engines from outside sverify, as Python hands
+"""The manifests of the installed engines from outside sverify, as Python passes
 them to the checker (#5012, docs/design/4928-manifest-schema.md).
 
 A package names its engine's manifest file (`Profile.manifest`). sverify reads
-the files' text and one name in it (`misnamed`): the checker decodes each one, checks its
+the files' text and what a record has to fit (`misfit`): the checker decodes each one, checks its
 schema, its seal and the model its theorems are about, and answers with the
 seal or with why it refuses it (`--load-manifests`). `sverify._checker` sends
 the request and keeps the answers.
@@ -86,14 +86,20 @@ def unreadable(engine: str, path: str | Path) -> str | None:
     return None
 
 
-def misnamed(engine: str, path: str | Path) -> str | None:
+def misfit(engine: str, path: str | Path) -> str | None:
     """Why the record of `engine` doesn't fit the manifest at `path`, which the checker
-    has taken, or None: its guard-free theorem is the one the manifest states (#5011)."""
+    has taken, or None: its guard-free theorem is the one the manifest states (#5011), and
+    its runner reads the settings the manifest states (ruling 687, R4)."""
     from sverify import _plugins
 
     plugin = dict.get(_plugins._registry(), engine)
-    named = plugin.profile.guard_free_theorem if plugin is not None and plugin.profile else ""
-    if not named or named == (stated := _guard_free(_hand(engine, path).sha256)):
+    if plugin is None or plugin.profile is None:
+        return None
+    stated, settings = _stated(_hand(engine, path).sha256)
+    if settings and plugin.runner is not None and plugin.runner.read_settings is None:
+        return _plugins.reads_no_settings(settings)
+    named = plugin.profile.guard_free_theorem
+    if not named or named == stated:
         return None
     return (
         f"theorems.guardFree: {stated or 'none'}, and the package's record names {named} "
@@ -102,8 +108,11 @@ def misnamed(engine: str, path: str | Path) -> str | None:
 
 
 @functools.cache
-def _guard_free(sha256: str) -> str | None:
-    return (json.loads(_TEXTS[sha256]).get("theorems") or {}).get("guardFree")
+def _stated(sha256: str) -> tuple[str | None, tuple[str, ...]]:
+    """The guard-free theorem and the settings' names of a manifest the checker has taken."""
+    manifest = json.loads(_TEXTS[sha256])
+    settings = tuple(s["name"] for s in manifest.get("settings") or ())
+    return (manifest.get("theorems") or {}).get("guardFree"), settings
 
 
 def request(manifests: Sequence[Handed]) -> str:

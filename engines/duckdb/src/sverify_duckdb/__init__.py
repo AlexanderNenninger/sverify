@@ -31,6 +31,7 @@ from typing import Any, Literal
 import pyarrow as pa
 from ibis.backends.sql.datatypes import DuckDBType
 
+from sverify._weighted import weighted_schema
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Scan, Setting, SQLFrontEnd, Store
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import WEIGHT, probed_footer_type
@@ -278,8 +279,8 @@ class DuckDBStore(WeightedSQL, Store[Any]):
     def weighted(self, rows: pa.Table | Resident, weight: int = 1) -> State:
         if not isinstance(rows, Resident):
             return super().weighted(rows, weight)
+        schema = weighted_schema(rows.schema)
         w = f"CAST({weight} AS BIGINT) AS {_q(WEIGHT)}"
-        schema = rows.schema.append(pa.field(WEIGHT, pa.int64()))
         return self._sql(f"SELECT *, {w} FROM {rows.ref}", schema)
 
     def negated(self, z: State) -> State:
@@ -423,7 +424,7 @@ PLUGIN = EnginePlugin(
     sql=SQLFrontEnd("duckdb", _lift, types=DuckDBType),
     runner=RUNNER,
     store=DuckDBStore,
-    built_for=20,
+    built_for=22,
 )
 
 __all__ = ["PLUGIN", "WeightedSQL"]

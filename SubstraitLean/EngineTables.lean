@@ -80,7 +80,10 @@ def polarsSettings : List EngineSetting := [
     affects := "the engine a query runs on, and with it the algorithms of float aggregates (sum_order, \
       stat_algo); sverify runs Polars's streaming engine" }]
 
-/-- The functions Polars runs that not every engine runs. -/
+/-- The string functions Polars has no expression for. -/
+def polarsNoString : List String := ["md5", "sha256", "levenshtein"]
+
+/-- The functions Polars runs that not every engine runs, and those it refuses. -/
 def polarsFunctions : EngineFunctions :=
   { extra := ["array_agg", "string_agg", "first", "last", "arg_min", "arg_max", "list_prepend",
       "quantile_disc", "quantile_cont", "median", "mode", "covar_samp", "covar_pop", "corr",
@@ -88,8 +91,14 @@ def polarsFunctions : EngineFunctions :=
       "strlen"]
     window := ["variance", "std_dev", "string_agg"]
     guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
-    refused := [("sverify_raise", "Polars's evaluation of the date guards outgrows memory (the guard is \
-      30 KB of nested CASEs, every copy computed: #2210)")] }
+    refused := polarsNoString.map (fun fn =>
+        { name := fn, reason := s!"Polars has no {fn} (polars-string-functions-missing)"
+          ids := some ["polars-string-functions-missing"] }) ++
+      -- The guard is the plan's expanded arithmetic, and Polars computes every copy of a nested
+      -- operand (#2210): 25 s and +1.3 GB at 2 000 rows, past 4 GB at 10^5 (#2849).
+      [{ name := "sverify_raise", issue := some 2849
+         reason := "Polars's evaluation of the date guards outgrows memory (the guard is 30 KB of \
+          nested CASEs, every copy computed: #2210)" }] }
 
 /-- The settings that Spark's facts hold under. -/
 def sparkSettings : List EngineSetting := [
@@ -121,15 +130,20 @@ def sparkSettings : List EngineSetting := [
     affects := "which value percentile_disc takes (quantile_interp)"
     options := ["quantile_interp"] }]
 
-/-- The functions Spark runs that not every engine runs. -/
+/-- The functions Spark runs that not every engine runs, and those it refuses. -/
 def sparkFunctions : EngineFunctions :=
   { extra := ["array_agg", "quantile_disc", "quantile_cont", "median", "mode", "string_agg", "first",
       "last", "arg_min", "arg_max", "list_prepend", "covar_samp", "covar_pop", "corr",
       "sverify_pair", "md5", "sha256", "regexp_extract", "regexp_replace", "octet_length", "strlen"]
     window := ["variance", "std_dev", "string_agg"]
     guards := ["Overflow in a RANGE frame bound", "integer overflow: MIN % -1"]
-    refused := [("sverify_raise", "Spark's SQL of the date guards exhausts its JVM's heap (a date from \
-      columns is 38 KB of nested CASEs)")] }
+    refused := [
+      { name := "sverify_raise", issue := some 2849
+        reason := "Spark's SQL of the date guards exhausts its JVM's heap (a date from columns is 38 KB \
+          of nested CASEs)" },
+      -- atan2(-0.0, -1) is π, where the reference gives -π (spark-zero-sign).
+      { name := "atan2"
+        reason := "Spark's ATAN2 adds 0.0 to its arguments, so -0.0 is 0.0 (zero_sign)" }] }
 
 /-! ## The engines -/
 
@@ -164,7 +178,7 @@ def polarsRows : EngineProfile :=
     -- What Polars cannot run: `ascii` and `repeat` are renderings of its
     -- expressions (`Lowering.polarsRenderings`), and `LIKE`/`ILIKE` of a
     -- literal pattern a regular expression (`test_trusted_base`).
-    missing := (["md5", "sha256", "levenshtein", "like", "ilike"].map
+    missing := ((polarsNoString ++ ["like", "ilike"]).map
       (·, ["polars-string-functions-missing"])),
     context := some (.refused "polars-current-timestamp-per-query"),
     functions := polarsFunctions, settings := polarsSettings,
@@ -227,6 +241,13 @@ def builtinEngines : List EngineProfile := [duckdbRows, polarsRows, sparkRows]
 -- None states a range of versions: Python derives each one's from its probed versions (D70).
 #guard builtinEngines.all (·.versionRange.isNone)
 
+-- `FIRST` and `LAST` may give another member of the picked value's class where an engine's table
+-- opens it: DuckDB's canonical lists and structs, and Polars's table, which allows more than the
+-- probes found (`Measure.AllowedP`, ruling 655). No table opens it for another function.
+#guard builtinEngines.map (fun e => [.pick false, .pick true, .mode, .min].map
+  (AggFn.tieOpenB e.table)) ==
+  [[true, true, false, false], [true, true, false, false], [false, false, false, false]]
+
 -- A function that only a window's aggregate calls counts among those an engine lacks (#5597).
 #guard
   let r : Rel := .window (.read "t") [] [] [.agg { fn := .min, arg := .un .md5 (.field 0) } [] .all]
@@ -242,10 +263,10 @@ def choosesMember (o : String) : Bool :=
     Profile.substrait.obs.any fun (g, o', r) => g.isNone && o' == o && r.q == { zeros := .canon }
 
 /-- The relational options a plan reads, by group: those of a statement (`relationalReads`) and
-those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`). `listOrderOptions`
-are in a function's group. -/
+those the checker adds by the kinds of a plan's sort keys (`sortKeyOptions`) and of its picks
+(`pickMemberOptions`). `listOrderOptions` are in a function's group. -/
 def planOptions : List (String × String) :=
-  relationalReads ++ sortKeyOptions.map fun (g, o, _) => (g, o)
+  relationalReads ++ (sortKeyOptions ++ pickMemberOptions).map fun (g, o, _) => (g, o)
 
 /-- The options that choose a member of a class at which the engine states no rerun, or that it is
 open, each with the groups of functions it says so of. A route to the engine is refused there where the

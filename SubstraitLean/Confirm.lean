@@ -306,8 +306,9 @@ def statesOther (k : Kind) (a b : Json) : Bool :=
 has no schema and `Value.null` no type, so equal relations may differ in what
 their plans declare (#6088). Compared are the parser's own entries
 (`isInternalKey`) that both plans have, and the types of the result's columns,
-as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has no width for a list's or a
-struct's doubles, so theirs are the parser's (`Rel.bits`), where both plans have one (#6188). The
+as a run gives them (`Rel.kinds`, `Rel.outBits`). `Rel.outBits` has the width of a list's
+integers (#6737) and none for a list's or a struct's doubles, so theirs are the parser's
+(`Rel.bits`), where both plans have one (#6188). The
 types within a list or a struct, and that of a `NULL` or a double taken from one, are those that
 the plans state, `T`'s in `Tj` and `P`'s in `Pj` (`planTypes`, #6306); those of a constant that
 the result doesn't hold, such as one under a `COUNT`, aren't compared. -/

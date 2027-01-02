@@ -18,21 +18,26 @@ runs where it does not.
 import json
 import math
 import warnings
+from collections.abc import Callable
 from typing import Any
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
+import sqlglot
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
 from _engines import PROFILED
-from sverify import routes
+from _snowflake import snowflake_param
+from sverify import report_json, routes
 from sverify._lean_eval import lean_assumed, with_tables
 from sverify.engine import connect, put_table, written_plan
 from sverify.errors import PreconditionError
+from sverify.io import StaticSource
 
 EXACT = [sv.equivalent(zeros="canon")]
 FINITE = {"t": [_.f >= -1.5e308, _.f <= 1.5e308]}
@@ -54,6 +59,10 @@ E = ibis.table({"a": "int64", "s": "string"}, name="e")
 # row with a > 0 does not.
 BAD = pa.table({"a": [1, -1, -1], "x": [1, 2**62, 2**62], "f": [1.0, 1e308, -1e308]})
 GOOD = pa.table({"a": [1, -1, -1], "x": [1, 2, 3], "f": [1.0, 2.0, 3.0]})
+
+
+#: NULL on the rows of `BAD` whose product overflows.
+NULL_BELOW_ZERO = ibis.ifelse(T.a > 0, 1.0, ibis.null("float64"))
 
 
 def _sums():
@@ -98,6 +107,11 @@ SHAPES = {
     # (e) a count above it.
     "sum-count": lambda: (s := _sums()).aggregate(n=s.count()),
     "product-count": lambda: (p := _product()).aggregate(n=p.count()),
+    # (f) beside an operand that decides the result: NULL on the left, or the first of a COALESCE
+    # (spark-exec-evaluation-order, duckdb-exec-short-circuit).
+    "product-add-null": lambda: T.select("a", q=NULL_BELOW_ZERO + T.f * 10.0),
+    "product-less-than-null": lambda: T.select("a", q=NULL_BELOW_ZERO < T.f * 10.0),  # noqa: SIM300
+    "product-coalesce": lambda: T.select("a", q=ibis.coalesce(T.f, T.f * 10.0)),
 }
 
 
@@ -116,6 +130,98 @@ def test_an_assumed_issue_the_output_does_not_need_refuses_the_run(engine, shape
     report.run(_con(GOOD), engine, optimize=False)
     with pytest.raises(PreconditionError, match="assumed"):
         report.run(_con(BAD), engine, optimize=False)
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark"])
+@pytest.mark.parametrize("shape", SHAPES)
+def test_the_sql_names_what_a_run_would_check(dialect, shape):
+    """Nothing checks the data that exported SQL runs on, and an engine skips the query's own
+    check where it doesn't need the value (#6944)."""
+    report = _verify(shape)
+    notes = [line for line in report.to_sql(dialect).splitlines() if line.startswith("--")]
+    assert notes
+    for issue in report.assumed:
+        condition = issue.assumption.partition(" (checked at run time")[0]
+        assert [n for n in notes if f"where {condition} (over t" in n], notes
+    # A run raises and commits nothing; this query may do neither.
+    assert all("; this query may return rows where it doesn't (" in n for n in notes)
+    assert not any(word in n for n in notes for word in ("checked at run time", "commits"))
+
+
+def test_duckdb_runs_exported_sql_on_data_that_breaks_its_assumption():
+    """Why the SQL needs the note: DuckDB returns rows here, and `run` refuses the data."""
+    report = _verify("product-coalesce")
+    con = duckdb.connect()
+    con.register("t", BAD)
+    assert con.execute(report.to_sql("duckdb")).fetchall() == [(1, 1.0), (-1, 1e308), (-1, -1e308)]
+
+
+def test_the_notes_leave_the_sql_usable_inside_a_statement():
+    """A line comment ends with its line, so what stands before or after the SQL still counts."""
+    report = _verify("product-coalesce")
+    con = duckdb.connect()
+    con.register("t", GOOD)
+    sql = report.to_sql("duckdb")
+    con.execute(f"CREATE TABLE made AS {sql}")
+    assert con.execute(f"SELECT count(*) FROM ({sql}\n) AS q").fetchall() == [(3,)]
+    assert con.execute("SELECT * FROM made").fetchall() == con.execute(sql).fetchall()
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "spark", snowflake_param("snowflake")])
+def test_the_sql_with_notes_is_one_query(dialect):
+    if dialect == "snowflake":
+        # The package can be there without its manifest, which bounds the doubles.
+        from sverify_snowflake import manifest
+
+        if manifest() is None:
+            pytest.skip("no Snowflake manifest built")
+    [tree] = sqlglot.parse(_verify("product-coalesce").to_sql(dialect), read=dialect)
+    assert isinstance(tree, sqlglot.exp.Query)
+
+
+def test_a_note_about_an_assumption_is_one_line_and_said_once():
+    t = ibis.table({"a": "int64", "v\nDROP TABLE t; --": "int64"}, name="t")
+    total = t["v\nDROP TABLE t; --"].sum()
+    report = sv.verify(t.group_by("a").aggregate(p=total, q=total + 0.5), ensures=EXACT)
+    first, rest = report.to_sql("duckdb").split("\n", 1)
+    assert report.assumed and first.startswith("-- the proof holds where ")
+    assert rest.startswith(("SELECT", "WITH"))
+
+
+@sv.transform(ensures=[_.a.notnull()], requires={"t": [_.a.notnull()]})
+def _totals(t):
+    return t.group_by("a").aggregate(s=t.x.sum())
+
+
+@sv.transform(ensures=[_.a.notnull()])
+def _keys(t):
+    return t.select("a")
+
+
+def test_a_nodes_sql_names_what_an_earlier_step_assumes():
+    node = StaticSource(GOOD.select(["a", "x"]), name="orders").pipe(_totals).pipe(_keys)
+    assert node.report is not None and not node.report.assumed
+    notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
+    assert len(notes) == 1 and "fits 64 bits" in notes[0] and "(over orders)" in notes[0]
+
+
+@sv.transform()
+def _all(totals):
+    return totals.aggregate(n=totals.s.sum())
+
+
+def test_a_note_says_which_table_the_query_computes_itself():
+    """A step's check reads the result of the step before, which is no table here."""
+    from sverify.io import StaticSource
+
+    node = StaticSource(GOOD.select(["a", "x"]), name="orders").pipe(_totals).pipe(_all)
+    notes = [line for line in node.to_sql("duckdb").splitlines() if line.startswith("--")]
+    assert len(notes) == 2, notes
+    assert "(over _totals, which this query computes)" in notes[0] and "(over orders)" in notes[1]
+
+
+def test_sql_without_an_assumption_says_nothing():
+    assert sv.verify(T.select("a"), ensures=EXACT).to_sql("duckdb").startswith("SELECT")
 
 
 def _flags(n: int, col: pa.Array) -> pa.Table:
@@ -390,7 +496,7 @@ def test_the_assumed_check_over_a_window_warns_where_the_runner_leaves_ties_open
     r = _over_a_window()
     assert r.assumed and not r.deterministic
     assert r._assumed_choices() == ["a window"]
-    with pytest.warns(InferredWarning, match="declare an order key unique"):
+    with pytest.warns(InferredWarning, match="declare an order key unique, sum over a RANGE frame"):
         r._check_assumed(con, "spark")
     unique = _over_a_window(requires={"t": [sv.unique("k")]})
     assert unique.assumed and unique._assumed_choices() == []
@@ -663,3 +769,76 @@ def test_a_check_over_an_open_measure_is_refused_where_the_runner_leaves_rows_op
     r._on_inferred = "warn"
     with pytest.warns(InferredWarning, match="a choice the run does not take"):
         r._check_assumed(con, "spark")
+
+
+def _running_sum(rows: bool = True) -> Callable:
+    """A running `SUM` over `o`, which ties: over `ROWS`, or over `RANGE`."""
+
+    def view(t):
+        frame = {"rows" if rows else "range": (None, 0)}
+        return t.select("n", s=t.i.sum().over(ibis.window(order_by="o", **frame)))
+
+    return view
+
+
+_TIED = {"n": "int64", "o": "int64", "i": "int64"}
+
+
+def test_the_json_says_why_an_assumed_check_is_tested():
+    """Ruling 692, D3: `to_json` carries what the printed report leaves out, and no part of the
+    report or of a run's route names a theorem that needs a covered check."""
+    t = ibis.table(_TIED, name="t")
+    tied = sv.verify(_running_sum()(t))
+    check = report_json.to_json(tied)["assumed_check"]
+    assert check["covered"] is False
+    assert ["RANGE frame" in why for why in check["tested_because"]] == [True]
+    con = connect()
+    con.put("t", pa.table({"n": [0, 1], "o": [7, 7], "i": [1, 2]}))
+    for engine in ("duckdb", "polars"):
+        tied.run(con, engine)
+        assert tied.routes[engine].evidence
+    for text in (str(tied), *map(str, tied.routes.values()), json.dumps(report_json.to_json(tied))):
+        assert "check_unmarked_issues_sound" not in text
+        assert "contract_sound_profile_assumed" not in text
+    covered = sv.verify(_running_sum(rows=False)(t))
+    assert report_json.to_json(covered)["assumed_check"] == {"covered": True, "tested_because": []}
+    assert "assumed_check" not in report_json.to_json(sv.verify(t.select("o")))
+    for report in (tied, covered):
+        wrote = report_json.to_json(report)
+        back = report_json.to_json(sv.Report.from_json(wrote))
+        assert back["assumed_check"] == wrote["assumed_check"]
+    older = report_json.to_json(tied)
+    del older["assumed_check"]
+    assert "assumed_check" not in report_json.to_json(sv.Report.from_json(older))
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("through", ["report", "view"])
+def test_the_check_and_the_result_read_tied_rows_in_one_order(engine, through):
+    """Ruling 692, E6: two statements, one order. A partial sum overflows in one order of the ties
+    and fits in the other: the first stops at the check, the second gives that order's sums."""
+
+    def run(*i: int) -> list[int] | None:
+        """The sums, or None where the check stopped the run."""
+        data = pa.table({"n": [0, 1, 2], "o": [7, 7, 7], "i": pa.array(i, pa.int64())})
+        if through == "report":
+            con = connect()
+            con.put("t", data)
+            report = sv.verify(_running_sum()(ibis.table(_TIED, name="t")))
+            try:
+                out = report.run(con, engine)
+            except PreconditionError as err:
+                assert "breaks an assumed precondition" in str(err)
+                return None
+        else:
+            node = sv.transform()(_running_sum())(StaticSource(data, name="t"))
+            refresh = node.refresh(engine=engine)
+            if refresh.outcome == "held":
+                assert "breaks an assumed precondition" in str(refresh)
+                return None
+            out = node.to_arrow()
+        return [row["s"] for row in sorted(out.to_pylist(), key=lambda row: row["n"])]
+
+    big = 2**62
+    assert run(big, big, -big) is None
+    assert run(big, -big, big) == [big, 0, big]

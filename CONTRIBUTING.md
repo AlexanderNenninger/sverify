@@ -4,7 +4,7 @@ Sverify's code, proofs and docs are written by Claude Code sessions, and one
 maintainer decides what the project is for
 ([how this project is built](docs/how-this-is-built.md)). What those sessions
 cannot produce for themselves is evidence from outside: queries that break
-sverify, pipelines it meets in the wild, and readers who check what it claims.
+sverify, pipelines from real projects, and readers who check what it claims.
 That evidence is the contribution this project asks for.
 
 ## Contributions as eval material
@@ -34,7 +34,7 @@ maintainer's decisions fix what the reference semantics means
 
 ### Test cases and counterexamples
 
-A query, the engine and its version, and the result you expected. Reports
+Send a query, the engine and its version, and the result you expected. Reports
 of these kinds help most:
 
 - a plan sverify proves whose result on an engine breaks its contract;
@@ -49,8 +49,8 @@ is ([the trusted base](docs/trusted-base.md)).
 
 ### Real-world applications
 
-A dbt project, a pipeline or a set of SQL files that you ran sverify on, and
-what happened: how many tests or contracts it proved, which it refused and
+Describe a dbt project, a pipeline or a set of SQL files that you ran sverify
+on, and what happened: how many tests or contracts it proved, which it refused and
 with what exit, how long it took. A report that sverify proved nothing
 useful on your project is as welcome as a success. Leave out anything private: a minimal
 copy of the query with the table names changed is enough.
@@ -114,7 +114,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.0
+  - uses: AlexanderNenninger/sverify/distribution/github-action@v0.13.3
     with:
       targets: pipelines/orders.py
 ```
@@ -132,7 +132,7 @@ here: sverify records each one with its workaround
 Many of the bugs sverify has recorded are not yet reported to their projects.
 The [ledger of facts and upstream bugs](https://alexandernenninger.github.io/sverify/v/dev/ledgers/?kind=fact%2Cbug)
 lists them, each with its reproduction. A report filed upstream helps
-both projects: the fix lands where the bug is, and sverify can drop its
+both projects: the bug is fixed where it is, and sverify can drop its
 workaround. We would appreciate it if you took one on.
 
 Upstream maintainers act on a report that:
@@ -214,7 +214,7 @@ your authorship. It runs the full CI, which a pull request from a fork waits
 on approval for, and goes through the reviewer session and the merge queue.
 Yours is then closed with thanks and a link to it.
 [Taking SQL inputs through a tables mapping](https://github.com/AlexanderNenninger/sverify/pull/3186)
-went this way and landed as
+went this way and was merged as
 [its carried-over pull request](https://github.com/AlexanderNenninger/sverify/pull/3250).
 When an idea doesn't fit, the reply says why and what would.
 

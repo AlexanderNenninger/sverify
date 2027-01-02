@@ -60,7 +60,7 @@ other correlated subqueries are refused
 `report.run(con, params={threshold: 50})`. [The Ibis coverage table](coverage.md)
 lists what gets through.
 
-## 1. A contract, proved and run
+## 1. Prove a contract and run it
 
 A transform states what it assumes (`requires`) and what it promises
 (`ensures`). Sverify proves the promise for every input that meets the
@@ -104,7 +104,7 @@ print(unit_prices.report)
 [Contracts](how-to-contracts.md) has the rest of the report and what
 happens when a postcondition doesn't follow.
 
-## 2. SQL through `sv.verify`
+## 2. Check a SQL query with `sv.verify`
 
 `sv.verify` checks a query in SQL or Ibis over the tables of a connection
 and returns the report; `report.run` runs the plan it checked.
@@ -147,7 +147,7 @@ refusal names the spellings the lift reads. For example, DuckDB rounds
 bound on `x` in `requires` that fits the type. In
 the query above, `//` is integer division, and `/` would give a double.
 
-## 3. The preconditions a plan needs, declared and checked before the run
+## 3. Declare the preconditions a plan needs
 
 If you leave out `requires`, sverify works out the preconditions under
 which the plan cannot fail. Here there are two. `qty` is never zero, and
@@ -193,14 +193,14 @@ The other fix is a rewrite under which no row needs the precondition. Put
 `on_inferred="warn"` or `"ignore"`, sverify assumes the inferred
 preconditions and checks them on the data, as it does declared ones.
 
-A guard before the operation in the same `AND` or `OR` counts too: sverify's
-frontends read `p AND q` so that `q` runs only where `p` is not FALSE, so
-`(qty != 0) & (total // qty > 1)` is proved without the precondition, as is a
-guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`.
+A guard before the operation in the same `AND` or `OR` counts too. Sverify's
+frontends read `p AND q` so that `q` runs only where `p` is not FALSE.
+`(qty != 0) & (total // qty > 1)` is therefore proved without the precondition, as
+is a guard on the division itself, `ibis.cases((_.qty != 0, _.total // _.qty)) > 1`.
 `semantics="duckdb"` evaluates both operands, and the guard no longer counts
 ([errors under `AND` and `OR`](portable-semantics.md#null)).
 
-## 4. The same plan on Polars, by a route
+## 4. Run the same plan on Polars
 
 `route="auto"` chooses how the proof reaches the engine, and refuses the
 plan where no route applies. The route names the plan's class on that engine
@@ -230,7 +230,7 @@ truncates under the portable semantics
 The [realizability table](realizability.md) lists every option's class on
 each engine.
 
-## 5. Doubles within the plan's bound
+## 5. Compare doubles within the plan's bound
 
 DuckDB and Polars add doubles in different orders, so a mean's last bits may
 differ. The checker proves how far they can differ: a bound on each double
@@ -273,7 +273,7 @@ print(tight.details())
 ```
 
 `floats="exact"` asks for the same bits, and the report lists the engines
-that give them on its `lenses:` line: for this mean, none.
+that give them on its `lenses:` line. For this mean there are none.
 
 Three helpers state what a postcondition observes:
 
@@ -291,7 +291,7 @@ Three helpers state what a postcondition observes:
   last bits. The checker proves it from the error bounds when the inputs
   have a row cap (`sv.max_rows`).
 
-## 6. A reproducible sink, kept up to date
+## 6. Keep a reproducible sink up to date
 
 A sink commits each epoch once, so a rerun must give the same result. The
 sink's `reproducible=` says what "the same" means
@@ -343,14 +343,14 @@ once, without reading the input
 not determined up to row order, such as a `LIMIT` over ties, is refused by
 every sink.
 
-## 7. A plan checked under DuckDB's profile
+## 7. Check a plan under DuckDB's profile
 
 `semantics="duckdb"` checks a plan under what DuckDB does, from its
 [characterization](https://alexandernenninger.github.io/sverify/ledgers/duckdb-facts.html).
 A route to Polars then runs the checker's transfer check, proved in
-[proved-theorems.md](proved-theorems.md). The transfer check takes the proof
-across only where Polars's choices are within DuckDB's on every option the
-plan reads. Where they are not, it names the options and facts.
+[proved-theorems.md](proved-theorems.md). A proof passes the transfer check
+only where Polars's choices are within DuckDB's on every option the plan
+reads. Where they are not, the check names the options and facts.
 
 For example, `ROUND(x)` of a double reads the `rounding` option. DuckDB
 rounds halves away from zero
@@ -387,13 +387,13 @@ except RouteError as e:
 
 The transfer check fails on the comparison's zero and the division's
 options. A re-check would prove the plan again under Polars's profile, and
-the checker cannot do that yet. So the refusal names the portable semantics as the
-way: verified under it, the plan runs on Polars with the shim of step 4.
+the checker cannot do that yet. So the refusal tells you to verify under the portable
+semantics. A plan verified under it runs on Polars with the shim of step 4.
 [engine-profiles.md](engine-profiles.md) describes the profiles.
 `substrait-check --dependencies` lists a plan's options with each profile's
 choice.
 
-## 8. Substrait's own semantics
+## 8. Check a plan under Substrait's semantics
 
 `semantics="substrait"` checks a plan under Substrait's semantics as its
 extension YAMLs state them, open wherever they say nothing. The portable profile's
@@ -424,7 +424,7 @@ publishes that list. Gaps like this
 one, which Substrait could close with an option, are on the
 [upstream ledger](https://alexandernenninger.github.io/sverify/ledgers/spec-gaps.html) as `ST` entries.
 
-## 9. Polars's own profile
+## 9. Check a plan under Polars's profile
 
 Polars floors integer `//` and `%`, so `-7 % 2` is `1` there. A plan checked
 under Polars's own profile ([engine profiles](engine-profiles.md)) states
@@ -463,13 +463,13 @@ same preconditions.
 [engine-profiles.md](engine-profiles.md#polars-as-a-profile) says which choices
 the profile takes from Polars.
 
-## 10. A proved plan for any Substrait consumer
+## 10. Export a proved plan for any Substrait consumer
 
 `report.to_substrait()` returns the plan the checker proved, written for
 any conforming consumer of Substrait 0.106. Each call in the plan names its
 YAML's URN, its compound name and its output type. Each option the proof
-depends on is pinned at the portable profile's behaviour. The contract travels with
-the plan, and `sv.Report.from_substrait` proves it again. No theorem says
+depends on is pinned at the portable profile's behaviour. The written plan
+contains the contract, and `sv.Report.from_substrait` proves it again. No theorem says
 the written plan is the proved one, so this second proof, from the plan as
 written, is the check ([what is trusted](trusted-base.md);
 [#1484](https://github.com/AlexanderNenninger/sverify/issues/1484) tracks
@@ -514,15 +514,15 @@ except ExportError as e:
 
 * `"apply"`, the default, rewrites the plan so that every conforming
   consumer gives the portable profile's result.
-* `"annotate"` leaves the plan as written and ships the choice as an
+* `"annotate"` leaves the plan as written and records the choice as an
   assumption.
 * `"refuse"` refuses the export.
 
 
 [Exporting to Substrait](how-to-export.md#exporting-to-substrait) lists what
-the export carries.
+the export contains.
 
-## Three complete jobs
+## Read three complete jobs
 
 The first three notebooks of the [tour](../README.md#the-tour) are complete
 jobs, condensed from the [query catalogue](../catalogue/INDEX.md) of 139 real

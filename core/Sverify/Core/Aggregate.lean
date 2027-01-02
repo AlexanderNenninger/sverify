@@ -118,6 +118,9 @@ keeps, `Measure.Evaluates`), and the columns it orders the rows by. -/
 def Measure.exprs (m : Measure) : List Expr :=
   m.arg :: m.filter.toList ++ m.sort.map (.field ·.col)
 
+/-- The columns a measure reads: those of its argument, its filter and its sort keys. -/
+def Measure.cols (m : Measure) : List Nat := m.exprs.flatMap Expr.cols
+
 /-- The rows a measure looks at: those passing its filter. -/
 def Measure.kept (m : Measure) (rows : Relation) (I : Impl := Impl.lean) : Relation :=
   match m.filter with
@@ -1075,14 +1078,15 @@ theorem AggFn.apply_max {vs : List Value} {m : Value} (h : AggFn.max.apply vs = 
     simp only [apply] at h; subst h
     exact ⟨pickFold_mem _ _ _, pickFold_max_ge v vs⟩
 
-/-- The aggregates that select one of their values by comparison: `MIN`,
-`MAX` (D31) and `QUANTILE_DISC` (D45). -/
+/-- The aggregates that select a class of their values: `MIN`, `MAX` (D31) and
+`QUANTILE_DISC` (D45) by comparison, and `MODE` by count, which takes equal values
+as one (ruling 655, amendment D). -/
 def AggFn.classPick : AggFn → Bool
-  | .min | .max | .quantile false _ _ => true
+  | .min | .max | .mode | .quantile false _ _ => true
   | _ => false
 
 /-- The aggregates that give one of their values, so a value of their argument's type: those that
-select it by comparison, `FIRST` and `LAST`, and `MODE`. The one list of them (#5576),
+select a class of them, and `FIRST` and `LAST`. The one list of them (#5576),
 without a default, so that a new aggregate is placed by hand. -/
 def AggFn.selects : AggFn → Bool
   | .min | .max | .pick _ | .mode | .quantile false _ _ => true
@@ -1121,7 +1125,7 @@ theorem AggFn.apply_mem_of_selects {f : AggFn} (hf : f.selects = true) (vs : Lis
     | _ => simp [selects] at hf
 
 /-- What the reference allows an aggregate to give on `vs`: its value, or for
-a function that selects by comparison (`AggFn.classPick`: `MIN`, `MAX`,
+a function that selects a class (`AggFn.classPick`: `MIN`, `MAX`, `MODE`,
 `QUANTILE_DISC`) another value of the selected value's class (`-0.0` for
 `0.0`, the negative NaN for the NaN, D31, D45): a member of `vs`, or the
 class's canonical value, which engines emit. `AggFn.apply` keeps its own
@@ -1138,7 +1142,7 @@ theorem AggFn.Picks.canon {f : AggFn} {vs : List Value} {v : Value} (h : f.Picks
   · rfl
   · exact h
 
-/-- On values alone in their classes, a function that selects by comparison
+/-- On values alone in their classes, a function that selects a class
 has one allowed value. -/
 theorem AggFn.Picks.eq {f : AggFn} {vs : List Value} {v : Value} (h : f.Picks vs v)
     (hlone : ∀ w ∈ vs, w.Lone) : v = f.apply vs := by

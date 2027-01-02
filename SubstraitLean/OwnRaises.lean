@@ -208,8 +208,8 @@ def ownIssues (es : List EngineProfile) (E : EngineProfile) (cat : Catalog) (A :
   if X.isEmpty then ⟨[], false⟩ else
   let X := movingOptions cat X root
   let S := TaintSources.ofReset E.table X
-  -- What `agg_nulls` moves is described by the engines' facts, where the profile allows any value
-  -- (`MeasureExtra`): no theorem covers it (ruling 655).
+  -- What `agg_nulls` moves is described by the engines' facts. The profile allows the same values
+  -- (`Measure.KeptP`), but no theorem relates the two yet (ruling 655).
   let N := TaintSources.ofReset E.table (X.filter (· == "agg_nulls"))
   let same := sameCall E X
   let found : List SiteIssues := (raiseSites cat false root).map fun s =>

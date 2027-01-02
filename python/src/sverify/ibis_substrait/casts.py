@@ -12,9 +12,16 @@ from typing import Any, cast
 import ibis.expr.datatypes as dt
 import ibis.expr.operations as ops
 
-from sverify.ibis_substrait._base import Exprs, exact, register, same_type
+from sverify.ibis_substrait._base import Exprs, exact, refuse_text, register, same_type, untyped
 from sverify.ibis_substrait.temporal import from_unix, wall_clock
-from sverify.plan_json import Json, Unsupported, call, cast_json, literal
+from sverify.plan_json import (
+    Json,
+    Unsupported,
+    call,
+    cast_json,
+    literal,
+    refuse_interval_cast,
+)
 
 
 def _from_varchar(x: Exprs, op: Any, try_: bool, to: dt.DataType) -> Json | None:
@@ -111,7 +118,10 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
     `date_trunc`, whatever the source: the portable profile's timestamps count
     microseconds (D61). Ibis on DuckDB keeps or rounds the finer part: D74
     row 4."""
+    refuse_interval_cast(op.arg.dtype, op.to)
     to, narrow = op.to, None
+    if to.is_string() or to.is_array() and to.value_type.is_string():
+        refuse_text(op.arg)
     if isinstance(to, dt.Timestamp) and to.scale in (0, 3):
         narrow = "second" if to.scale == 0 else "millisecond"
         to = to.copy(scale=6)
@@ -129,7 +139,8 @@ def _cast_to(x: Exprs, op: Any, try_: bool) -> Json:
         # A constant from the text Ibis writes, and no cast of a float32 to itself. What
         # Ibis types a float32 may be a decimal in the plan: `ifelse(c, NULL, 0.1)`.
         j = x(op.arg, to)
-    elif same_type(op.arg.dtype, to):
+    elif same_type(op.arg.dtype, to) and same_type(exact(op.arg), to) and untyped(op.arg) is None:
+        # Not an element of a list of products, whose type `exact` doesn't know (#6753).
         j = x(op.arg)
     elif from_string := _from_varchar(x, op, try_, to):
         j = from_string

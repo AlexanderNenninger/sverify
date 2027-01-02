@@ -39,17 +39,17 @@ the tables only. The shim count per engine is D9's measure of few shims.
 
 | Engine | Version | Sound by | Under | Shims | native | observed | observed (tolerance) | precondition | refused | not characterized | Refused functions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 13 | 38 | 1 | 4 | 14 | 0 | 10 | 0 |
-| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 16 | 27 | 1 | 7 | 18 | 4 | 12 | 5 |
-| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 12 | 39 | 1 | 7 | 12 | 6 | 10 | 0 |
+| DuckDB | 2.0.0 | `Engine.duckdb_sound` | `Engine.NoRaiseSide` | 13 | 39 | 1 | 4 | 14 | 0 | 10 | 0 |
+| Polars | 2.2.0 | `Engine.polars_sound` | `Engine.PolarsSide` | 17 | 27 | 1 | 6 | 18 | 4 | 12 | 5 |
+| Spark | 4.3.0 | `Engine.spark_sound` | `Engine.SparkSide` | 13 | 39 | 1 | 7 | 12 | 6 | 10 | 0 |
 
 Rows per evidence level:
 
 | Engine | proof | fuzz | probe | engine_test | source | docs | missing |
 |---|---|---|---|---|---|---|---|
-| DuckDB | 37 | 4 | 30 | 0 | 0 | 0 | 11 |
-| Polars | 51 | 1 | 26 | 0 | 0 | 0 | 12 |
-| Spark | 37 | 27 | 13 | 0 | 0 | 0 | 12 |
+| DuckDB | 38 | 4 | 30 | 0 | 0 | 0 | 11 |
+| Polars | 52 | 1 | 26 | 0 | 0 | 0 | 12 |
+| Spark | 38 | 27 | 13 | 0 | 0 | 0 | 12 |
 
 ## Shims
 
@@ -73,8 +73,9 @@ Rows per evidence level:
 | Polars | `decimal_round_half_away` | expression | `decimal_rescale` |
 | Polars | `decimal_div_half_away` | expression | dec.div: `decimal_rescale` |
 | Polars | `round_half_away` | argument | fp.round: `rounding` |
+| Polars | `exact_division` | expression | fp.div: `rounding` |
 | Polars | `max_nan_greatest` | expression | agg.order: `nan_order` |
-| Polars | `substring from the slice` | expression | `substring_range`, str.sub: `string_positions` |
+| Polars | `substring from the slice` | expression | `substring_range`, `zero_start`, str.sub: `string_positions` |
 | Polars | `corr_degenerate_null` | expression | `stat_algo`, agg.stat: `stat_degenerate` |
 | Polars | `avg_int_declared` | expression | `avg_int_result` |
 | Polars | `quantile_guard` | sort | `quantile_interp` |
@@ -89,6 +90,7 @@ Rows per evidence level:
 | Spark | `integer power as checked products` | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
 | Spark | `decimal_cast` | expression | cast.dec: `decimal_rescale` |
 | Spark | `log(b, x) domain guard` | expression | fp.log: `on_domain_error` |
+| Spark | `substr_from_one` | expression | `zero_start` |
 | Spark | `int_avg_decimal` | expression | `avg_int_result` |
 | Spark | `quantile_guard` | sort | `quantile_interp` |
 | Spark | `writer_sort` | sort | agg.first: `tie_pick`, agg.list: `tie_order` |
@@ -144,6 +146,7 @@ Rows per evidence level:
 | rel.sort | `nan_order` | choose | `GREATEST` | `GREATEST` | native | fuzz | tested: [duckdb-nan-order](../engines/duckdb/facts/duckdb-nan-order.json) |
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | probe | tested: [duckdb-signbit](../engines/duckdb/facts/duckdb-signbit.json), [duckdb-float-signs](../engines/duckdb/facts/duckdb-float-signs.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | proof | proved `Lowering.duckdb_exact`; [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) |
+| every | `zero_start` | choose | `LEFT_OF_BEGINNING` | `LEFT_OF_BEGINNING` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-R13](../engines/duckdb/facts/duckdb-R13.json) |
 | every | `substring_range` | raise | `ERROR` | `ERROR` | native | proof | proved `Lowering.duckdb_exact`; [duckdb-substring-range](../engines/duckdb/facts/duckdb-substring-range.json) |
 | every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: text is ASCII (without a vertical tab for a regular expression's class) (#1506) | probe | tested: [duckdb-ascii](../engines/duckdb/facts/duckdb-ascii.json), [duckdb-text-past-ascii](../engines/duckdb/facts/duckdb-text-past-ascii.json), [duckdb-R15-regexp](../engines/duckdb/facts/duckdb-R15-regexp.json) |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
@@ -188,7 +191,7 @@ Rows per evidence level:
 
 ## Polars 2.2.0
 
-16 shims (2 argument, 12 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
+17 shims (2 argument, 13 expression, 2 sort). Its run is proved sound by `Engine.polars_sound`, under `Engine.PolarsSide`.
 
 | Group | Option | Portable tool | Portable | Polars | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -211,7 +214,7 @@ Rows per evidence level:
 | dec.div | `decimal_rescale` | choose | `TIE_AWAY_FROM_ZERO` | `TIE_TO_EVEN` | shim `decimal_div_half_away` (expression) | proof | proved `Polars.decimal_div_half_away`; [polars-decimal-arith](../engines/polars/facts/polars-decimal-arith.json) |
 | every | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | native | proof | proved `Lowering.polars_exact`; [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-elem-rounding](../engines/polars/facts/polars-elem-rounding.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json), [polars-var-std-streaming](../engines/polars/facts/polars-var-std-streaming.json) |
 | fp.round | `rounding` | choose | `TIE_AWAY_FROM_ZERO` | `TIE_TO_EVEN` | shim `round_half_away` (argument) | proof | proved `Polars.round_half_away`; [polars-round](../engines/polars/facts/polars-round.json), [polars-round-digits](../engines/polars/facts/polars-round-digits.json), [polars-ulp-round](../engines/polars/facts/polars-ulp-round.json) |
-| fp.div | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN`, `RECIPROCAL` | observed: within the plan's bound | probe | tested: [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json), [polars-exact-division](../engines/polars/facts/polars-exact-division.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json) |
+| fp.div | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN`, `RECIPROCAL` | shim `exact_division` (expression) | probe | tested: [polars-scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json), [polars-double-scalar-divisor](../engines/polars/facts/polars-double-scalar-divisor.json), [polars-materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json), [polars-exact-division](../engines/polars/facts/polars-exact-division.json), [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-ieee-arith-linux-x86-64](../engines/polars/facts/polars-ieee-arith-linux-x86-64.json), [polars-ieee-arith-macos-arm64](../engines/polars/facts/polars-ieee-arith-macos-arm64.json), [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json) |
 | agg.fsum | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | proof | proved `FloatBounds.StdModel.epsilon_sum_cr`; [polars-fp-ieee](../engines/polars/facts/polars-fp-ieee.json), [polars-sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json), [polars-mean-float-streaming](../engines/polars/facts/polars-mean-float-streaming.json) |
 | fp.pow | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | probe | tested: [polars-ulp-arith](../engines/polars/facts/polars-ulp-arith.json), [polars-elem-rounding](../engines/polars/facts/polars-elem-rounding.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json) |
 | fp.log | `rounding` | choose | `TIE_TO_EVEN` | `TIE_TO_EVEN` | observed: within the plan's bound | probe | tested: [polars-log-base](../engines/polars/facts/polars-log-base.json), [polars-ulp-libm](../engines/polars/facts/polars-ulp-libm.json) |
@@ -237,6 +240,7 @@ Rows per evidence level:
 | rel.sort | `nan_order` | choose | `GREATEST` | `GREATEST` | native | probe | tested: [polars-nan-order](../engines/polars/facts/polars-nan-order.json) |
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | probe | tested: [polars-nan-sign](../engines/polars/facts/polars-nan-sign.json), [polars-literal-sign](../engines/polars/facts/polars-literal-sign.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | proof | proved `Lowering.polars_exact`; [polars-substring](../engines/polars/facts/polars-substring.json) |
+| every | `zero_start` | choose | `LEFT_OF_BEGINNING` | `LEFT_OF_BEGINNING` | shim `substring from the slice` (expression) | proof | proved `Polars.substrWrap_agree`; [polars-substring](../engines/polars/facts/polars-substring.json) |
 | every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | shim `substring from the slice` (expression) | proof | proved `Polars.substrWrap_agree`; [polars-substring-range](../engines/polars/facts/polars-substring-range.json) |
 | every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: text is ASCII (without a vertical tab for a regular expression's class) (#1506) | probe | tested: [polars-reverse](../engines/polars/facts/polars-reverse.json), [polars-regex](../engines/polars/facts/polars-regex.json), [polars-string-functions-missing](../engines/polars/facts/polars-string-functions-missing.json), [polars-ilike-past-ascii](../engines/polars/facts/polars-ilike-past-ascii.json) |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |
@@ -293,7 +297,7 @@ Refused on Polars, with no expression there:
 
 ## Spark 4.3.0
 
-12 shims (1 argument, 8 expression, 3 sort). Its run is proved sound by `Engine.spark_sound`, under `Engine.SparkSide`.
+13 shims (1 argument, 9 expression, 3 sort). Its run is proved sound by `Engine.spark_sound`, under `Engine.SparkSide`.
 
 | Group | Option | Portable tool | Portable | Spark | Case | Level | Evidence |
 |---|---|---|---|---|---|---|---|
@@ -343,6 +347,7 @@ Refused on Polars, with no expression there:
 | rel.sort | `nan_order` | choose | `GREATEST` | `GREATEST` | native | probe | tested: [spark-nan-order](../engines/spark/facts/spark-nan-order.json) |
 | every | `nan_kind` | choose | `ONE_NAN` | `IEEE` | observed: up to zeros canon | fuzz | tested: [spark-nan-sign](../engines/spark/facts/spark-nan-sign.json), [spark-literal-sign](../engines/spark/facts/spark-literal-sign.json), [spark-negated-nan-literal](../engines/spark/facts/spark-negated-nan-literal.json) |
 | every | `negative_start` | choose | `WRAP_FROM_END` | `WRAP_FROM_END` | native; stated `LEFT_OF_BEGINNING`: not native | fuzz | tested: [spark-substring](../engines/spark/facts/spark-substring.json) |
+| every | `zero_start` | choose | `LEFT_OF_BEGINNING` | `AS_FIRST` | shim `substr_from_one` (expression) | proof | proved `Shim.substr_from_one`; [spark-substring](../engines/spark/facts/spark-substring.json) |
 | every | `substring_range` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: every substring offset is in [-2³², 2³²) (#336) | fuzz | tested: [spark-substring-range](../engines/spark/facts/spark-substring-range.json) |
 | every | `non_ascii_text` | raise | `ERROR` | `ERROR`, `COMPUTE` | precondition: text is ASCII (without a vertical tab for a regular expression's class) (#1506) | fuzz | tested: [spark-string-plain](../engines/spark/facts/spark-string-plain.json), [spark-regex](../engines/spark/facts/spark-regex.json), [spark-ilike-past-ascii](../engines/spark/facts/spark-ilike-past-ascii.json) |
 | every | `case_mapping` | raise | `ERROR` | `ERROR`, `COMPUTE` | not characterized | missing |  |

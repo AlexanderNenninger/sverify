@@ -314,6 +314,7 @@ def Profile.reference.tools : List ToolRow := [
   { option := "nan_order", tool := .choose },
   { option := "nan_kind", tool := .choose },
   { option := "negative_start", tool := .choose },
+  { option := "zero_start", tool := .choose },
   { option := "substring_range", tool := .raise,
     precondition := "every substring offset is in [-2³², 2³²) (#336)" },
   { option := "non_ascii_text", tool := .raise,

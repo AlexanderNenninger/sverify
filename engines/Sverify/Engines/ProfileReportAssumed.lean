@@ -145,16 +145,16 @@ theorem Rel.asofCredit_hasIssue {os : List String} (hos : ∀ o ∈ os, o ∈ is
         ((Expr.hits_congr_cols e fun j hj => getD_set_ne (by rintro rfl; exact hce hj)).mp hh)
       exact ⟨p, .inl (.inr ⟨row', Rel.mem_loose_if hWs true hrow', e, he, hp⟩)⟩
   -- The ranking computes no aggregate.
-  rcases h with h | ⟨-, -, mm, hmm, -⟩
+  rcases h with h | ⟨-, -, _, _, _, hmm, -⟩
   rotate_left
-  · simp [WinFn.aggs] at hmm
+  · simp at hmm
   -- The join: its left rows, its right rows or its condition.
   rcases h with h | h | ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩
   · rcases h with h | ⟨i, hi, row, hrow, e, he, hh⟩
-    · rcases h with h | ⟨-, -, mm, hmm, -⟩
+    · rcases h with h | ⟨-, -, _, _, _, hmm, -⟩
       · obtain ⟨p, hp⟩ := ihl h
         exact ⟨p, .inl (.inl (.inl (.inl (.inl (.inl hp)))))⟩
-      · simp [WinFn.aggs] at hmm
+      · simp at hmm
     · -- The numbered rows' projection `les`: the number alone, or none of it.
       obtain ⟨⟨r1, hr1, hag1⟩, r2, hr2, hag2⟩ := Rel.asofW1_agree hcat hwfl hl hi hrow
       by_cases hn : l.arity cat ∈ e.cols
@@ -261,14 +261,18 @@ theorem Rel.hasIssue_of_hitsAll {os : List String} (hos : ∀ o ∈ os, o ∈ is
       exact ⟨p, .inr (.inr ⟨xr, Rel.mem_loose hl.1 xr
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.1 hd.1 hx hxr), yr, Rel.mem_loose hl.2 yr
         (Rel.mem_eval_of_allowed hcat hA hF hK hwf.2.1 hd.2 hy hyr), hp⟩)⟩
-  | u, .window r _ _ fns, hwf, hd, hl, hab, h => by
+  | u, .window r part sort fns, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
-    rcases h with h | ⟨i, -, m, hm, s, -, ⟨rw, hr, gos, hg, o, ho, hoos, -⟩⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssue_of_hitsAll hos u (r := r) hwf.1 hd.1.1 hl hab.1 h
       exact ⟨p, .inl hp⟩
-    · have := hab.2 m hm o (by rw [AggFn.groupOptions_eq hr hg]; exact ho)
-      simp at this
-      exact absurd hoos this
+    · obtain ⟨m, ms, fr, hm, f, ⟨o, ho, hf⟩, s, hs, hh⟩ := hw
+      have hf' : FrameOf (fun k o => o.Pairwise (sortLe k · · = true)) part sort ms fr (r.eval cat) f :=
+        ⟨o, ho.trans (Rel.allowed_perm_eval hcat hA hF hK hwf.1 hd.1.1 hi), hf⟩
+      rcases Measure.issue_of_scope (hab.2 m (List.mem_filterMap.mpr ⟨_, hm, rfl⟩)) hs hh with
+        ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr ⟨m, ms, fr, hm, f, hf', .inl ⟨hsum, rfl, hok⟩⟩⟩
+      · exact ⟨_, .inr ⟨m, ms, fr, hm, f, hf', .inr (.inl ⟨rfl, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hwf, hd, hl, hab, h => by
     simp only [Rel.detPlan, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hd hab
     have hdr := hd.1.1.1
@@ -304,11 +308,12 @@ end
 /-- **The assumed absorber** (ruling 341): an issue option is open, every
 issue that may happen while the `SUM`s fit (`Rel.mayIssuesFit`) is assumed, the plan has no choices (`Rel.detPlan`
 on the tables' keys `K`), keeps its rows under `loose`, and maps each open
-issue option of its aggregates onto the issue analysis. -/
+issue option of its aggregates and windows onto the issue analysis. -/
 def Rel.assumedAbsorbs (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) (K : TableCond) (os : List String) : Bool :=
   os.any (· ∈ issueOptions) && (r.mayIssuesFit cat A F T).all (·.1.assumed) &&
-    r.detPlan cat A F K && r.looseSub && r.issueAbsorbs (os.filter (· ∈ issueOptions))
+    r.detPlan cat A F K && r.looseSub &&
+    r.issueAbsorbs (os.filter (· ∈ issueOptions))
 
 theorem Rel.assumedAbsorbs_detPlan {r : Rel} {cat : Catalog} {A : String → List AVal}
     {F : String → List Fact} {T : WindowKeys} {K : TableCond} {os : List String}
@@ -344,12 +349,13 @@ occurs on the data (`Rel.AssumedHold`). -/
 theorem Rel.allowed_of_basisAssumed {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) (hok : r.AssumedHold cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u)).basisAssumed
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u) caps).basisAssumed
       (r.assumedAbsorbs cat A F T K (r.untransferred u)) o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out := by
   let os := r.untransferred u
   let x := if r.assumedAbsorbs cat A F T K os then os.filter (· ∈ issueOptions) else []
-  refine Rel.allowed_of_basisWith hcat hA hF hT hk hwf hsm (extra := x) (fun o ho => ?_) ?_ ?_ h
+  refine Rel.allowed_of_basisWith hcat hA hF hT hk hwf hsm (extra := x) (fun o ho => ?_) ?_ hcaps ?_ h
   · simp only [x] at ho; split at ho <;> simp_all
   · simp only [x]
     split
@@ -392,13 +398,14 @@ theorem contract_sound_profile_assumed {S : String → List AVal}
     {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat)
     (hok : T.AssumedHold cat) {u : ProfileTable}
-    (hb : (T.untransferred u).all (fun o => ((T.absorbers cat A F T' tk u (T.untransferred u)).basisAssumed
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    (hb : (T.untransferred u).all (fun o => ((T.absorbers cat A F T' tk u (T.untransferred u) caps).basisAssumed
       (T.assumedAbsorbs cat A F T' K (T.untransferred u)) o).isSome) = true)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true :=
   contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
-    ⟨_, ⟨t, Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hT hsm hok hb ht, rfl⟩, rfl⟩
+    ⟨_, ⟨t, Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hT hsm hok hcaps hb ht, rfl⟩, rfl⟩
 
 /-- **Keys under an engine's profile, with checks** (ruling 341): as
 `keys_sound_profile`, with the assumed absorber's hypotheses. -/
@@ -407,14 +414,29 @@ theorem keys_sound_profile_assumed {Kc : TableCond} (hKc : Kc.Hold cat)
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hok : r.AssumedHold cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk u (r.untransferred u)).basisAssumed
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T' tk u (r.untransferred u) caps).basisAssumed
       (r.assumedAbsorbs cat A F T' K (r.untransferred u)) o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F Kc, KeyOn k out :=
   fun k hkey => Rel.keys_sound_all hcat hA hF hKc (Rel.capReads_wf hwf) k hkey
     (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc
-      (Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hwf hsm hok hb h)))
+      (Rel.allowed_of_basisAssumed hcat hA hF hK hT' hk hwf hsm hok hcaps hb h)))
 
 end
+
+/-! A window's `SUM` is credited as a grouped one is (#6960). `Rel.AssumedHold` speaks of the
+window's own frames: each frame of `2⁶²` and `2⁶² - 1` has a sum that fits, though `2⁶²` twice
+doesn't. A running `ROWS` frame over ties has other rows under another order of them, which the
+check doesn't see, and has no credit. -/
+#guard letI := Boxes.Ambient.none
+  let m : Measure := { fn := .sum, arg := .field 0 }
+  let credit (r : Rel) : Bool := r.assumedAbsorbs (fun _ => ⟨1, []⟩) (fun _ => []) (fun _ => [])
+    WindowKeys.none ⟨fun _ => [], fun _ => []⟩ ["overflow"]
+  let over (fr : Frame) : Rel := .window (.project (.read "t") [.lit (.int 0)]) [1] [] [.agg m [] fr]
+  let running : Frame := ⟨false, .unboundedPreceding, .preceding 0⟩
+  m.sumOk (2 ^ 62 + (2 ^ 62 - 1)) && !m.sumOk (2 ^ 62 + 2 ^ 62) &&
+    credit (.aggregate (.read "t") [] [m]) && credit (over .all) &&
+    credit (.filter (over .all) (.lit (.bool true))) &&
+    credit (over { running with range := true }) && !credit (over running)
 
 end Substrait

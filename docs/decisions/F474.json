@@ -6,7 +6,8 @@
   "status": "in-force",
   "summary": "#4421: on a resume, every guarantee the record does not carry (NOT NULL, CHECKs, `unique`, and any guarantee whose text changed) is checked against the stored rows, and a stored row that breaks one refuses the resume with an error naming the row, the guarantee and the ways out, leaving the sink and the state as they were. A resume in which the view keeps every bucket by ruling 468's U1, over a record that names retired buckets, is refused for a whole-table guarantee such as `max_rows(n)`, with no scan. An unchanged contract runs nothing new.",
   "amended_by": [
-    "F639"
+    "F639",
+    "F676"
   ],
   "issues": [
     4421

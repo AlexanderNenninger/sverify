@@ -67,7 +67,7 @@ permissions:
 # `test (duckdb)` always, and the `test` matrix's other engines unless every
 # file it changes is one they cannot read. `test (snowflake)` runs on
 # the SQL writer, the lift, Snowflake's package and Lean, with that package's checker
-# (`.github/actions/snowflake-checker`, built only when a Lean input changed). The jobs that rarely fail where
+# (`.github/actions/snowflake-manifest`, built only when a Lean input changed). The jobs that rarely fail where
 # `test` passes run on a pull request only when it changes their own inputs
 # (`Reads(..., batch=True)` in `JOBS`), the dependencies (`uv.lock`) or CI:
 # `duckdb-replay` on the lift and its tools and ledgers, `polars-replay` on
@@ -257,7 +257,8 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.proofs == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # A change to the core rebuilds every package: 25 to 40 minutes, by the runner's speed.
+    timeout-minutes: 60
     steps:
       - *checkout
       - *merge
@@ -360,22 +361,24 @@ jobs:
     name: test (${{ matrix.backends }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     strategy:
       fail-fast: false
-      # `core` and `spark` are each split into three shards (`SVERIFY_SHARD`,
-      # tests/_suite.py) so that no job runs much longer than the others.
+      # `core` and `spark` are split into shards (`CI_TESTS` of tests/_backends.py,
+      # `SVERIFY_SHARD`) so that no job runs much longer than the others.
       matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     runs-on: ubuntu-latest
-    # On 2026-12-26 the Spark shards ran 9 to 15 minutes (the golden files add
-    # to shard 3) and `duckdb` 7 to 15, so a limit of 15 cancelled whole merge
-    # batches with every test green.
-    timeout-minutes: 25
+    # A slow runner takes up to 1.75 times a fast one's time on the same tests, and
+    # main adds the coverage's. A limit of 25 stopped `duckdb` and `polars` on main
+    # on 2026-12-31 with every test green, as 15 had stopped merge batches on
+    # 2026-12-26: rebalance the shards, or split further, once one usually takes
+    # over 18.
+    # Snowflake's also builds Lean after a change to it, which takes up to 40 minutes.
+    timeout-minutes: ${{ matrix.backends == 'snowflake' && 80 || 40 }}
     steps:
       - *checkout
       - *merge
-      # Snowflake's package has a checker of its own, sverify's with one entry added.
-      - if: matrix.backends != 'snowflake'
-        uses: ./.github/actions/checker
+      - uses: ./.github/actions/checker
+      # What Snowflake's package gives the checker to load.
       - if: matrix.backends == 'snowflake'
-        uses: ./.github/actions/snowflake-checker
+        uses: ./.github/actions/snowflake-manifest
       - uses: ./.github/actions/setup-uv
       # The Delta Acceptance Testing release (test_delta_dat.py): GitHub refused
       # its unauthenticated download with a 403 on 26 December (job 160450932559).
@@ -388,7 +391,7 @@ jobs:
           BACKENDS: ${{ matrix.backends }}
           SVERIFY_SHARD: ${{ matrix.shard }}
           # The tests that write Snowflake SQL skip without the package and its
-          # checker; here a missing one fails the run (tests/_snowflake.py).
+          # manifest; here a missing one fails the run (tests/_snowflake.py).
           SVERIFY_REQUIRE_SNOWFLAKE: ${{ matrix.backends == 'snowflake' && '1' || '' }}
           # Each xdist worker's Spark JVM gets a 2 GB heap, Spark's default
           # being 1 GB: parsing the nested CASE SQL of an exact sum's limb state
@@ -415,15 +418,15 @@ jobs:
       # The live side of the Spark replay (#2615): Spark still gives the
       # golden output `control.json` records, on a sample of the files. It
       # warns and never fails.
-      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
+      - if: matrix.backends == 'spark' && startsWith(matrix.shard, '1/')
         id: sparkcontrol
         run: echo "key=$(sed -n 's/^TAG = "\(.*\)"$/\1/p' python/tools/sverify_dev/spark_tests.py)" >> "$GITHUB_OUTPUT"
-      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
+      - if: matrix.backends == 'spark' && startsWith(matrix.shard, '1/')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/sverify/spark-tests
           key: spark-tests-${{ steps.sparkcontrol.outputs.key }}-${{ runner.environment }}
-      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
+      - if: matrix.backends == 'spark' && startsWith(matrix.shard, '1/')
         name: Spark's golden files, live (#2615)
         working-directory: python
         run: |
@@ -435,7 +438,7 @@ jobs:
       # each plan on DuckDB: Spark runs the lowered plan of every agreement on
       # rows, over every file, and the step fails on an agreement Spark no
       # longer gives or a new disagreement (`engine.json`).
-      - if: matrix.backends == 'spark' && matrix.shard == '3/3'
+      - if: matrix.backends == 'spark' && startsWith(matrix.shard, '1/')
         name: Spark's golden files, the lowered plans on Spark (#2615)
         working-directory: python
         run: |
@@ -447,7 +450,7 @@ jobs:
           head -1 "$RUNNER_TEMP/engine.txt"
       # The share of the 1.0 coverage targets covered (#743,
       # docs/coverage-targets.md), in the job summary; a gate from M6.
-      - if: matrix.backends == 'core' && matrix.shard == '1/3'
+      - if: matrix.backends == 'core' && startsWith(matrix.shard, '1/')
         run: uv run --locked --project python python -m sverify_dev.coverage --targets >> "$GITHUB_STEP_SUMMARY"
       - if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.batch == 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -874,7 +877,7 @@ jobs:
   # Spark's golden files (#2615): `sverify_dev.spark_replay` judges every one
   # through the Spark SQL lift against the ledgers, with no JVM (under a
   # minute), and fails on a lost agreement or a new disagreement, as
-  # `duckdb-replay` does. The `test (spark 3/3)` job checks a slice of
+  # `duckdb-replay` does. The first Spark shard of `test` checks a slice of
   # `control.json` on Spark.
   #
   # substrait-validator (#862): no release reads the Substrait sverify

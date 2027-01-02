@@ -26,7 +26,7 @@ The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#
 
 Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For a plan with its guards kept, Spark returns those rows wherever it does not raise on the lowered plan. Both statements hold for a catalog of doubles and a plan whose constants are doubles ([what is proved](proved-theorems.md)). The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
-## The profile in plain words
+## Spark's profile
 
 Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [facts](../engines/spark/facts):
 
@@ -37,12 +37,12 @@ Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [fac
 - Decimals follow Hive's result types and round half up ([decimal-arith](../engines/spark/facts/spark-decimal-arith.json)).
 - Regular expressions are `java.util.regex` ([regex](../engines/spark/facts/spark-regex.json)).
 
-The profile stands beside the others; it refines neither DuckDB's nor Polars's nor the portable semantics ([Engine profiles](engine-profiles.md#spark-as-a-profile)).
+The profile is a sibling of the others, and it refines neither DuckDB's nor Polars's nor the portable semantics ([Engine profiles](engine-profiles.md#spark-as-a-profile)).
 
 ## Shims
 
 <!-- shims:start -->
-Spark gives the portable profile's value natively for 39 options. For the rest, the translation applies 12 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Spark gives the portable profile's value natively for 39 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -51,6 +51,7 @@ Spark gives the portable profile's value natively for 39 options. For the rest, 
 | `integer power as checked products` | writes integer `POWER` as products that raise on overflow | expression | int.pow: `on_domain_error`, int.pow: `overflow` |
 | `decimal_cast` | writes a double-to-decimal cast as the portable semantics rounds it | expression | cast.dec: `decimal_rescale` |
 | `log(b, x) domain guard` | guards a logarithm's domain | expression | fp.log: `on_domain_error` |
+| `substr_from_one` | takes a substring that starts before the string from position 1 | expression | `zero_start` |
 | `int_avg_decimal` | computes an integer `AVG` as the exact sum divided by the count | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
 | `writer_sort` | sorts on the keys, so that ties are picked by the portable profile's order | sort | agg.first: `tie_pick`, agg.list: `tie_order` |
@@ -104,4 +105,4 @@ hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta t
 - The soundness theorem covers plans without guards.
 - The SQL writer and the session are tested and trusted.
 
-Spark 4.3 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md) and [Polars](engine-polars.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+Spark 4.3 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Polars](engine-polars.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

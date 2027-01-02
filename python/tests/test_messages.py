@@ -1,4 +1,4 @@
-"""Reports and exceptions in the user's terms (#687), and hints that carry
+"""Reports and exceptions in the user's terms (#687), and hints that contain
 code a proof has checked (#688): one test per message the API critique
 quotes (`api-critique/REPORT.md` §1, #686,
 https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/REPORT.md),
@@ -415,7 +415,7 @@ def test_every_text_of_a_bound_rounds_up() -> None:
     ],
 )
 def test_a_bound_missed_by_rounding_says_which_end(low, high, cond, says) -> None:
-    """The hint speaks of the end that breaks the comparison alone: `x` may be far
+    """The hint names the end that breaks the comparison alone: `x` may be far
     from the number on the other side (#6328)."""
     t = ibis.table({"x": "float64"}, name="t")
     report = sv.verify(
@@ -584,7 +584,7 @@ def test_a_stale_checker_build_says_so(tmp_path, monkeypatch) -> None:
     assert isinstance(engine.checker_failed("--contract", "boom"), ValueError)
 
 
-# -- #688: every hint carries code a proof checked -------------------------------
+# -- #688: every hint contains code a proof checked ------------------------------
 
 
 def test_a_key_lost_through_a_self_join_is_not_advice_to_declare_it() -> None:

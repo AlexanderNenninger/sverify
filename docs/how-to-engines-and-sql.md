@@ -45,14 +45,23 @@ run(con, c.internal_plan, "polars")            # a node's plan; a report runs by
 ```
 
 `Node.to_sql` and `Report.to_sql` write the plan a proof checked as DuckDB,
-Snowflake or Spark SQL, with its run-time checks. They refuse a plan that
-is not proved, as `refresh` and `run` refuse it. Where `run` checks a
-threshold on a sum of doubles on the data
-([Float error bounds](float-bounds.md)), the SQL starts with a comment that names
-the condition, since nothing checks the data you run it on.
+Snowflake or Spark SQL. They refuse a plan that is not proved, as `refresh` and
+`run` refuse it. Before a query, `run` checks on the data each threshold on a sum
+of doubles ([Float error bounds](float-bounds.md)) and each assumption in
+`report.assumed`. Nothing checks the data you run the SQL on, so it starts with a
+comment that names each of these conditions, and for an assumption its tables. The
+query itself also stops where it computes a value that breaks an assumption, but an
+engine may skip a value that the result doesn't need.
 
 `refresh(engine=...)` picks where a node's plans run. `sv.connect(engine=...)`
 and `check_engine=` on a transform pick where checks on data run.
+
+A transform also takes a table of your own Ibis connection, which is supported on
+DuckDB. The query then runs in that database, which the proof covers only as far as
+it computes like the portable semantics. For Polars, use `sv.connect("polars")`: an
+Ibis Polars connection computes by Ibis's own rules
+([#7056](https://github.com/AlexanderNenninger/sverify/issues/7056)). SQLite isn't
+supported for now.
 
 A call that names no engine runs on the engine the environment variable
 `SVERIFY_ENGINE` names, or else on the only engine installed that runs plans.
@@ -72,9 +81,12 @@ and `translated` from the default `semantics="portable"`.
 `run(con, node.internal_plan, session)` runs it on one you pass (the `spark` extra). The
 generated SQL assumes the following about the warehouse:
 
+* DuckDB: text columns have no collation such as `NOCASE`, and the settings of
+  [DuckDB's page](engine-duckdb.md#settings) have their defaults.
 * Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no
-  collation, and tables and columns have quoted lower-case names. Snowflake
-  has no interval type, so interval-valued expressions are refused there.
+  collation, and tables and columns have exactly the names the plan uses, which the
+  SQL quotes. Snowflake has no interval type, so interval-valued expressions are
+  refused there.
 * Spark and Databricks: the session uses the settings of
   `sverify_spark.dialect.SPARK_CONF` (ANSI mode, a pinned time zone, NTZ
   timestamps, case-sensitive names), and strings use the default
@@ -95,22 +107,24 @@ generated SQL assumes the following about the warehouse:
 Ibis's `//` is `FloorDivide` and rounds toward minus infinity. Ibis's `%`
 and SQL's `//` and `%` truncate toward zero. So the pair `x // d` and
 `x % d` splits a negative `x` into a quotient and remainder that do not add
-back up under the portable semantics. Sverify follows each operator as its front end
+back up under the portable semantics. Under `semantics="polars"`, Ibis's `%` floors as well,
+as Polars's own does. Sverify follows each operator as its front end
 defines it. On `x = -7`, with `d = 2`:
 
 | Input | `x // 2` | `x % 2` | `q * 2 + r == x` |
 |---|---|---|---|
 | Ibis, `semantics="portable"` or `"duckdb"` | -4 (floor) | -1 (truncated) | no |
+| Ibis, `semantics="polars"` | -4 (floor) | 1 (floor) | yes |
 | SQL through `sv.sql` or `sv.verify`, portable | -3 (truncated) | -1 | yes |
 
 A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000`
 and `t.ms % 1000` gets the identity for every non-negative `ms` and fails it for a negative
 `ms` that is not a multiple of 1000. State
 `_.ms >= 0` in `requires`, or write the plan in SQL, where both operators
-truncate. When one plan uses Ibis `//` and `%` on the same operands under the
-portable semantics or DuckDB's semantics, its report carries a hint that names the pair.
+truncate. When one plan uses Ibis `//` and `%` on the same operands, its report carries a
+hint that names the pair, except under `semantics="polars"`, where the pair adds up.
 [`t7b_div_mod.py`](https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py)
-reproduces the table.
+reproduces the rows for the other semantics.
 
 ## Routes, classes and profiles
 
@@ -121,9 +135,8 @@ open wherever they say nothing. Each profile narrows one core, which leaves
 open every point where engines or Substrait differ
 ([core, profiles and engines](core-and-profiles.md)).
 
-An engine computes its own semantics, so running a proved plan raises a
-question: does the proof hold for what the engine computes? A route
-answers it. `report.run(con, engine, route="auto")` and
+An engine computes its own semantics. A route says whether the proof holds for
+what the engine computes. `report.run(con, engine, route="auto")` and
 `node.refresh(engine=..., route="auto")` pick one of three routes, and run
 the plan only if one applies:
 
@@ -133,7 +146,7 @@ the plan only if one applies:
 | `translated` | the plan was proved under the portable semantics, and sverify's translation to the engine writes the portable profile's choices (the expression lowering and its shims proved against each engine's model, the writer tested: [what a proved run covers](trusted-base.md#what-a-proved-engine-run-covers)). Before 0.6 this route was `reference`; that spelling raises `ValueError` |
 | `transfer` | the plan was proved under another profile, and at every option the plan reads, the engine's choices are within that profile's (the checker's transfer check) |
 
-A run on Polars of a plan on its exact route, as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail), is covered end to end by a theorem, which the route names ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)); a request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
+A theorem covers a run on Polars end to end when the plan is on its exact route and runs as written, over inputs that [can't change between the check of the preconditions and the run](trusted-base.md#the-trusted-parts-in-detail). The route names the theorem ([#3811](https://github.com/AlexanderNenninger/sverify/issues/3811)). A request with `semantics="polars"` runs through the portable route, with Polars's verdict beside it as `meaning`.
 
 `report.routes[engine]` records the route with its class. The class says
 what you can rely on. A route prints its class first, then
@@ -192,7 +205,7 @@ reason names each window, ordered aggregate or `LIMIT` where ties stay open
 (`report.ties`). Without `reproducible=`, the plan runs with the engine's
 own order of the ties, which every proof covers.
 
-[Step 7 of Getting started](getting-started.md#7-a-plan-checked-under-duckdbs-profile)
+[Step 7 of Getting started](getting-started.md#7-check-a-plan-under-duckdbs-profile)
 shows a transfer and a refusal, and
 [how a route is chosen](verifying.md) gives the
 rules behind them.
@@ -236,12 +249,16 @@ either against the plan's bound on each engine, or on DuckDB alone under
 `semantics="duckdb"`. Where no engine meets it, the plan is not proved. The
 report's `lenses:` line then gives the plan's bound, the reason per engine and
 a tolerance that would do
-([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
+([step 5 of Getting started](getting-started.md#5-compare-doubles-within-the-plans-bound)).
 
 A stated `floats` judges the doubles in the result. It says nothing of which
-rows the result has. Under `semantics="duckdb"`, a filter on a window's `SUM`
-of doubles, or a `LIMIT` after a sort by a `SUM`, keeps the rows that DuckDB's
-own sum gives. The exact sum may keep others, and so may the next run.
+rows the result has. A filter on a window's `SUM` or `AVG` of doubles over the
+whole partition is [checked on the data](float-bounds.md), also under
+`semantics="duckdb"`: a run stops with a `PreconditionError` where the sum is
+within its bound of the threshold. It may also stop where a partition holds an
+infinity or a NaN. Under `semantics="duckdb"`, a filter on a
+running `SUM`, or a `LIMIT` after a sort by a `SUM`, isn't checked and keeps the
+rows that DuckDB's own sum gives. The exact sum may keep others, and so may the next run.
 `reproducible=sv.equivalent()` refuses such a run.
 
 `zeros="exact"` reads `-0.0` apart from `0.0`. `equal` still takes every NaN as equal to every other.
@@ -289,7 +306,7 @@ is also what `sv.equivalent()` means without arguments, whether it stands in
 refuses to run these on an engine that leaves the member open:
 
 - a result that is one of its input doubles, from `MIN`, `MAX`,
-  `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
+  `MODE`, `QUANTILE_DISC`, or a `GROUP BY` or `DISTINCT` key of doubles;
 - a double `SUM`, `AVG` or `QUANTILE_CONT`, whose zero comes from the engine's
   order of additions
   ([#3683](https://github.com/AlexanderNenninger/sverify/issues/3683));
@@ -330,7 +347,7 @@ The `CASE` goes into an outer query, as here. In the same `SELECT` as the
 `MIN` or the addition it doesn't fix the member, and neither does it for a
 `GROUP BY` or `DISTINCT` key, where only `zeros="canon"` helps. It fixes a sum
 or a difference; a product stays open on Polars. Beside a `LIMIT` it
-still fixes a sum or a difference, but not a `MIN`, a `MAX` or a
+still fixes a sum or a difference, but not a `MIN`, a `MAX`, a `MODE` or a
 `QUANTILE_DISC`, wherever the `CASE` stands: there only `zeros="canon"` helps.
 
 The `CASE` needs both its tests: without the NaN test the NaN stays open, and the

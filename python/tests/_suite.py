@@ -29,6 +29,10 @@ replay ledgers, upstream records) and the ones that walk every docs page
 (links, retired phrases): CI's `ledger` job runs them (`pytest -m ledger`)
 when a pull request changes only ledgers and docs.
 
+`platform` marks the tests whose result can differ by operating system or
+processor (`PLATFORM`; another test carries `@pytest.mark.platform` itself). The
+Wheels workflow runs them on every platform's wheel, and the whole suite on one.
+
 `chaos` marks the crash-injection suite in `tests/chaos/` (`poe
 test-chaos`). A run collects it only when its `-m` expression names
 `chaos`, so `poe test`, `poe test-all` and CI leave it out. The few short
@@ -40,7 +44,7 @@ every snapshot it reaches (the SQL snapshots, the pipeline corpus's ledger).
 Any other value, or none, compares.
 
 `SVERIFY_SHARD=2/3` keeps the second of three shards of the selected tests
-(CI splits `core` and `spark` three ways each); the shards together are the
+(CI splits `core` and `spark` as `CI_TESTS` says); the shards together are the
 whole run. `shards.json` (`core`) and `spark_shards.json` assign the tests CI
 has timed, balanced by their durations (`sverify_dev.shard_durations`); the
 others go by a hash of the node id.
@@ -92,6 +96,9 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "in_ci: a short test of the chaos suite, run by CI")
     config.addinivalue_line("markers", "ledger: reads the ledgers, run by CI's `ledger` job")
     config.addinivalue_line(
+        "markers", "platform: its result can differ by platform, run on every platform's wheel"
+    )
+    config.addinivalue_line(
         "markers",
         "polars_uninspectable: its Polars plan is longer than Polars's plan formatter "
         "takes (PL-20), so the streaming check skips it: an exact double sum's limb state",
@@ -131,6 +138,64 @@ LEDGER = frozenset(
     }
 )
 _LEDGER_PATHS = {_PYTHON.parent / p for p in LEDGER}
+
+#: The test modules whose result can differ by operating system or processor, from the
+#: repository's root: the `platform` mark. The Wheels workflow runs the whole suite on one
+#: wheel, and only these on the others. In the two months before, two tests failed on some
+#: platforms alone: `test_min_and_max_of_doubles_run_on_polars` on ARM, and
+#: `test_a_commit_after_a_failed_write_may_be_another_jobs` on macOS.
+PLATFORM = frozenset(
+    {
+        # Doubles in the engines' native code: which zero `min` gives, the sign of a new NaN,
+        # the libm's `ln` and `pow`, an average that goes by the plan's shape (DD-11).
+        "engines/duckdb/tests/test_duckdb_corr_range.py",
+        "engines/duckdb/tests/test_duckdb_int_sums.py",
+        "engines/duckdb/tests/test_duckdb_renderings.py",
+        "engines/duckdb/tests/test_duckdb_stat_nan.py",
+        "engines/polars/tests/test_polars.py",
+        "engines/polars/tests/test_polars_cov_corr.py",
+        "engines/polars/tests/test_polars_natives.py",
+        "engines/polars/tests/test_polars_shims.py",
+        "engines/polars/tests/test_polars_windows.py",
+        "engines/spark/tests/test_negzero_spark.py",
+        "engines/spark/tests/test_spark_math.py",
+        "python/tests/test_aggregate.py",
+        "python/tests/test_duckdb_avg_int_set.py",
+        "python/tests/test_exact_sum.py",
+        "python/tests/test_float32.py",
+        "python/tests/test_float_bounds.py",
+        "python/tests/test_floats.py",
+        "python/tests/test_math.py",
+        "python/tests/test_negzero_writer.py",
+        "python/tests/test_numeric.py",
+        "python/tests/test_round_zero_sign.py",
+        "python/tests/test_signed_zero_ties.py",
+        "python/tests/test_slt.py",
+        # The operating system: file locks, two jobs at once, processes, threads, memory.
+        "engines/polars/tests/test_polars_case_memory.py",
+        "engines/spark/tests/test_spark_concurrent_runs.py",
+        "python/tests/test_checker_build.py",
+        "python/tests/test_checker_memory.py",
+        "python/tests/test_checker_process.py",
+        "python/tests/test_duckdb_lock.py",
+        "python/tests/test_final_buckets_two_jobs.py",
+        "python/tests/test_io_delta_race.py",
+        "python/tests/test_io_iceberg_race.py",
+        "python/tests/test_memory_limits.py",
+        "python/tests/test_one_refresh.py",
+        "python/tests/test_parts.py",
+        "python/tests/test_proof_cache.py",
+        "python/tests/test_sink_two_jobs.py",
+        "python/tests/test_threads.py",
+        "python/tests/test_two_jobs_cursor.py",
+        "python/tests/test_unread_sink_two_jobs.py",
+        # The checker, the one part that differs between the wheels.
+        "python/tests/test_checker_cli.py",
+        "python/tests/test_deep_plans.py",
+        "python/tests/test_reference.py",
+    }
+)
+_PLATFORM_PATHS = {_PYTHON.parent / p for p in PLATFORM}
 
 
 _ENGINE_BEFORE = pytest.StashKey[str | None]()
@@ -177,7 +242,7 @@ _FOLDERS = {
 }
 
 
-#: The shard tables, one per split: `core` and `spark` three ways each.
+#: The shard tables, one per split: `core`'s and `spark`'s.
 SHARDS = [Path(__file__).with_name(name) for name in ("shards.json", "spark_shards.json")]
 
 
@@ -276,6 +341,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         item.add_marker(name)
         if item.path in _LEDGER_PATHS:
             item.add_marker("ledger")
+        if item.path in _PLATFORM_PATHS:
+            item.add_marker("platform")
         if name == "spark":
             item.add_marker("slow")
     _shard(config, items)

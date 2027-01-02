@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from sverify._plugins import Store
-    from sverify.report import Condition, Needed, UnprovedReason
+    from sverify.report import Condition, ConditionMeaning, Needed, UnprovedReason
 
 
 _Rows = Callable[[str], list[dict]]
@@ -675,7 +675,10 @@ def arrives_within(col: str, within: Duration) -> ArrivesWithin:
     no NULLs, and every later batch is checked against the watermark, the
     largest `col` seen minus the lateness. An inserted row before it, or a
     NULL, breaks the precondition and the batch is rejected
-    (`PreconditionError`), so nothing is applied. A deleted row before it is
+    (`PreconditionError`), so nothing is applied. An update counts as a deleted
+    and an inserted row, unless it changes only columns that no view and no
+    condition of the job reads: such an update is ignored here, however old the
+    row is, and no time bucket changes with it. A deleted row before it is
     an expiry, the source's own retention, where it lies in a final bucket of
     every view that drops buckets of `col`; one in a bucket still open rejects
     the batch. An incremental node that aggregates by a time bucket of `col`
@@ -1385,6 +1388,10 @@ class Postcondition:
     semantics alone (`semantics="duckdb"`), for a condition on the rows or a
     key. It may be False where nothing is assumed, so ask
     `not report.assumed or p.without_assumed`."""
+    meaning: ConditionMeaning | None = field(default=None, repr=False, compare=False)
+    """The verdict on this condition under the engine's own profile, where the report has one
+    (`Report.meaning`). None without one, and for a condition on the table other than
+    `unique`."""
     depends: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
     """The components of an observation the condition's value depends on,
     as the checker computes them from the columns it reads (`Expr.depends`,
@@ -1414,6 +1421,12 @@ class Postcondition:
     """Why it is not proved, in the user's terms, where the report found
     more than the checker's value says (`_key_reasons`, `_null_reasons`,
     #688): `why` reads it first."""
+    hash_of: tuple[str, ...] | None = field(default=None, repr=False, compare=False)
+    """For an unproved `unique` of one column that is a hash (`md5`, `sha256`), which no key
+    of the columns it is computed from makes unique: those columns' names in the result, and
+    `()` where the result leaves one of them out. A `unique` of them may be proved, and does
+    not replace this one: two rows that differ there can still have one hash. None for any
+    other condition."""
     _profile_open: tuple[str, ...] = field(default=(), repr=False, compare=False)
     """Proved under the portable semantics, and not under the engine's own profile the
     report's verdict is under (`semantics="duckdb"`, ruling 375): the

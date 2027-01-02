@@ -4,7 +4,7 @@ routes to Snowflake, and the settings and version a run checks.
 
 Lean proves `Engine.snowflake_sound` over the generated lowering and
 `Profile.snowflake`. These tests need no account. They need the package's
-checker: the wheel's, or a lake build of `engines/snowflake`.
+manifest (`poe snowflake-manifest`).
 """
 
 from __future__ import annotations
@@ -23,9 +23,9 @@ from sverify.engines.plan import RANGE_GUARD
 from sverify.report import Meaning
 from sverify.routes import EngineSettingsError, EngineVersionError, RouteError
 
-#: These need the package's checker: the wheel's, or a lake build.
+#: These need the package's manifest (`poe snowflake-manifest`).
 pytestmark = pytest.mark.skipif(
-    sverify_snowflake.checker() is None, reason="no Snowflake checker built"
+    sverify_snowflake.manifest() is None, reason="no Snowflake manifest built"
 )
 
 SCHEMA = ibis.schema({"k": "string", "i": "int64", "x": "float64"})
@@ -38,6 +38,8 @@ DEFAULTS = {
     "QUOTED_IDENTIFIERS_IGNORE_CASE": "false",
     "DEFAULT_NULL_ORDERING": "LAST",
     "TIMESTAMP_TYPE_MAPPING": "TIMESTAMP_NTZ",
+    "WEEK_START": "0",
+    "WEEK_OF_YEAR_POLICY": "0",
     "ROWS_PER_RESULTSET": "0",
     "BEHAVIOR_CHANGE_BUNDLES": "2026_07",
 }
@@ -76,9 +78,10 @@ def report() -> sv.Report:
 
 
 def test_the_profile_is_the_checkers(tables: dict) -> None:
-    """The checker carries `Profile.snowflake`: its versions, its rows, and the
-    one unmodelled option."""
-    versions = list(sverify_snowflake.VERSIONS)
+    """The checker loads `Profile.snowflake`: its versions, which the front-end's
+    `ASSUMES` repeats, its rows, and the one unmodelled option."""
+    versions = ["10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109"]
+    assert f"Snowflake {versions[0]} to {versions[-1]} SQL" in sverify_snowflake.ASSUMES
     prof = tables["profiles"]["snowflake"]
     assert prof["engine"] == "snowflake" and prof["versions"] == versions
     assert routes.profiles()["snowflake"].versions == tuple(versions)
@@ -103,6 +106,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_div_mod",
         "int_avg_mod",
         "float_to_int",
+        "substr_from_one",
         "canon_key",
         "null_order",
         "sort on the keys",
@@ -130,11 +134,11 @@ def test_every_row_has_evidence(tables: dict) -> None:
 def test_the_meaning_under_snowflake_is_open_where_its_profile_allows_more(
     report: sv.Report,
 ) -> None:
-    """The table fails closed: `overflow` is `.any` (ruling 346 Q2), which no
-    bound on the SUM closes, and a MAX of doubles meets `zero_sign`."""
+    """The table fails closed: a MAX of doubles meets `zero_sign`. `overflow` is `.any` (ruling
+    346 Q2), and the range and the row cap leave it unreached by the SUM (#6826)."""
     m = report.meaning
     assert m is not None and m.verdict == sv.Verdict.UNPROVED, m
-    assert set(m.open) == {"overflow", "zero_sign"}, m
+    assert m.open == ("zero_sign",) and m.bases["overflow"] == "unreached: issue", m
 
 
 #: A table without doubles: `zero_sign` reads doubles only (`"no double"`).
@@ -444,9 +448,18 @@ def test_the_reference_reaches_snowflake_with_its_shims() -> None:
     assert "with shims where Snowflake differs" in route.why, route.why
 
 
-def test_the_checker_is_snowflakes() -> None:
+def test_sverifys_checker_loads_the_manifest_with_its_proofs() -> None:
+    """The package ships no checker. Its build checked every proof, which sverify would
+    otherwise take for tests (ruling 688, G-3)."""
+    import json
 
-    assert _checker.checker_path().name == "substrait-check-snowflake"
+    path = sverify_snowflake.manifest()
+    assert path is not None and not hasattr(sverify_snowflake, "checker")
+    header = json.loads(path.read_text("utf-8"))["header"]
+    assert header["generated_proofs"] is True
+    lean = {"propext", "Classical.choice", "Quot.sound"}
+    assert set(header["axioms"]) == lean | {"Substrait.FloatCode.exp_fin"}
+    assert "snowflake" in _checker._loaded_manifests()
 
 
 def test_the_reference_sql_is_written_for_snowflake() -> None:
@@ -477,7 +490,12 @@ def test_the_snapshot_is_what_the_checker_prints() -> None:
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("DEFAULT_NULL_ORDERING", "FIRST"), ("TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_LTZ")],
+    [
+        ("DEFAULT_NULL_ORDERING", "FIRST"),
+        ("TIMESTAMP_TYPE_MAPPING", "TIMESTAMP_LTZ"),
+        ("WEEK_START", "7"),
+        ("WEEK_OF_YEAR_POLICY", "1"),
+    ],
 )
 def test_a_parameter_the_front_end_assumes_refuses_the_run(
     report: sv.Report, name: str, value: str
@@ -555,15 +573,13 @@ def test_the_date_is_proved_under_snowflakes_profile(query: str) -> None:
 def test_a_later_snowflake_version_warns(version: str) -> None:
     """Nobody chooses the version of a service (ruling 552): inside the range a run
     goes ahead, and the warning names the last version the profile is stated for."""
-    last = sverify_snowflake.VERSIONS[-1]
-    with pytest.warns(routes.EngineVersionWarning, match=f"computes what {last} does"):
+    with pytest.warns(routes.EngineVersionWarning, match="computes what 10.44.109 does"):
         assert routes.check_version("snowflake", version)
 
 
 @pytest.mark.parametrize("version", ["10.40.101", "9.40.102", "11.0.0"])
 def test_a_snowflake_version_outside_the_range_is_refused(version: str) -> None:
-    lo, hi = sverify_snowflake.VERSION_RANGE
-    with pytest.raises(EngineVersionError, match=f">={lo},<{hi}"):
+    with pytest.raises(EngineVersionError, match=r">=10\.40\.102,<11\.0"):
         routes.check_version("snowflake", version)
 
 
@@ -597,3 +613,24 @@ def test_nothing_is_proved_from_upper_or_lower() -> None:
     assert all(c.proved for c in r.ensures)
     with pytest.raises(RouteError, match="does not run UPPER on non-literal"):
         verify([], [], on_inferred="ignore").to_sql("snowflake")
+
+
+@pytest.mark.parametrize("divisor", ["NUMBER(9,0)", "NUMBER(9,2)"])
+def test_a_quotient_of_columns_without_nulls_is_proved_not_null(divisor: str) -> None:
+    """The prover couldn't rule out the NULL that the plan had for a zero divisor (#6873)."""
+
+    def proved(*requires: str) -> bool:
+        report = sv.verify(
+            "SELECT a / k AS v FROM t",
+            tables={"t": {"a": "NUMBER(12,2)", "k": divisor}},
+            requires={"t": list(requires)},
+            ensures=["v IS NOT NULL"],
+            dialect="snowflake",
+            semantics="snowflake",
+            on_inferred="ignore",
+        )
+        return report.verdict == sv.Verdict.PROVED
+
+    assert proved("a IS NOT NULL", "k >= 1")  # a `k >= 1` that holds has a `k`
+    assert not proved("k IS NOT NULL", "k >= 1")
+    assert not proved("a IS NOT NULL", "k IS NOT NULL")

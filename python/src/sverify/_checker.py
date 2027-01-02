@@ -23,11 +23,11 @@ import threading
 import time
 import warnings
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from sverify import (
     _lean_tables,
@@ -82,7 +82,7 @@ _REBUILD = (
 
 #: A checker binary's build (`sverify._proof_cache.build`), or None when it
 #: can't be read; running it then says why.
-_Build = tuple[str, int, int, int] | None
+_Build = _proof_cache.Build | None
 
 
 def _build(path: str) -> _Build:
@@ -146,21 +146,16 @@ def checker_record() -> dict[str, Any]:
     """Which checker gives this process's verdicts, as a report records it
     (#3705): the `sverify` version that runs it (#4961), `generated_proofs`,
     the binary's `sha256`, and its `source`:
-    `"env"` (`SVERIFY_CHECKER`), the package (`name==version`) of the
-    installed engine profile that names it, or `"bundled"`, in that order of
-    precedence (`"bundled"` also says that Lean's tables were read from the
-    snapshot in the package, `lean_table`); and the host it runs on (#3794): its
+    `"env"` (`SVERIFY_CHECKER`) or `"bundled"` (which also says that Lean's tables were
+    read from the snapshot in the package, `lean_table`); and the host it runs on (#3794): its
     `platform` and `libm` (`_proof_cache.host_record`). Where the checker loaded
     engines from their manifests, `manifests` holds each one's `package` (None for
     an engine registered in code) and its `seal` as the checker computed it (#5018).
     No path: a report reads the same on every machine that ran the same checker on
     the same platform and libm."""
     path, source = _checker_source()
-    if source not in ("env", "bundled"):  # an engine's name: its package names it
-        # Its package alone: the engine's version would ask the engine (#4278).
-        source = _plugins._package(source) or source
     try:
-        sha256: str | None = _proof_cache.binary_hash(str(path))
+        sha256: str | None = _proof_cache.binary_hash(_proof_cache.build(str(path)))
     except OSError:
         sha256 = None
     from sverify._meta import VERSION
@@ -188,8 +183,7 @@ def _loaded_manifests() -> dict[str, dict[str, str | None]]:
 
 
 def checker_path() -> Path:
-    """`$SVERIFY_CHECKER` if set, else the checker an installed engine
-    profile from outside names (`sverify.engines`), else the
+    """`$SVERIFY_CHECKER` if set, else the
     `substrait-check` the wheel ships with (a symlink to the lake build in
     an editable install). The first call for a build checks that the checker
     speaks this sverify's protocol
@@ -268,19 +262,62 @@ def checker_build() -> Hashable:
     return (build, manifests) if manifests else build
 
 
+def installed_at() -> Hashable:
+    """What an answer that sverify derives from the installed engines depends on beside
+    the question, for a memo's key: the records registered now (`_Registry.at`, another
+    object after each change, so also for a record equal to one that left), the
+    checker and the contents of the manifests (`checker_build`)."""
+    return _plugins._registry().at, checker_build()  # noqa: SLF001
+
+
+def per_install[**P, R](maxsize: int) -> Callable[[Callable[P, R]], _PerInstall[P, R]]:
+    """`functools.lru_cache(maxsize)` for a function that reads an engine's record, its
+    SQL front-end, or one of the checker's tables: it is asked again once an engine, a
+    manifest or the checker has changed (`installed_at`). A plain cache there keeps an answer
+    of an engine that is gone, and a lifted plan kept that way was called proved.
+
+    Don't call the function while the engine's own module loads: it looks up the installed
+    engines, which loads that module again. It is for functions, not for methods: `self`
+    isn't bound, and the call raises `TypeError`.
+
+    Args:
+        maxsize: How many calls to keep, as `functools.lru_cache` takes it.
+
+    Returns:
+        A decorator. The function it gives has `cache_clear`.
+    """
+    return lambda f: _PerInstall(f, maxsize)
+
+
+class _PerInstall[**P, R]:
+    def __init__(self, f: Callable[P, R], maxsize: int) -> None:
+        functools.update_wrapper(self, f)
+
+        @functools.lru_cache(maxsize)
+        def kept(at: Hashable, *args: P.args, **kwargs: P.kwargs) -> R:
+            return f(*args, **kwargs)
+
+        self._kept = kept
+        self.cache_clear = kept.cache_clear
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
+        return self._kept(installed_at(), *args, **kwargs)
+
+
 def _checker_source() -> tuple[Path, str]:
-    """The checker in use and where it comes from: `"env"`, the engine
-    whose profile names it, or `"bundled"`."""
+    """The checker in use and where it comes from: `"env"` or `"bundled"`."""
     if env := _proof_env.getenv("SVERIFY_CHECKER"):
         return Path(env), "env"
-    # A profile from outside ships a checker over the built-in profiles and its own.
-    if plugged := _plugins.checker():
-        return plugged
+    return bundled_checker(), "bundled"
+
+
+def bundled_checker() -> Path:
+    """The checker that sverify ships, whichever is in use."""
     name = "substrait-check.exe" if os.name == "nt" else "substrait-check"
     path = Path(__file__).parent / "_bin" / name
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing; reinstall sverify or set SVERIFY_CHECKER")
-    return path, "bundled"
+    return path
 
 
 class CheckerMemoryError(MemoryLimitError):
@@ -573,12 +610,13 @@ def _run_checker(
     path: str, build: _Build, flags: tuple[str, ...], stdin: str, manifests: tuple[Handed, ...]
 ) -> tuple[int, str, str]:
     key = "".join(f"{m.engine} {m.sha256}\n" for m in manifests)
-    if (answer := _proof_cache.get(path, flags, stdin, key)) is not None:
+    if build and (answer := _proof_cache.get(build, flags, stdin, key)) is not None:
         _stages.hit("disk")
         return answer
     with _stages.stage("checker", within=("counterexamples",)):
         answer = _CHECKER.ask(flags, stdin, manifests)
-    _proof_cache.put(path, flags, stdin, answer, key)
+    if build and _build(path) == build:  # else another build may have answered (#6854)
+        _proof_cache.put(build, flags, stdin, answer, key)
     return answer
 
 
@@ -622,7 +660,7 @@ def _manifest_refused(engine: str, path: str | Path) -> str | None:
     return _manifest_answers()[engine].refused
 
 
-_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misnamed]
+_plugins._MANIFEST_REFUSED += [_manifest_refused, _manifests.misfit]
 
 
 # Doubles, timestamps and dates are integer codes in the Lean model
@@ -763,6 +801,18 @@ def observations() -> dict[str, list[dict]]:
     return found if isinstance(found, dict) else {}
 
 
+class RefusedFunction(NamedTuple):
+    """A function an engine refuses (Lean's `RefusedFunction`). Refused for good where
+    nothing tracks it: no fact and no issue."""
+
+    name: str
+    reason: str
+    ids: tuple[str, ...] = ()
+    """The engine's facts that show it."""
+    issue: int | None = None
+    """The issue of sverify's that tracks it."""
+
+
 @dataclass(frozen=True)
 class EngineEntry:
     """What the checker states of an engine beside its choices (`--options`,
@@ -773,6 +823,9 @@ class EngineEntry:
     `_support.EXTRAS` runs only on the engines that list it."""
     window_functions: frozenset[str] = frozenset()
     """The same over a window (`_support.WINDOW_EXTRAS`)."""
+    refused: Mapping[str, RefusedFunction] = field(default_factory=dict)
+    """The functions it refuses, by plan name. Its plugin's record may refuse
+    others over some window frames (`EnginePlugin.refuses`)."""
     guards: tuple[str, ...] = ()
     """The guards that raise (`sverify_raise`) it runs, by the start of their
     message, beside the ones it runs as functions."""
@@ -788,12 +841,13 @@ class EngineEntry:
 
 
 def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
-    """What the checker in use states of `plugin`'s engine; of an engine without
-    a profile, nothing. Where that checker doesn't know the engine, the snapshot
-    its package was released with answers (`_released_entry`). The entry says what
-    the engine runs and assumes. A verdict, a route (`Report.route`), a report's run
-    and a refresh need the checker itself (`need_profile`); a direct
-    `sverify.engines.run`, which claims nothing about the plan, does not ask.
+    """What the checker in use states of `plugin`'s engine; nothing of an engine whose
+    record names nothing that states it (`_plugins.unstated`). Where that checker
+    doesn't know the engine, the snapshot its package was released with answers
+    (`_released_entry`). The entry says what the engine runs and assumes. A verdict, a
+    route (`Report.route`), a report's run and a refresh need the checker itself
+    (`need_profile`); a direct `sverify.engines.run`, which claims nothing about the
+    plan, does not ask.
 
     Raises:
         EngineMissingError: The record has a profile that the checker in use
@@ -801,9 +855,9 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
         PluginConflictError: The checker states a function or a guard that
             sverify does not know.
     """
-    if _knows(plugin.engine):
+    if knows(plugin.engine):
         return _entry(plugin.engine, tables_at())
-    if plugin.profile is None:
+    if _plugins.unstated(plugin):
         return EngineEntry()
     if (released := _released_entry(plugin.engine)) is not None:
         return released
@@ -812,13 +866,36 @@ def engine_entry(plugin: _plugins.EnginePlugin) -> EngineEntry:
 
 def need_profile(engine: str) -> None:
     """Raise `EngineMissingError` where `engine` has a profile that the checker
-    in use doesn't know: before a report's route or run, and before a refresh."""
+    in use doesn't know: before a report's route or run, and before a refresh. A record
+    that names nothing to state it has none, and `routes.choose` refuses it."""
     plugin = _plugins.find(engine)
-    if plugin is not None and plugin.profile is not None and not _knows(plugin.engine):
+    if plugin is not None and not _plugins.unstated(plugin) and not knows(plugin.engine):
         raise _no_profile(plugin.engine)
 
 
-def _knows(engine: str) -> bool:
+def has_profile(engine: str, plugin: _plugins.EnginePlugin) -> bool:
+    """Whether `engine`'s record brings a profile: with a manifest, one that has a `table`;
+    a record that names nothing to state it (`_plugins.unstated`), one only where the checker
+    in use knows its engine."""
+    if plugin.profile is None or plugin.profile.manifest is None:
+        return plugin.profile is not None and (not _plugins.unstated(plugin) or knows(engine))
+    return engine in _options()["profiles"]
+
+
+def floors(engine: str) -> bool:
+    """Whether the integer `//` and `%` of `engine` floor, by its choice table: `FLOOR` is
+    the only behaviour of both. Then the Ibis producer writes them as the engine computes
+    them."""
+    rows = {
+        r["group"]: r["choice"].get("behaviours")
+        for r in _options()["choices"].get(engine, ())
+        if r["option"] == "division_type"
+    }
+    return all(rows.get(g, rows.get(None)) == ["FLOOR"] for g in ("int.div", "int.mod"))
+
+
+def knows(engine: str) -> bool:
+    """Whether the checker in use states anything of `engine`."""
     found = _options()
     return engine in found["functions"] or engine in found["profiles"]
 
@@ -827,19 +904,21 @@ def _no_profile(engine: str) -> EngineMissingError:
     return EngineMissingError(
         f"the checker in use has no profile of the engine {engine!r}, so nothing states "
         "which functions it runs and which settings it needs; install its package with its "
-        "checker or manifest, build it, or set SVERIFY_CHECKER to a checker built with it"
+        "manifest, or set SVERIFY_CHECKER to a checker built with it. If you write the "
+        "package and its engine runs on duckdb, polars or spark, write its manifest with `sverify "
+        f"manifest derive BASE {engine}` and name the file in the plugin's `Profile.manifest`"
     )
 
 
 @functools.cache
 def _released_entry(engine: str) -> EngineEntry | None:
     """The entry of an engine whose package is released with sverify, at its
-    version, and has a checker of its own: what that checker prints, from the
+    version, and ships a manifest: what the checker answers from it, in the
     package's `_lean_table.json`. As `_lean_tables` for the engines sverify's own
-    checker knows, it is what there is without the checker (a checkout that hasn't
+    checker knows, it is what there is without the manifest (a checkout that hasn't
     built it). Only a package that sverify's extras name is asked: no part of the
     plugin API. `python -m sverify_dev.lean_tables` writes the file, and CI's
-    `test (snowflake)` compares it with the checker."""
+    `test (snowflake)` compares it with the checker's answer."""
     module = _plugins._engine_extras().get(engine)  # noqa: SLF001
     if module is None or importlib.util.find_spec(module) is None:
         return None
@@ -861,15 +940,26 @@ def _entry(engine: str, at: Hashable) -> EngineEntry:
 def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     context = profile.get("context") or {}
     extra, window = (frozenset(functions.get(k, ())) for k in ("extra", "window"))
+    refused = {
+        r["name"]: RefusedFunction(r["name"], r["reason"], tuple(r["ids"] or ()), r["issue"])
+        for r in functions.get("refused", ())
+    }
     guards = tuple(functions.get("guards", ()))
     known = black_box.standard_names() | black_box.NAMES
-    unknown = [f"the function {n!r}" for n in sorted((extra | window) - known)]
+    named = extra | window | set(refused)
+    unknown = [f"the function {n!r}" for n in sorted(named - known)]
     unknown += [f"the guard {g!r}" for g in guards if not any(m.startswith(g) for m in GUARDS)]
     if unknown:
         raise PluginConflictError(
             f"the profile of the engine {engine!r} lists {', '.join(unknown)}, which sverify "
             "does not know; state each by the name this sverify has for it"
         )
+    for s in profile.get("settings") or ():
+        if s["action"] not in ("refuse", "warn"):
+            raise PluginConflictError(
+                f"the profile of the engine {engine!r} gives the setting {s['name']!r} the action "
+                f"{s['action']!r}, which sverify doesn't know; state it as `refuse` or `warn`"
+            )
     settings = tuple(
         Setting(
             s["name"],
@@ -883,6 +973,7 @@ def _read_entry(engine: str, functions: dict, profile: dict) -> EngineEntry:
     return EngineEntry(
         extra,
         window,
+        refused,
         guards,
         settings,
         context.get("perStatement", ""),

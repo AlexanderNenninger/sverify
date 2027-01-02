@@ -18,7 +18,7 @@ except PackageNotFoundError:  # a source tree without an install
 #: bumped with it whenever a mode's output changes shape, sverify starts reading
 #: a new key or row of it, the plans the checker writes change (#3843), or a
 #: proof is corrected so that a verdict changes (#4990).
-PROTOCOL = 31
+PROTOCOL = 35
 
 #: The plugin interface revision: what `EnginePlugin` takes and what an engine
 #: package imports from sverify. A plugin states the revision it is built for
@@ -45,8 +45,6 @@ PROTOCOL = 31
 #: A window frame in a key of `refuses` is additive: no plugin had one (#5669).
 #: `Store.where_refusal` is additive, asked only of DuckDB's store: a store
 #: without it refuses every `where` of a source, the conservative reading (#5740).
-#: `Profile.version_range` is additive: a profile without it covers the minor
-#: releases that hold a probed version, as before (#2051).
 #: `Dialect.canon_key` is additive: a dialect without it writes its sort and
 #: partition keys as before (#6160).
 #: `Store.refuse_plan` is additive: a store without it refuses no plan, as
@@ -58,14 +56,22 @@ PROTOCOL = 31
 #: `EnginePlugin.functions`, `window_functions` and `guards`, and `Profile.settings`,
 #: `context_fact` and `context_refused`, are gone: the engine's checker or
 #: manifest states them (`EngineEntry` in Lean, #5011).
-PLUGIN_API = 20
+#: 21: `Runner.read_settings` answers for every setting the profile assumes. A setting
+#: without a value counts as a differing one, and an engine with settings and no reader is
+#: refused (ruling 687).
+#: 22: what the manifest states, Python states no more (#6904, ruling 688): `Profile.checker`,
+#: `versions`, `version_range` and `floor_division` are gone, and `EnginePlugin.refuses`
+#: takes only window frames. `Runner.refuse_plan` is asked beside a dialect's. The optional
+#: fields of `Profile`, `SQLFrontEnd` and `Lifted` are keyword-only.
+PLUGIN_API = 22
 
 #: The oldest revision a plugin may be built for. It goes up only where
 #: something a plugin relied on is removed or changes meaning, which a 1.x
 #: release does one minor release after deprecating it (F423), with a note in
-#: `docs/upgrading.md`. 19 was the first revision with `built_for`,
-#: and 20 drops `ProfilePlugin.default` (#5003) and renames the record (#5004).
-PLUGIN_API_OLDEST = 20
+#: `docs/upgrading.md`. 19 was the first revision with `built_for`, 20 drops
+#: `ProfilePlugin.default` (#5003) and renames the record (#5004), and 22 takes the
+#: manifest's facts out of the record (#6904).
+PLUGIN_API_OLDEST = 22
 
 #: The column of a weighted table that holds each row's copies (int64),
 #: negative for a change that deletes them (`sverify._weighted`): part of the

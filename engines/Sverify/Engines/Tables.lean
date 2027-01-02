@@ -30,7 +30,7 @@ def prototypeSlice : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
    "rounding", "nan_creation", "zero_sign", "round_zero_sign", "pow_one_inf", "nan_kind", "nan_order",
    "nan_equality", "sum_order", "avg_int_result", "empty_group_aggregates", "null_order", "clustered",
-   "tie_order", "tie_pick", "negative_start", "case_sensitivity", "string_positions",
+   "tie_order", "tie_pick", "negative_start", "zero_start", "case_sensitivity", "string_positions",
    "float_overflow", "stat_algo", "quantile_interp", "decimal_rescale",
    "window_sum_algo", "list_null_order", "float_to_int", "null_handling", "agg_nulls", "date_range",
    "substring_range", "distribution", "stat_degenerate", "non_ascii_text"]
@@ -146,7 +146,7 @@ way, so one of the two may raise: on DuckDB, the sum of 1.7e308, 1.7e308 and -in
 and stores nothing. -/
 def rerunExact : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
-   "rounding", "nan_creation", "float_overflow", "negative_start", "case_sensitivity",
+   "rounding", "nan_creation", "float_overflow", "negative_start", "zero_start", "case_sensitivity",
    "string_positions", "avg_int_result", "empty_group_aggregates", "null_order",
    "quantile_interp", "decimal_rescale",
    -- Functions of each row's values, or a total order with the NaNs one class (ruling 291).
@@ -253,8 +253,22 @@ structure EngineSetting where
   options : List String := []
   deriving Repr, DecidableEq
 
-/-- Which functions the engine runs that not every engine runs, and which it refuses beside those its
-lowering refuses. Python checks the names against sverify's functions. -/
+/-- A function that the engine refuses. With neither facts nor an issue it is refused for good. -/
+structure RefusedFunction where
+  /-- The function, by its name in a plan. -/
+  name : String
+  /-- Why, as a user reads it. -/
+  reason : String
+  /-- The facts that show it. -/
+  ids : Option (List String) := none
+  /-- The issue of sverify's that tracks it. -/
+  issue : Option Nat := none
+  deriving Repr, DecidableEq
+
+/-- Which functions the engine runs that not every engine runs, and which it refuses. A plan with a
+function it refuses is refused on the engine. What the lowering refuses is another matter: there it has
+no entry that sverify proved, and the engine may still run the function. Python checks the names against
+sverify's functions. -/
 structure EngineFunctions where
   /-- Scalar functions and aggregates, by their name in a plan. -/
   extra : List String := []
@@ -262,8 +276,8 @@ structure EngineFunctions where
   window : List String := []
   /-- The raising checks it runs, by the start of their message. -/
   guards : List String := []
-  /-- Functions it refuses, each with the reason. -/
-  refused : List (String × String) := []
+  /-- Functions it refuses. -/
+  refused : List RefusedFunction := []
   deriving Repr, DecidableEq
 
 /-- A setting's value is a Boolean or a text of JSON. -/
@@ -275,7 +289,8 @@ instance : Lean.FromJson SettingValue where
     | .str s => .ok (.text s)
     | j => .error s!"{j.compress} is no Boolean and no text"
 
-deriving instance Lean.ToJson, Lean.FromJson for ContextFact, SettingAction, EngineSetting, EngineFunctions
+deriving instance Lean.ToJson, Lean.FromJson for ContextFact, SettingAction, EngineSetting,
+  RefusedFunction, EngineFunctions
 
 /-- The first element of the list that comes again later. -/
 private def twice? [BEq α] : List α → Option α
@@ -287,11 +302,15 @@ def EngineFunctions.problem? (f : EngineFunctions) : Option String :=
   let dup (key : String) (xs : List String) : Option String :=
     (twice? xs).map fun x => s!"functions.{key}: {x}: stated twice"
   dup "extra" f.extra <|> dup "window" f.window <|> dup "guards" f.guards <|>
-    dup "refused" (f.refused.map (·.1)) <|>
-    f.refused.findSome? fun (n, why) =>
-      if f.extra.contains n || f.window.contains n then
-        some s!"functions.refused: {n}: a function the engine runs"
-      else if why.isEmpty then some s!"functions.refused: {n}: no reason" else none
+    dup "refused" (f.refused.map (·.name)) <|>
+    f.refused.findSome? fun r =>
+      let why : Option String :=
+        if f.extra.contains r.name || f.window.contains r.name then some "a function the engine runs"
+        else if r.reason.isEmpty then some "no reason"
+        else if r.ids.any fun ids => ids.isEmpty || ids.contains "" then
+          some "ids names no fact; write null"
+        else if r.issue == some 0 then some "issue 0 is no issue; write null" else none
+      why.map (s!"functions.refused: {r.name}: " ++ ·)
 
 /-- Why the settings are wrong, by their key in a manifest, or none. -/
 def settingsProblem? (ss : List EngineSetting) : Option String :=
@@ -404,16 +423,27 @@ structure EngineProfile where
 
 def EngineProfile.name (e : EngineProfile) : String := e.table.name
 
+/-- Which member of its class the value of an ungrouped or grouped `first` or `last` is, where the
+pick holds a list or a struct with a double, or a `FLOAT` in an order: DuckDB gives the canonical
+one, so `[-0.0]` comes back as `[0.0]` (duckdb-first-last-ties). The statements read `tie_pick`
+there (`AggFn.TieOpen`), which every `first` meets; the checker adds this one by the value's kind
+(`Epsilon.pickReads`, ruling 655, F1). -/
+def pickMemberOptions : List (String × String × List Behaviour) := [("agg.first", "zero_sign", [])]
+
 /-- What reruns of `e` give at option `o` in group `g` (ruling 291): the statement at the
 group, from its observation row or else from `reruns`; where the engine has no row at the
-group, the option-wide one, read the same way. None where nothing says. -/
+group, the option-wide one, read the same way. None where nothing says. At `pickMemberOptions`
+only the group's own statement counts: an option-wide one written before a pick read the option says
+nothing of picks. -/
 def EngineProfile.rerunAt? (e : EngineProfile) (g o : String) : Option (RerunStmt × Evidence) :=
   let rowAt (k : Option String) : Option ObsRow :=
     (e.obs.find? fun (g', o', _) => g' == k && o' == o).map (·.2.2)
   let own (k : Option String) : Option (RerunStmt × Evidence) :=
     ((rowAt k).bind fun r => r.rerun.map fun q => (RerunStmt.upTo q, r.rerunEvidence)) <|>
       (e.reruns.find? fun (g', o', _) => g' == k && o' == o).map fun (_, _, s, ev) => (s, ev)
-  if (rowAt (some g)).isSome then own (some g) else own (some g) <|> own none
+  if (rowAt (some g)).isSome || pickMemberOptions.any (fun (g', o', _) => g' == g && o' == o) then
+    own (some g)
+  else own (some g) <|> own none
 
 /-- The cost of the shim `name` of `e`, if `e` has it. -/
 def EngineProfile.shimCost? (e : EngineProfile) (name : String) : Option ShimCost :=
@@ -485,14 +515,14 @@ def openScopeLabel : String :=
 
 /-- **Where an engine's model allows any value at every call of a group** (ruling 295
 W): the group reads an option whose scope is every call, the option is not
-interpreted (`aggInterpreted`, `relInterpreted`), and the table `t` opens it. A row there
+interpreted (`callInterpreted`, `relInterpreted`), and the table `t` opens it. A row there
 keeps a proof of the lowered run, labelled `openScopeLabel` (ruling 315), and under the
 engine's own profile the call is unproved. The list only shrinks: each entry goes when a
 proof needs its option's scope narrowed, as ruling 295 narrowed
-`stat_degenerate`'s (no longer in the list). -/
+`stat_degenerate`'s and 655 left out `tie_pick` (neither is in the list). -/
 def ProfileTable.anyValueReads (t : ProfileTable) : List (String × String) :=
   Functions.groups.flatMap fun (g, os) =>
-    (os.filter fun o => everyCallOptions.contains o && !aggInterpreted.contains o &&
+    (os.filter fun o => everyCallOptions.contains o && !callInterpreted.contains o &&
       !relInterpreted.any (·.2 == o) && t.opens g o).map (g, ·)
 
 

@@ -48,16 +48,14 @@ theorem Measure.Allowed.orderAllowed {m : Measure} (hm : m.closedB = true) {rows
   unfold Measure.closedB at hm
   by_cases hs : m.fn.sorts = true
   · obtain ⟨s, hp, hsort, hv⟩ := h
-    have key : ∀ f : AggFn, f.sorts = true → ∀ vs v, f.Allowed vs v → v = f.apply vs := by
-      intro f hf vs v h; cases f <;> simp_all [AggFn.sorts, AggFn.Allowed, AggFn.Picks, AggFn.classPick]
     refine ⟨s, hp, hsort hs, ?_⟩
     simp only [hs, ↓reduceIte]
-    rw [Measure.eval_sorts hs, mergeSort_eq_of_sorted (hsort hs)]
-    exact key _ hs _ _ hv
+    exact (Measure.picks_iff_of_eval (Measure.eval_of_sorted hs (hsort hs))).mpr
+      (AggFn.picks_of_sorts hs hv)
   · simp only [hs, Bool.false_or] at hm
     refine ⟨rows.mergeSort (sortLe m.sort), List.mergeSort_perm _ _, mergeSort_sorted _ _, ?_⟩
     simp only [hs, Bool.false_eq_true, ↓reduceIte]
-    exact Measure.allowed_picks hm h
+    exact (Measure.picks_iff (by simpa using hs)).mpr (Measure.allowed_picks hm h)
 
 theorem forall2_closed_orderAllowed {grp : Relation} :
     ∀ {ms : List Measure} {vs : List Value}, (∀ m ∈ ms, m.closedB = true) →

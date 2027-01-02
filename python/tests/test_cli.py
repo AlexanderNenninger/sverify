@@ -724,7 +724,7 @@ def test_a_dbt_check_that_gives_no_document_is_an_error_of_its_target(
     tmp_path, capsys, monkeypatch
 ):
     """A sverify-dbt of another release, or one that crashes, leaves no JSON that
-    agrees with its exit status: the project's own error document stands in its
+    agrees with its exit status: the project's own error document takes its
     place, and the other targets still run (#4957)."""
     (tmp_path / "dbt_project.yml").write_text("name: x\n")
     other = write(tmp_path, PROVED, "proved.py")
@@ -879,7 +879,7 @@ def test_sarif(tmp_path, capsys):
         loc = r["locations"][0]["physicalLocation"]
         assert loc["artifactLocation"]["uri"] == str(path) and loc["region"]["startLine"] > 0
     assert "counterexample" in results[2]["properties"]
-    # The first `needs` result carries the fix `check --fix` writes (#793).
+    # The first `needs` result contains the fix `check --fix` writes (#793).
     [fix] = results[0]["fixes"]
     assert "fixes" not in results[1] and "fixes" not in results[2]
     [change] = fix["artifactChanges"]

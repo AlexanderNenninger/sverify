@@ -117,22 +117,15 @@ def Measure.op (m : Measure) (rows : Relation) (s : Relation) : Value :=
   if m.fn.sorts then m.eval s else m.eval rows
 
 /-- **`Measure.OrderAllowed` is `SemBy`** over the measure's own order, for a
-measure that does not select by comparison (`MIN`, `MAX` and `QUANTILE_DISC`
+measure that selects no class (`MIN`, `MAX`, `MODE` and `QUANTILE_DISC`
 leave the member of a class open, D31, D45). -/
 theorem Measure.orderAllowed_iff_semBy (m : Measure) (hc : m.fn.classPick = false)
     (rows : Relation) (v : Value) :
     m.OrderAllowed rows v ↔ SemBy (m.op rows) (sortLe m.sort) rows v := by
-  have key : ∀ s, (if m.fn.sorts then v = m.eval s else m.fn.Picks (m.inputs rows) v) ↔
-      v = m.op rows s := fun s => by
+  have key : ∀ s, m.Picks (if m.fn.sorts then s else rows) v ↔ v = m.op rows s := fun s => by
+    rw [Measure.picks_of_not_classPick hc]
     unfold Measure.op
-    split
-    · exact Iff.rfl
-    · next hs =>
-      rw [Measure.eval_eq (by simpa using hs)]
-      refine ⟨fun h => ?_, Or.inl⟩
-      rcases h with h | ⟨hf, -⟩
-      · exact h
-      · rw [hc] at hf; cases hf
+    split <;> exact Iff.rfl
   exact ⟨fun ⟨s, hp, hs, hv⟩ => ⟨s, ⟨hp, hs⟩, (key s).mp hv⟩,
     fun ⟨s, ⟨hp, hs⟩, hv⟩ => ⟨s, hp, hs, (key s).mpr hv⟩⟩
 

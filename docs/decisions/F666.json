@@ -6,8 +6,9 @@
   "status": "in-force",
   "summary": "#6650: a source that sets rows aside, by a quarantine or `hold`, follows the columns added to it. The refresh that meets one reads the source's snapshot, splits it again with every column, passes the difference to the views and holds the source with the column from then on. A source that can't give its old rows again has NULL in it for them.",
   "issues": [
-    6650
+    6650,
+    6660
   ],
   "source": "fable-ruling-666-6650-a-source-that-sets-rows-aside-is-held-with-its-added-columns-and-split-again-at-the-refresh-that-meets-them.md",
-  "note": "Applies F573. The views' plans stay, and a dropped, renamed or retyped column stops as before. Final time buckets stay as they are (F569). Declined: telling rows apart by the columns the job started with, stopping at an added column, and leaving the two results as they are. No step brings a sink that an earlier release wrote into line, and no entry in `MEANING_CHANGES`."
+  "note": "Applies F573. Amendment A is U-2027-01-02-unread-column-updates: `arrives_within` ignores an update of columns that nothing in the job reads, so the added column makes no old row late. The views' plans stay, and a dropped, renamed or retyped column stops as before. Final time buckets stay as they are (F569). Declined: telling rows apart by the columns the job started with, stopping at an added column, and leaving the two results as they are. No step brings a sink that an earlier release wrote into line, and no entry in `MEANING_CHANGES`."
 }

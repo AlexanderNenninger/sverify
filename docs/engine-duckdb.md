@@ -44,7 +44,7 @@ The engine profiles are siblings, and no engine profile refines another or the p
 ## Shims
 
 <!-- shims:start -->
-DuckDB gives the portable profile's value natively for 38 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+DuckDB gives the portable profile's value natively for 39 options. For the rest, the translation applies 13 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -80,7 +80,7 @@ The [ledgers](https://alexandernenninger.github.io/sverify/ledgers/) render ever
 
 ## Settings
 
-A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`EngineTables.lean`](../SubstraitLean/EngineTables.lean)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor leaves it alone and `SET GLOBAL` reaches it.
+A run reads DuckDB's settings and compares them with what the facts assume. A setting that differs refuses every run or, where only some plans rely on it, the runs of those plans, and otherwise warns ([Checking engine settings and versions](how-to-production.md#checking-engine-settings-and-versions)). The settings include `default_null_order`, `default_order`, `integer_division`, `error_on_division_by_zero`, `ieee_floating_point_ops`, `default_collation` and `scalar_subquery_error_on_multiple_rows`, among others ([`EngineTables.lean`](../SubstraitLean/EngineTables.lean)). Sverify runs each plan on a cursor of its own, so a `SET` on another cursor doesn't affect it and `SET GLOBAL` does.
 
 ## Limits
 
@@ -89,4 +89,4 @@ A run reads DuckDB's settings and compares them with what the facts assume. A se
 - Sums of doubles are within the plan's float bound of the portable profile's correctly rounded sum and can differ from it in the last bits ([float bounds](float-bounds.md)).
 - The writer and the code that runs it are tested and trusted.
 
-DuckDB 2.0 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [Polars](engine-polars.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+DuckDB 2.0 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [Polars](engine-polars.md), [Spark](engine-spark.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

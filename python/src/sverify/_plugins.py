@@ -2,9 +2,9 @@
 the entry-point group `sverify.engines`, and sverify finds engines there and
 nowhere else.
 
-An engine is one `EnginePlugin`, under one entry point. sverify's own engines
-register theirs in sverify's metadata (`sverify._builtin`), the same way a
-package from outside does:
+An engine is one `EnginePlugin`, under one entry point. The packages of
+sverify's own engines register theirs the same way as a package from outside,
+and sverify's own metadata registers Substrait's (`sverify._builtin`):
 
 ```toml
 [project.entry-points."sverify.engines"]
@@ -13,16 +13,16 @@ myengine = "my_package:PLUGIN"
 
 A plugin is made of the parts the engine brings, each optional:
 
-- `profile`, a `Profile`: what the engine computes, proved by a Lean
-  package of its own (`EnginePlugin.profile`, `Profile.checker`).
+- `profile`, a `Profile`: what the engine computes, stated by the file that
+  `Profile.manifest` names.
 - `dialect`, the `sverify.engines.Dialect` that `to_sql` writes for it.
 - `sql`, a `SQLFrontEnd`: the SQL the engine's package reads.
 - `runner`, a `Runner`: runs plans on the engine.
 - `store`, a `Store` subclass: keeps an incremental pipeline's state there.
 
-Beside the parts, `refuses` says which functions the engine refuses, and why.
-The checker states which it runs, its guards and its settings
-(`_checker.engine_entry`).
+Beside the parts, `refuses` says which window frames the engine refuses a function
+over, and why. The checker states which functions it runs and refuses, its guards and
+its settings (`_checker.engine_entry`).
 
 One engine has one plugin, and `EnginePlugin` says what happens when
 two packages register it.
@@ -38,10 +38,11 @@ import contextlib
 import functools
 import inspect
 import re
+import sys
 import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import KW_ONLY, dataclass, field
+from dataclasses import KW_ONLY, dataclass, field, fields, is_dataclass
 from importlib.metadata import (
     PackageNotFoundError,
     distribution,
@@ -50,10 +51,19 @@ from importlib.metadata import (
     version,
 )
 from pathlib import Path
-from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, get_args
+from types import MappingProxyType, UnionType
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    NoReturn,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
-from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST, release
+from sverify._meta import PLUGIN_API, PLUGIN_API_OLDEST
 from sverify._unsupported import (
     FRAMELESS,
     EngineMissingError,
@@ -106,9 +116,6 @@ class Setting:
 
 #: The entry-point group a package registers its profile under.
 GROUP = "sverify.engines"
-#: The group before 0.13 (#5004), read only to say so (`_old_group`). It goes
-#: when `PLUGIN_API_OLDEST` next moves.
-_OLD_GROUP = "sverify.profiles"
 
 #: The name of the state, the first of the two weighted tables a merge plan
 #: adds up (`Store.merge`).
@@ -163,11 +170,12 @@ class SQLFrontEnd:
     lift: Callable[[str, Mapping[str, Any], str], Lifted]
     """`lift(query, schemas, semantics)`: the `Lifted` query, its plan over
     the Ibis schemas `schemas` (by table name) under the profile `semantics`
-    names, with its `plan`, `schema`, `differences`, `context` and
-    `partial_sums`. Sverify calls it with `semantics` the plugin's engine or
+    names, with its `plan`, `schema`, `differences`, `context`,
+    `partial_sums` and `typed_lists`. Sverify calls it with `semantics` the plugin's engine or
     `"portable"` and refuses any other before the lift; the lift may refuse
     `"portable"` (`Unsupported`), never by reading the query as another
     dialect."""
+    _: KW_ONLY
     assumes: str = ""
     """The engine version and settings the reading assumes, as a report
     names them after the front-end (`Spark 4.3.0, spark.sql.ansi.enabled=true,
@@ -192,6 +200,7 @@ class Lifted:
     """The Substrait plan, as protobuf JSON."""
     schema: ibis.Schema
     """The query's output schema."""
+    _: KW_ONLY
     differences: tuple[DialectDifference, ...] = ()
     """Where the portable semantics reads the text differently from DuckDB (`sverify._dialect`)."""
     context: Mapping[str, Any] | None = None
@@ -201,83 +210,46 @@ class Lifted:
     """The partial sums the plan states (`Surface.partial_sums`), by the width
     they raise past (`64 bits`, `38 digits`): the aggregate's name, the engine
     and the fact, by which a report names their issue (ruling 400)."""
+    typed_lists: frozenset[str] = frozenset()
+    """The list columns whose type the query gives, as `CAST([n] AS INTEGER[])` does, though the
+    plan may not show it. The report gives any other computed list as a list of BIGINTs, and
+    so for every column of a lift that leaves this out (ruling 675)."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Profile:
     """How the checker's profile of an engine is reached (Lean's
-    `Profile.duckdb`, `Profile.polars`, …): one concept with Lean's `Profile`,
-    here with the versions it assumes, its translation from the
-    portable semantics and the facts the Python side reads. The portable semantics is no
-    plugin's."""
+    `Profile.duckdb`, `Profile.polars`, …): the file that states it, and what the
+    package's own Python adds. The versions, the settings, the functions and the choices
+    of the engine are the manifest's alone. The portable semantics is no plugin's."""
 
-    checker: str | Path | None = None
-    """A `substrait-check` built over the built-in profiles and this one;
-    None: sverify's own, which holds the profiles of sverify's engines.
-    A profile from outside names the checker its Lean package builds.
-    `$SVERIFY_CHECKER` takes precedence over it, and two installed profiles
-    that name different checkers raise `PluginConflictError` until
-    `$SVERIFY_CHECKER` names one built over both."""
     manifest: str | Path | None = None
-    """The engine's manifest, the file its Lean build prints
-    (`docs/design/4928-manifest-schema.md`): sverify's own checker loads it when
-    it starts, so the package needs no checker of its own. A manifest the
-    checker refuses raises `PluginConflictError` wherever the engine is used. A
-    profile names a `manifest` or a `checker`, not both. A manifest's proofs
-    count as tests where its build left generated proofs unchecked, or where
-    they rest on an axiom that sverify doesn't trust."""
-    versions: tuple[str, ...] = ()
-    """The engine versions its facts were probed at. Empty for a profile the
-    checker carries the versions of (sverify's own)."""
-    version_range: tuple[str, str] | None = None
-    """The versions the profile covers: the lowest one and the first one above
-    them, `("1.2.0", "2.0")`. For a service, whose users don't choose the
-    version they run. A verified run on a version inside the range that is not
-    one of `versions` warns (`EngineVersionWarning`) and marks its route
-    (`Route.unprobed_version`); one outside it is refused. None: the minor
-    releases that hold a probed version, each from its lowest probed patch up.
-    Only a profile that states `versions` states a range, and every one of them
-    lies in it."""
+    """The path of the engine's manifest, a JSON file that says what the engine runs and
+    computes: sverify's own checker loads it when it starts, so the package needs no
+    checker of its own. `sverify manifest derive` writes one for an engine that runs on
+    DuckDB, Polars or Spark, `sverify manifest seal` seals one written by hand, and the
+    Lean package of an engine with proofs prints one. The engine profiles page
+    shows all three. A manifest the checker refuses raises `PluginConflictError`
+    wherever the engine is used.
+    A manifest's proofs count as tests where its build left generated proofs unchecked,
+    where its header lists no axioms, or where they rest on an axiom that sverify
+    doesn't trust."""
     translation: str = ""
     """The translation from the portable profile to the engine, with what makes it
-    sound, as a route line names it. Empty: no translation of its own, so a
-    route takes the portable profile's."""
+    sound, as a route line names it. It is only the words: the `manifest` decides
+    whether a route reaches the engine, and the line of one without words says that
+    the translation is its package's own."""
     guard_free_theorem: str = ""
     """The theorem that covers `Runner.run_tables(..., guard_free=True)`, as
     the checker names it (`"guard_free_theorem"`); empty: no guard-free run. With a
     `manifest`, the name in its `theorems.guardFree`: another one is refused at the
     engine's first use."""
-    floor_division: bool = False
-    """The engine's integer `//` and `%` floor (the remainder takes the
-    divisor's sign): under its profile, the Ibis producer writes them as the
-    engine computes them (`division_type: FLOOR`), and no division hint is
-    given."""
     refuse_plan: Callable[[Any], None] | None = None
     """Raises `Unsupported` for a plan (Substrait JSON) its profile does not
     state what the engine computes for, called on every plan verified under
     the profile, whatever its frontend (ruling 403, amendment A2): DuckDB's
     refuses `round(x, d)` of a double where its version decides a midpoint
     otherwise. None: the profile refuses no plan."""
-
-    def __post_init__(self) -> None:
-        if self.version_range is None:
-            return
-        stated = f"Profile.version_range {self.version_range!r}"
-        bounds = tuple(self.version_range)
-        if len(bounds) != 2 or not all(isinstance(b, str) for b in bounds):
-            raise ValueError(f"{stated}: give two versions as text, as in ('1.2.0', '2.0')")
-        lo, hi = map(release, bounds)
-        if self.manifest is not None:
-            raise ValueError(f"{stated}: a profile with a manifest states its versions there")
-        if not self.versions:
-            raise ValueError(f"{stated} without versions: state the versions the facts hold at")
-        if lo is None or hi is None:
-            raise ValueError(f"{stated}: each bound needs a major and a minor, as in '2.0'")
-        if lo >= hi:
-            raise ValueError(f"{stated}: the first version must be below the second")
-        out = [v for v in self.versions if (r := release(v)) is None or not lo <= r < hi]
-        if out:
-            raise ValueError(f"{stated} leaves out the probed versions {', '.join(out)}")
 
 
 def probed_footer_type(t: pa.DataType) -> bool:
@@ -347,7 +319,8 @@ class Runner:
     `Finite`: True checks every overflow to ±∞, False none, and "aggregates"
     only a `SUM`'s or `AVG`'s. `rows` as `run`'s, passed on a guard-free run
     where the caller gives it. For `sverify.engines.run_sharded` and guard-free
-    runs."""
+    runs, both on the engine's own session: a run on a session of the caller's
+    goes through `run`, with its checks."""
     fallbacks: Callable[[Mapping[str, Any], Mapping[str, Any]], Sequence[str]] | None = None
     """`fallbacks(plan, tables)`: the nodes of a plan (Lean's written form,
     parsed) the engine runs outside its chosen executor over these tables
@@ -374,20 +347,27 @@ class Runner:
     (`sverify.routes.run_version`) and checks it against the profile (D70)."""
     read_settings: Callable[[Sequence[str], Any], Mapping[str, Any]] | None = None
     """`read_settings(names, session)`: the values of the named settings in
-    `session` (None: the session the next run uses); empty where it cannot tell
-    yet. None: they are read where the engine runs."""
+    `session`, or with None in the engine's own session, the one the next run
+    uses. It answers every name and opens that session if it must; a runner
+    that starts its own session with fixed values reports those. A verified run
+    treats a setting without a value as one that differs from the profile's, and
+    refuses where the plan relies on it. Only an engine whose profile assumes no
+    settings leaves the hook out."""
     restore: Callable[[Setting], str] | None = None
     """`restore(setting)`: how the user puts a setting back."""
     refuse_plan: Callable[[dict, Mapping[str, Any]], None] | None = None
-    """`refuse_plan(plan, tables)`, for an engine without a `Dialect`: raise
-    `ValueError` for a plan (Substrait JSON, parsed) this runner cannot run,
-    without running it, as `Dialect.refuse_plan` does for a SQL writer (#4359).
-    `tables` holds an empty Arrow table of the declared types for each table the
-    plan reads. A plan the runner cannot read is not refused here. Only the
-    route asks it, so it must refuse only what the runner's own translation
-    refuses at the run: a path without a route (`sverify.engines.run`, a sharded
-    run) then loses no refusal. A refusal the runner does not raise has no
-    place here."""
+    """`refuse_plan(plan, tables)`: raise `ValueError` for a plan (Substrait JSON,
+    parsed) this runner cannot run, without running it (#4359). `tables` holds an
+    empty Arrow table of the declared types for each table the plan reads. The route
+    asks it, after `Dialect.refuse_plan` where the engine has a dialect, and the first
+    refusal is the one shown. Where the plan doesn't give a column's type (a struct, a
+    binary, a map), the table has the type of the schema the plan was verified for, and
+    the run asks again with the types of its own tables, before it runs anything. So
+    in a refresh of several nodes an earlier one may be written already when the run
+    of a later one is refused, which writes nothing of that node.
+
+    It must refuse only what the runner refuses at the run anyway: a path
+    without a route (`sverify.engines.run`, a sharded run) then loses no refusal."""
     refuse_declared_types: Callable[[Any, Any], None] | None = None
     """`refuse_declared_types(backend, table_op)` refuses an Ibis base table of
     the engine's backend by the types the engine declares for its columns (those
@@ -744,27 +724,33 @@ class EnginePlugin:
     `docs/build-an-engine-plugin.md` builds one. A record needs only
     `engine`, but sverify skips one without `built_for`.
 
-    An engine has one plugin. An installed package's plugin replaces a
-    built-in plugin of the same engine whole, so it names every part, its
-    dialect too. Where two installed packages register one engine, or its
-    plugin does not load, sverify warns (`EnginePluginWarning`) when it
-    reads its plugins, and any use of the engine's name raises
-    `PluginConflictError`. The portable semantics and the other engines keep
-    working."""
+    An engine has one plugin. An installed package's plugin replaces the one
+    in sverify's own metadata, Substrait's, whole. DuckDB, Polars, Spark and
+    Snowflake come from packages like any other. Where two installed packages
+    register one engine, or its plugin does not load, sverify warns
+    (`EnginePluginWarning`) when it reads its plugins, and any use of the
+    engine's name raises `PluginConflictError`. The portable semantics and the
+    other engines keep working."""
 
     engine: str
     """The engine's name, the profile's in the checker's tables, in lower case."""
     title: str = ""
     """The engine's name as prose writes it (`"DuckDB"`); empty: `engine`."""
     profile: Profile | None = None
-    """The checker's profile of the engine, which needs a Lean package
-    (`Profile.checker`). With it, `verify(semantics=engine)` checks under the
-    profile and `sverify.routes.choose` routes plans to the engine with their
-    class. None: the engine only runs plans, reads or writes SQL. Its plans
-    are verified under the portable semantics, and a route to it takes the
-    portable profile's translation with no class claimed. That route is
-    refused where a postcondition holds a double the plan computes, or the
-    plan's rows depend on one, since nothing bounds the engine's doubles."""
+    """What says how a proof reaches the engine. The manifest it names decides
+    (`Profile.manifest`):
+
+    - With a `table`, `verify(semantics=engine)` checks under the engine's profile,
+      and a verified plan has a route to the engine with its class.
+    - Without one, the manifest states which functions the engine runs, and the
+      engine is no semantics. A plan verified under the portable semantics has a
+      route there with the class `exact` and the evidence `tested`, since sverify
+      has no profile of the engine. It is refused where a postcondition holds a
+      double the plan computes, or the plan's rows depend on one, since nothing
+      bounds the engine's doubles.
+
+    None, or a profile that names no manifest: no route. The engine reads SQL,
+    writes it, and runs plans with `run(..., unverified=True)`."""
     dialect: Callable[[], Any] | None = None
     """Makes the `sverify.engines.Dialect` that `Node.to_sql` and
     `Report.to_sql` write for the engine, on first use, with the engine's name:
@@ -785,18 +771,15 @@ class EnginePlugin:
     store: type[Store] | None = None
     """Keeps an incremental pipeline's state on the engine. None: the engine
     keeps none, and a node refreshed on it is an error. A plugin with a store
-    names a runner too. `sverify.testing.assert_store` tests a store."""
-    refuses: (
-        Mapping[str, tuple[str, str]] | Mapping[str | tuple[str, FrameKind], tuple[str, str]]
-    ) = field(default_factory=dict)
-    """The functions it refuses with a reason of their own: by plan name, the
-    reason and what tracks it (an issue or an upstream bug), `""` where the
-    engine refuses the function for good.
-
-    A pair of the name and a window frame, as `("nth_value", "RANGE offset")`,
-    refuses the function over that frame alone: `"ROWS"` or `"RANGE"` stands for
-    every frame of the unit, and with ` offset` for one with a bound of n
-    `PRECEDING` or `FOLLOWING`.
+    names a runner too. `sverify.testing.assert_store` and `assert_refresh` test
+    a store."""
+    refuses: Mapping[tuple[str, FrameKind], tuple[str, str]] = field(default_factory=dict)
+    """The window frames it refuses a function over: by the function's plan name and
+    the frame, as `("nth_value", "RANGE offset")`, the reason and what tracks it (an
+    issue or an upstream bug), `""` where the engine refuses the frame for good.
+    `"ROWS"` or `"RANGE"` stands for every frame of the unit, and with ` offset` for
+    one with a bound of n `PRECEDING` or `FOLLOWING`. A function that the engine refuses
+    everywhere is in its manifest's `functions.refused`.
 
     A window without a frame has one too, over the whole partition where there is
     no `ORDER BY`: `"RANGE"` from SQL, `"ROWS"` from Ibis. The ranking functions,
@@ -832,6 +815,52 @@ def _reserved(name: str) -> bool:
     return True
 
 
+_type_hints = functools.cache(get_type_hints)
+
+
+def _fits(x: Any, hint: Any) -> bool:
+    """Whether `x` is what the annotation `hint` of a record's field takes, as
+    far as sverify can tell without a call: a function of any signature, and a
+    list where it says a tuple."""
+    origin, args = get_origin(hint) or hint, get_args(hint)
+    if origin in (Union, UnionType):
+        return any(_fits(x, a) for a in args)
+    if origin is Any:
+        return True
+    if origin is Literal:  # which names it takes is checked at first use (`_unknown_name`)
+        return isinstance(x, str)
+    if origin is Callable:
+        return callable(x)
+    if origin is type:
+        return isinstance(x, type) and issubclass(x, args[0])
+    if origin is Mapping:
+        return isinstance(x, Mapping) and all(
+            _fits(k, args[0]) and _fits(v, args[1]) for k, v in x.items()
+        )
+    if origin is tuple:
+        if not isinstance(x, (tuple, list)):
+            return False
+        each = args[:1] * len(x) if args[-1] is ... else args
+        return len(x) == len(each) and all(map(_fits, x, each))
+    return isinstance(x, origin) and not (origin is int and isinstance(x, bool))
+
+
+def _mistyped(record: Any, at: str = "") -> str | None:
+    """The first field of `record`, or of a part of it, that isn't what its
+    annotation says, as a refusal says it, or None (#6838). Of a plugin's subclass,
+    the fields that sverify's own class declares: it reads no other."""
+    own = next((c for c in type(record).__mro__ if c.__module__ == __name__), None)
+    if own is None:
+        return None
+    for f in fields(own):
+        x = getattr(record, f.name)
+        if not _fits(x, _type_hints(own)[f.name]):
+            return f"states {at}{f.name} as {type(x).__name__}, not {f.type}"
+        if is_dataclass(x) and not isinstance(x, type) and (why := _mistyped(x, f"{f.name}.")):
+            return why
+    return None
+
+
 def _invalid(plugin: EnginePlugin) -> str | None:
     """Why `plugin` is a record sverify cannot use, or None."""
     lo, hi = PLUGIN_API_OLDEST, PLUGIN_API
@@ -839,10 +868,22 @@ def _invalid(plugin: EnginePlugin) -> str | None:
     n = plugin.built_for
     if n is None:
         return f"states no built_for; {takes}"
+    if not _fits(n, int):
+        return f"states built_for as {type(n).__name__}, not a whole number; {takes}"
     if n > hi:
         return f"is built for plugin interface {n}, newer than this sverify: {takes}"
     if n < lo:
         return f"is built for plugin interface {n}, older than this sverify takes: {takes}"
+    if isinstance(plugin.refuses, Mapping) and (
+        names := sorted(k for k in plugin.refuses if isinstance(k, str))
+    ):
+        return (
+            f"lists refuses {', '.join(map(repr, names))}, and refuses takes only a function "
+            "with a window frame: state a function that the engine refuses in "
+            "`functions.refused` of its manifest"
+        )
+    if why := _mistyped(plugin):
+        return why
     # `find` and a connection look a name up in lower case.
     if plugin.engine != plugin.engine.lower():
         return f"names the engine {plugin.engine!r}; an engine's name is lower case"
@@ -851,8 +892,6 @@ def _invalid(plugin: EnginePlugin) -> str | None:
         return f"has a store that leaves out {left}; an engine that keeps no state names no store"
     if plugin.store is not None and plugin.runner is None:
         return "has a store and no runner, and only an engine that runs plans keeps state"
-    if plugin.profile is not None and None not in (plugin.profile.checker, plugin.profile.manifest):
-        return "names a checker and a manifest: a checker built over its profile reads no manifest"
     return None
 
 
@@ -870,14 +909,13 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
     from sverify import black_box
 
     known = black_box.standard_names() | black_box.NAMES
-    names = {k[0] if isinstance(k, tuple) else k for k in plugin.refuses}
-    if unknown := sorted(names - known):
+    if unknown := sorted({name for name, _ in plugin.refuses} - known):
         return f"lists refuses {', '.join(map(repr, unknown))}, which sverify has no function of"
     for key in plugin.refuses:
-        if isinstance(key, tuple) and (len(key) != 2 or key[1] not in get_args(FrameKind)):
+        if key[1] not in get_args(FrameKind):
             kinds = ", ".join(map(repr, get_args(FrameKind)))
             return f"lists refuses {key!r}, whose frame is none of {kinds}"
-        if isinstance(key, tuple) and key[0] in FRAMELESS:
+        if key[0] in FRAMELESS:
             return f"lists refuses {key!r}, but {key[0]} reads no frame"
     if plugin.sql is not None and plugin.sql.read != plugin.engine:
         # A dialect of another name is an alias, as Fabric reads `tsql`.
@@ -889,6 +927,32 @@ def _unknown_name(plugin: EnginePlugin) -> str | None:
                 "nor a dialect SQLGlot knows"
             )
     return None
+
+
+#: Each field of a record that went, and what replaces it. A package that still passes one
+#: fails while its module loads, before its `built_for` is read, with Python's own `TypeError`.
+_GONE = {
+    "checker": "name the engine's manifest in `Profile.manifest` (`sverify manifest derive`)",
+    "versions": "state them in `header.versions` of the engine's manifest",
+    "version_range": "state it in `header.version_range` of the engine's manifest",
+    "floor_division": "the manifest's `table` says it, with `FLOOR` alone at `division_type` "
+    "for `int.div` and `int.mod`",
+}
+
+
+def _replacement(err: BaseException) -> str:
+    """What a record's author changes where `err`, raised while the record's module loaded,
+    is Python's word on a field that went or that is now given by name; else empty."""
+    if not isinstance(err, TypeError):
+        return ""
+    text = str(err)
+    if gone := re.search(r"\bProfile\.__init__\(\) got an unexpected .* '(\w+)'", text):
+        field_ = gone[1]
+        if field_ in _GONE:
+            return f". `Profile.{field_}` is gone since plugin interface 22: {_GONE[field_]}"
+    elif named := re.search(r"\b(Profile|SQLFrontEnd)\.__init__\(\) takes .* positional", text):
+        return f". Since plugin interface 22, `{named[1]}` takes its optional fields by name"
+    return ""
 
 
 def _misnamed(name: str, engine: str) -> str | None:
@@ -903,7 +967,8 @@ class _InCode:
     """A record registered in code (`installed`), read as an entry point is."""
 
     def __init__(self, plugin: EnginePlugin) -> None:
-        self.name, self._plugin = plugin.engine, plugin
+        # A name of another type is refused with the record (`_mistyped`).
+        self.name, self._plugin = str(plugin.engine), plugin
 
     def load(self) -> EnginePlugin:
         return self._plugin
@@ -920,8 +985,8 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
     plugin, or a plugin's own tests.
 
     Inside the block the records count as installed: they are checked and
-    may conflict as an installed package's are, a record replaces a
-    built-in engine of its name, and the engine lists are refreshed, so
+    may conflict as an installed package's are, so a record can't stand in
+    for DuckDB where `sverify-duckdb` is installed. The engine lists are refreshed, so
     `sverify.engines.ENGINES` and `sverify.sql.DIALECTS` name a record's
     engine while the block runs.
 
@@ -929,13 +994,12 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
             sv.connect("toysql")
     """
     added = [_InCode(r) for r in records]
-    _IN_CODE.extend(added)
-    _changed()
     try:
+        _IN_CODE.extend(added)
+        _changed()  # raises where a warning is an error
         yield
     finally:
-        for a in added:
-            _IN_CODE.remove(a)
+        _IN_CODE[:] = [a for a in _IN_CODE if a not in added]
         _changed()
 
 
@@ -943,6 +1007,15 @@ def installed(*records: EnginePlugin) -> Iterator[None]:
 #: engine lists of `sverify._engines` register their refresh here, so this
 #: module imports none of them.
 _ON_CHANGE: list[Callable[[], None]] = []
+
+
+def reads_no_settings(names: Sequence[str]) -> str:
+    """Why an engine is refused whose profile assumes the settings `names` and whose
+    runner reads none (ruling 687, R4)."""
+    return (
+        f"its profile's facts hold under settings ({', '.join(names)}), and its runner has no "
+        "`Runner.read_settings` to read them with"
+    )
 
 
 #: Why an engine's manifest can't be used, or None: `sverify._checker` sets it,
@@ -978,7 +1051,8 @@ class _Registry(dict[str, EnginePlugin]):
     `fronts` are the SQL front-ends by the dialect they read, and
     `blocked_dialects` the dialects two engines claim, refused the same way.
     `packages` names the package (`name==version`) that registered each
-    engine from outside sverify.
+    engine from outside sverify. `at` stands for this registry in a memo's key
+    (`sverify._checker.installed_at`): another set of records has another.
 
     It is read-only: what is derived from it (the front-ends, the engine
     lists) is derived once."""
@@ -1002,6 +1076,7 @@ class _Registry(dict[str, EnginePlugin]):
         super().__init__(sorted(found.items()))
         self.blocked, self.failed, self.packages = blocked, failed, packages
         self.checked: set[str] = set()
+        self.at = object()
         self.fronts: dict[str, tuple[EnginePlugin, SQLFrontEnd]] = {}
         self.blocked_dialects: dict[str, str] = {}
         for e, p in self.items():
@@ -1010,7 +1085,8 @@ class _Registry(dict[str, EnginePlugin]):
             if (other := self.fronts.get(p.sql.read)) is not None:
                 msg = (
                     f"the engines {other[0].engine!r} and {e!r} both read the SQL dialect "
-                    f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them"
+                    f"{p.sql.read!r}; a dialect has one front-end, so uninstall one of them, "
+                    "or don't register it if its record is in code"
                 )
                 warnings.warn(msg, EnginePluginWarning, stacklevel=3)
                 self.blocked_dialects[p.sql.read] = msg
@@ -1021,9 +1097,9 @@ class _Registry(dict[str, EnginePlugin]):
     def _refuse(self, engine: str) -> None:
         if engine not in self.checked and dict.__contains__(self, engine):
             # The first use of an engine checks the names its record states (#5002).
-            self.checked.add(engine)
             if reason := _unknown_name(dict.__getitem__(self, engine)):
                 self.blocked[engine] = f"the record of the engine {engine!r} {reason}"
+            self.checked.add(engine)  # not where the check itself raised (#6839)
         if engine not in self.blocked:
             self._refuse_manifest(engine)
             return
@@ -1057,40 +1133,18 @@ class _Registry(dict[str, EnginePlugin]):
 
 
 @functools.cache
-def _old_group() -> dict[str, str]:
-    """The packages that register an engine only under the group sverify no
-    longer reads, by the engine's name: read from the metadata, nothing is
-    loaded. A package under both groups, for a release that also works with
-    0.12, is not among them. Warns once per process, at the registry's first
-    use."""
-    new = {ep.name.lower() for ep in entry_points(group=GROUP)}
-    old = entry_points(group=_OLD_GROUP)
-    found = {ep.name.lower(): _dist(ep) for ep in old if ep.name.lower() not in new}
-    for name, dist in found.items():
-        warnings.warn(f"{_moved(name, dist)}; it is skipped", EnginePluginWarning, stacklevel=3)
-    return found
-
-
-def _moved(name: str, dist: str) -> str:
-    return (
-        f"{dist} registers the engine {name!r} under the entry-point group "
-        f"{_OLD_GROUP!r}, which sverify no longer reads: install a release of it that "
-        f"registers under {GROUP!r}"
-    )
-
-
-@functools.cache
 def plugins() -> dict[str, EnginePlugin]:
     """The installed engines, by name, sverify's own among them. An entry
     point that loads no `EnginePlugin` warns and is skipped, and so does a
-    record whose engine name is not lower case or not the entry point's, or
-    whose store leaves an operation out. The first use of an engine checks the
+    record with a field of another type than its annotation says, whose engine
+    name is not lower case or not the entry point's, or whose store leaves an
+    operation out. The first use of an engine checks the
     names its record states, and one sverify does not know raises
     `sverify.errors.PluginConflictError` wherever the engine is used
     (#5002). A use by name checks (`plugins()[e]`, `.get`);
     iterating the mapping does not, so a lookup by name comes before a
     record is trusted. The mapping is read-only. An installed
-    package's record replaces a built-in one of the same engine. An engine
+    package's record replaces the one in sverify's metadata, Substrait's. An engine
     two installed records claim, or whose record does not load, warns here
     and raises `sverify.errors.PluginConflictError` wherever its name is
     used: neither record is registered (ruling 403, amendment B). So does a
@@ -1099,24 +1153,26 @@ def plugins() -> dict[str, EnginePlugin]:
     source: dict[str, Any] = {}
     blocked: dict[str, str] = {}
     failed: set[str] = set()
-    _old_group()
     eps = list(entry_points(group=GROUP))
     if not any(_builtin(ep) for ep in eps):
         warnings.warn(MISSING_BUILTINS, EnginePluginWarning, stacklevel=2)
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     # Built-ins first, and the records registered in code last.
     for ep in [*sorted(eps, key=lambda ep: not _builtin(ep)), *_IN_CODE]:
         value = getattr(ep, "value", None)
-        if value is not None and value in seen:
+        # By name too: a misnamed one must not hide the right one beside it (#6840).
+        if value is not None and (ep.name.lower(), value) in seen:
             continue  # one module:attribute, as an editable install beside a wheel
         if _reserved(ep.name):
             continue  # not loaded either: a failed load would block the name
         if value is not None:
-            seen.add(value)
+            seen.add((ep.name.lower(), value))
         try:
             plugin = ep.load()
-        except Exception as err:  # a broken plugin must not break sverify
-            msg = f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) did not load: {err}"
+        except (Exception, SystemExit) as err:  # a broken plugin must not break sverify
+            why = repr(err) if isinstance(err, SystemExit) else err
+            msg = f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) did not load: {why}"
+            msg += _replacement(err)
             warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked.setdefault(ep.name.lower(), msg)
             failed.add(ep.name.lower())
@@ -1129,9 +1185,13 @@ def plugins() -> dict[str, EnginePlugin]:
             )
             continue
         e = plugin.engine
-        if _reserved(e):
+        if isinstance(e, str) and _reserved(e):
             continue
-        if reason := _invalid(plugin) or _misnamed(ep.name, e):
+        try:
+            reason = _invalid(plugin) or _misnamed(ep.name, e)
+        except Exception as err:  # a record whose own code raises must not break sverify
+            reason = f"can't be checked: {err!r}"
+        if reason:
             warnings.warn(
                 f"{GROUP} entry point {ep.name!r} ({_dist(ep)}) {reason}: skipped",
                 EnginePluginWarning,
@@ -1139,9 +1199,17 @@ def plugins() -> dict[str, EnginePlugin]:
             )
             continue
         if e in found and not _builtin(source[e]):
+            # A record in code comes last, and can't be uninstalled (#6855).
+            fix = "uninstall one of them"
+            if isinstance(source[e], _InCode):
+                fix = "register one of them"
+            elif isinstance(ep, _InCode):
+                fix = (
+                    f"uninstall {_dist(source[e])}, or register the one in code under another name"
+                )
             msg = (
                 f"{_dist(source[e])} and {_dist(ep)} both register the engine {e!r}; "
-                "an engine has one record, so uninstall one of them"
+                f"an engine has one record, so {fix}"
             )
             warnings.warn(msg, EnginePluginWarning, stacklevel=2)
             blocked[e] = msg
@@ -1168,6 +1236,7 @@ def _registry() -> _Registry:
     return _Registry(dict(found), {}, set(), {})
 
 
+@functools.cache
 def _engine_extras() -> dict[str, str]:
     """The extras of sverify named for the engine package they install, with
     that package's module (`polars`: `sverify-polars`, so `sverify_polars`),
@@ -1183,18 +1252,23 @@ def _engine_extras() -> dict[str, str]:
     return {m.group(2): f"sverify_{m.group(1)}" for m in found if m and m.group(1) == m.group(2)}
 
 
+def facts_of(engine: str) -> str:
+    """Where the facts of `engine`'s profile are, for a message: this repository holds
+    those of sverify's own engines, and a package from outside keeps its own (#6855)."""
+    if engine in _engine_extras():
+        return f"engines/{engine}/facts"
+    package = getattr(plugins(), "packages", {}).get(engine)
+    return f"the facts of {package}" if package else "its package's facts"
+
+
 def not_installed(name: object) -> EngineMissingError | None:
     """The error for a name of an engine sverify installs as an extra, where
     the engine's package or a module it runs on is missing: it names the
-    extra. An engine registered only under the old group is missing too, and
-    the error says so. None for any other name."""
+    extra. None for any other name."""
     from importlib.util import find_spec
 
     if not isinstance(name, str):
         return None
-    old = _old_group().get(name.lower())
-    if old is not None and dict.get(plugins(), name.lower()) is None:
-        return EngineMissingError(_moved(name.lower(), old))
     if (module := _engine_extras().get(name.lower())) is None:
         return None
     p = dict.get(plugins(), name.lower())  # a record that did not load is None here
@@ -1236,7 +1310,9 @@ def sql_front_end(dialect: str) -> tuple[EnginePlugin, SQLFrontEnd]:
     if dialect in registry.blocked_dialects:
         raise PluginConflictError(registry.blocked_dialects[dialect])
     found = registry.fronts
-    if dialect not in found:
+    if dialect in found:
+        registry.get(found[dialect][0].engine)  # a dialect may have another name (#6841)
+    else:
         names = ", ".join(repr(n) for n in sorted(found)) or "none installed"
         raise not_installed(dialect) or ValueError(f"dialect must be {names}, not {dialect!r}")
     return found[dialect]
@@ -1501,7 +1577,7 @@ def find(engine: Any) -> EnginePlugin | None:
         raise PluginConflictError(
             f"the engines {', '.join(repr(p.engine) for p in found)} each recognise this "
             f"{type(engine).__name__} as their session (Runner.session); name the engine, "
-            "or uninstall all but one of them"
+            "or keep only one of them installed or registered"
         )
     if not found:
         return None
@@ -1611,6 +1687,21 @@ def runtime(engine: Any) -> dict[str, str | None]:
     return out
 
 
+def unstated(plugin: EnginePlugin) -> bool:
+    """Whether the record of an engine from outside names nothing that states what the
+    engine runs: no manifest (ruling 688 A, #6846). Only a checker that
+    `SVERIFY_CHECKER` names can state it then. Never so for sverify's own records and the
+    engines it has an extra for, so no checker is asked about those."""
+    if (profile := plugin.profile) is None:
+        return True
+    own = sys.modules.get(f"sverify._builtin.{plugin.engine}")
+    return (
+        profile.manifest is None
+        and plugin.engine not in _engine_extras()
+        and plugin is not getattr(own, "PLUGIN", None)
+    )
+
+
 def _manifest(plugin: EnginePlugin) -> str | Path | None:
     return None if plugin.profile is None else plugin.profile.manifest
 
@@ -1621,32 +1712,6 @@ def manifests() -> dict[str, str | Path]:
     has none here."""
     named = {e: _manifest(p) for e, p in sorted(plugins().items())}
     return {e: path for e, path in named.items() if path is not None}
-
-
-def checker() -> tuple[Path, str] | None:
-    """The checker the installed profiles name, with the first engine (by
-    name) whose profile names it; None where none names one.
-
-    Raises:
-        PluginConflictError: Two profiles name different checkers: neither
-            is a superset of the other, so set `SVERIFY_CHECKER`.
-    """
-    named = {
-        e: Path(p.profile.checker)
-        for e, p in plugins().items()
-        if p.profile is not None and p.profile.checker is not None
-    }
-    paths = set(named.values())
-    if len(paths) > 1:
-        raise PluginConflictError(
-            "the engine profiles "
-            + ", ".join(sorted(named))
-            + " each name a checker of their own; set SVERIFY_CHECKER to one built over all of them"
-        )
-    if not named:
-        return None
-    first = min(named)
-    return named[first], first
 
 
 def check_declared_types(expr: Any) -> None:

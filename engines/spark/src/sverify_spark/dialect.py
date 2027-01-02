@@ -364,6 +364,8 @@ class SparkDialect(Dialect):
     # Spark orders a NULL element of a list lowest (spark-list-order).
     list_sort_keys: ClassVar[bool] = False
     list_constructor: ClassVar[bool] = True
+    # spark-exec-evaluation-order, round of 2026-12-31.
+    binds_in_arms: ClassVar[bool] = True
     # `mode(v, true)` keeps the smallest of the tied values (spark-first-last).
     smallest_modes: ClassVar[bool] = True
     # The checker's engine plan, its aggregate shims written (#2902).
@@ -695,6 +697,9 @@ class SparkDialect(Dialect):
             "model's pow (spark-elem-rounding), and power(±1, ±inf) is NaN there where the "
             "model's C pow gives 1 (pow_one_inf, spark-math-domain)"
         )
+
+    def float_abs(self, a: str) -> str:
+        return f"ABS({a})"  # spark-zero-sign
 
     def float_to_int(self, x: str) -> str:
         # The cast saturates at 2⁶³ (spark-cast-double-to-int): the generated, proved

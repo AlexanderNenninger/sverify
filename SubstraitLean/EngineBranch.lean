@@ -109,19 +109,22 @@ theorem Rel.nonEmptyAbsorbsA_congr (h : ∀ t, (c t).arity = (cat t).arity)
     ∀ r : Rel, r.nonEmptyAbsorbsA c A F T = r.nonEmptyAbsorbsA cat A F T
   | .read _ | .values _ _ => rfl
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
-  | .unnest r _ | .window r _ _ _ => by simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r]
+  | .unnest r _ => by simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r]
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => by
       simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T a,
         nonEmptyAbsorbsA_congr h A F T b]
-  | .aggregate r _ _ => by
+  | .window r _ _ _ | .aggregate r _ _ => by
       simp only [nonEmptyAbsorbsA, nonEmptyAbsorbsA_congr h A F T r,
         (Rel.aeval_congrA h A F T false true _ r).1, Rel.facts_congr h F T r]
 
 theorem Rel.absorbersA_congr (h : ∀ t, (c t).arity = (cat t).arity) (A : String → List AVal)
     (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable)
     (os : List String) (r : Rel) : r.absorbersA c A F T tk u os = r.absorbersA cat A F T tk u os := by
+  have ha : ∀ r : Rel, r.aeval c A F T false true = r.aeval cat A F T false true := fun r =>
+    (Rel.aeval_congrA h A F T false true _ r).1
   simp only [Rel.absorbersA, Rel.mayIssuesA_congr h, Rel.noDoubleOptions, Rel.doubleSite_congr h,
-    Rel.mayList_congr h, Rel.nonEmptyAbsorbsA_congr h]
+    Rel.mayList_congr h, Rel.nonEmptyAbsorbsA_congr h, Rel.nonzeroAtA, Rel.checkWF_congr h, ha,
+    Rel.facts_congr h]
 
 theorem Engine.loweredPlanB_congr (h : ∀ t, (c t).arity = (cat t).arity) (u : ProfileTable)
     (A : String → List AVal) (F : String → List Fact) (T : WindowKeys) (tk : String → List Kind)

@@ -30,8 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sverify import _engines
-from sverify._lean_tables import EXPORTS
+from sverify._lean_tables import EXPORTS, checker_engines
 
 ROOT = Path(__file__).resolve().parents[3]
 _LEAN = ROOT / "python" / "src" / "sverify" / "_lean_tables"
@@ -217,8 +216,7 @@ TABLES = (
     Generated("realizability", ROOT / "docs" / "realizability.md", _realizability),
     *(
         Generated(f"{e}-shims", ROOT / "docs" / f"engine-{e}.md", _shims(e), "shims")
-        for e in _engines.translations()
-        if (ROOT / "docs" / f"engine-{e}.md").exists()
+        for e in checker_engines()
     ),
     Generated("upstream-report", ROOT / "docs" / "upstream" / "REPORT.md", _upstream_report),
     Generated("ledger", ROOT / "docs" / "ledger.md", _ledger),
@@ -238,7 +236,7 @@ ENTRIES = {
     for g in (
         *TABLES,
         *LEAN_TABLES,
-        # Written with the checker of Snowflake's package.
+        # Written from the manifest of Snowflake's package.
         Generated("lean-snowflake", _SNOWFLAKE, _snowflake_table),
         Generated("profile-diff", _PROFILE_DIFF, _profile_diff, "substrait-diff"),
     )

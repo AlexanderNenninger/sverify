@@ -276,6 +276,16 @@ def test_ledger(replayed, tmp_path):
     assert slt.write_summary(tmp_path).read_text().count("<!-- slt:start -->") == 1
 
 
+def test_a_result_names_no_temporary_folder(tmp_path):
+    """Its random name made 475 entries new in every run (#6949)."""
+    path = tmp_path / "x.test"
+    path.write_text("query I\nSELECT * FROM read_csv('__TEST_DIR__/none.csv')\n----\n1\n")
+    (one,), skip = slt.replay_file(path, "x.test")
+    assert skip is None
+    assert one.sql == "SELECT * FROM read_csv('__TEST_DIR__/none.csv')"
+    assert "sverify-slt-" not in str(one)
+
+
 def test_area_of():
     assert slt.area_of("overflow/integer_overflow.test") == "overflow"
     assert slt.area_of("function/numeric/test_mod.test") == "function/numeric"
@@ -592,11 +602,11 @@ def test_a_tagged_raise_of_a_reported_assumption_is_checked_not_a_disagreement(t
 def test_a_tagged_raise_without_one_matching_issue_stays_a_disagreement(monkeypatch, listed, lean):
     """The class ties the raise to one listed issue and to the same kind of
     issue in the checker (rulings 230 and 236); otherwise it is a gap (C2)."""
-    from sverify import _lean_eval, engine
+    from sverify import _lean_eval
     from sverify_dev.checked import checked
 
     monkeypatch.setattr(_lean_eval, "lean_may_raise", lambda plan: lean)
-    monkeypatch.setattr(engine, "run_checker", lambda args, plan: (0, "", ""))
+    monkeypatch.setattr(_lean_eval, "run_checker", lambda args, plan: (0, "", ""))
     msg = "Invalid Input Error: sverify: integer overflow in SUM: 9223372036854775808"
     assert checked(msg, listed, "{}") is None
 
@@ -672,12 +682,12 @@ def test_a_new_area_is_written_whole_at_the_replayed_version():
 def test_a_tagged_list_sum_raise_is_checked_against_its_domain_issue(monkeypatch):
     """`list_sum` past BIGINT raises sverify's tagged check; the report lists
     it as a domain error and the checker reports `Issue.domain` (#2162)."""
-    from sverify import _lean_eval, engine
+    from sverify import _lean_eval
     from sverify_dev.checked import checked
 
     monkeypatch.setattr(_lean_eval, "lean_may_raise", lambda plan: None)
     monkeypatch.setattr(
-        engine, "run_checker", lambda args, plan: (0, "error: Substrait.Issue.domain", "")
+        _lean_eval, "run_checker", lambda args, plan: (0, "error: Substrait.Issue.domain", "")
     )
     msg = "Invalid Input Error: sverify: list_sum out of range: 9223372036854775812"
     got = checked(msg, ["domain error: LIST_SUM(i)"], "{}")

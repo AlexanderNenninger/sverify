@@ -20,7 +20,7 @@ section of `docs/decisions.md`. With `--write` it also renders
 workflow writes it on `main`; feature branches leave it alone.
 
 `docs/decisions/private/` holds the maintainer's rulings that do not bear on
-sverify's design or that carry sensitive details (process, tooling, plans). It
+sverify's design or that contain sensitive details (process, tooling, plans). It
 is in `.gitignore`: the checker reads it where it exists and passes without it,
 as in CI, and the page shows public entries only. A held-back entry may link to
 a public one; a public entry never names a held-back one.

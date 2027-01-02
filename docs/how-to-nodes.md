@@ -1,6 +1,6 @@
 # Nodes and composing contracts
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
 import os
@@ -313,7 +313,7 @@ the process runs, and a stored node's table is its durable state.
 
 For a job that refreshes every minute, log `summary()`, one line per node.
 `str()` keeps the full report. A node's entry is in full when its refresh
-did something notable: its first refresh, a source recomputed for want of a
+did something notable: its first refresh, a source recomputed for lack of a
 change feed, a schema change, or a sink overwriting its table. A failed
 precondition raises, and its message counts the rows that failed and names
 what they broke; the exception's `rows` holds up to ten examples of them. A

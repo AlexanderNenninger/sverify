@@ -175,22 +175,6 @@ end
 section
 variable {cat : Catalog} {caps : String → Option Nat}
 
-omit [Boxes.Ambient] in
-theorem Rel.capReads_wf : ∀ {r : Rel}, r.WF cat → (r.capReads caps).WF cat
-  | .read t, h => by unfold capReads; split <;> trivial
-  | .values _ _, h => h
-  | .filter r _, h | .project r _, h | .emit r _, h | .window r _ _ _, h | .orderBy r _, h
-  | .aggregate r _ _, h | .unnest r _, h => by
-    simp only [capReads, WF, capReads_arity] at h ⊢
-    exact ⟨capReads_wf h.1, h.2⟩
-  | .fetch r _ _, h | .distinct r, h => by
-    simp only [capReads, WF] at h ⊢
-    exact capReads_wf (r := r) h
-  | .cross a b, h => ⟨capReads_wf h.1, capReads_wf h.2⟩
-  | .unionAll a b, h | .semi a b _ _, h | .join a b _ _, h => by
-    simp only [capReads, WF, capReads_arity] at h ⊢
-    exact ⟨capReads_wf h.1, capReads_wf h.2.1, h.2.2⟩
-
 theorem Rel.capReads_small (hcap : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
     ∀ {r : Rel}, r.Small cat → (r.capReads caps).Small cat
   | .read t, h => by unfold capReads; split <;> trivial
@@ -218,21 +202,6 @@ omit [Boxes.Ambient] in
 theorem sumWraps_ne_infinite {e e' : Expr}
     (h : ((Issue.sumWraps, e) : Issue × Expr) = (.infinite, e')) :
     False := by simp only [Prod.mk.injEq, reduceCtorEq, false_and] at h
-
-omit [Boxes.Ambient] in
-/-- Capping reads commutes with loosening: `FETCH` stops `Rel.loose`. -/
-theorem Rel.capReads_loose (caps : String → Option Nat) :
-    ∀ r : Rel, (r.capReads caps).loose cat = (r.loose cat).capReads caps
-  | .read t => by simp only [capReads, loose]; split <;> rfl
-  | .values _ _ | .fetch _ _ _ | .window _ _ _ _ | .aggregate _ _ _ => rfl
-  | .filter r _ | .semi r _ _ _ | .orderBy r _ | .distinct r => by
-    simp only [capReads, loose]; exact capReads_loose caps r
-  | .project r _ | .emit r _ => by simp only [capReads, loose, capReads_loose caps r]
-  | .cross a b | .unionAll a b | .join a b .inner _ => by
-    simp only [capReads, loose, capReads_loose caps a, capReads_loose caps b]
-  | .join a b .left _ => by
-    simp only [capReads, loose, padRow, capReads_arity, capReads_loose caps a, capReads_loose caps b]
-  | .unnest r _ => by simp only [capReads, loose, capReads_loose caps r]
 
 theorem Rel.capReads_eval_ite (hcap : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (u : Bool) (r : Rel) :
@@ -298,11 +267,7 @@ theorem Rel.sumWraps_capJoins {cat : Catalog} (hcat : cat.WF) {A : String → Li
     exact sumWraps_capJoins hcat hA hF hK (r := r) hw h
   | _, .window r _ _ _, _, hw, h => by
     simp only [HasIssue, capJoins, capJoins_eval hcat hA hF hK hw.1] at h ⊢
-    rcases h with h | h | ⟨_, _, heq, _⟩ | ⟨_, _, heq, _⟩
-    · exact .inl (sumWraps_capJoins hcat hA hF hK hw.1 h)
-    · exact .inr (.inl h)
-    · exact (sumWraps_ne_domain heq).elim
-    · exact (sumWraps_ne_infinite heq).elim
+    exact h.imp (sumWraps_capJoins hcat hA hF hK hw.1) id
   | _, .cross a b, _, hw, h => by
     simp only [HasIssue, capJoins] at h ⊢
     exact h.imp (sumWraps_capJoins hcat hA hF hK hw.1) (sumWraps_capJoins hcat hA hF hK hw.2)
@@ -686,8 +651,9 @@ theorem Rel.sumsPer_sound (hcat : cat.WF)
     exact sumsPer_sound hcat hA hF hT hK hP (r := r) hw hs h
   | _, .window r _ _ _, _, hw, hs, h => by
     simp only [HasIssue] at h; simp only [sumsPer, List.mem_append, List.mem_filterMap]
-    rcases h with h | ⟨m, hm, hf, heq, _⟩ | ⟨_, _, heq, _⟩ | ⟨_, _, heq, _⟩
+    rcases h with h | h
     · exact .inl (sumsPer_sound hcat hA hF hT hK hP hw.1 hs.2 h)
+    obtain ⟨m, hm, _, -, ⟨hf, heq, -⟩ | ⟨heq, -⟩ | ⟨heq, -⟩⟩ := h.rows
     · simp only [Prod.mk.injEq] at heq
       exact .inr ⟨m, hm, by simp [hf, heq.2]⟩
     · exact (sumWraps_ne_domain heq).elim
@@ -1159,7 +1125,6 @@ theorem Rel.cutSums_eval {cat : Catalog} (hcat : cat.WF) :
     refine ⟨by rw [eval_arity hcat h row hrow]; simp [arity], fun j m hj => ?_⟩
     obtain ⟨f, hfj, hm⟩ := List.getElem?_map .. ▸ hj |> Option.map_eq_some_iff.mp
     obtain ⟨b, x, a, hs, hx, rfl⟩ := mem_windowEval hrow
-    obtain ⟨-, -, hin⟩ := sorted_split hs
     have hval := getD_append_map (f := (·.value part b a x)) (eval_arity hcat h.1 x hx) hfj
     cases f with
     | agg m' s fr =>
@@ -1171,13 +1136,9 @@ theorem Rel.cutSums_eval {cat : Catalog} (hcat : cat.WF) :
           (fr.rows s (b.filter (samePart part x)) x (a.filter (samePart part x))))) with
       | true => rfl
       | false =>
-        have hlen := (List.mergeSort_perm (r.eval cat) (sortLe sort)).length_eq
-        rw [hs] at hlen
-        simp only [List.length_append, List.length_cons] at hlen
-        have hfr := Frame.length_frame_sides (p := samePart part x) (b := b) (a := a) (x := x) fr s
-        exact absurd rfl (hf (.sumWraps, m.arg) (.inr (.inl ⟨m,
-          List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? hfj, rfl⟩, hfn, rfl, _,
-          fun y hy => hin y (mem_frame_sides (Frame.mem_rows hy)), by omega, hok⟩)))
+        exact absurd rfl (hf (.sumWraps, m.arg) (.inr ⟨m, s, fr, List.mem_of_getElem? hfj, _,
+          ⟨_, List.mergeSort_perm _ _, List.pairwise_mergeSort (sortLe_totalPre sort).trans
+            (sortLe_totalPre sort).total _, b, x, a, hs, rfl⟩, .inl ⟨hfn, rfl, hok⟩⟩))
     | _ => cases hm
   | .aggregate r gs ms, h, hf => by
     have hr := cutSums_eval hcat h.1 (hf.of fun _ => .inl)

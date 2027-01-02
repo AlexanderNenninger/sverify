@@ -7,6 +7,66 @@ a deprecation, and its note appears here in the release that deprecates it
 ([Deprecations](stability.md#deprecations)). Each release's last section
 names the engine fact or upstream record behind its soundness fixes.
 
+## From 0.13.2 to 0.13.3
+
+0.13.3 fixes wrong results of 0.13.2 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+### Column-mapped Delta sinks
+
+On a Delta table for which another tool has switched on column mapping (`delta.columnMapping.mode`), a `DeltaSink` now stops with a `DeltaError` if it has to replace the rows, for example after you change the query. With deltalake 1.8.0, earlier releases replaced them ([#6906](https://github.com/AlexanderNenninger/sverify/issues/6906)). Write the changed query to a new table. A node whose query stays the same goes on.
+
+If you changed a query on such a table with deltalake 1.8.0 and refreshed it on DuckDB, look for `NULL` in the columns that the change added or renamed. Without any, the table is right, and refreshes go on. If you find some that the query can't give, write the node to a new table: a refresh may leave them in rows that don't change. If the change added a column that is never `NULL`, such as a `COUNT(*)`, the next refresh stops with "Non-nullable column … is missing" instead, and the node needs a new table too.
+
+### Delta sinks with deletion vectors
+
+If another tool deleted rows of a `DeltaSink`'s table between two refreshes of one process, with `delta.enableDeletionVectors` on, and the node runs on DuckDB, check the table for rows stored twice and for deleted rows that came back ([#6909](https://github.com/AlexanderNenninger/sverify/issues/6909)). They stay after the update. Write the node to a new table to get rid of them.
+
+A new table is computed from the source alone. With `arrives_within`, final buckets whose rows the source no longer has exist only in the old table: keep it, and read those buckets from it, without the duplicates and the rows you had deleted. If you deleted the rows for good, delete them from the old table again, and `VACUUM` it.
+
+### Snowflake SQL that needs parentheses
+
+A Snowflake query, or a dbt model on Snowflake, with `IS` beside a comparison is refused until you write the parentheses ([#6920](https://github.com/AlexanderNenninger/sverify/issues/6920)): `(a = b) IS NULL`, or `a = (b IS NULL)`. A dbt test on Snowflake with such a condition in an argument or its `where` is no longer proved, and dbt runs it as before. The same goes for `a = b not in (true, false)` or `a = b = c`, on Snowflake and on Spark.
+
+## From 0.13.1 to 0.13.2
+
+0.13.2 fixes wrong results of 0.13.1 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+### Some stated tolerances are no longer proved
+
+A query that states `floats="exact"` or a tolerance for a sum, a mean or a variance of doubles can go from proved to unproved, and its run is then refused ([#6654](https://github.com/AlexanderNenninger/sverify/issues/6654)). This affects `semantics="duckdb"` and, under every semantics, such a sum used as a group key or held in a list. If the report names a tolerance that holds, state that one. Otherwise state `floats="plan"`, which claims nothing about that column.
+
+### A renamed time bucket column, or a removed `arrives_within`, stops the refresh
+
+If you rename or drop the time bucket column of a node with `arrives_within`, such as `hour` to `h` or to a count per day, and its sink already holds final buckets, the refresh now stops with `SinkKept` and writes nothing ([#6666](https://github.com/AlexanderNenninger/sverify/issues/6666)). Before, the node was computed again. It also stops if you remove `arrives_within` in the same step. Keep the earlier name in the node and rename the column where you read the sink, or write the node to a new sink and keep the old one as the record.
+
+With `on_violation="quarantine"`, removing `arrives_within` also stops with `SinkKept` if the refresh would change a final bucket. 0.13.1 went on and could lose the bucket.
+
+### Wrong rows that are already stored
+
+The upgrade computes no stored table again. A deleted row that DuckDB kept ([#6604](https://github.com/AlexanderNenninger/sverify/issues/6604)) or a wrong count from Polars ([#6605](https://github.com/AlexanderNenninger/sverify/issues/6605)) stays until a source of the node next changes. Rows that a Polars query without an aggregate lost, such as `t.select(k=ibis.literal(1))`, can stay missing after that too. Check the table with `refresh(audit=True)`, which stops with an `AuditError` if it is wrong. To have the table right at once, write the node to a new sink and keep the old one. sverify doesn't look for final buckets that have already left a sink.
+
+## From 0.13.0 to 0.13.1
+
+0.13.1 fixes wrong results of 0.13.0 and changes no API. Upgrade all packages of sverify together, since each pins the exact version: `pip install -U 'sverify[duckdb]'`, and `sverify-dbt` or `sverify-snowflake` if you use them.
+
+### `dbt build` runs more tests
+
+sverify-dbt no longer lists these tests in `sverify_proved`, because they can fail in the same `dbt build`. Write the selector again with `sverify-dbt check . --selectors` before the next build.
+
+| Tests | How to bring the skips back |
+|---|---|
+| Of models that read a seed or a snapshot ([#6491](https://github.com/AlexanderNenninger/sverify/issues/6491)) | On DuckDB, for a seed: `full_refresh: true` and a type in `column_types` for each column of its CSV ([materializations](dbt-reference.md#materializations)) |
+| Of models that read a `source` over a table the project builds ([#6511](https://github.com/AlexanderNenninger/sverify/issues/6511)) | Read a model's table with `ref()`. A seed also needs the settings of the first row; for a snapshot there is no way |
+| Of models that read a file source, in a project with an `external` model ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)) | None for the model that reads the file. An enforced contract on it, as a table, brings back those of the models after it ([materializations](dbt-reference.md#materializations)) |
+| All tests of a project with an enabled Python model ([#6525](https://github.com/AlexanderNenninger/sverify/issues/6525)) | None in 0.13.1 |
+| With an argument that sverify-dbt doesn't know ([#6554](https://github.com/AlexanderNenninger/sverify/issues/6554)) | None; the report names the argument |
+| On Snowflake, with `quote_columns: true` and names that aren't in upper case ([#6541](https://github.com/AlexanderNenninger/sverify/issues/6541)) | Write the names in upper case, if the columns have no quotes |
+| On Snowflake, of columns with quoted names that aren't in upper case ([#6559](https://github.com/AlexanderNenninger/sverify/issues/6559)) | None in 0.13.1 |
+
+### A restart can stop over a table with too many rows
+
+An earlier release may have stored more rows than an `ensures` or `requires` such as `sv.max_rows(3)` allows, or two rows with one `sv.unique` key ([#6285](https://github.com/AlexanderNenninger/sverify/issues/6285), [#6453](https://github.com/AlexanderNenninger/sverify/issues/6453)). The first restart after the upgrade then raises and writes nothing. Look at the sink's table, for example with `SELECT count(*)`. Then raise the limit, or write the node to a new sink. If the node reads another node's sink, write both nodes to new sinks.
+
 ## From 0.12.2 to 0.13.0
 
 Most jobs need three things: the extra for their engine, a default engine if two are installed, and on Spark one more setting in a

@@ -277,15 +277,8 @@ def Rel.HasIssueAllI (t : ProfileTable) (cat : Catalog) : Bool → Rel → Issue
       (u = true ∧ ∃ e ∈ es, (r.loose cat).ViewIssueI t cat e p)
   | u, .emit r _, p | u, .fetch r _ _, p | u, .orderBy r _, p
   | u, .distinct r, p | u, .unnest r _, p => r.HasIssueAllI t cat u p
-  | u, .window r _ _ fns, p => r.HasIssueAllI t cat u p ∨ ∃ i, r.AllowedI t Impl.lean cat i ∧
-      ((∃ m ∈ WinFn.aggs fns, m.fn = .sum ∧ p = (.sumWraps, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ i) ∧ frame.length ≤ i.length ∧
-          m.sumOk (intSum (m.inputs frame)) = false) ∨
-      (∃ m ∈ WinFn.aggs fns, p = (.domain, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ i) ∧ m.fn.makesNan (m.inputs frame) = true) ∨
-      ∃ m ∈ WinFn.aggs fns, p = (.infinite, m.arg) ∧
-        ∃ frame : Relation, (∀ y ∈ frame, y ∈ i) ∧ frame.length ≤ i.length ∧
-          m.MakesInfW t frame)
+  | u, .window r part sort fns, p => r.HasIssueAllI t cat u p ∨ ∃ i, r.AllowedI t Impl.lean cat i ∧
+      WinFn.OnFrame (NullsSortedP t) part sort fns i fun m f => m.FrameIssue (m.MakesInfW t) f p
   | u, .cross a b, p | u, .unionAll a b, p => a.HasIssueAllI t cat u p ∨ b.HasIssueAllI t cat u p
   | _, .join a b _ on, p | _, .semi a b _ on, p =>
       a.HasIssueAllI t cat true p ∨ b.HasIssueAllI t cat true p ∨
@@ -403,8 +396,7 @@ theorem Rel.mayIssuesA_sound {t : ProfileTable} (hap : t.Approx) {cat : Catalog}
       Expr.absD_sound (aeval_sound_approx hap hcat hA hF hT (sz := true) hwf.1 (fun _ => hsm.2) hi y hyr)
         (facts_sound_allI hap hcat hF hT hwf.1 hi y hyr) (KsHold.nil y) e
     have hlt : i.length < 2 ^ 63 := Nat.lt_trans (hsm.1 i hi) (by decide)
-    rcases h with ⟨m, hm, hf, rfl, frame, hframe, hlen, hov⟩ |
-      ⟨m, hm, rfl, frame, hframe, hnan⟩ | ⟨m, hm, rfl, frame, hframe, hlen, hinf⟩
+    obtain ⟨m, hm, frame, ⟨hframe, hlen⟩, ⟨hf, rfl, hov⟩ | ⟨rfl, hnan⟩ | ⟨rfl, hinf⟩⟩ := h.rows
     · have hfits : m.sumFits (·.absD (r.aeval cat A F T true true) (r.facts cat F T)) (some r.sumRows) = false := by
         cases hfit : m.sumFits (·.absD (r.aeval cat A F T true true) (r.facts cat F T)) (some r.sumRows)
         · rfl

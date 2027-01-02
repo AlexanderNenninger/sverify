@@ -6,12 +6,15 @@ import warnings
 from decimal import Decimal
 from typing import Any
 
+import ibis
 import pyarrow as pa
 import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.contracts import provenance
 from sverify.engines import UnsupportedError
+from sverify.errors import PreconditionError
 from sverify.io import Changes, Sink, SinkChange, StaticSource, sink_from
 from sverify.io import _sink as sinks
 
@@ -255,6 +258,26 @@ def test_a_value_that_the_type_does_not_hold_raises(
         node.write(sink()).refresh(engine=on)
     contract = sink().contract()
     assert contract is None or contract.epoch == 0
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("kind", ["delta", "iceberg"])
+def test_a_cast_list_is_stored_as_a_cast_number_is(kind, engine, tmp_path):
+    """Ruling 675 B5: an explicit cast gives the stored type, in a list as by itself. A cast
+    of a list to another narrow type is refused: its elements have no known range."""
+    on = _on(engine)
+    sink, read = _sink(kind, tmp_path)
+    table = pa.table({"id": pa.array([1, 2], pa.int64()), "b": pa.array([-128, None], pa.int8())})
+    query = (
+        "SELECT id, CAST(b AS TINYINT) AS n, CAST([b] AS TINYINT[]) AS l, "
+        "CAST(b AS BIGINT) AS m, CAST([b] AS BIGINT[]) AS k FROM t"
+    )
+    StaticSource(table, name="t").pipe(sv.sql(query, name="t")).write(sink()).refresh(engine=on)
+    tiny, big = _plain(pa.int8(), kind), pa.int64()
+    want = {"id": big, "n": tiny, "l": pa.list_(tiny), "m": big, "k": pa.list_(big)}
+    assert _types(read()) == {c: _plain(t) for c, t in want.items()}
+    got = [(r["n"], r["l"], r["m"], r["k"]) for r in _sorted(read())]
+    assert got == [(-128, [-128], -128, [-128]), (None, [None], None, [None])]
 
 
 FLOATS, SMALL_INTS = pa.list_(pa.float32()), pa.list_(pa.int16())
@@ -557,3 +580,127 @@ def _as(t: pa.DataType, leaf: pa.DataType) -> pa.DataType:
     if pa.types.is_map(t):
         return pa.map_(_as(t.key_type, leaf), _as(t.item_type, leaf))
     return pa.list_(_as(t.value_type, leaf)) if pa.types.is_list(t) else leaf
+
+
+# A node's own readers (#7090, ruling 660 C and D).
+
+
+def _node(engine: str, query: Any) -> Any:
+    """A node `v` of `query` over a source `t`, refreshed."""
+
+    def v(t: Any) -> Any:
+        return query(t)
+
+    node = sv.transform()(v)(StaticSource(_rows(1, 2, 3), name="t"))
+    node.refresh(engine=_on(engine))
+    return node
+
+
+READ = ["id", "a", "b", "f", "l"]
+
+
+def _joined(t: Any) -> Any:
+    held = _rows(1, 3).select(["id", "a", "b"]).rename_columns(["id", "u", "w"])
+    return t.join(ibis.memtable(held), "id").select("id", "u", "w", "f")
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "query, types, n",
+    [
+        (lambda t: t.select(READ), {c: TYPES[c] for c in READ}, 3),
+        (lambda t: t.filter(t.id > 9).select(READ), {c: TYPES[c] for c in READ}, 0),
+        (
+            _joined,
+            {"id": pa.int64(), "u": pa.int16(), "w": pa.int32(), "f": pa.float32()},
+            2,
+        ),
+        (lambda t: t.select("id", c=t.a.coalesce(t.a)), {"id": pa.int64(), "c": pa.int64()}, 3),
+    ],
+    ids=["columns", "no rows", "memtable", "computed"],
+)
+def test_a_nodes_readers_give_the_reports_types(query, types, n, engine):
+    polars = pytest.importorskip("polars")
+    node = _node(engine, query)
+    rows = node.to_arrow()
+    assert (_types(rows), rows.num_rows) == (types, n)
+    assert node.to_polars().schema == polars.from_arrow(rows).schema
+    assert node.to_pandas().dtypes.equals(rows.to_pandas().dtypes)
+    # `table` states a FLOAT as the engine holds it.
+    held = node.table.get_backend()._sverify_connection.schema("v")
+    table, read = node.table, node.table.to_pyarrow()
+    want = {c: held.field(c).type if c == "f" else t for c, t in types.items()}
+    assert {c: _plain(t.to_pyarrow()) for c, t in table.schema().items()} == want
+    assert (_types(read), read.num_rows) == (want, n)
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "query, key, n",
+    [
+        (lambda v: v.join(v.view(), "b").select("b"), "b", 2),
+        (lambda v: v.filter(v.b > 10).select("id"), None, 1),
+        (lambda v: v.select("id", "l"), None, 2),
+    ],
+    ids=["join on a narrow key", "filter on a narrow column", "a FLOAT not read"],
+)
+def test_a_query_over_a_nodes_table_stays_proved(query, key, n, engine):
+    """A cast in the table hid a key from the proof, and one to FLOAT refused every query."""
+    node = _node(engine, lambda t: t.filter(t.id != 2).select(READ))
+    keys = [sv.unique(key)] if key else []
+    report = sv.verify(query(node.table), requires={"v": keys}, ensures=keys)
+    assert report.verdict == "proved", report
+    assert report.run(node.table.get_backend()._sverify_connection).num_rows == n
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("contracted", [True, False])
+def test_a_contract_builds_on_a_nodes_table(contracted, engine):
+    """The stated types were refused as another table's, and the node's contract was lost."""
+    unique = [sv.unique("id")] if contracted else []
+
+    @sv.transform(requires={"t": unique}, ensures=unique)
+    def v(t):
+        return t.select("id", c=t.a.coalesce(t.a), b=t.b)
+
+    @sv.transform(requires={"x": unique}, ensures=unique)
+    def over(x):
+        return x.select("id", "c", n=x.b)
+
+    node = v(StaticSource(_rows(1, 2, 3), name="t"))
+    node.refresh(engine=_on(engine))
+    held = vars(node.table.get_backend())["_sverify_connection"].table("v")
+    assert node.table.schema() != held.schema()  # else this tests nothing
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = over(node.table)
+    assert provenance(node.table) is not None
+    assert provenance(out) is not None
+    assert out.to_pyarrow().num_rows == 3
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize(
+    "column, narrow, value",
+    [("id", pa.int16(), "1099511627777"), ("g", pa.float32(), "0.1")],
+    ids=["int", "float"],
+)
+def test_a_reader_raises_on_a_value_that_the_reports_type_does_not_hold(
+    column, narrow, value, engine, monkeypatch
+):
+    """No report should state such a type. Were one to, no value is rounded or wrapped."""
+    table = pa.table({"id": pa.array([2, 2**40 + 1], pa.int64()), "g": [0.5, 0.1]})
+    node = StaticSource(table, name="t").pipe(sv.sql("SELECT id, g FROM t", name="t"))
+    node.refresh(engine=_on(engine))
+
+    def wrong(stored, engine, reported):
+        return pa.schema([f.with_type(narrow) if f.name == column else f for f in engine])
+
+    monkeypatch.setattr(sinks, "sink_types", wrong)
+    was = "double" if column == "g" else "int64"
+    with pytest.raises(ValueError, match=f"{column!r} is {narrow} .* as {was} .*{value}"):
+        node.to_arrow()
+    if column == "id":
+        read = sv.verify(node.table.select("id"))
+        with pytest.raises(PreconditionError, match="id"):
+            read.run(vars(node.table.get_backend())["_sverify_connection"])

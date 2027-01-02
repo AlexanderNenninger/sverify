@@ -29,7 +29,7 @@ The engine is fixed to Polars 2.2, the minor its facts probe ([D70](decisions.md
 
 Sverify verifies a plan under the portable profile, writes it back from the checker as a small canonical form and translates that form to a `LazyFrame` (`sverify_polars.engine`). A form the translator does not know raises `UnsupportedError`. The proof states the result: for a plan without guards, Polars returns the rows the portable semantics computes. Where a plan keeps guards, each runs as a per-row flag that raises the portable profile's error. The translator is tested against the portable semantics, row for row, and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
-## The profile in plain words
+## Polars's profile
 
 Polars's profile states what Polars 2.2 computes, from its [facts](../engines/polars/facts):
 
@@ -40,12 +40,12 @@ Polars's profile states what Polars 2.2 computes, from its [facts](../engines/po
 - Decimals have 38 digits and round half to even ([decimal-arith](../engines/polars/facts/polars-decimal-arith.json), [decimal-casts](../engines/polars/facts/polars-decimal-casts.json)).
 - Regular expressions are Rust's `regex` crate, without backreferences or lookaround ([regex](../engines/polars/facts/polars-regex.json)).
 
-The profile stands beside the others; it refines neither DuckDB's nor the portable semantics ([Engine profiles](engine-profiles.md#polars-as-a-profile)).
+The profile is a sibling of the others, and it refines neither DuckDB's nor the portable semantics ([Engine profiles](engine-profiles.md#polars-as-a-profile)).
 
 ## Shims
 
 <!-- shims:start -->
-Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 16 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
+Polars gives the portable profile's value natively for 27 options. For the rest, the translation applies 17 shims, each giving the portable profile's value, by a theorem or by tests (the [realizability table](realizability.md#shims) says which, row by row):
 
 | Shim | What it does | Cost | Options |
 |---|---|---|---|
@@ -54,8 +54,9 @@ Polars gives the portable profile's value natively for 27 options. For the rest,
 | `decimal_round_half_away` | rounds a decimal rescale half away from zero | expression | `decimal_rescale` |
 | `decimal_div_half_away` | rounds a decimal division half away from zero | expression | dec.div: `decimal_rescale` |
 | `round_half_away` | rounds half away from zero | argument | fp.round: `rounding` |
+| `exact_division` | divides doubles row by row, where Polars multiplies by the reciprocal of a divisor held as one value | expression | fp.div: `rounding` |
 | `max_nan_greatest` | makes NaN the greatest value of an ordered aggregate | expression | agg.order: `nan_order` |
-| `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | `substring_range`, str.sub: `string_positions` |
+| `substring from the slice` | turns Polars's 0-based string positions into the portable profile's 1-based ones | expression | `substring_range`, `zero_start`, str.sub: `string_positions` |
 | `corr_degenerate_null` | writes degenerate correlations as the portable semantics states them | expression | `stat_algo`, agg.stat: `stat_degenerate` |
 | `avg_int_declared` | writes an integer mean as the portable semantics states it | expression | `avg_int_result` |
 | `quantile_guard` | guards a quantile's interpolation | sort | `quantile_interp` |
@@ -72,10 +73,10 @@ The counts and each option's class are in the [realizability table](realizabilit
 ## Known engine differences
 
 - A float `SUM` on the streaming engine adds in the order the scheduler delivers, so a grouped result can vary between runs ([sum-float-streaming](../engines/polars/facts/polars-sum-float-streaming.json)). Sums, means and variances of doubles are checked within the plan's float bound ([float bounds](float-bounds.md)).
-- Dividing a double column by a one-row divisor multiplies by the divisor's reciprocal, which rounds differently ([scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json)). sverify gives each divisor of `/` the column's length, so its quotients are exact ([exact-division](../engines/polars/facts/polars-exact-division.json)), also inside a lambda, and a filter, a comparison or `floor` may decide on one. Under `semantics="polars"`, `%` and `//` mean Polars's own, whose results differ from the exact quotient's. There a grouping key, arithmetic over one, and any divisor over a relation of at most one row count as exact; a table's column doesn't, since a caller's frame or a partition can hold it as one value ([materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json)). By every other divisor sverify refuses `%` and `//` of doubles there, and a decision on a quotient ([float bounds](float-bounds.md)).
-- `x ** n` with a literal integer `n` from 2 to 9 multiplies `x` by itself `n − 1` times, up to `n − 1` ulp from the portable profile's `pow` ([ulp-arith](../engines/polars/facts/polars-ulp-arith.json)). Every `pow` on Polars carries that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.
+- Dividing a double column by a one-row divisor multiplies by the divisor's reciprocal, which rounds differently ([scalar-divisor](../engines/polars/facts/polars-scalar-divisor.json)). Sverify gives each divisor of `/` the column's length, so its quotients are exact ([exact-division](../engines/polars/facts/polars-exact-division.json)), also inside a lambda. A filter, a comparison or `floor` may therefore decide on one. Under `semantics="polars"`, `%` and `//` mean Polars's own, whose results differ from the exact quotient's. There a grouping key, arithmetic over one, and any divisor over a relation of at most one row count as exact; a table's column doesn't, since a caller's frame or a partition can hold it as one value ([materialized-divisor](../engines/polars/facts/polars-materialized-divisor.json)). For every other divisor, sverify refuses `%` and `//` of doubles there, and a decision on a quotient ([float bounds](float-bounds.md)).
+- `x ** n` with a literal integer `n` from 2 to 9 multiplies `x` by itself `n − 1` times, up to `n − 1` ulp from the portable profile's `pow` ([ulp-arith](../engines/polars/facts/polars-ulp-arith.json)). Every `pow` on Polars has that bound, and sverify refuses a filter, key or comparison on a power that lies within it of its threshold.
 - Streaming `sort` is unstable above the partition threshold without `maintain_order` ([sort-stability-streaming](../engines/polars/facts/polars-sort-stability-streaming.json)); the translation orders ties as the portable semantics allows.
-- Streaming hands some operations to the in-memory engine ([exec-streaming-fallback](../engines/polars/facts/polars-exec-streaming-fallback.json)), and a strict cast raises on the rows left after predicate pushdown ([exec-predicate-pushdown](../engines/polars/facts/polars-exec-predicate-pushdown.json)).
+- The streaming engine runs some operations on the in-memory engine ([exec-streaming-fallback](../engines/polars/facts/polars-exec-streaming-fallback.json)), and a strict cast raises on the rows left after predicate pushdown ([exec-predicate-pushdown](../engines/polars/facts/polars-exec-predicate-pushdown.json)).
 - A decimal has at most 38 digits, and Polars raises `ComputeError` on overflow, as the portable semantics raises ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
 - A string longer than `u32::MAX` bytes panics (`PanicException`) where other engines raise an error ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
 - Past 2^32 - 1 rows the default runtime reports its maximum length, as an error at most sites and a panic at some; `polars[rt64]` lifts the limit ([exec-size-limits](../engines/polars/facts/polars-exec-size-limits.json)).
@@ -95,4 +96,4 @@ Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses
 - The soundness theorem covers plans without guards.
 - The translator and the code that runs it are tested and trusted.
 
-Polars 2.2 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+Polars 2.2 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Spark](engine-spark.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

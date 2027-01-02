@@ -240,7 +240,7 @@ def check(query: fuzz.Query, tables: dict[str, list[tuple]]) -> Outcome:
     issues = [] if agree else slt._lift_issues(query.sql, schemas)
     if duck_error is not None and lean_rows is not None:
         # DuckDB raises where `Rel.eval` gives rows, and `verify` cannot rule
-        # that error out: a verified plan carries the precondition that
+        # that error out: a verified plan has the precondition that
         # excludes this input (`k <> i64 min` for `k - 1`, `x <> 0` for
         # `x // x`), so the input is an expected refusal, as in
         # `sverify_dev.slt` (#619, #638). An issue of another kind (a `SUM`
@@ -382,7 +382,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if HARNESS:
         print(f"{len(HARNESS)} harness error(s), the first: {HARNESS[0]}", file=sys.stderr)
     if checked == 0:
-        # A run that checked nothing found nothing for want of looking.
+        # A run that checked nothing found nothing because it didn't look.
         raise SystemExit("no case was checked")
 
 

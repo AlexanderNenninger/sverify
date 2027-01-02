@@ -6,6 +6,7 @@ import datetime as dt
 import json
 from decimal import Decimal
 
+import duckdb
 import ibis
 import pyarrow as pa
 import pytest
@@ -49,6 +50,33 @@ QUERIES = [
     "SELECT * FROM orders ANTI JOIN customers ON customers.name = orders.customer",
     "SELECT o.id, c.name FROM orders o RIGHT JOIN customers c ON c.name = o.customer",
     "SELECT o.id, c.name FROM orders o FULL JOIN customers c ON c.name = o.customer",
+    # #6914: a column named with its table in QUALIFY, beside an output alias of its name.
+    "SELECT o.id, coalesce(o.customer, 'z') AS customer FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1",
+    "SELECT nullif(o.id, 2) AS id, o.customer AS amount FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id DESC) = 1 AND o.amount > 1",
+    "SELECT o.id, -o.amount AS amount FROM orders o"
+    " QUALIFY max(o.amount) OVER (PARTITION BY o.customer) > 2",
+    "SELECT coalesce(o.customer, 'z') AS customer, sum(o.amount) AS s FROM orders o"
+    " GROUP BY o.customer QUALIFY rank() OVER (ORDER BY o.customer) < 3",
+    "SELECT DISTINCT coalesce(o.customer, 'z') AS customer FROM orders o"
+    " QUALIFY rank() OVER (ORDER BY o.customer) < 4 ORDER BY customer LIMIT 2",
+    # #6981: the same outside the window, whether the select outputs it or not.
+    "SELECT o.id FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1 AND o.id > 1",
+    "SELECT * FROM orders o QUALIFY rank() OVER (ORDER BY o.id) < o.id + 1 AND O.ID > 1",
+    "SELECT * EXCLUDE (id) FROM orders o"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id) = 1 OR o.id IS NULL",
+    "SELECT o.amount, p.amount AS other FROM orders o JOIN orders p ON p.customer = o.customer"
+    " QUALIFY row_number() OVER (PARTITION BY o.customer ORDER BY o.id, p.id) <= 2"
+    " AND (p.id > 1 OR o.id > 2)",
+    "SELECT DISTINCT o.customer FROM orders o"
+    " QUALIFY rank() OVER (ORDER BY o.id) < 6 AND o.amount > 1 ORDER BY customer",
+    "SELECT o.customer, sum(o.amount) AS s FROM orders o GROUP BY o.customer"
+    " QUALIFY rank() OVER (ORDER BY o.customer) < 4 AND o.customer <> 'a'",
+    "SELECT x.id FROM (SELECT o.id, o.amount FROM orders o QUALIFY row_number()"
+    " OVER (PARTITION BY o.customer ORDER BY o.id) = 1 AND o.id > 1) x"
+    " QUALIFY rank() OVER (ORDER BY x.id DESC) = 1 AND x.amount > 1",
     # ORDER BY expressions over output columns.
     "SELECT customer, sum(amount) AS s FROM orders GROUP BY customer"
     " ORDER BY CASE WHEN s > 6 THEN customer END, customer",
@@ -372,6 +400,11 @@ def test_sorts_put_nulls_last_unless_told():
         ("SELECT id FROM orders POSITIONAL JOIN customers", "POSITIONAL JOIN"),
         # DuckDB has no pipe syntax; SQLGlot reads it, in another order (SG-19).
         ("FROM orders |> LIMIT 1 |> WHERE id > 1", "pipe syntax"),
+        # DuckDB joins two strings only across a line break; SQLGlot always does (SG-22).
+        ("SELECT id FROM orders WHERE 'ab' = 'a' 'b'", "side by side"),
+        ("SELECT id FROM orders WHERE 'a' IN ('a' 'b')", "side by side"),
+        ("SELECT id FROM orders WHERE 'ab' = 'a' /* c */\n'b'", "side by side"),
+        ("SELECT id FROM orders WHERE 'abc' = 'a'\n'b' 'c'", "side by side"),
         # What SQLGlot hangs on a table.
         ("FROM orders o1, orders o2 SELECT count(*)", "with joins"),
         ("SELECT count(*) FROM orders TABLESAMPLE 2 ROWS", "SAMPLE is not"),
@@ -512,8 +545,28 @@ def test_sorts_put_nulls_last_unless_told():
             "SELECT -id AS id FROM orders QUALIFY row_number() OVER (ORDER BY id) = 1",
             "QUALIFY reads id",
         ),
+        # Named with its table it is the input column (#6914), but these can't carry it.
         (
-            "SELECT -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "SELECT *, -id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT o.customer, sum(o.amount) AS amount FROM orders o GROUP BY o.customer"
+            " QUALIFY rank() OVER (ORDER BY sum(o.amount)) < 3",
+            "QUALIFY reads o.amount, .* give the output column another alias",
+        ),
+        (
+            "SELECT o.customer, count(*) AS amount FROM orders o GROUP BY o.customer"
+            " QUALIFY rank() OVER (ORDER BY count(*) FILTER (WHERE o.amount > 1)) < 3",
+            "QUALIFY reads o.amount, .* give the output column another alias",
+        ),
+        (
+            "SELECT -o.id AS id, o.id FROM orders o QUALIFY row_number() OVER (ORDER BY o.id) = 1",
+            "QUALIFY reads o.id",
+        ),
+        (
+            "SELECT -o.id AS id FROM orders o QUALIFY row_number() OVER (ORDER BY amount) = 1"
+            " AND o.amount IN (SELECT o.id FROM orders o)",
             "QUALIFY reads o.id",
         ),
         (
@@ -531,6 +584,26 @@ def test_sorts_put_nulls_last_unless_told():
 def test_refusals_say_what(query, message):
     with pytest.raises(Refused, match=message):
         lift(query, SCHEMAS)
+
+
+@pytest.mark.parametrize(
+    "strings",
+    ["'a'\n'b'", "'a' -- 'x'\n\t'b'", "'a'\r'b'", "'a'\n'b'\n''", "'a'\n-- c\n-- d\n'b'"],
+)
+def test_strings_join_across_a_line_break(strings):
+    """#6937: as in DuckDB, also after a character of two code units, and beside a NULL."""
+    query = f"SELECT id, {strings} AS s, '😀' = {strings} AS e, NULL = {strings} AS n FROM orders"
+    result = check(query, TABLES)
+    assert result.ok, f"{result.stage}: {result.detail}"
+    assert duckdb.execute(f"SELECT {strings}").fetchall() == [("ab",)]
+
+
+@pytest.mark.parametrize("text", ["s IN ('a' 'b')", "s = 'a' 'b'"])
+def test_a_condition_with_strings_side_by_side_is_refused(text):
+    """#6937: a forgotten comma made another list, which was proved."""
+    t = ibis.table({"s": "string"}, name="t")
+    with pytest.raises(sv.errors.ConditionError, match="side by side"):
+        sv.verify(t.filter(t.s == "ab"), ensures=[text])
 
 
 # #344: INTERSECT and EXCEPT [ALL] keep multiplicities as DuckDB does, with

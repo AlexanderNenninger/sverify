@@ -1,7 +1,8 @@
 # Query catalogue
 
-Real analytical queries, collected from public sources, to ground a
-practitioner-first specification of query plans. Each query records what a
+This catalogue holds real analytical queries, collected from public sources as
+the basis for a specification of query plans that starts from what practitioners
+need. Each query records what a
 practitioner wants, where it comes from, what relational machinery it needs,
 and how far this repository gets with it today: whether `substrait-check`
 verifies it, and which engines run it.
@@ -48,7 +49,7 @@ q = customer_updates.mutate(rn=ibis.row_number().over(w)).filter(_.rn == 0).drop
   the original query the formulation rewrote away (`"correlated_subquery ->
   join with the average per part"`), so the frequency counts see the original.
 * `pitfalls` are `tag: what it means here`, with tags from `pitfalls.toml`.
-* `requires` and `ensures` are the query's **contract**: Python expressions in
+* `requires` and `ensures` are the query's contract: Python expressions in
   `ibis`'s scope for `sv.verify`'s preconditions (a mapping from table name to
   conditions) and postconditions (a list). Where the benchmark's
   specification gives ranges, keys and NOT NULL columns, the preconditions
@@ -69,7 +70,7 @@ preconditions) and `verified_sql.duckdb`. It is `yes` when every
 postcondition is proved, no window's rows depend on how ties are broken
 (`deterministic`: `Rel.window_deterministic`, `window_orderFree`), the
 synthetic tables meet the preconditions, and DuckDB gives the reference's rows
-on them. (`proved` additionally rules out runtime errors.) Two theorems in
+on them. (`proved` also rules out runtime errors.) Two theorems in
 `core/Sverify/Core/Profile.lean` then say what DuckDB does on *every* database
 that meets the preconditions:
 

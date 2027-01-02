@@ -1187,9 +1187,9 @@ def _engine_text() -> str:
     )
 
 
-def changes(fresh: Mapping[str, dict[str, Any]]) -> tuple[list[str], list[str]]:
+def changes(fresh: Mapping[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
     """What fails the gate (a query that agreed and no longer does, a new
-    disagreement) and what only drifted (`replay_ledger.changes`)."""
+    disagreement), what only drifted, and the agreements gained (`replay_ledger.changes`)."""
     return replay_ledger.changes(
         fresh,
         LEDGERS,
@@ -1259,7 +1259,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ctl = None if args.no_control else stored_control.get(rel, {})
         fresh[_area(rel)] = ledger(rel, replay_file(root, rel, ctl))
     print(json.dumps(replay_ledger.summary(fresh, OUTCOMES)))
-    fails, notes = changes(fresh)
+    fails, notes, better = changes(fresh)
     if args.write:
         LEDGERS.mkdir(parents=True, exist_ok=True)
         for area, led in fresh.items():
@@ -1267,6 +1267,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         write_summary(stored_ledgers())
     if notes:
         print(f"{len(notes)} change(s) the ledgers take when rewritten")
+    if args.check:
+        replay_ledger.warn_unstored(better, replay_ledger.regen("spark-ledgers"))
     if fails:
         print("\n".join(fails[:50]))
         if args.check:

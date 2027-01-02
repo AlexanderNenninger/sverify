@@ -9,6 +9,7 @@ public names (`Sink`, `SinkChange`, `sink_from`) are re-exported by
 
 from __future__ import annotations
 
+import json
 import uuid
 import warnings
 from abc import ABC, abstractmethod
@@ -59,8 +60,11 @@ from sverify.incremental import (
     remarked,
 )
 from sverify.io._common import (
+    COMMIT_KEY,
+    FIELDS_KEY,
     ConcurrentWriteError,
     Contract,
+    FieldIds,
     SinkWrite,
     _TableSource,
     check_same_sources,
@@ -245,29 +249,7 @@ class SinkChange:
 
     @cached_property
     def _reported(self) -> Mapping[str, dt.DataType]:
-        """The types the node's report gives its columns; none without a report, or once
-        a table it reads holds a number column at a type the reports don't cover: the
-        reports are those of the schemas that the node was built over. An Iceberg table holds
-        a SMALLINT or TINYINT as INTEGER, its smallest integer, so INTEGER covers them there
-        (#6618); in another format it says that the column has been widened."""
-        view = self._view
-        if view._prov is None:
-            return {}
-        steps = [view._prov]
-        for p in steps:
-            steps += [u for u in p.upstream if all(u is not q for q in steps)]
-            for name, schema in p.report.inputs.items():
-                if not view.con.has(table := p.inputs.get(name, name)):
-                    continue  # another step's result
-                now = view.con.schema(table)
-                least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
-                for c, t in schema.items():
-                    want = _at_least(t.to_pyarrow(), least)
-                    if not any(_number(x) for (x,) in _plain(want)):
-                        continue
-                    if c not in now.names or not widens(now.field(c).type, want):
-                        return {}
-        return view._prov.report.output
+        return reported(self._view)
 
     @cached_property
     def _writer(self) -> _SinkWriter | None:
@@ -380,7 +362,7 @@ class Sink:
     """Where `node.write(sink)` stores a node: subclass it and implement
     `write`.
 
-    Every refresh hands `write` the node's new state as a `SinkChange`: the
+    Every refresh passes `write` the node's new state as a `SinkChange`: the
     rows added and removed since the last write, or the whole table, with
     the contract to record. sverify writes each state exactly once: it skips
     a state whose `contract.epoch` the sink has already committed
@@ -392,8 +374,8 @@ class Sink:
     a restarted job does not write a state again. The nodes reading the stored node read what this
     process wrote, with its exact changes, unless `source` returns a source
     that reads the sink. A restarted job writes its first state in full, from
-    what its sources return then: rows that a source has purged since go from
-    the sink with it, and a warning says so.
+    what its sources return then: rows that a source has purged since are
+    then removed from the sink, and a warning says so.
 
     When two processes refresh the same sink, `write` must fail for the one
     that commits second: raise `sverify.errors.ConcurrentWriteError` if the
@@ -513,6 +495,8 @@ class Sink:
     """The random id of the write under way. It tells its commit from another
     job's of the same state, whose rows may differ in the last digits of a
     double. Kept beside the record, since a release may hash that (ruling 571)."""
+    _fields: Mapping[str, FieldIds] = {}
+    """By source, the field ids that the write under way keeps beside the record."""
     _read_id: str | None = None
     """The id of the commit whose record `contract()` read last, or None: a
     release before the ids wrote it, or the sink keeps none."""
@@ -522,6 +506,9 @@ class Sink:
     """The record that this process's state goes on from: the one it wrote,
     skipped to, resumed from or was computed to replace. A change is written
     only on top of it; another one there is another job's commit (#963)."""
+    _noted: tuple[Contract | None, Contract | None, str | None] | None = None
+    """What `contract()` and `_record()` gave when this refresh began, and the commit's id
+    (`_note`)."""
     _seen: Mapping[str, Any] | None = None
     """The cursors (`Contract.cursors`) of the record this process knows: the
     one it wrote last, skipped to or started from; `{}` where it started from
@@ -767,7 +754,7 @@ class Sink:
         return None
 
     def _landed(self, view: IncrementalView, done: Contract | None) -> None:
-        """Write on from the last write if it raised after its commit landed: the sink's
+        """Continue from the last write if it raised after its commit landed: the sink's
         record, `done`, names that state, as a restarted job finds it."""
         pending = self._pending
         if (
@@ -790,6 +777,39 @@ class Sink:
             done = self.contract()
             self._landed(view, None if done is None else view._as_now(done, self.keeps_retired))
 
+    def _note(self) -> None:
+        """Keep which record the sink has, before a refresh reads its sources: the refresh
+        writes over no other (`_refuse_unread_record`)."""
+        own = self.contract()
+        self._noted = own, self._record(own), self._read_id
+
+    def _noted_own(self) -> Contract | None:
+        """This sink's own record as this refresh began: `_commit` looks for a later one."""
+        return self.contract() if self._noted is None else self._noted[0]
+
+    def _unread_plan(self, view: IncrementalView, own: Contract | None) -> str | None:
+        """The plan of the record that another job has committed since `_note`, unless it is one
+        of this sink's and this plan's, which `_commit` compares source by source: `own`, as
+        `contract()` just gave it. The state of this refresh may be older than the one there,
+        and the versions alone can't always tell (ruling 567, R2, #6772)."""
+        now = self._record(own)
+        if self._noted is None or now is None or (now, self._read_id) == self._noted[1:]:
+            return None
+        plan = view._as_now(now, self.keeps_retired).plan
+        return None if plan == view.digest and now == own else plan
+
+    def _refuse_unread_record(self, view: IncrementalView, own: Contract | None) -> None:
+        """Raise where `_unread_plan` finds a record: nothing of this refresh is written."""
+        if (plan := self._unread_plan(view, own)) is None:
+            return
+        self._written = None
+        if plan != view.digest:
+            raise self._replanned()
+        raise ConcurrentWriteError(
+            f"{self.location}: another job committed to the sink during this refresh, under "
+            "another app_id. Nothing was written; the next refresh reads the sources again"
+        )
+
     def _holds(self, view: IncrementalView) -> bool:
         """Whether this job's last commit of the sink is of the state that the view has, at
         the versions it has read."""
@@ -802,12 +822,13 @@ class Sink:
         if view is None:
             raise ValueError(f"no node is stored in {self.location}: node.write(sink) attaches one")
         contract = view_contract_record(view)
-        done = self.contract()
+        done = own = self.contract()
         if done is not None:
             done = view._as_now(done, self.keeps_retired)
             check_same_sources(self.location, done, contract)
         self._landed(view, done)
         self._pending = None
+        self._refuse_unread_record(view, own)
         rolled: list[str] = []
         at_cursor = _at_cursor(view, done, contract)
         local = _snapshot_sources(view).keys() | at_cursor
@@ -830,7 +851,8 @@ class Sink:
                 contract = _align(view, done, contract, kept=not foreign)
             behind = _behind(done, contract, local | set(other))
             if behind and (apart or other or not _at_or_after(done, contract, at_cursor)):
-                # No skip, and a commit would take these sources back (ruling 567).
+                # No skip, and a commit would return these sources to an earlier version
+                # (ruling 567).
                 # Of `other`, another table under the name, no version is later.
                 self._written = None
                 raise ConcurrentWriteError(
@@ -947,6 +969,12 @@ class Sink:
             # an interrupt may come in between (#6607).
             warnings.warn(f"{view.name}: {erased}", SverifyWarning, stacklevel=2)
         self._drawn = drawn = uuid.uuid4().hex
+        read = {t: (view.pipeline.sources.get(t), n) for t, n in contract.sources.items()}
+        self._fields = {
+            t: ids
+            for t, (src, n) in read.items()
+            if isinstance(src, _TableSource) and (ids := src._field_ids_at(n))
+        }
         self._pending = (view.serial, contract, drawn)
         try:
             out = self.write(change)
@@ -1043,7 +1071,7 @@ class Sink:
         another read of a source with a cursor than the source stands at."""
         from sverify.io._source import Source
 
-        if self._seen is None or (done := self.contract()) is None:
+        if self._seen is None or (done := self._noted_own()) is None:
             return False
         done = view._as_now(done, self.keeps_retired)
         if self._pending is not None and same_cursor(done.cursors, self._pending[1].cursors):
@@ -1056,9 +1084,9 @@ class Sink:
         return self._read_apart(done, view.digest, now)
 
     def _newest(self, view: IncrementalView) -> Contract | None:
-        """The record in the sink now, or None if there is none or it is of
+        """The record in the sink as this refresh began, or None if there is none or it is of
         this process's last write, which raised after its commit landed."""
-        done = self.contract()
+        done = self._noted_own()
         if done is None:
             return None
         done = view._as_now(done, self.keeps_retired)
@@ -1228,7 +1256,7 @@ class Sink:
         )
 
     def _keep(self, view: IncrementalView, *, replaced: bool = False) -> None:
-        """Hand the written state to the nodes reading the stored node, when
+        """Pass the written state to the nodes reading the stored node, when
         they read it from this process: the change since the state they have,
         whichever refresh wrote it. `replaced`: a write just replaced all rows
         of the sink."""
@@ -1335,6 +1363,12 @@ class _TableSink[T](Sink, ABC):
     def _epoch_of(self, table: T) -> int | None:
         """The epoch of the last commit of `app_id` in `table`, or None."""
 
+    def _beside(self) -> dict[str, str]:
+        """What a commit says beside its record, which a release may hash (ruling 571):
+        the write's id, and what the sources' column names stood for (#5853)."""
+        out = {} if self._drawn is None else {COMMIT_KEY: self._drawn}
+        return out | ({FIELDS_KEY: json.dumps(self._fields)} if self._fields else {})
+
     @abstractmethod
     def _contract_of(self, table: T) -> Contract | None:
         """The contract `table` records, or None."""
@@ -1385,13 +1419,16 @@ class _TableSink[T](Sink, ABC):
 
     def contract(self, version: int | None = None) -> Contract | None:
         """The contract of the last commit with this sink's `app_id`, with
-        its epoch, or None.
+        its epoch, or None if there is none. Where a sink with another `app_id`
+        committed since, `DeltaSink` gives that commit's contract, as the table
+        has its rows, still with this sink's epoch.
 
         Args:
             version: The table's version to look at (a Delta version, an
                 Iceberg snapshot's sequence number): the contract recorded
-                up to it, as the table as a source reads it
-                (`source().contract(version)`). Default: the latest.
+                up to it by any `app_id`, with its own epoch, as the table
+                as a source reads it (`source().contract(version)`).
+                Default: the latest.
         """
         if version is not None:
             return self.source().contract(version)  # type: ignore[union-attr]
@@ -1588,6 +1625,31 @@ def _at_least(t: pa.DataType, least: pa.DataType | None) -> pa.DataType:
     return leafwise(lambda x: least if _number(x) == "int" and widens(x, least) else x, t)
 
 
+def reported(view: IncrementalView) -> Mapping[str, dt.DataType]:
+    """The types that a node's report gives its columns; none without a report, or once
+    a table it reads holds a number column at a type the reports don't cover: the
+    reports are those of the schemas that the node was built over. An Iceberg table holds
+    a SMALLINT or TINYINT as INTEGER, its smallest integer, so INTEGER covers them there
+    (#6618); in another format it says that the column has been widened."""
+    if view._prov is None:
+        return {}
+    steps = [view._prov]
+    for p in steps:
+        steps += [u for u in p.upstream if all(u is not q for q in steps)]
+        for name, schema in p.report.inputs.items():
+            if not view.con.has(table := p.inputs.get(name, name)):
+                continue  # another step's result
+            now = view.con.schema(table)
+            least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
+            for c, t in schema.items():
+                want = _at_least(t.to_pyarrow(), least)
+                if not any(_number(x) for (x,) in _plain(want)):
+                    continue
+                if c not in now.names or not widens(now.field(c).type, want):
+                    return {}
+    return view._prov.report.output
+
+
 def sink_types(
     stored: pa.Schema | None, engine: pa.Schema, reported: Mapping[str, dt.DataType]
 ) -> pa.Schema:
@@ -1629,8 +1691,8 @@ def sink_types(
 
 def _fit_kinds(where: str, stored: pa.Schema, change: SinkChange) -> None:
     """Refuse to change a table that holds a column as another kind of value than the node
-    gives now, such as a text in a table of integers: the write would cast the rows without a
-    word (#5575, ruling 654). Another width, unit or encoding is no other kind, and a column
+    gives now, such as a text in a table of integers: the write would cast the rows without an
+    error (#5575, ruling 654). Another width, unit or encoding is no other kind, and a column
     of NULLs alone takes the table's type."""
     have = {f.name: f.type for f in stored}
     nulls = {}
@@ -1814,6 +1876,13 @@ def _certainly_final(view: IncrementalView, stored: Stored) -> Any:
         return None
     final = latest - spec.lateness - spec.width
     return final if _call("min", column).as_py() <= final else None
+
+
+def with_beside(stored: Stored, commit: Mapping[str, Any]) -> Stored:
+    """`stored` with what `commit`, which wrote it, says beside its record
+    (`_TableSink._beside`)."""
+    fields = json.loads(commit.get(FIELDS_KEY) or "{}")
+    return replace(stored, _commit_id=commit.get(COMMIT_KEY), _fields=fields)
 
 
 def _snapshot_sources(view: IncrementalView) -> dict[str, Any]:
@@ -2097,7 +2166,7 @@ def sink_from(
     name: str,
     credentials: Credentials = None,
 ) -> Sink:
-    """A sink that hands the node's whole table to `fn` whenever it
+    """A sink that passes the node's whole table to `fn` whenever it
     changes: `node.write(sink_from(save, name="paid"))`.
 
     Each state is written once per process: a refresh that changes nothing

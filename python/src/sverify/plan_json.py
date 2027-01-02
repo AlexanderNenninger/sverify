@@ -28,7 +28,8 @@ import ibis.expr.datatypes as dt
 
 from sverify import black_box
 from sverify._decimals import scaled
-from sverify._enums import ZonedTime, holds_enum, plain
+from sverify._dialect import DialectDifference
+from sverify._enums import ZonedTime, holds, holds_enum, plain
 from sverify._lean_tables import own_verdicts
 from sverify._unsupported import MAKE_DATE_GUARD, MAKE_TIMESTAMP_GUARD, RANGE_GUARD
 from sverify._unsupported import Unsupported as _Unsupported
@@ -304,7 +305,7 @@ def literal(value: Any, dtype: Any) -> Json:
         micros += value.microsecond
         return {"literal": {"precisionTime": {"precision": 6, "value": str(micros)}}}
     if dtype.is_interval():
-        return interval_literal(value, dtype)
+        return interval_json(*interval_parts(value, dtype))
     if dtype.is_array():
         # The elements of a list literal are literals without the `literal` key.
         if not value:
@@ -383,6 +384,15 @@ def interval_parts(value: Any, dtype: Any) -> tuple[int, int]:
     """An interval constant as months and microseconds."""
     if isinstance(value, dt_.timedelta):
         return 0, value // dt_.timedelta(microseconds=1)
+    if isinstance(value, tuple):
+        # The SQL lift's constant, months and microseconds. An operand of its own reads
+        # the pair itself: here it's a cell of `VALUES` or an element of a list (#6743).
+        raise ProducerUnsupported(
+            "an interval in a VALUES list or in a list constant is not supported yet",
+            "write the interval where the query uses it, or list a number of one unit, such as "
+            "3 for INTERVAL 3 DAY",
+            construct="INTERVAL",
+        )
     unit = dtype.unit.short
     if unit in INTERVAL_MONTHS:
         return int(value) * INTERVAL_MONTHS[unit], 0
@@ -390,11 +400,6 @@ def interval_parts(value: Any, dtype: Any) -> tuple[int, int]:
     if factor is None:
         raise ProducerUnsupported(f"intervals in {dtype.unit.plural} are not supported")
     return 0, int(value) * factor
-
-
-def interval_literal(value: Any, dtype: Any) -> Json:
-    months, micros = interval_parts(value, dtype)
-    return interval_json(months, micros)
 
 
 def interval_json(months: int, micros: int) -> Json:
@@ -415,10 +420,12 @@ def interval_json(months: int, micros: int) -> Json:
 
 
 class Compiler:
-    """Holds the function anchors of one plan."""
+    """Holds the function anchors of one plan, and the differences from DuckDB of the SQL in it
+    (`Report.dialect_differences`)."""
 
     def __init__(self) -> None:
         self.functions: dict[str, int] = {}
+        self.differences: list[DialectDifference] = []
 
     def anchor(self, name: str) -> int:
         return self.functions.setdefault(name, len(self.functions) + 1)
@@ -449,6 +456,11 @@ _COMPILER: contextvars.ContextVar[Compiler] = contextvars.ContextVar("_COMPILER"
 def anchor(name: str) -> int:
     """The anchor of the function `name` in the plan being built."""
     return _COMPILER.get().anchor(name)
+
+
+def sql_differences() -> list[DialectDifference]:
+    """The differences from DuckDB of the SQL in the plan being built."""
+    return _COMPILER.get().differences
 
 
 def called(function: Json) -> str | None:
@@ -589,6 +601,22 @@ def cast_json(e: Json, to: Any, or_null: bool = False) -> Json:
             "failureBehavior": f"FAILURE_BEHAVIOR_{behavior}",
         }
     }
+
+
+def refuse_interval_cast(source: Any, to: Any) -> None:
+    """Refuse a cast of an interval, or of a list or struct that holds one, to another type
+    (#6055). The plan holds the interval as its
+    microseconds, so the cast would be an integer's: DuckDB gives text such as `3 days`, and has
+    no cast to a number or a timestamp. The checker can't tell such a column from an integer."""
+    if source.is_interval() and to.is_interval() or same_type(source, to):
+        return
+    if holds(source, lambda t: t.is_interval()):
+        raise ProducerUnsupported(
+            f"a cast of an interval to {to} is not supported",
+            hint="use date_diff in SQL for the time between two timestamps as a number, or "
+            'b.delta(a, unit="second") in Ibis',
+            construct="CAST",
+        )
 
 
 def _i64(k: int) -> Json:
@@ -799,7 +827,7 @@ def project_rel(input: Json, width: int, exprs: list[Json]) -> Json:
 
 
 def emit_rel(input: Json, mapping: list[int]) -> Json:
-    """Keep the columns `mapping` (an empty project carries the emit)."""
+    """Keep the columns `mapping` (an empty project holds the emit)."""
     return {"project": {"common": common_emit(mapping), "input": input, "expressions": []}}
 
 
@@ -837,7 +865,7 @@ def is_plain(e: Json, key: bool = False) -> bool:
     and `OR` (and their spellings), a literal's cast or `IN` over such? Such an
     expression raises on no row, apart from a constant's cast, which D21 gives to
     the whole plan in the eager and in the lifted reading alike. A chain called plain
-    is written eager (D19); this table decides only which chains pay for the lift
+    is written eager (D19); this table decides only which chains are written with the lift
     (`Expr.plain` in `Guard.lean` is the narrower, proved one). With `key`, also by
     `_KEY_FUNCTIONS` and a cast to one of `_KEY_CASTS`."""
     if "literal" in e or "selection" in e:

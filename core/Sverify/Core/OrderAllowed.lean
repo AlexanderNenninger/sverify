@@ -22,13 +22,69 @@ theorem Measure.eval_sorts {m : Measure} (h : m.fn.sorts = true) (rows : Relatio
   cases hf : m.fn <;> simp [Measure.eval, hf, AggFn.sorts] at h ⊢
 
 
+/-- Over rows already in its order, a measure that sorts them gives its function's value
+over them as they are. -/
+theorem Measure.eval_of_sorted {m : Measure} (h : m.fn.sorts = true) {rows : Relation}
+    (hs : rows.Pairwise (sortLe m.sort · · = true)) : m.eval rows = m.fn.apply (m.inputs rows) := by
+  rw [Measure.eval_sorts h, List.mergeSort_of_pairwise hs]
+
+/-- What `m` may give over `rows` in this order: its value, or for a function that selects a
+class (`AggFn.classPick`) another member of its value's class among the measure's values, or the
+class's canonical value (D31, D45). `AggFn.Picks` of a measure that may sort its rows, as `MODE`
+does. -/
+def Measure.Picks (m : Measure) (rows : Relation) (v : Value) : Prop :=
+  v = m.eval rows ∨ (m.fn.classPick = true ∧ v.canonV = (m.eval rows).canonV ∧
+    (v ∈ m.inputs rows ∨ v = (m.eval rows).canonV))
+
+theorem Measure.picks_eval (m : Measure) (rows : Relation) : m.Picks rows (m.eval rows) := .inl rfl
+
+theorem Measure.Picks.canon {m : Measure} {rows : Relation} {v : Value} (h : m.Picks rows v) :
+    v.canonV = (m.eval rows).canonV := by
+  rcases h with rfl | ⟨-, h, -⟩
+  · rfl
+  · exact h
+
+/-- **A function that selects no class gives its value alone.** With `Measure.picks_iff`, which
+covers `MIN`, `MAX` and `QUANTILE_DISC`, only `MODE` gains a member by `Measure.Picks`. -/
+theorem Measure.picks_of_not_classPick {m : Measure} (hc : m.fn.classPick = false)
+    {rows : Relation} {v : Value} : m.Picks rows v ↔ v = m.eval rows := by
+  simp [Measure.Picks, hc]
+
+theorem Measure.picks_iff_of_eval {m : Measure} {rows : Relation}
+    (he : m.eval rows = m.fn.apply (m.inputs rows)) {v : Value} :
+    m.Picks rows v ↔ m.fn.Picks (m.inputs rows) v := by
+  simp only [Measure.Picks, AggFn.Picks, he]
+
+/-- **A measure that doesn't sort its rows picks what its function picks** from its values: for
+`MIN`, `MAX` and `QUANTILE_DISC`, `Measure.Picks` is `AggFn.Picks`. -/
+theorem Measure.picks_iff {m : Measure} (hs : m.fn.sorts = false) {rows : Relation} {v : Value} :
+    m.Picks rows v ↔ m.fn.Picks (m.inputs rows) v :=
+  Measure.picks_iff_of_eval (Measure.eval_eq hs rows)
+
+/-- Over an argument alone in its classes, a measure picks its value. -/
+theorem Measure.Picks.eq {m : Measure} {rows : Relation} {v : Value} (h : m.Picks rows v)
+    (hl : m.fn.classPick = true → ∀ r ∈ rows, (m.arg.eval r).Lone) : v = m.eval rows := by
+  rcases h with h | ⟨hc, hcv, -⟩
+  · exact h
+  have he : ∃ s : Relation, (∀ r ∈ s, r ∈ rows) ∧ m.eval rows = m.fn.apply (m.inputs s) := by
+    by_cases hs : m.fn.sorts = true
+    · exact ⟨_, fun r hr => (List.mergeSort_perm rows _).mem_iff.mp hr, Measure.eval_sorts hs rows⟩
+    · exact ⟨rows, fun _ h => h, Measure.eval_eq (by simpa using hs) rows⟩
+  obtain ⟨s, hsub, he⟩ := he
+  rw [he] at hcv ⊢
+  rcases AggFn.apply_mem_of_selects (AggFn.selects_of_classPick hc) (m.inputs s) with hmem | hn
+  · obtain ⟨-, y, hy, hv⟩ := Measure.mem_inputs hmem
+    exact hv ▸ hl hc y (hsub y hy) v (hcv.trans (by rw [hv]))
+  · rw [hn] at hcv ⊢
+    exact Value.lone_of_ne (by simp) (by simp) (by simp) v hcv
+
 /-- What a measure over a group's `rows` gives for some order of them: a
 measure that sorts its rows (`FIRST`, `LAST`, `STRING_AGG`, `collect`,
-`MODE`) its value over the rows in any order its own `ORDER BY` allows; the
-others `Measure.eval`'s value. -/
+`MODE`) what it picks over the rows in any order its own `ORDER BY` allows; the
+others what they pick over the rows. -/
 def Measure.OrderAllowed (m : Measure) (rows : Relation) (v : Value) : Prop :=
   ∃ s, s.Perm rows ∧ s.Pairwise (sortLe m.sort · · = true) ∧
-    if m.fn.sorts then v = m.eval s else m.fn.Picks (m.inputs rows) v
+    m.Picks (if m.fn.sorts then s else rows) v
 
 omit [Boxes.Ambient] in
 theorem mergeSort_sorted (sort : List SortKey) (rows : Relation) :
@@ -91,21 +147,21 @@ theorem Measure.eval_orderAllowed (m : Measure) (rows : Relation) :
     m.OrderAllowed rows (m.eval rows) := by
   refine ⟨rows.mergeSort (sortLe m.sort), List.mergeSort_perm _ _, mergeSort_sorted _ _, ?_⟩
   split
-  · next h => rw [Measure.eval_sorts h, Measure.eval_sorts h,
-      mergeSort_eq_of_sorted (mergeSort_sorted _ _)]
-  · next h => rw [Measure.eval_eq (by simpa using h)]; exact AggFn.picks_apply _ _
+  · next h => exact .inl (by rw [Measure.eval_sorts h, Measure.eval_sorts h,
+      mergeSort_eq_of_sorted (mergeSort_sorted _ _)])
+  · exact Measure.picks_eval _ _
 
-/-- A measure that sorts its rows gives `Measure.eval`'s value over some
-order of them; the others give their value over the rows, or for `MIN` and
+/-- A measure that sorts its rows gives what it picks over some order of them
+(`Measure.Picks`); the others give their value over the rows, or for `MIN` and
 `MAX` another member of its class (`AggFn.Picks`). -/
 theorem Measure.OrderAllowed.eval {m : Measure} {rows : Relation} {v : Value}
     (h : m.OrderAllowed rows v) :
-    ∃ s, s.Perm rows ∧ (m.fn.sorts = true → v = m.eval s) ∧
+    ∃ s, s.Perm rows ∧ (m.fn.sorts = true → m.Picks s v) ∧
       (m.fn.sorts = false → m.fn.Picks (m.inputs rows) v) := by
   obtain ⟨s, hp, _, h⟩ := h
   split at h
   · next hs => exact ⟨s, hp, fun _ => h, fun h' => by rw [hs] at h'; cases h'⟩
-  · next hs => exact ⟨s, hp, fun h' => absurd h' hs, fun _ => h⟩
+  · next hs => exact ⟨s, hp, fun h' => absurd h' hs, fun hsf => (Measure.picks_iff hsf).mp h⟩
 
 /-- What an aggregate's output may be for some order of each group's rows:
 `aggAllowed` with `Measure.OrderAllowed`. -/
@@ -148,14 +204,13 @@ theorem mem_aggOrderAllowed {gs : List Expr} {ms : List Measure} {rows out : Rel
 
 /-- What the reference allows a window function to give at `x`, from its
 partition's rows before (`pb`) and after (`pa`) it (D45, amended
-2026-11-17): a function that picks from a class (`AggFn.classPick`: `MIN`,
-`MAX`, `QUANTILE_DISC`) any value `AggFn.Picks` allows over the frame's
-values in the frame's order; every other function its value. -/
+2026-11-17): an aggregate what it picks over the frame's rows in the frame's
+order (`Measure.Picks`), so a function that selects a class (`AggFn.classPick`:
+`MIN`, `MAX`, `MODE`, `QUANTILE_DISC`) any member of it; every other function its
+value. -/
 def WinFn.Allowed (pb : List Row) (x : Row) (pa : List Row) (f : WinFn) (v : Value) : Prop :=
   match f with
-  | .agg m sort fr =>
-    if m.fn.classPick then m.fn.Picks (m.inputs (fr.rows sort pb x pa)) v
-    else v = m.eval (fr.rows sort pb x pa)
+  | .agg m sort fr => m.Picks (fr.rows sort pb x pa) v
   | _ => v = f.valueIn pb x pa
 
 /-- `windowRows` with each function's value one that `A` allows, from the
@@ -171,16 +226,10 @@ def windowRowsWith (A : List Row → Row → List Row → WinFn → Value → Pr
 /-- `windowRows` with each function's value one the reference allows. -/
 abbrev windowRowsA := windowRowsWith WinFn.Allowed
 
-omit [Boxes.Ambient] in
-theorem AggFn.sorts_of_classPick {f : AggFn} (h : f.classPick = true) : f.sorts = false := by
-  cases f <;> simp_all [AggFn.classPick, AggFn.sorts]
-
 theorem WinFn.allowed_valueIn (pb : List Row) (x : Row) (pa : List Row) (f : WinFn) :
     f.Allowed pb x pa (f.valueIn pb x pa) := by
   cases f <;> simp only [WinFn.Allowed, WinFn.valueIn]
-  split
-  · next h => rw [Measure.eval_eq (AggFn.sorts_of_classPick h)]; exact AggFn.picks_apply _ _
-  · trivial
+  exact Measure.picks_eval _ _
 
 /-- **`windowRows` is one of the results the reference allows.** -/
 theorem windowRows_windowRowsA (part : List Nat) (fns : List WinFn) :
@@ -202,20 +251,12 @@ theorem WinFn.Allowed.eq {pb : List Row} {x : Row} {pa : List Row} {f : WinFn} {
     v = f.valueIn pb x pa := by
   cases f <;> simp only [WinFn.Allowed, WinFn.valueIn] at h ⊢ <;> try exact h
   rename_i m sort fr
-  split at h
-  · next hc =>
-    rw [Measure.eval_eq (AggFn.sorts_of_classPick hc)]
-    refine AggFn.Picks.eq h fun w hw => ?_
-    obtain ⟨-, y, hy, rfl⟩ := Measure.mem_inputs hw
-    exact hl m sort fr rfl hc y (Frame.mem_rows hy)
-  · exact h
+  exact Measure.Picks.eq h fun hc y hy => hl m sort fr rfl hc y (Frame.mem_rows hy)
 
 theorem WinFn.Allowed.canon {pb : List Row} {x : Row} {pa : List Row} {f : WinFn} {v : Value}
     (h : f.Allowed pb x pa v) : v.canonV = (f.valueIn pb x pa).canonV := by
-  cases f <;> simp only [WinFn.Allowed, WinFn.valueIn] at h ⊢ <;> try rw [h]
-  split at h
-  · next hc => rw [Measure.eval_eq (AggFn.sorts_of_classPick hc)]; exact h.canon
-  · rw [h]
+  cases f <;> simp only [WinFn.Allowed, WinFn.valueIn] at h ⊢ <;>
+    first | exact Measure.Picks.canon h | rw [h]
 
 /-- Window values the reference allows are `WinFn.value`'s up to their
 classes, so the row is in the class of `windowRows`'s. -/

@@ -19,12 +19,16 @@ import ibis.expr.operations as ops
 import sqlglot.expressions as sge
 from ibis.backends.sql.datatypes import DuckDBType
 
-from sverify import _decorrelation
+from sverify import _decimals, _decorrelation
+from sverify._checker import per_install
 from sverify._plan_read import function_names
 from sverify._plugins import SQL_DIALECT
 from sverify.ibis_substrait._base import (
+    BARE_DECIMAL,
+    AsIbis,
     Exprs,
     _common_exact,
+    _definition,
     _field_exact,
     _sort_key,
     at_types,
@@ -33,6 +37,7 @@ from sverify.ibis_substrait._base import (
     register_rels,
     rel,
     same_type,
+    untyped,
 )
 from sverify.ibis_substrait.aggregates import keep_nulls, measure, split_multi_quantiles
 from sverify.ibis_substrait.prune import drop_unmentioned, step_mentions
@@ -64,6 +69,7 @@ from sverify.plan_json import (
     select,
     semantics,
     series,
+    sql_differences,
     values_rel,
 )
 from sverify.plan_json import anchor as _anchor
@@ -321,6 +327,24 @@ def _qualify(op: Any) -> Json:
     return emit_rel(kept, list(range(len(op.parent.schema))))
 
 
+def _pivoted(v: Any, to: Any) -> Any:
+    """`v`, a value of a `pivot_longer`, as Ibis's SQL casts it to `to`, the column's type.
+    Of a decimal the plan holds at other digits than Ibis's type for it, such as a product,
+    the cast rounds to Ibis's places and keeps the whole digits: DuckDB raises where they are
+    too many for `to`, and D74 has the plan give the value (#6782)."""
+    t = exact(v)
+    if same_type(t, v.dtype) and untyped(v) is None:
+        return v.to_expr().cast(to).op()
+    if not (to.is_decimal() and t.is_decimal() and untyped(v) is None):
+        # Not `.cast`, which drops a cast to Ibis's type of `v` (#6753).
+        return ops.Cast(v, to)
+    places: Any = BARE_DECIMAL.scale if to.scale is None else to.scale
+    if t.scale != places:
+        digits = min(t.precision - t.scale + 1 + places, _decimals.MAX_DIGITS)
+        v = ops.Cast(v, dt.Decimal(digits, places))
+    return AsIbis(v, to)
+
+
 def _pivot_longer(op: Any) -> Any | None:
     """Ibis's `pivot_longer` (#804) as the `UNION ALL` it means: Ibis writes
     a projection of `UNNEST([{name: 'q1', value: q1}, …])` read field by
@@ -356,7 +380,7 @@ def _pivot_longer(op: Any) -> Any | None:
     for s in structs:
         vals = {}
         for f, v in zip(s.names, s.values, strict=True):
-            vals[col[f]] = v.to_expr().cast(elem.fields[f])
+            vals[col[f]] = _pivoted(v, elem.fields[f]).to_expr()
         branches.append(base.select(**others, **vals))
     union = ibis.union(*branches, distinct=False)
     u = union.op()
@@ -707,19 +731,8 @@ def _set_op(op: Any) -> Json:
 
 
 def _fill_null(op: Any) -> Json:
-    # Ibis's rewrite (`fill_null_to_select`): COALESCE each column with its
-    # replacement; a scalar replaces in every nullable column.
-    if isinstance(op.replacements, Mapping):
-        mapping = op.replacements
-    else:
-        mapping = {n: op.replacements for n, t in op.parent.schema.items() if t.nullable}
-    x = Exprs({op.parent: 0})
-    exprs = []
-    for name in op.parent.schema.names:
-        col = ops.Field(op.parent, name)
-        value = mapping.get(name)
-        exprs.append(x(col if value is None else ops.Coalesce((col, value))))
-    return select(rel(op.parent), len(op.parent.schema), exprs)
+    x, names = Exprs({op.parent: 0}), op.schema.names
+    return select(rel(op.parent), len(names), [x(_definition(op, n)) for n in names])
 
 
 def _memtable(op: Any) -> Json:
@@ -875,23 +888,20 @@ def _lift(
     query, inputs and semantics: a `sverify.sql` step is read for its schema,
     its plan and its context (`sverify._context`), each from one lift. The
     plan is shared, and its readers (`_splice`) copy what they change."""
-    from sverify._plugins import lift_sql, sql_front_end
+    from sverify._plugins import lift_sql
 
-    lift = sql_front_end(dialect)[1].lift
     key = tuple(tables.items())
     try:
         hash(key)
     except TypeError:  # an input given as something other than a schema
         return lift_sql(dialect, query, tables, semantics)
-    return _lifted(lift, dialect, query, key, semantics)
+    return _lifted(dialect, query, key, semantics)
 
 
-@functools.lru_cache(maxsize=256)
-def _lifted(
-    lift: Callable[..., Any], dialect: str, query: str, tables: tuple, semantics: str
-) -> Any:
-    """`lift_sql`, cached by the front-end's lift itself, so that another
-    installed front-end of the dialect is not served this one's plan."""
+@per_install(maxsize=256)
+def _lifted(dialect: str, query: str, tables: tuple, semantics: str) -> Any:
+    """`lift_sql`, once per query and installed front-end, whose plan depends on its
+    engine's record and manifest as well as on its lift."""
     from sverify._plugins import lift_sql
 
     return lift_sql(dialect, query, dict(tables), semantics)
@@ -978,9 +988,15 @@ def sql_view_schema(parent: Any, query: str) -> Any:
     return _lift(query, tables, *_view_sql(parent)).schema
 
 
-def _splice(plan: Json, views: Mapping[str, Any]) -> Json:
-    """The root relation of a lifted plan, with its function anchors in this
+def _splice(
+    query: str, tables: Mapping[str, Any], semantics: str, dialect: str, views: Mapping[str, Any]
+) -> Json:
+    """The root relation of the lift of `query` (`_lift`), with its function anchors in this
     plan's numbering and reads of `views` replaced by their plans."""
+    lift = _lift(query, tables, semantics, dialect)
+    plan = lift.plan
+    if dialect == SQL_DIALECT:  # the differences are from DuckDB
+        sql_differences().extend(lift.differences)
     names = function_names(plan, Unsupported)
 
     def walk(j: Any) -> Any:
@@ -1047,8 +1063,7 @@ def lifted(op: Any) -> Any:
 def _sql_model(op: Any) -> Json:
     inputs = dict(zip(op.names, op.inputs, strict=True))
     tables = {n: i.schema for n, i in inputs.items()}
-    lift = _lift(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT)
-    return _splice(lift.plan, inputs)
+    return _splice(op.query, tables, op.semantics or "portable", op.dialect or SQL_DIALECT, inputs)
 
 
 def _sql_string_view(op: Any) -> Json:
@@ -1059,8 +1074,7 @@ def _sql_string_view(op: Any) -> Json:
         )
     parent = op.parent
     tables = {**_physical_tables(parent), parent.name: parent.schema}
-    lifted = _lift(op.query, tables, *_view_sql(parent))
-    return _splice(lifted.plan, {parent.name: parent.parent})
+    return _splice(op.query, tables, *_view_sql(parent), {parent.name: parent.parent})
 
 
 def _sql_query_result(op: Any) -> Json:
@@ -1074,7 +1088,7 @@ def _sql_query_result(op: Any) -> Json:
             tables[t.name] = op.source.get_schema(t.name)
         except Exception:  # noqa: BLE001 - a CTE's name, say
             continue
-    return _splice(_lift(op.query, tables, wanted, dialect).plan, {})
+    return _splice(op.query, tables, wanted, dialect, {})
 
 
 register(

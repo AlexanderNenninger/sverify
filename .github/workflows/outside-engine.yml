@@ -8,8 +8,11 @@ name: Outside engine
 # copied in. Its lakefile requires substrait-lean by git, set here to the
 # commit under test, and builds `dummy-check`, `checkerMain` over
 # `builtinEntries ++ [dummy, toysql]`, which also prints each engine's manifest
-# (`lake run manifest ENGINE`, #5017); the toysql example's Python package
-# then runs its tests against that checker. Inside the root package every
+# (`lake run manifest ENGINE`, #5017). `substrait-check`, sverify's own
+# checker, reads both back, and derives toysql's as the Lean package states it
+# (#6885). The toysql example's Python package needs no Lean build:
+# `python/tests/test_engine_plugin_tutorial.py` runs it on every pull request
+# that can change it. Inside the root package every
 # module resolves; outside it only what substrait-lean's packages export
 # does, so this job is the guard that an outside engine still builds.
 #
@@ -98,20 +101,16 @@ jobs:
           for engine in dummy toysql; do
             lake run manifest "$engine" > "$RUNNER_TEMP/$engine.json"
             jq -e --arg e "$engine" '.header.engine == $e and .header.seal' "$RUNNER_TEMP/$engine.json" > /dev/null
-            .lake/build/bin/dummy-check --check-manifest "$RUNNER_TEMP/$engine.json" |
-              jq -e --arg e "$engine" '.engine == $e'
           done
-      # The toysql example's Python half (`docs/templates/engine/toysql/`):
-      # its package, with the checker its profile names copied beside it,
-      # installed beside this commit's sverify, which links that checker
-      # instead of building one.
-      - uses: ./.github/actions/setup-uv
-      - name: Run the toysql example
-        env:
-          SVERIFY_PREBUILT_CHECKER: ${{ env.PKG }}/.lake/build/bin/dummy-check
-        run: |
-          cp "$SVERIFY_PREBUILT_CHECKER" docs/templates/engine/toysql/src/sverify_toysql/toysql-check
-          uv sync --locked --project python --extra duckdb
-          # Without its dependencies: they are this commit's, not PyPI's.
-          uv pip install --no-deps -e docs/templates/engine/toysql
-          .venv/bin/pytest docs/templates/engine/toysql/tests -p no:cacheprovider
+          jq -e '.theorems | .sound == "ToyEngine.Engine.toy_sound" and .side == "Engine.NoRaiseSide"' \
+            "$RUNNER_TEMP/toysql.json"
+          # sverify's own checker, at the commit the manifests were built against.
+          lake build --wfail @substrait-lean/substrait-check
+          own="$PKG/.lake/packages/substrait-lean/.lake/build/bin/substrait-check"
+          for engine in dummy toysql; do
+            "$own" --check-manifest "$RUNNER_TEMP/$engine.json" | jq -e --arg e "$engine" '.engine == $e'
+          done
+          # What an author gets without this build says the same of Toy SQL.
+          "$own" --derive-manifest duckdb toysql > "$RUNNER_TEMP/derived.json"
+          said='{functions, table, rows, profile, settings, lowering: (.lowering | del(.decisions))}'
+          diff <(jq -S "$said" "$RUNNER_TEMP/toysql.json") <(jq -S "$said" "$RUNNER_TEMP/derived.json")

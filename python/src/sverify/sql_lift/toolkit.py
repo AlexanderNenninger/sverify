@@ -20,6 +20,7 @@ import ibis.expr.datatypes as dt
 import sqlglot.expressions as sge
 
 from sverify import _decimals, _functions
+from sverify._checker import per_install
 from sverify.plan_json import (
     Json,
     SqlUnsupported,
@@ -163,7 +164,7 @@ def _generated(lf: _Lift, construct: str, args: Sequence[E]) -> E:
     return E(_instantiate(entry["template"], js), _TABLE_TYPES[entry["result"]])
 
 
-@functools.cache
+@per_install(maxsize=1024)
 def _shareable(semantics: str, construct: str) -> frozenset[int]:
     """The arguments of `construct`'s template that it names more than once
     and evaluates on every row: those in its first condition or outside any
@@ -423,7 +424,8 @@ class Column:
     definition (a table's column, an alias as written) (#3116)."""
     declared: bool = False
     """The report gives the column `type`: a table's column, or an output of a
-    SELECT that gives it (`E.gives_type`)."""
+    SELECT that gives it (`E.gives_type`). Of the lists only one that a cast types, which the
+    plan doesn't show (`Lifted.typed_lists`): the checker states the others' type."""
     range: Range = Range.NONE
     """What the checker knows of an integer column's values, or a list's elements (`range_of`)."""
 

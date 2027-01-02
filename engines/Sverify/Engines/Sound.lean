@@ -74,6 +74,14 @@ def Engine.Sound (E : Engine) (side : Catalog → Rel → Prop) : Prop :=
 theorem Engine.reference_sound : Engine.reference.Sound fun _ _ => True := by
   intro cat r r' hl _; cases hl; exact r.eval_allowed cat
 
+/-- `E` under another name: an engine from outside that runs on `E`. No theorem reads a name. -/
+def Engine.renamed (E : Engine) (name : String) : Engine :=
+  { E with name, table := { E.table with name }, within := E.within }
+
+/-- **An engine that is `E` under another name is sound where `E` is**, whatever the name. -/
+theorem Engine.renamed_sound {E : Engine} {side : Catalog → Rel → Prop} (h : E.Sound side)
+    (name : String) : (E.renamed name).Sound side := h
+
 /-- The data part of guard elimination's side condition: preconditions on the catalog
 (`A` its tables' values, `F` their facts, `T` the window keys), and the size
 hypothesis. Not decidable: the checker assumes it of the data, as `hK`. -/

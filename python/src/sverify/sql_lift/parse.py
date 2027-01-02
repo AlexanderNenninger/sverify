@@ -31,6 +31,7 @@ from sverify.sql_lift.scopes import (
     check_hidden_tables,
     from_items,
     note_qualified,
+    resolve_schema_names,
     selects_around,
 )
 from sverify.sql_lift.surface import (
@@ -48,6 +49,7 @@ from sverify.sql_lift.surface import (
     context_column,
     full_name,
     named_schema,
+    note_spelling,
 )
 from sverify.sql_lift.toolkit import (
     _AGGREGATES,
@@ -159,6 +161,29 @@ def _check_pipe(s: Surface, tokens: Sequence[Any]) -> None:
             issue=s.issue,
             construct="PIPE SYNTAX",
         )
+
+
+def _check_strings(s: Surface, query: str, tokens: Sequence[Any]) -> None:
+    """Refuse two strings side by side, `'a' 'b'`, but where `s.joins_strings` says that
+    the dialect joins them. SQLGlot joins them in every dialect, whatever stands between
+    (docs/upstream/bugs/SG-22.json), so a forgotten comma, `IN ('a' 'b')`, would be read as
+    another list; T-SQL reads the second one as an alias."""
+    from sqlglot.tokens import TokenType
+
+    for a, b in itertools.pairwise(tokens):
+        if not a.token_type == b.token_type == TokenType.STRING:
+            continue
+        between = query[a.end + 1 : b.start]
+        if s.joins_strings is None or not s.joins_strings.fullmatch(between):
+            pair = query[a.start : b.end + 1]
+            but = ", unless a line break alone separates them" if s.joins_strings else ""
+            raise SqlUnsupported(
+                f"{pair if len(pair) <= 60 else pair[:57] + '...'}: two strings side by side "
+                f"are not read in {s.title} SQL{but}",
+                hint="write a comma between them, or one string",
+                issue=s.issue,
+                construct="ADJACENT STRINGS",
+            )
 
 
 def _named(around: sge.Expr | None) -> bool:
@@ -431,6 +456,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
     if tokens is not None:
         _check_pipe(s, tokens)
         _check_plus_key(s, tokens)
+        _check_strings(s, query, tokens)
         for check in s.checks:
             check(query, tokens)
     expanded = expand_table_shorthand(query, tokens)
@@ -444,6 +470,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
             f"{s.title} runs it, or write the step in Ibis",
             construct="SQL SYNTAX",
         ) from e
+    note_spelling(tree, query)
     # A query in parentheses is the query: `(SELECT …)`, and `TABLE t`
     # alone, which the shorthand writes so (#4351, L65).
     while isinstance(tree, sge.Subquery) and all(
@@ -501,6 +528,7 @@ def parse(query: str, schemas: Mapping[str, Any]) -> sge.Select | sge.SetOperati
         raise unread
     if s.case_sensitive:
         _check_case(s, tree, schemas)
+    resolve_schema_names(tree, {id(t) for t in tables_read(tree)})
     _resolve_tables(tree, schemas)
     _check_aliases(s, tree, schemas)
     _check_using(s, tree, schemas)
@@ -1086,28 +1114,26 @@ def _resolve_tables(tree: Any, schemas: Mapping[str, Any]) -> None:
         table(node)
 
 
-def tables_read(
+def names_read(
     tree: sge.Expr, normalized: Callable[[str], str] = _normalized
-) -> Iterator[sge.Table]:
-    """The tables `tree` reads, each time it names one, in the order of the
-    text: not a name of a CTE in scope. A CTE's body sees the CTEs before it,
+) -> Iterator[tuple[sge.Table, sge.CTE | None]]:
+    """The tables and CTEs `tree` reads, each time it names one, in the order of the text:
+    the name, and the CTE it is, or None for a table. A CTE's body sees the CTEs before it,
     as `_Lift.query` scopes them (#2166), and under `WITH RECURSIVE` itself;
     a CTE's name read in its own body otherwise is the table (#4351, L49).
     `normalized` folds a name as the dialect resolves it."""
+    Scope = dict[str, sge.CTE]
 
-    def walk(node: sge.Expr, scope: frozenset[str]) -> Iterator[sge.Table]:
+    def walk(node: sge.Expr, scope: Scope) -> Iterator[tuple[sge.Table, sge.CTE | None]]:
         with_ = node.args.get("with_")
         if with_ is not None:
-            inner = scope
             for cte in with_.expressions:
-                name = normalized(cte.alias)
-                yield from walk(cte.this, inner | {name} if with_.args.get("recursive") else inner)
-                inner = inner | {name}
-            scope = inner
+                inner = {**scope, normalized(cte.alias): cte}
+                yield from walk(cte.this, inner if with_.args.get("recursive") else scope)
+                scope = inner
         if isinstance(node, sge.Table) and isinstance(node.this, sge.Identifier):
             qualified = node.args.get("db") or node.args.get("catalog")
-            if qualified or normalized(node.name) not in scope:
-                yield node
+            yield node, None if qualified else scope.get(normalized(node.name))
         for key, value in list(node.args.items()):
             if key == "with_":
                 continue
@@ -1115,7 +1141,15 @@ def tables_read(
                 if isinstance(child, sge.Expr):
                     yield from walk(child, scope)
 
-    yield from walk(tree, frozenset())
+    yield from walk(tree, {})
+
+
+def tables_read(
+    tree: sge.Expr, normalized: Callable[[str], str] = _normalized
+) -> Iterator[sge.Table]:
+    """The tables `tree` reads, each time it names one: not a name of a CTE in scope
+    (`names_read`)."""
+    return (table for table, cte in names_read(tree, normalized) if cte is None)
 
 
 def _check_aliases(s: Surface, tree: Any, schemas: Mapping[str, Any]) -> None:
@@ -1438,6 +1472,17 @@ def _check_predicate_precedence(s: Surface, tree: Any, query: str) -> None:
                 hint="write the operand that is meant in parentheses: (a = b) IS NULL, or "
                 "a = (b IS NULL)",
                 construct=_keywords(inner),
+                sql=_shown(node),
+            )
+    # `NOT b IS NULL || s` is `(NOT b IS NULL) || s` to SQLGlot, and `NOT (b IS NULL || s)`
+    # to the engines, as `NOT` binds looser than all but AND and OR (SG-21, #6929).
+    for node in tree.find_all(sge.Binary):
+        if isinstance(node.this, sge.Not) and not isinstance(node, sge.Connector | sge.Predicate):
+            raise SqlUnsupported(
+                f"{_shown(node)}: SQLGlot takes the NOT with its first operand alone, where "
+                f"{s.title} takes it with all of it",
+                hint="write (NOT b IS NULL) || 'x' to join the text to the NOT",
+                construct="NOT",
                 sql=_shown(node),
             )
 

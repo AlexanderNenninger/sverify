@@ -140,7 +140,7 @@ class SparkBackend(Backend):
 
     def parallelism(self) -> int:
         """The session's parallelism. A Spark Connect client has no
-        `sparkContext` (#4321): its shuffle partitions stand in."""
+        `sparkContext` (#4321): its shuffle partitions are used instead."""
         from sverify_spark.scan import is_connect
 
         if is_connect(self.spark):
@@ -152,10 +152,11 @@ class SparkBackend(Backend):
     def remove(self, path: str) -> None:
         if "://" not in path:
             return super().remove(path)
-        jvm = self.spark._jvm
-        target = jvm.org.apache.hadoop.fs.Path(path)
-        fs = target.getFileSystem(self.spark._jsc.hadoopConfiguration())
-        with contextlib.suppress(Exception):  # a part that is gone already
+        # A part that is gone already, or a Spark Connect session, which has no JVM to
+        # delete with. Never an error: it would hide that of the write before (#5827).
+        with contextlib.suppress(Exception):
+            target = self.spark._jvm.org.apache.hadoop.fs.Path(path)
+            fs = target.getFileSystem(self.spark._jsc.hadoopConfiguration())
             fs.delete(target, True)
 
     def shuffle_partitions(self, parts: Sequence[Part]) -> int | None:
@@ -192,7 +193,7 @@ class SparkBackend(Backend):
         # `coalesce` keeps the writer to a few files: a change from Arrow has a
         # task per 10,000 rows, and a file each costs more than the rows do.
         # The plan's own guard raises a weight sum that leaves 64 bits.
-        # A frame of an Iceberg scan carries the table's field ids, which Spark
+        # A frame of an Iceberg scan has the table's field ids, which Spark
         # writes with its schema: a part without them can't be read beside it.
         names = (col(n).alias(n, metadata={}) for n in schema.names)
         out = frame.toDF(*schema.names).select(*names).coalesce(self.parallelism())
@@ -210,7 +211,7 @@ class SparkBackend(Backend):
         from sverify_spark.scan import shares_filesystem
 
         if not shares_filesystem(self.spark):
-            # The files would land on the cluster's filesystem, not the sink's.
+            # The files would be written to the cluster's filesystem, not the sink's.
             raise ValueError(
                 "a Spark cluster or Spark Connect session cannot write a sink's files where "
                 "the driver commits them: run on a local session"

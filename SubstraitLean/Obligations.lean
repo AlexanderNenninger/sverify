@@ -111,7 +111,7 @@ sum order allows every order of the additions, a sequential one among them;
 Chan's merge. -/
 def behaviourRefines : List (String × Behaviour × Behaviour × String) := [
   ("sum_order", "SEQUENTIAL", "ANY", "FloatSums: a sequential sum is one order of the additions"),
-  ("tie_pick", "FIRST_READ", "ANY_ROW", "the first row read is a row of the tie"),
+  ("tie_pick", "FIRST_READ", "ANY_ROW", "the first row read is a row of the tie; DuckDB gives its value up to the class inside a list or a struct (`agg.first` `zero_sign`, duckdb-first-last-ties)"),
   ("round_zero_sign", "IEEE", "ANY", "-0.0 is one of the zeros the portable semantics leaves open (duckdb-R15-round, polars-round)"),
   ("round_zero_sign", "POSITIVE", "ANY", "+0.0 is one of the zeros the portable semantics leaves open (spark-round)"),
   ("stat_algo", "WELFORD_CHAN", "GENERIC", "Welford with Chan's merge meets the generic properties (duckdb-var-stddev, polars-var-std-streaming)")]
@@ -220,7 +220,7 @@ option without a row would refuse every plan that reads it (`ProfileTable.within
 def EngineProfile.answersAll (e : EngineProfile) : Bool :=
   (Functions.groups.flatMap fun (g, os) => os.map fun o => (g, o, ([] : List Behaviour))).all
       (!e.table.refuses ·) &&
-    (keyReads ++ sortKeyOptions ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
+    (keyReads ++ sortKeyOptions ++ pickMemberOptions ++ [("rel.sort", "null_order", []), ("rel.sort", "clustered", []),
       ("win.agg", "window_sum_algo", [])]).all (!e.table.refuses ·)
 
 /-- Both checks of this repository's engines, decided by the kernel at once:
@@ -266,60 +266,88 @@ theorem EngineProfile.tracked_iff (e : EngineProfile) :
 
 #guard builtinEngines.all (·.tracked)
 
-/-- The theorems about a whole engine's lowering or written plan, which a row at any option may
-name: the lowering's entry or the written plan states what the row's functions become. -/
-def loweringTheorems : List String :=
-  ["Lowering.duckdb_exact", "Rel.duckdb_refines", "Rel.duckdb_shim_sound", "Lowering.polars_exact",
-   "Rel.polars_sound", "Lowering.spark_exact_except", "Rel.spark_sound", "Rel.spark_sound_or_raises"]
+/-- The theorems about a whole engine's lowering or written plan, by that engine. A row at any option
+may name one, of an engine with that lowering: the lowering's entry or the written plan states what the
+row's functions become. -/
+def loweringTheorems : List (String × List String) :=
+  [("duckdb", ["Lowering.duckdb_exact", "Rel.duckdb_refines", "Rel.duckdb_shim_sound"]),
+   ("polars", ["Lowering.polars_exact", "Rel.polars_sound"]),
+   ("spark", ["Lowering.spark_exact_except", "Rel.spark_sound", "Rel.spark_sound_or_raises"])]
 
-/-- The other theorems a row may name, each with the options it is about. -/
-def rowTheorems : List (String × List String) :=
-  [("Shim.null_order", ["null_order"]), ("Polars.tie_order", ["tie_order"]),
-   ("Rel.AllowedI.aggShims", ["agg_nulls", "empty_group_aggregates"]),
-   ("Shim.avg_trunc", ["avg_int_result"]), ("Polars.avg_int_declared", ["avg_int_result"]),
-   ("Polars.sum_leaves_i64", ["overflow"]), ("Spark.partial_sums_fit", ["overflow"]),
-   ("Spark.decimal_negate_sub", ["overflow"]),
-   ("Shim.makes_infinite", ["float_overflow"]), ("Shim.sum_unexplained", ["float_overflow"]),
-   ("Polars.agg_makes_infinite", ["float_overflow"]),
-   ("Polars.max_nan_greatest", ["nan_order"]), ("Polars.min_ignore_nan", ["zero_sign"]),
-   ("Polars.round_half_away", ["rounding"]),
-   ("Polars.decimal_round_half_away", ["decimal_rescale"]),
-   ("Polars.decimal_div_half_away", ["decimal_rescale"]),
-   ("Polars.substrWrap_agree", ["string_positions", "substring_range"]), ("Polars.strpos_agree", ["string_positions"]),
-   ("Polars.corr_degenerate_null", ["stat_degenerate"]), ("Stat.nanGuard_varStat", ["stat_algo", "stat_degenerate"]),
-   ("FloatBounds.StdModel.epsilon_sum_cr", ["sum_order", "rounding"]),
-   ("FloatBounds.StdModel.core_cov_chan", ["stat_algo"]),
-   ("FloatBounds.StdModel.core_var_polars", ["stat_algo"]),
-   ("FloatBounds.StdModel.core_cov_polars", ["stat_algo"]),
-   ("FloatBounds.StdModel.core_var_spark", ["stat_algo"]),
-   ("FloatBounds.StdModel.core_cov_spark", ["stat_algo"])]
+/-- The other theorems a row may name, each with the engine it is about, if it is about one, and its
+options. One about an engine speaks of that engine's shims, or of the algorithm it adds up a statistic
+with; the others hold of any engine that writes the shim. A theorem of an outside engine's own is in no
+list, so its row counts as tested. -/
+def rowTheorems : List (String × Option String × List String) :=
+  [("Shim.null_order", none, ["null_order"]),
+   ("Polars.tie_order", some "polars", ["tie_order"]),
+   ("Rel.AllowedI.aggShims", none, ["agg_nulls", "empty_group_aggregates"]),
+   ("Shim.avg_trunc", none, ["avg_int_result"]),
+   ("Polars.avg_int_declared", some "polars", ["avg_int_result"]),
+   ("Polars.sum_leaves_i64", some "polars", ["overflow"]),
+   ("Spark.partial_sums_fit", some "spark", ["overflow"]),
+   ("Spark.decimal_negate_sub", some "spark", ["overflow"]),
+   ("Shim.makes_infinite", none, ["float_overflow"]),
+   ("Shim.sum_unexplained", none, ["float_overflow"]),
+   ("Polars.agg_makes_infinite", some "polars", ["float_overflow"]),
+   ("Polars.max_nan_greatest", some "polars", ["nan_order"]),
+   ("Polars.min_ignore_nan", some "polars", ["zero_sign"]),
+   ("Polars.round_half_away", some "polars", ["rounding"]),
+   ("Polars.decimal_round_half_away", some "polars", ["decimal_rescale"]),
+   ("Polars.decimal_div_half_away", some "polars", ["decimal_rescale"]),
+   ("Polars.substrWrap_agree", some "polars", ["string_positions", "substring_range", "zero_start"]),
+   ("Shim.substr_from_one", none, ["zero_start"]),
+   ("Polars.strpos_agree", some "polars", ["string_positions"]),
+   ("Polars.corr_degenerate_null", some "polars", ["stat_degenerate"]),
+   -- It assumes that the engine's own body meets `varStat` on finite values, which `core_var_chan` shows of
+   -- DuckDB's alone.
+   ("Stat.nanGuard_varStat", some "duckdb", ["stat_algo", "stat_degenerate"]),
+   ("FloatBounds.StdModel.epsilon_sum_cr", none, ["sum_order", "rounding"]),
+   ("FloatBounds.StdModel.core_cov_chan", some "duckdb", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_var_polars", some "polars", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_cov_polars", some "polars", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_var_spark", some "spark", ["stat_algo"]),
+   ("FloatBounds.StdModel.core_cov_spark", some "spark", ["stat_algo"])]
+
+/-- The engine whose lowering, shims or algorithms the theorem is about, or none. -/
+def theoremEngine? (thm : String) : Option String :=
+  ((loweringTheorems.find? (·.2.contains thm)).map (·.1)).or ((rowTheorems.lookup thm).bind (·.1))
 
 /-- Is the theorem of the evidence, if it has one, about `option` (ruling 576): one about the
 lowering, or one `rowTheorems` lists there? -/
 def Evidence.about (option : String) : Evidence → Bool
   | .proved thm _ =>
-    loweringTheorems.contains thm || ((rowTheorems.lookup thm).getD []).contains option
+    loweringTheorems.any (·.2.contains thm) || (rowTheorems.lookup thm).any (·.2.contains option)
   | _ => true
 
-/-- Is what the row cites about the row, for its class and for its reruns? A refused row has no
-theorem: nothing runs, and one could say only that the lowering has no entry. -/
-def ObsRow.cites (option : String) (r : ObsRow) : Bool :=
-  (r.cls != .refused || !r.evidence.isProved) && r.evidence.about option &&
-    r.rerunEvidence.about option
+/-- Why the evidence's theorem proves nothing at `option`, or none where it does or there is no theorem. -/
+def Evidence.miscites? (option : String) : Evidence → Option String
+  | .proved thm ids =>
+    if (Evidence.proved thm ids).about option then .none
+    else some s!"{thm}: no theorem that sverify lists for this option; count it as tested"
+  | _ => .none
 
--- The rows and the claims on reruns whose theorem is not about them, by engine: none (#6093).
-#guard builtinEngines.flatMap (fun e =>
-  (e.obs.filterMap fun (g, o, r) => if r.cites o then none else some (e.name, g, o)) ++
-    e.reruns.filterMap fun (g, o, _, ev) => if ev.about o then none else some (e.name, g, o)) == []
-#guard !((ObsRow.native []).proved "Shim.sum_empty_null").cites "overflow" &&
-  !({ ObsRow.native [] with cls := .refused }.proved "Rel.spark_sound").cites "rounding"
+/-- Why what the row cites isn't about the row, for its class and for its reruns, or none. A refused row
+has no theorem: nothing runs, and one could say only that the lowering has no entry. -/
+def ObsRow.miscites? (option : String) (r : ObsRow) : Option String :=
+  let refused := match r.cls, r.evidence with
+    | .refused, .proved thm _ =>
+      some s!"{thm}: nothing runs here, so no theorem proves the row; count it as tested"
+    | _, _ => none
+  refused <|> r.evidence.miscites? option <|> r.rerunEvidence.miscites? option
+
+#guard (((ObsRow.native []).proved "Shim.sum_empty_null").miscites? "overflow").any
+    (·.startsWith "Shim.sum_empty_null: no theorem") &&
+  ((({ ObsRow.native [] with cls := .refused } : ObsRow).proved "Rel.spark_sound").miscites?
+    "rounding").any
+    (·.startsWith "Rel.spark_sound: nothing runs here")
 -- Every theorem of the lists is cited.
 #guard
   let cited := builtinEngines.flatMap fun e =>
     (e.obs.map (·.2.2.evidence) ++ e.reruns.map (·.2.2.2)).filterMap fun
       | .proved thm _ => some thm
       | _ => none
-  (rowTheorems.map (·.1) ++ loweringTheorems).filter (!cited.contains ·) == []
+  (rowTheorems.map (·.1) ++ loweringTheorems.flatMap (·.2)).filter (!cited.contains ·) == []
 
 /-- The groups an option may be stated for: a function's, and those of the relational options. -/
 def knownGroups : List String :=
@@ -332,8 +360,15 @@ def Choice.behaviours : Choice → List Behaviour
   | .asked bs dflt => bs ++ dflt
   | .any => []
 
+/-- Is a list the choice draws from empty? The engine would then do none of the things the option asks
+about, and any claim about all of them would hold (#6845). -/
+def Choice.empty : Choice → Bool
+  | .oneOf bs | .loose bs => bs.isEmpty
+  | .asked bs dflt => bs.isEmpty || dflt.isEmpty
+  | .any => false
+
 /-- The first option, group, behaviour or function `e`'s tables name that this sverify does not know,
-under its key in a manifest. -/
+or option they state no behaviour for where the core has one, under its key in a manifest. -/
 def EngineProfile.unknown? (e : EngineProfile) : Option String :=
   let at_ (key : String) (g? : Option String) (o : String) : Option String :=
     if (OptionSpec.find? o).isNone then some s!"{key}: {o}: an option this sverify does not know"
@@ -342,7 +377,8 @@ def EngineProfile.unknown? (e : EngineProfile) : Option String :=
       | none => none
   let behaviour (key o : String) (c : Choice) : Option String :=
     let core := ((OptionSpec.find? o).map (·.core)).getD []
-    (c.behaviours.find? (!core.contains ·)).map fun b =>
+    if c.empty && !core.isEmpty then some s!"{key}: {o}: no behaviour"
+    else (c.behaviours.find? (!core.contains ·)).map fun b =>
       s!"{key}: {b}: a behaviour of {o} this sverify does not know"
   let named := (Functions.all ++ Functions.casts).map (·.name)
   let checks : List (Unit → Option String) := [
@@ -377,6 +413,11 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => e.unknown?,
     fun _ => e.obs.zipIdx.findSome? fun ((g, o, r), i) => unless' r.wf
       s!"rows[{i}]: {whereAt g o}: its class doesn't fit its observation or shim",
+    -- What is called proved rests on a theorem about it (ruling 576, #6862).
+    fun _ => e.obs.zipIdx.findSome? fun ((g, o, r), i) =>
+      (r.miscites? o).map (s!"rows[{i}]: {whereAt g o}: " ++ ·),
+    fun _ => e.reruns.zipIdx.findSome? fun ((g, o, _, ev), i) =>
+      (ev.miscites? o).map (s!"profile.reruns[{i}]: {whereAt g o}: " ++ ·),
     fun _ => unless' e.rowsWf
       "rows: not well-formed: a row is stated twice, or a rerun has no evidence",
     -- `leCore` decides; the options are walked only to name the place.
@@ -393,6 +434,8 @@ def EngineProfile.problem? (e : EngineProfile) : Option String :=
     fun _ => unless' e.elemBounded
       s!"profile.elemUlps: no bound for {", ".intercalate
         (e.elemNoBound.filter (!elemOptional.contains ·))}: state sameLibm or their elemUlps",
+    fun _ => unless' (!(e.table.version :: e.alsoProbed).contains "")
+      "header.versions: no version that the facts were probed at",
     fun _ => rangeProblem? e.versionRange (e.table.version :: e.alsoProbed),
     fun _ => unless' (e.exactKeys.isNone || e.exactRuns.isSome)
       "profile.exactKeys: a theorem for the keys of an exact run, and profile.exactRuns names none",
@@ -615,9 +658,9 @@ unsafe def evalLiftedUnsafe : TermElabM (List String) := do
 opaque evalLifted : Lean.Elab.TermElabM (List String)
 
 open Lean Elab Command Meta in
-/-- `#check_engine_profiles es`: fail the build unless the theorems the rows
-of every engine of `es` name exist (in `Substrait` or at the root, or
-`float-bounds`'s, `floatBoundsTheorems`), and its rows are well-formed
+/-- `#check_engine_profiles es`: fail the build unless the theorems that rows may name exist (in
+`Substrait` or at the root, or `float-bounds`'s, `floatBoundsTheorems`), every row and rerun claim of
+every engine of `es` that is proved names one about it (`ObsRow.miscites?`), and its rows are well-formed
 (`EngineProfile.rowsWf`), within the core (`leCore`), consistent
 and evidenced, with a bound, none negative, on every elementary function of one argument (`elemBounded`, ruling 409), an answer at every option (`answersAll`) and a raise at every read it refuses (`refusalsRaise`, ruling 517 F). That the engine is sound is the entry's type (`EngineEntry.sound`); that the proof is no `sorry` and rests on no axiom of its own is `untrustedSound`.
 The theorems the entry names beside it (`EngineEntry.cited`) are held to `untrustedSound` too, those
@@ -643,25 +686,11 @@ elab "#check_engine_profiles " t:term : command => do
       if let some why := untrustedSound env e.name n then throwError why
   if let some why := untrusted? env list.getUsedConstants.toList then
     throwError "{", ".intercalate (es.map (·.name))}: a proof the entries hold rests on {why}"
-  let known (thm : String) : Bool :=
-    env.contains (`Substrait ++ thm.toName) || env.contains thm.toName ||
-      floatBoundsTheorems.contains thm
+  for thm in loweringTheorems.flatMap (·.2) ++ rowTheorems.map (·.1) do
+    unless floatBoundsTheorems.contains thm ||
+        [`Substrait ++ thm.toName, thm.toName].any (env.find? · matches some (.thmInfo _)) do
+      throwError "the rows' lists: {thm} is no theorem"
   for e in es.map (·.rows) do
-    for r in obligations e.table e.obs do
-      if let .proved thm _ := r.evidence then
-        unless known thm do
-          throwError "obligations {e.name} at {r.option}: no theorem {thm}"
-    for (_, o, r) in e.obs do
-      if let .proved thm _ := r.evidence then
-        unless known thm do
-          throwError "{e.name}'s rows at {o}: no theorem {thm}"
-      if let .proved thm _ := r.rerunEvidence then
-        unless known thm do
-          throwError "{e.name}'s reruns at {o}: no theorem {thm}"
-    for (_, o, _, ev) in e.reruns do
-      if let .proved thm _ := ev then
-        unless known thm do
-          throwError "{e.name}'s reruns table at {o}: no theorem {thm}"
     if let some why := e.problem? then throwError "{e.name}: {why}"
     unless e.answersAll do throwError "{e.name}: an option a plan reads has no row in the table"
 

@@ -35,7 +35,7 @@ from sverify.engines import Finite
 from sverify.engines import UnsupportedError as Unsupported
 from sverify.engines.parts import holding
 from sverify.sql.core import to_sql
-from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK, SPARK_CONF, setting_of
+from sverify_spark.dialect import DUCKDB_ONLY, NANOS, SPARK
 
 try:
     import pyspark  # noqa: F401
@@ -74,14 +74,16 @@ def driver_memory(limit: str) -> str:
 @functools.cache
 def session() -> SparkSession:
     """A local Spark session (one per process) with the settings of
-    `SPARK_CONF` and `LOCAL_CONF`. `SVERIFY_MEMORY_LIMIT` sets the driver's
+    `sverify_spark._pinned` and `LOCAL_CONF`. `SVERIFY_MEMORY_LIMIT` sets the driver's
     memory (Spark's default is 1 GB) when the session's JVM starts. Python
     workers run this process's interpreter unless `PYSPARK_PYTHON` names
     another."""
     from pyspark.sql import SparkSession
 
+    from sverify_spark import _pinned
+
     builder = SparkSession.builder.master("local[2]").appName("sverify")
-    conf = SPARK_CONF | LOCAL_CONF
+    conf = _pinned() | LOCAL_CONF
     if limit := os.environ.get("SVERIFY_MEMORY_LIMIT", "").strip():
         conf["spark.driver.memory"] = driver_memory(limit)
     for k, v in conf.items():
@@ -97,21 +99,22 @@ def session() -> SparkSession:
 
 
 def check_pinned(spark: Any) -> None:
-    """Read `SPARK_CONF` back from `spark`, the session sverify started, and
-    refuse it where a setting did not take (#1130): `getOrCreate` hands back
+    """Read `sverify_spark._pinned` back from `spark`, the session sverify started, and
+    refuse it where a setting did not take (#1130): `getOrCreate` returns
     a session this process already had, whose settings may differ. A caller's
     session is checked when its run chooses a route (`routes.check_settings`).
 
     Raises:
-        EngineSettingsError: A setting of `SPARK_CONF` reads otherwise.
+        EngineSettingsError: One of the settings reads otherwise.
     """
     from sverify.errors import EngineSettingsError
+    from sverify_spark import _pinned, _read_settings
 
-    found = {k: setting_of(k, spark.conf.get(k, None)) for k in SPARK_CONF}
+    want = _pinned()
     off = [
-        f"{k} is {v!r}, and sverify's session sets {SPARK_CONF[k]!r}"
-        for k, v in found.items()
-        if v is None or str(v).strip().lower() != SPARK_CONF[k].lower()
+        f"{k} is {v!r}, and sverify's session sets {want[k]!r}"
+        for k, v in _read_settings(list(want), spark).items()
+        if v is None or str(v).strip().lower() != want[k].lower()
     ]
     if off:
         raise EngineSettingsError(
@@ -312,20 +315,45 @@ def _register(view: str, table: Any, typed: Any, spark: SparkSession) -> bool:
 LOCAL_RELATION_BYTES = 1 << 20
 
 
+_SETTINGS_LOCK = threading.Lock()
+#: By session and setting: the value from before the first `setting` block that runs, and
+#: the values of the blocks that run, the last one in force.
+_SETTINGS: weakref.WeakKeyDictionary[Any, dict[str, tuple[str | None, list[str]]]]
+_SETTINGS = weakref.WeakKeyDictionary()
+
+
+@holding(lambda *_: _SETTINGS_LOCK)
+def _set(spark: SparkSession, key: str, value: str) -> None:
+    held = _SETTINGS.setdefault(spark, {})
+    before, values = held.get(key) or (spark.conf.get(key, None), [])
+    spark.conf.set(key, value)
+    held[key] = (before, [*values, value])
+
+
+@holding(lambda *_: _SETTINGS_LOCK)
+def _reset(spark: SparkSession, key: str, value: str) -> None:
+    before, values = _SETTINGS[spark].pop(key)
+    values.remove(value)
+    if values:
+        _SETTINGS[spark][key] = (before, values)
+        before = values[-1]
+    if before is None:
+        spark.conf.unset(key)
+    else:
+        spark.conf.set(key, before)
+
+
 @contextlib.contextmanager
 def setting(spark: SparkSession, key: str, value: str) -> Iterator[None]:
     """The session's setting `key` at `value` for the block, then as it was, also
     when the block raises. The session is shared: a query that runs at the same
-    time sees the setting too."""
-    before = spark.conf.get(key, None)
-    spark.conf.set(key, value)
+    time sees the setting too. Of blocks that overlap, in threads, the last to end
+    puts back what was there before the first (#5847)."""
+    _set(spark, key, value)
     try:
         yield
     finally:
-        if before is None:
-            spark.conf.unset(key)
-        else:
-            spark.conf.set(key, before)
+        _reset(spark, key, value)
 
 
 def arrow_frame(table: pa.Table, spark: SparkSession) -> Any:

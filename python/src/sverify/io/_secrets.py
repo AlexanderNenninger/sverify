@@ -1,4 +1,4 @@
-"""Secrets by name (#775): a `Secret` names where a credential lives, and a
+"""Secrets by name (#775): a `Secret` names where a credential is stored, and a
 `Resolver` looks it up when a source, sink or catalog needs it.
 
 Internal: not part of sverify's public API (`docs/stability.md`); it may
@@ -9,7 +9,7 @@ public names `Secret`, `Resolver` and `set_resolver` are re-exported by
 A secret's value never enters an object sverify keeps, a `repr`, a report,
 a log or an exception: only its reference does. The backends' own errors
 are replaced by one that names the reference and the error's type, raised
-outside the `except` block so that no `__context__` carries the original.
+outside the `except` block so that no `__context__` holds the original.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ _SCHEME = re.compile(r"([a-z][a-z0-9\-]*):(.+)", re.S)
 
 
 class Backend(Protocol):
-    """Where secrets live: `get(path)` returns the value at `path`, a string
+    """Where secrets are stored: `get(path)` returns the value at `path`, a string
     or a mapping of fields. Register one with `Resolver(backends=...)` and
     make it the `default`: a backend of your own reads bare names (`lake`
     reads its path `lake`). A reference names a built-in scheme only, so
@@ -58,7 +58,7 @@ class Backend(Protocol):
 
 
 class Secret:
-    """A secret, by reference: where its value lives, never the value.
+    """A secret, by reference: where its value is stored, never the value.
 
     A reference is `scheme:path`, with `#field` to pick one field of a
     secret that holds several:
@@ -194,7 +194,7 @@ _CLEARTEXT = frozenset({"http", "grpc", "grpc+tcp"})
 
 def refuse_cleartext(uri: str, what: str, where: str = "") -> None:
     """Raise `SecretError` where `what`, a credential, would be sent to `uri`
-    unencrypted: `http://` and `grpc://` carry it in clear, so they reach
+    unencrypted: `http://` and `grpc://` send it in clear, so they reach
     this machine only (`localhost`, a loopback address).
     `SVERIFY_ALLOW_CLEARTEXT=1` lifts the refusal, for a network that is
     private itself (#3708). `where` names the caller in the message."""
@@ -327,7 +327,7 @@ class Bao:
     Args:
         address: The server, such as `https://bao.example.ts.net:8200`. An
             `http://` address is refused unless it is this machine's, since
-            every request carries the token (`SVERIFY_ALLOW_CLEARTEXT`).
+            every request contains the token (`SVERIFY_ALLOW_CLEARTEXT`).
         auth: `"token"` or `"jwt"`.
         role: The JWT role.
         audience: The OIDC token's audience. Default "openbao".
@@ -380,7 +380,7 @@ class Bao:
         )
         if not addr:
             raise Refused(f"no address: set `{self.env_prefix}_ADDR` or the backend's address")
-        # Every request carries the token, or the JWT that logs in.
+        # Every request contains the token, or the JWT that logs in.
         try:
             refuse_cleartext(addr, "the token")
         except SecretError as e:

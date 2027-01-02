@@ -20,6 +20,7 @@ import sqlglot.expressions as sge
 from sverify import _decimals
 from sverify._dialect import DialectDifference, difference
 from sverify._enums import holds_enum, marked
+from sverify._plan_read import holds_opaque
 from sverify._plugins import Lifted
 from sverify._unsupported import QUANTILE_OF_DECIMAL
 from sverify.plan_json import (
@@ -446,7 +447,15 @@ class _Lift:
         # Only a union has rows of the right side.
         union = isinstance(node, sge.Union)
         cols = [
-            Column(None, a.name, t, a.shown, range=joint_range((a.range, *([b.range] * union))))
+            Column(
+                None,
+                a.name,
+                t,
+                a.shown,
+                # A list has the first input's type (`Lifted.typed_lists`).
+                declared=t.is_array() and a.declared,
+                range=joint_range((a.range, *([b.range] * union))),
+            )
             for a, b, t in zip(lcols, rcols, types, strict=True)
         ]
         names = [c.name for c in cols]
@@ -612,6 +621,8 @@ class _Lift:
                 rel, scope = self.lateral_unnest(rel, scope, join.this)
                 continue
             right, cols = self.source(join.this)
+            if side == "FULL":
+                rel, scope = self.without_opaque(rel, scope, node)
             if join.args.get("using"):
                 raise Unsupported(
                     "JOIN … USING is not supported; write the join with ON a.k = b.k",
@@ -633,6 +644,35 @@ class _Lift:
             if kind not in ("SEMI", "ANTI"):
                 scope = scope + cols
         return rel, scope
+
+    def without_opaque(
+        self, rel: Json, scope: list[Column], select: sge.Select
+    ) -> tuple[Json, list[Column]]:
+        """The left side of a FULL join in `select` without the columns of a type that sverify
+        doesn't read, or that holds one. The join gives them NULLs for the right side's rows, and
+        a plan may not unite such a column with NULLs (D67). One that `select` uses is refused by
+        name."""
+        opaque = [i for i, c in enumerate(scope) if holds_opaque(type_json(c.type))]
+        if not opaque:
+            return rel, scope
+        joins = select.args.get("joins") or []
+        # Not the subqueries in FROM, which read tables of their own.
+        parts = [v for k, v in select.args.items() if k not in ("from_", "joins", "with_")]
+        parts += [j.args.get("on") for j in joins]
+        roots = [n for p in parts for n in (p if isinstance(p, list) else [p])]
+        used = [n for r in roots if isinstance(r, sge.Expr) for n in r.find_all(sge.Column)]
+        for c in (scope[i] for i in opaque):
+            for n in used:
+                if n.name == c.name and n.table in ("", c.table):
+                    self.expr(n, [c])  # the dialect may refuse it for a reason of its own
+                    raise SqlUnsupported(
+                        f"{c.table}.{c.name} has the type {c.type.copy(nullable=True)}, which "
+                        "can't be carried from the left side of a FULL JOIN",
+                        hint="drop the column from this SELECT",
+                        construct="FULL JOIN",
+                    )
+        kept = [i for i in range(len(scope)) if i not in opaque]
+        return emit_rel(rel, kept), [scope[i] for i in kept]
 
     def source(self, node: sge.Expression) -> tuple[Json, list[Column]]:
         """A relation in FROM or JOIN, and its columns under its alias."""
@@ -690,7 +730,7 @@ class _Lift:
                 )
             names[: len(renamed)] = renamed
             cols = [
-                Column(alias, _normalized(c), t, c, declared=True, range=Range.SOME)
+                Column(alias, _normalized(c), t, c, declared=not t.is_array(), range=Range.SOME)
                 for c, t in zip(names, schema.values(), strict=True)
             ]
             return read_rel(name, schema), cols
@@ -777,6 +817,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(f)} over a window is not supported yet",
                 construct=_function(f),
+                sql=_shown(f),
             )
 
         def arg(n: sge.Expression) -> E:
@@ -861,6 +902,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(f)} over a window is not supported yet",
                 construct=_function(f),
+                sql=_shown(f),
             )
         elif type(f) in _AGGREGATES:
             # Each measure over the window, with its type (DuckDB's AVG of a
@@ -886,6 +928,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"window function {_shown(f)} is not supported yet",
                 construct=_category(f),
+                sql=_shown(f),
             )
         fn = self.window_json(w, name, args, scope, bound, column)
         return [(fn, out)], lambda refs: E(refs[0], out)
@@ -1724,6 +1767,7 @@ class _Lift:
             raise SqlUnsupported(
                 f"{_shown(node)} is not supported yet",
                 construct=_category(node),
+                sql=_shown(node),
             )
         operands: list[Any] = []
 
@@ -1779,11 +1823,14 @@ class _Lift:
             e = dataclasses.replace(e, type=marked(e.type))
         values = self.surface.values
         if values is not None and not values(type(node).__name__, operands, e.type):
+            took = " and ".join(dict.fromkeys(str(t) for t in operands))
             raise SqlUnsupported(
-                f"{_shown(node)} is a {e.type}, a type {self.surface.title} SQL is not read "
-                "with yet",
+                f"{_shown(node)} gives {e.type}"
+                + (f" from {took}" if took else "")
+                + f", which is not read in {self.surface.title} SQL yet",
                 issue=self.surface.issue,
                 construct=_category(node),
+                sql=_shown(node),
             )
         return e
 
@@ -2068,7 +2115,8 @@ def _lift(query: str, schemas: Mapping[str, Any], profile: Profile) -> Lifted:
     return Lifted(
         out,
         schema,
-        tuple(dict.fromkeys(lifter.differences)),
+        differences=tuple(dict.fromkeys(lifter.differences)),
         context=s.context if reads else None,
         partial_sums={w: tuple(found) for w, found in lifter.partial_sums.items()},
+        typed_lists=frozenset(c.shown or c.name for c in cols if c.type.is_array() and c.declared),
     )

@@ -55,10 +55,14 @@ class Check:
 
 
 def duckdb_result(query: str, tables: Mapping[str, pa.Table]) -> pa.Table:
-    """DuckDB running `query` over `tables`."""
+    """DuckDB running `query` over `tables`. `old.orders` is the table `orders` of a schema
+    `old`."""
     con = duckdb.connect()
     for name, t in tables.items():
         con.register(name, t)
+        if "." in name:
+            con.execute(f"CREATE SCHEMA IF NOT EXISTS {name.split('.')[0]}")
+            con.execute(f'CREATE TABLE {name} AS FROM "{name}"')
     return con.sql(query).to_arrow_table()
 
 

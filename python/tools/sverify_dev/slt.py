@@ -62,7 +62,7 @@ import time
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from multiprocessing import connection as mp_connection
 from multiprocessing.connection import Connection
@@ -1202,7 +1202,14 @@ def replay_file(path: Path, rel: str) -> tuple[list[Result], str | None]:
 
     database.reset()
     with tempfile.TemporaryDirectory(prefix="sverify-slt-") as tmp:
-        return _replay(tf, rel, tmp), None
+        return [_without_folder(r, tmp) for r in _replay(tf, rel, tmp)], None
+
+
+def _without_folder(r: Result, tmp: str) -> Result:
+    """`r` with the test's temporary folder as the test names it: its random name would change
+    the entry in every run, and the gate, which finds a query by its text, would miss it."""
+    texts: dict[str, Any] = {k: v for k, v in asdict(r).items() if isinstance(v, str)}
+    return replace(r, **{k: v.replace(tmp, "__TEST_DIR__") for k, v in texts.items()})
 
 
 #: How long one query may keep the checker busy, in seconds. Past it the replay

@@ -62,8 +62,13 @@ and one without a profile has no bound (#6327). 30: an
 engine's evidence is `proved` where its profile carries the plan, and `tested_because` names every
 reason where it isn't; the verdict has no `exceptions` (#6093). 31: a plain
 `greatest` or `least` without a signature is refused where a front end's plan is read, and a
-contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568). -/
-def protocol : Nat := 31
+contract over one from outside is no longer proved by SQL's rule for NULLs (#5905, ruling 568). 32: a
+manifest of schema 2 is read, and `--options` gives a refused function as an object, with what tracks it
+(#6904, ruling 688). 33: an engine's `picks_read`, whether the plan reads a picked value whose zero or
+NaN the engine may change, and an engine states `zero_sign` of `agg.first` itself (#6996, ruling 655).
+34: an `assumed_check` has `tested_because`, why its pass proves nothing (#6960, ruling 692).
+35: a delta plan holds each virtual table with its rows and its columns' types (#7047). -/
+def protocol : Nat := 35
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
@@ -130,6 +135,15 @@ change to the result, with a trailing `__weight` column. -/
 def delta (plan : Plan) : IO UInt32 := do
   if let some (code, msg) := checkPlan plan then
     IO.eprintln msg; return code
+  -- The delta plan reads the changes of `t` as `t$delta`, so neither may be the plan's own (#5871).
+  if let some (t, _) := plan.tables.find? (fun (t, _) => Write.isDeltaName t) then
+    IO.eprintln s!"the plan reads {t}: a name that ends in $delta is that of a table's changes. \
+      Rename the table"
+    return 2
+  if let some (t, _) := plan.tables.find? (fun (_, _, s) => Write.hasWeight s) then
+    IO.eprintln s!"{t} has a column __weight, which its changes have beside its columns. \
+      Rename the column"
+    return 2
   -- `isIncremental_iff`: this decides `Rel.Incremental`.
   if !plan.root.isIncremental then
     IO.eprintln (blockedMessage plan.root.blockers); return 3
@@ -140,18 +154,18 @@ def delta (plan : Plan) : IO UInt32 := do
   IO.println (Write.writeDeltaPlan plan d.writeSorts).compress
   return 0
 
-/-- `--reads`: the columns of each table the plan needs. `Rel.zeval_prune`
-proves a store keeping a superset of them, consolidated, gives the view: the
-set printed is `S` with `Rel.readsOnly` true, for a well-formed incremental
-plan. -/
+/-- `--reads`: the columns of each table the plan needs. `Rel.allowedI_prune`
+proves that a store keeping a superset of them allows the same results: the
+set printed is `S` with `Rel.readsOnly` true, for a well-formed plan of
+`Rel.prunable`, and `"all"` for any other. -/
 def reads (plan : Plan) : IO UInt32 := do
   if let some (code, msg) := checkPlan plan then
     IO.eprintln msg; return code
   let cat := plan.catalog
   let r := plan.root
   let cols (t : String) : Lean.Json :=
-    -- `isIncremental_iff`: this decides `Rel.Incremental`, which the theorem needs.
-    if r.isIncremental then
+    -- What `Rel.allowedI_prune` and `Rel.allowedI_mask` ask of the plan.
+    if r.prunable then
       .arr ((r.colsOf cat t (List.range (r.arity cat))).eraseDups.mergeSort.map
         (fun i => Lean.toJson i)).toArray
     else .str "all"
@@ -465,11 +479,11 @@ def writeEngine (es : List (EngineProfile × Option ExactKind)) (input : String)
     printWritten plan (root.enginePlan e.table plan.catalog)
 
 /-- The options at which `u` may order the values of a sort key of `p`, or two lists it compares,
-otherwise than the reference (`Epsilon.kindReads`). The core has one order under every table, so no
+otherwise than the reference (`Epsilon.orderReads`). The core has one order under every table, so no
 statement sees them: where there is one, nothing is proved of `p` under `u` (#3004, #5628, ruling
 561). -/
 def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
-  (Epsilon.kindReads (Write.planSchemas p) p.catalog p.root).filter
+  (Epsilon.orderReads (Write.planSchemas p) p.catalog p.root).filter
     (!u.withinB Profile.reference.table ·)
 
 -- Polars and Spark order a list's NULL element otherwise than the reference, and NaN and the zeros as
@@ -516,7 +530,8 @@ open Lean (Json toJson) in
 `u` where every option the transformation reads that `u` moves off the
 reference has a basis (`Rel.allowed_of_basis`, `contract_sound_profile`). Each
 option says its basis: `unreached: issue` (the issue analysis reports none),
-`no double`, `non-empty`, `no list`, or `null` where none applies. An option
+`no double`, `non-empty`, `no list`, or `null` where none applies. The issue analysis reads
+the plan with the request's row caps, which the data keeps (`DataMeets.caps`). An option
 without a basis unproves the conditions that read a column it can move
 (`Rel.taint`, ruling 384), which name it (`tainted_by`); the others keep their
 proof (`contract_sound_profile_reset`). An option `AllowedP` does not model
@@ -531,7 +546,7 @@ def profileMeaning (R : ContractCheck.Request) (K : KnowledgeEnv) (ref : Contrac
   let some p := R.transform | return Json.null
   let T := p.root
   let os := T.untransferred u
-  let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os
+  let a := T.absorbers R.cat K.cols K.facts (K.windows R.cat) R.tableKinds u os R.caps
   let reads := T.reads.eraseDups.filter fun q => !u.withinB Profile.reference.table q
   -- An option `AllowedI` does not read the table at says nothing of the engine, so it fails
   -- closed (ruling 289 N2), but where no value of the plan is in its scope (ruling 579 R4).
@@ -674,22 +689,22 @@ def lawsJson (ls : List BlackBox.Law) : Lean.Json :=
     | .atLeast k => Lean.Json.arr #["at_least", Lean.toJson k]
     | .atMost k => Lean.Json.arr #["at_most", Lean.toJson k]).toArray
 
-/-- The black boxes a plan calls, by name, once each. -/
-def _root_.Substrait.Rel.blackBoxNames (r : Rel) : List String :=
-  (r.calls.filterMap fun
+/-- The black boxes a request calls with the laws their rows declare, the one
+source of what each proof may assume of them (#1484): `[{"name", "laws"}]`, once each,
+the laws as in `blackBoxJson`. Those of the transformation, then of its conditions, whose proof
+rests on them as well (#6851). -/
+def blackBoxesOf (R : ContractCheck.Request) : Lean.Json :=
+  let calls := (R.transform.map (·.root.calls)).getD [] ++
+    R.posts.flatMap (·.exprs.flatMap Expr.ctors) ++ R.requires.flatMap (·.root.calls)
+  let names := (calls.filterMap fun
     | .un (.bbox n) | .bin (.bbox2 n) | .agg (.bbox n) => some n
     | _ => none).eraseDups
-
-/-- The black boxes `r` calls with the laws their rows declare, the one
-source of what each proof may assume of them (#1484): `[{"name", "laws"}]`,
-the laws as in `blackBoxJson`. -/
-def blackBoxesOf (r : Rel) : Lean.Json :=
   let lawsOf (n : String) : List BlackBox.Law :=
     match Boxes.Ambient.boxes.scalar? n, Boxes.Ambient.boxes.aggregate? n with
     | some f, _ => f.laws
     | none, some f => f.laws
     | none, none => []
-  Lean.Json.arr (r.blackBoxNames.map fun (n : String) => Lean.Json.mkObj
+  Lean.Json.arr (names.map fun (n : String) => Lean.Json.mkObj
     [("name", Lean.Json.str n), ("laws", lawsJson (lawsOf n))]).toArray
 
 /-- A black box whose function breaks its declared law: `non_null`, and it
@@ -888,9 +903,7 @@ def contract (entries : List EngineEntry) (loaded : List LoadedEngine) (input : 
         |>.setObjVal! "exact_lowering"
           ((R.transform.map fun T => T.root.exactLoweringJson entries loaded R.cat K.cols K.facts
             (K.windows R.cat)).getD Lean.Json.null)
-        -- The black boxes the transformation calls, with their laws (#1484).
-        |>.setObjVal! "black_boxes"
-          ((R.transform.map fun T => blackBoxesOf T.root).getD (Lean.Json.arr #[]))
+        |>.setObjVal! "black_boxes" (blackBoxesOf R)
     -- Per engine, the plan's branch of D77 and why it stays on (ii) (#2987, ruling 342
     -- B3), only where the request asks (`"d77_branch": true`, the census): deciding it
     -- runs the approximate analysis again per engine, which a check doesn't need.
@@ -1001,10 +1014,12 @@ structure ManifestSource where
   /-- The engines this process has loaded from manifests (`--load-manifests`). -/
   loaded : Loaded := {}
 
+/-- What this build says of itself. -/
+def ManifestSource.build (src : ManifestSource) : Manifest.Build :=
+  { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+
 /-- The manifests, as this build prints them. -/
-def ManifestSource.printed (src : ManifestSource) : List Manifest :=
-  src.manifests
-    { model := src.model, toolchain := some Lean.toolchain, generatedProofs := generatedChecked }
+def ManifestSource.printed (src : ManifestSource) : List Manifest := src.manifests src.build
 
 /-- `--check-manifest`: read an engine's manifest and check it as it is when loaded
 (`Manifest.load`). Prints its engine, schema and seal, or why it is refused. For its author, stderr
@@ -1019,6 +1034,41 @@ def checkManifest (src : ManifestSource) (text : String) : IO UInt32 := do
         postcondition that tells equal values apart, such as -0.0 from 0.0, and runs under zeros=\"canon\"."
     IO.println (Lean.Json.mkObj [("engine", Lean.toJson m.header.engine),
       ("schema", Lean.toJson m.header.schema), ("seal", Lean.toJson (Manifest.sealOf m.contents))]).compress
+    return 0
+  | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
+
+/-- `--lowering-table`: each engine's templates, families, renderings and asks under its name, those of
+`entries` and the loaded ones', and `floor`, the templates of a flooring division on every engine. -/
+def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []) : Lean.Json :=
+  let put (j : Lean.Json) (e : String) (table families : Lean.Json) (rs : List Rendering)
+      (asks : List Manifest.Ask) : Lean.Json :=
+    let j := j.setObjVal! e table |>.setObjVal! s!"{e}_families" families
+      |>.setObjVal! s!"{e}_renderings" (Rendering.json rs)
+    if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
+  let own := entries.foldl (fun j e => match e.lowered with
+    | none => j
+    | some l => put j e.name l.tableJson (Family.json l.families l.mark)
+        l.renderings (l.asks.map Manifest.Ask.of)) (Lean.Json.mkObj [("floor", LoweringExport.floorJson)])
+  loaded.foldl (fun j m => match m.lowering with
+    | none => j
+    | some l => put j m.header.engine l.tableJson (Family.json l.families) l.renderings l.asks) own
+
+/-- The tables' keys, which no engine from outside may have as its name (`Loaded.taken?`). -/
+def takenKeys (entries : List EngineEntry) : List String :=
+  readKeys ++ match loweringTableJson entries with
+    | .obj kvs => kvs.toList.map (·.1)
+    | _ => []
+
+/-- `--seal-manifest`: seal a manifest written by hand (`Manifest.sealWritten`). Stderr names the
+functions that only its lowering refuses (`Manifest.unrefused`), for its author. -/
+def sealManifest (entries : List EngineEntry) (src : ManifestSource) (text : String) : IO UInt32 := do
+  match Manifest.sealWritten src.model (entries.map (·.name)) (takenKeys entries) text with
+  | .ok m =>
+    unless m.unrefused.isEmpty do
+      IO.eprintln s!"note: functions.refused: does not name {", ".intercalate m.unrefused}, which the \
+        lowering refuses. For each one: if {m.header.engine} can't run it, add it to functions.refused, so that \
+        a plan which calls it is refused with your reason. If it can, take its entry out of lowering."
+    IO.println m.print.compress
     return 0
   | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
 
@@ -1068,28 +1118,14 @@ def modes (entries : List EngineEntry) (src : ManifestSource := {}) :
     "the first assumed issue an engine may raise on the plan's data (ruling 417); for sverify_dev's oracles only" (assumed true),
   { flag := "--check-manifest", group := .tables, takes := none, arg := "<manifest.json>",
     help := "whether an engine's manifest loads: whole, unchanged and with claims that hold (#5011)", run := checkManifest src },
+  { flag := "--seal-manifest", group := .tables, takes := none, arg := "<manifest.json>",
+    help := "a manifest written by hand, sealed; its rows are at most tested (#6885)", run := sealManifest entries src },
   { flag := "--law-break-selftest", group := .diagnostics, takes := none, arg := "<text>",
     help := "call a law-breaking black box, which must be refused (internal)",
     run := fun input => do IO.println (repr (lawBreakRow.call [.str input])); return 0 }] ++
   -- The same under each engine's own profile, for probing its functions.
   entries.map fun e => planMode s!"--outcomes-{e.name}" .diagnostics .either
     s!"--outcomes under {e.name}'s own profile" (outcomes e.engine.profile)
-
-/-- `--lowering-table`: each engine's templates, families, renderings and asks under its name, those of
-`entries` and the loaded ones', and `floor`, the templates of a flooring division on every engine. -/
-def loweringTableJson (entries : List EngineEntry) (loaded : List Manifest := []) : Lean.Json :=
-  let put (j : Lean.Json) (e : String) (table families : Lean.Json) (rs : List Rendering)
-      (asks : List Manifest.Ask) : Lean.Json :=
-    let j := j.setObjVal! e table |>.setObjVal! s!"{e}_families" families
-      |>.setObjVal! s!"{e}_renderings" (Rendering.json rs)
-    if asks.isEmpty then j else j.setObjVal! s!"{e}_asks" (Lean.toJson asks)
-  let own := entries.foldl (fun j e => match e.lowered with
-    | none => j
-    | some l => put j e.name l.tableJson (Family.json l.families l.mark)
-        l.renderings (l.asks.map Manifest.Ask.of)) (Lean.Json.mkObj [("floor", LoweringExport.floorJson)])
-  loaded.foldl (fun j m => match m.lowering with
-    | none => j
-    | some l => put j m.header.engine l.tableJson (Family.json l.families) l.renderings l.asks) own
 
 /-- `--transfer`, on a dependency report. -/
 def transfer (es : List EngineProfile) (input : String) : IO UInt32 := do
@@ -1177,9 +1213,7 @@ def loadManifests (entries : List EngineEntry) (src : ManifestSource) (input : S
     | .ok ts => pure ts
     | .error e => IO.eprintln s!"error: --load-manifests: not a list of texts: {e}"; return (1, {})
   let builtin := entries.map (·.name)
-  let keys := readKeys ++ match loweringTableJson entries with
-    | .obj kvs => kvs.toList.map (·.1)
-    | _ => []
+  let keys := takenKeys entries
   let answers ← texts.mapM fun text => do
     let found ← IO.mkRef (none : Option Loaded.Answer)
     let (_, _, err) ← capture do
@@ -1311,6 +1345,12 @@ def printManifest (src : ManifestSource) (engine : String) : IO UInt32 := do
     IO.eprintln s!"error: --manifest: no manifest for {engine}; this checker prints: {names}"
     return 2
 
+/-- `--derive-manifest BASE NAME`: the manifest of an engine from outside that runs on BASE. -/
+def deriveManifest (entries : List EngineEntry) (src : ManifestSource) (base name : String) : IO UInt32 := do
+  match Manifest.derive entries src.printed src.build (takenKeys entries) base name with
+  | .ok m => IO.println m.print.compress; return 0
+  | .error e => IO.eprintln s!"error: manifest: {e}"; return 1
+
 /-- `--model`: the sverify model this checker holds and the manifest schemas it reads, which sverify
 compares a manifest's header with before it passes the file on. -/
 def modelLine (src : ManifestSource) : String :=
@@ -1337,6 +1377,9 @@ def commands (entries : List EngineEntry) (src : ManifestSource := {}) : List (F
    { flag := "--manifest", group := .tables, takes := none, arg := "ENGINE",
      help := "everything the checker holds for an engine, sealed, as JSON (#5010)",
      run := fun _ => do IO.eprintln "error: --manifest: name an engine"; return 2 },
+   { flag := "--derive-manifest", group := .tables, takes := none, arg := "BASE NAME",
+     help := "the same for an engine NAME from outside that runs on BASE (#6885)",
+     run := fun _ => do IO.eprintln "error: --derive-manifest: name the base and the engine"; return 2 },
    prints "--lowering-table" .tables
      "each engine's lowering templates under its name, as JSON (#241, #271)" fun _ =>
      (loweringTableJson entries).compress ++ "\n",
@@ -1413,6 +1456,7 @@ def checkerMain (entries : List EngineEntry) (args : List String) (src : Manifes
   | [] => IO.eprint (helpPage ms cs); return 2
   | ["--help"] | ["-h"] => IO.print (helpPage ms cs); return 0
   | ["--manifest", engine] => printManifest src engine
+  | ["--derive-manifest", base, name] => deriveManifest entries src base name
   | [arg] =>
     if let some c := cs.find? (·.flag == arg) then return ← c.run ()
     if let some m := ms.find? (·.flag == arg) then

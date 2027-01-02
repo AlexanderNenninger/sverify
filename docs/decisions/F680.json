@@ -1,0 +1,13 @@
+{
+  "id": "F680",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "reference-semantics",
+  "status": "in-force",
+  "summary": "#6796: an Ibis `sum` or `mean` of doubles keeps the reference's meaning and its domain error under `semantics=\"duckdb\"`, where SQL's `sum` and `avg` give DuckDB's NaN. Under an engine's own semantics an Ibis expression means the reference's functions, except where the producer has a rule for that profile, and the docs list those rules.",
+  "issues": [
+    6796
+  ],
+  "source": "fable-ruling-680-6796-an-ibis-sum-keeps-its-domain-error-under-duckdbs-own-semantics-and-the-docs-say-so.md",
+  "note": "Applies D74, D54 and F293; amends none. Reads U-2026-11-02-duckdb-mode-models-nan as about SQL steps; the maintainer may reverse it. The SQL form for Ibis would take the exact sum, and with it the sinks, from every Ibis step under that semantics. Related: F678."
+}

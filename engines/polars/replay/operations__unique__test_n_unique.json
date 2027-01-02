@@ -7,8 +7,8 @@
     "agree": 1,
     "disagree": 0,
     "unattributed": 0,
-    "refused": 1,
-    "unproved": 0,
+    "refused": 0,
+    "unproved": 1,
     "skipped": 9
   },
   "results": {
@@ -17,8 +17,8 @@
       "reason": "collects nothing"
     },
     "test_n_unique_array": {
-      "outcome": "refused",
-      "construct": "run: polars_input_0 column N: column has type Array(Int64, shape=(N,)), the plan expects List(Int64); run it with engine=… (see the open coverage issues, ",
+      "outcome": "unproved",
+      "reason": "data: table polars_input_0 differs from the schema the plan was verified for: column … is fixed_size_list<item: int64>[N], the plan expects list<item: int64>: r",
       "collects": 2
     },
     "test_n_unique_categorical[input0-0]": {

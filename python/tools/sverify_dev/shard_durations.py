@@ -2,8 +2,8 @@
 
 Maintainer tooling (`sverify_dev`): not in the wheel.
 
-CI splits the `core` and the `spark` tests three ways each
-(`SVERIFY_SHARD`, `tests/_suite.py`), and the DuckDB replay two ways
+CI splits the `core` and the `spark` tests (`SVERIFY_SHARD`, `tests/_suite.py`)
+as `CI_TESTS` of `tests/_backends.py` says, and the DuckDB replay two ways
 (`--shard`, `sverify_dev.duckdb_replay`). Without a table, the tests go by a hash
 of their node id and the files round-robin, which leaves shards unequal.
 This reads the durations a run records, `$SVERIFY_TEST_TIMINGS` (one line
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import runpy
 from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
@@ -31,7 +32,9 @@ from sverify_dev.generated import write_or_check
 ROOT = Path(__file__).resolve().parents[3]
 TESTS = ROOT / "python" / "tests" / "shards.json"
 SPARK = ROOT / "python" / "tests" / "spark_shards.json"
-#: Spark's golden-file replays run in the third Spark shard (`ci.yml`), 93 s of
+#: CI's `test` jobs and the shards each splits into.
+WAYS = dict(runpy.run_path(str(ROOT / "python" / "tests" / "_backends.py"))["CI_TESTS"])
+#: Spark's golden-file replays run in the first Spark shard (`ci.yml`), 93 s of
 #: wall time after its tests, which a runner's two xdist workers share: 186 s of
 #: the worker time the timings add up.
 SPARK_REPLAY_S = 186.0
@@ -83,12 +86,11 @@ def main(argv: list[str] | None = None) -> int:
         # Tests under `--min-s` stay with the hash: they add about the same to
         # every shard, and the table stays small.
         tests = read(a.tests, "test")
-        write(TESTS, balance({t: s for t, s in tests.items() if s >= a.min_s}, 3))
+        write(TESTS, balance({t: s for t, s in tests.items() if s >= a.min_s}, WAYS["core"]))
     if a.spark:
         tests = read(a.spark, "test")
-        write(
-            SPARK, balance({t: s for t, s in tests.items() if s >= a.min_s}, 3, {3: SPARK_REPLAY_S})
-        )
+        tests = {t: s for t, s in tests.items() if s >= a.min_s}
+        write(SPARK, balance(tests, WAYS["spark"], {1: SPARK_REPLAY_S}))
     if a.slt:
         from sverify_dev.duckdb_replay import BENCHMARKS_TIMING
 

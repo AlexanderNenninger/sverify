@@ -21,7 +21,9 @@ from __future__ import annotations
 import functools
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import duckdb
@@ -82,6 +84,25 @@ _RESET = re.compile(r"(?:^|;)\s*RESET\s*(?:;|$)", re.IGNORECASE)
 _TIME_ZONE = re.compile(r"\bSET\s+TIME\s+ZONE\b(?:\s+['\"]([^'\"]*)['\"])?", re.IGNORECASE)
 
 
+#: The collation in a column's type, `VARCHAR COLLATE NOCASE`.
+_COLLATE = re.compile(r"\bCOLLATE\s+['\"]?([\w.-]+)", re.IGNORECASE)
+#: Those that compare text by its code points, as a proof does.
+_BINARY = {"binary", "c", "posix", "utf8_binary"}
+
+
+def _collated(types: dict[str, Any]) -> str | None:
+    """Why no proof holds of a table with columns of `types`: one is declared with a
+    collation, such as `NOCASE`, under which other texts are equal (#6984)."""
+    for c, t in types.items():
+        for name in _COLLATE.findall(str(t)):
+            if name.lower() not in _BINARY:
+                return (
+                    f"the column {c} has the collation {name}, and a proof compares text by its "
+                    "code points"
+                )
+    return None
+
+
 @dataclass(frozen=True)
 class ContractType:
     """A contract's type beside the type of the model's column."""
@@ -105,6 +126,11 @@ class Engine:
     """dbt creates a table that has an enforced contract with the declared column types, or
     fails the build. False where no dbt run has shown it, as on Spark."""
 
+    contract_stops_null: frozenset[str] = frozenset()
+    """The constraints of an enforced contract with which a dbt run failed the build of a table
+    on a NULL. None where no run has shown it, nor on Spark, where dbt builds a Parquet table
+    with the NULL (dbt-spark 1.11.1, #6490)."""
+
     recreates_seeds = False
     """dbt creates the table of a seed with `full_refresh: true` anew in each build, with the
     types of its `column_types`. False where no dbt run has shown it, as on Spark and
@@ -119,6 +145,9 @@ class Engine:
         """Whether the seed, model or snapshot `r` writes, or may write, files that a source
         can read: any whose rows dbt stores, where the adapter can't say more."""
         return (r.materialized or "view") not in ("view", "ephemeral")
+
+    OTHER_NAMES: Mapping[str, str] = MappingProxyType({})
+    """The other names of the settings in `assumes`, with the one it has."""
 
     def __init__(self, plugin: EnginePlugin):
         assert plugin.sql is not None
@@ -192,12 +221,28 @@ class Engine:
         full, default = self._reads(declared), self.ddl_type(t)
         return declared if full is not None and type(full) is type(default) else t
 
+    def precision(self, t: str) -> int | None:
+        """The digits after the second that `t` states of a timestamp without a time zone,
+        on an engine whose catalog leaves them out (`_omits_precision`); None for another
+        type, and for `TIMESTAMP_NTZ` alone."""
+        if not getattr(self.types, "_omits_precision", False) or "(" not in t:
+            return None
+        got = self._reads(t)
+        return got.scale if got is not None and got.is_timestamp() else None
+
+    def listed_bare(self, t: str) -> bool:
+        """Whether `t` is a timestamp without a time zone listed without its precision."""
+        got = self._reads(t) if getattr(self.types, "_omits_precision", False) else None
+        return got is not None and got.is_timestamp() and "(" not in t
+
     def changed_settings(self, sql: str) -> list[str]:
         """The settings the front-end assumes (`SQLFrontEnd.assumes`) that `sql`, a
         hook, names, but for one it sets to the assumed value. `SET TIME ZONE` names
         the session's time zone, and `RESET` alone every setting."""
         text = _COMMENT.sub(" ", sql)
         everything = _RESET.search(text) is not None
+        for other, name in self.OTHER_NAMES.items():
+            sql = re.sub(rf"(?<![\w.]){other}(?![\w.])", name, sql, flags=re.IGNORECASE)
         zones = [m[1] for m in _TIME_ZONE.finditer(text)]
         out = []
         for name, value in _SETTING.findall(self.assumes):
@@ -257,6 +302,14 @@ class Engine:
         """`sv.verify` of a model's SQL, planned before, over `tables`."""
         raise NotImplementedError
 
+    def ibis_tables(self, names: list[str]) -> dict[str, ibis.Table]:
+        """The input tables `names`, typed as the SQL front-end reads them."""
+        return dict(dialect_tables(self.dialect, {n: self.columns(n) for n in names}))
+
+    def read(self, sql: str, tables: Mapping[str, ibis.Table]) -> ibis.Table:
+        """`sql` over `tables` as the SQL front-end reads it."""
+        return sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
+
     def type_name(self, t: str) -> str:
         """The engine's own name of the type `t`, as declared."""
         raise NotImplementedError
@@ -283,7 +336,18 @@ class DuckDBEngine(Engine):
     model DuckDB cannot read."""
 
     creates_contract = True
+    contract_stops_null = frozenset({"not_null", "primary_key"})
     recreates_seeds = True
+
+    ASSUMES = (
+        "default_null_order=nulls_last, default_order=ascending, integer_division=false, "
+        "error_on_division_by_zero=true, ieee_floating_point_ops=true, "
+        "default_collation=binary, scalar_subquery_error_on_multiple_rows=true"
+    )
+    """The settings of the profile that change what a query gives, at their defaults. The
+    binary collation is the default one by name."""
+
+    OTHER_NAMES = MappingProxyType({"null_order": "default_null_order"})
 
     def reads_files(self, r: Relation) -> bool:
         return r.external or r.plugin
@@ -297,10 +361,13 @@ class DuckDBEngine(Engine):
 
     def __init__(self, plugin: EnginePlugin):
         super().__init__(plugin)
+        self.assumes = self.ASSUMES
         self.con = duckdb.connect(config={**_limits()})
         self.described: dict[str, dict[str, str]] = {}
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
+        if why := _collated(types):
+            return f"{failure}: {why}"
         cols = ", ".join(f"{_q(c)} {t}" for c, t in types.items())
         try:
             self.con.execute(f"CREATE TABLE {_q(name)} ({cols})")
@@ -390,21 +457,27 @@ class LiftedEngine(Engine):
         and the engine converts the values to the declared type, as the engine's package
         states of its column types (`_casts_contract`)."""
         self.creates_contract = self.casts_contract
+        self.contract_stops_null = getattr(self.types, "_contract_stops_null", frozenset())
 
     def create(self, name: str, types: dict[str, Any], failure: str) -> str | None:
         if name in self.tables:  # as DuckDB refuses a second CREATE TABLE
             return f"{failure}: another input is already named {name}"
+        if why := _collated(types):
+            return f"{failure}: {why}"
         try:
             self.tables |= dialect_tables(self.dialect, {name: types})
         except ValueError as e:
             return f"{failure}: {first_line(e)}"
         return None
 
+    def ibis_tables(self, names: list[str]) -> dict[str, ibis.Table]:
+        return {n: self.tables[n] for n in names}
+
     def plan(self, sql: str, inputs: list[str]) -> dict[str, str]:
-        tables = {n: self.tables[n] for n in inputs}
+        tables = self.ibis_tables(inputs)
         if self.upper:
             self._check_names(sql, tables)
-        expr = sv.sql(sql, dialect=self.dialect, semantics=self.semantics, tables=tables)
+        expr = self.read(sql, tables)
         self.lifted[sql] = expr
         return {c: self.types.to_string(t) for c, t in expr.schema().items()}
 

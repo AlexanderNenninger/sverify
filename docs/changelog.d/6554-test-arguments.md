@@ -1,3 +1,0 @@
-### sverify-dbt reads `condition` of `expression_is_true`, and refuses arguments it doesn't know
-
-In dbt-utils 0.8 and 0.9, `expression_is_true` takes a `condition` and tests only the rows that meet it. sverify-dbt ignored the argument and took the expression to hold on every row. So with `condition: paid` on a source's test, it could prove a model's test that fails on an unpaid row, and list it as safe to skip. 0.13.0 has this bug, on every engine. Now the condition limits the rows, as `row_condition` does for dbt-expectations. A test with an argument that sverify-dbt doesn't know is left to dbt, and the report names the argument ([#6554](https://github.com/AlexanderNenninger/sverify/issues/6554)).

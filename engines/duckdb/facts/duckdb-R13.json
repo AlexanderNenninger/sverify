@@ -7,10 +7,12 @@
   "area": "strings",
   "options": [
     "negative_start",
+    "zero_start",
     "string_positions"
   ],
   "rows": [
     {"group": "str.sub", "option": "negative_start", "types": ["string"]},
+    {"group": "str.sub", "option": "zero_start", "types": ["string"]},
     {"group": "str.sub", "option": "string_positions", "types": ["string"], "evidence": "engine_test"}
   ],
   "constructs": [

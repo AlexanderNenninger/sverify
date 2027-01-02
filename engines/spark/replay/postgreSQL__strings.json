@@ -15,14 +15,14 @@
    "line": 2,
    "query": "f5c74ecb1345f68a",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {
    "line": 13,
    "query": "5c7a80a0beed0e85",
    "cls": "refused",
-   "construct": "function concat",
+   "construct": "ADJACENT STRINGS",
    "issue": 3499
   },
   {

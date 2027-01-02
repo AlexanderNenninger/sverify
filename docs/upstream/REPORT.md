@@ -2,7 +2,7 @@
 
 <!-- Generated from `bugs/*.json` by `python -m sverify_dev.bugs --write`. -->
 
-Sverify's upstream ledger holds 175 entries ([README](README.md)). 40 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
+Sverify's upstream ledger holds 185 entries ([README](README.md)). 48 are bugs to report: each reproduces on the version named, and no upstream issue reports it. Each entry has the repro, what was searched and how sverify handles it. The `upstream-report` skill drafts the issue.
 
 ## To report
 
@@ -31,6 +31,9 @@ Sverify's upstream ledger holds 175 entries ([README](README.md)). 40 are bugs t
 | [SG-12](bugs/SG-12.json) | SQLGlot | Spark: a unary plus is dropped, so `+ '1'` reads as the string `'1'` | sqlglot 30.35.0, sqlglot main cce8bd3bf7, sqlglot (pinned) 30.22.0 (2026-11-30) |
 | [SG-17](bugs/SG-17.json) | SQLGlot | Spark: `parse_json(s)` is written back as plain `s` | sqlglot 30.35.0, sqlglot main cce8bd3bf7, sqlglot (pinned) 30.22.0 (2026-11-30) |
 | [SG-19](bugs/SG-19.json) | SQLGlot | Spark, BigQuery: pipe syntax folds its steps into one SELECT, so `|> LIMIT 1 |> WHERE …` filters before the limit | sqlglot 30.41.0 (2026-12-23) |
+| [SG-21](bugs/SG-21.json) | SQLGlot | `NOT b IS NULL || 'x'` parses as `(NOT b IS NULL) || 'x'` | sqlglot 30.41.0, duckdb 2.0.1 (2026-12-31) |
+| [SG-22](bugs/SG-22.json) | SQLGlot | DuckDB, T-SQL: two strings on one line, `'a' 'b'`, are joined | sqlglot 30.41.0, duckdb 2.0.1 (2026-12-31) |
+| [SG-23](bugs/SG-23.json) | SQLGlot | `eliminate_qualify` keeps a table's name in the outer filter, where there is no such table | sqlglot 30.41.0 (2027-01-01) |
 | [IB-2](bugs/IB-2.json) | Ibis | DuckDB: `time.truncate()` compiles to `DATE_TRUNC` of a `TIME`, which fails to bind | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
 | [IB-3](bugs/IB-3.json) | Ibis | DuckDB: `argmin` and `argmax` of a group whose keys are all NULL return a value | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
 | [IB-4](bugs/IB-4.json) | Ibis | A negative `following` or `preceding` writes `-1 following`, which DuckDB refuses | ibis-framework 12.0.0, ibis main 6d40f963, duckdb 2.0.1, polars 2.2.0 (2026-11-30) |
@@ -43,8 +46,13 @@ Sverify's upstream ledger holds 175 entries ([README](README.md)). 40 are bugs t
 | [IB-17](bugs/IB-17.json) | Ibis | DuckDB compiler passes a str interval unit, which SQLGlot's compiled build rejects | ibis-framework 12.0.0, ibis main f836ea6e, sqlglot 30.35.0, sqlglotc 30.35.0 (2026-12-12) |
 | [IB-26](bugs/IB-26.json) | Ibis | Polars backend: asof_join with a strict comparison (> or <) also matches equal times | ibis-framework 12.0.0, duckdb 2.0.1, polars 2.2.0 (2026-12-23) |
 | [IB-29](bugs/IB-29.json) | Ibis | Ibis's DuckDB type parser reads `TIME WITH TIME ZONE` as `time`, without its offset | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-25) |
+| [IB-30](bugs/IB-30.json) | Ibis | Ibis types the `sign` of a decimal as the decimal, and its DuckDB SQL gives a `TINYINT` | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-30) |
+| [IB-31](bugs/IB-31.json) | Ibis | Ibis's SQL leaves out the parentheses around some operands, so DuckDB computes another expression | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-31) |
+| [IB-32](bugs/IB-32.json) | Ibis | A map's length is unsigned on DuckDB, though Ibis types it int64 | ibis-framework 12.0.0, duckdb 2.0.1 (2026-12-31) |
+| [IB-35](bugs/IB-35.json) | Ibis | A table named like a generated CTE (`t3`) is read as the CTE | ibis-framework 12.0.0, duckdb 2.0.1, ibis main 8de89ca7 (2027-01-01) |
 | [DL-6](bugs/DL-6.json) | delta-rs | add_constraint stores a decimal literal without its scale | deltalake 1.6.6 (2026-12-09) |
 | [DL-7](bugs/DL-7.json) | delta-rs | `get_add_actions(flatten=True)` raises where a file with a deletion vector is listed before one without | deltalake 1.6.6 (2026-12-24) |
+| [DL-8](bugs/DL-8.json) | delta-rs | add_constraint stores a condition without parentheses it needs | deltalake 1.7.0 (2026-12-31) |
 | [DF-17](bugs/DF-17.json) | DataFusion | `date_trunc` to a month fails on a microsecond timestamp outside ±2⁶³ ns | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-20](bugs/DF-20.json) | DataFusion | The Substrait consumer has no `ListElement` reference | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
 | [DF-21](bugs/DF-21.json) | DataFusion | The Substrait consumer does not know Substrait's `variance` and `std_dev` | datafusion 55.0.0, datafusion (Rust) 56.0.0 (2026-11-30) |
@@ -113,6 +121,7 @@ What was reported upstream and where it stands, with how sverify handles each.
 | [SG-15](bugs/SG-15.json) | SQLGlot | filed | [tobymao/sqlglot#9426](https://github.com/tobymao/sqlglot/issues/9426) |  | The SQL lift refuses `t.*` in a SELECT with a USING or NATURAL join, and `*` over a chain of joins that `qu... |
 | [SG-16](bugs/SG-16.json) | SQLGlot | filed | [tobymao/sqlglot#9430](https://github.com/tobymao/sqlglot/issues/9430) |  | The SQL lift adds the 1 back for negative indices (`sql_lift/nested.py`). |
 | [SG-18](bugs/SG-18.json) | SQLGlot | filed | [tobymao/sqlglot#9428](https://github.com/tobymao/sqlglot/issues/9428) |  | Spark's lift refuses `a = b < c` and `a <> b < c`, an equality whose right operand is an unparenthesised or... |
+| [IB-33](bugs/IB-33.json) | Ibis | fixed upstream | [ibis-project/ibis#12001](https://github.com/ibis-project/ibis/pull/12001) | 13.0.0 (unreleased) | The check of a computed column's type on the caller's own connection (`check_values_there`) asks DuckDB's `... |
 | [DL-1](bugs/DL-1.json) | delta-rs | fixed upstream | [delta-io/delta-rs#4797](https://github.com/delta-io/delta-rs/pull/4797), [delta-io/delta-rs#4978](https://github.com/delta-io/delta-rs/issues/4978), [delta-io/delta-rs#5005](https://github.com/delta-io/delta-rs/pull/5005) | 1.7.0 | Test against moto in another process (`moto_server`). |
 | [DL-3](bugs/DL-3.json) | delta-rs | fixed upstream | [delta-io/delta-rs#4927](https://github.com/delta-io/delta-rs/pull/4927), [delta-io/delta-rs#5114](https://github.com/delta-io/delta-rs/issues/5114) | 1.7.0 (the pyarrow readers refuse a column-mapped table) | `DeltaSource` reads a column-mapped table through `QueryBuilder` (delta-rs's own reader inside the `deltala... |
 | [PI-1](bugs/PI-1.json) | pyiceberg | fixed upstream | [apache/iceberg-python#4401](https://github.com/apache/iceberg-python/pull/4401), [apache/iceberg-python#4396](https://github.com/apache/iceberg-python/issues/4396), [apache/iceberg-python#4130](https://github.com/apache/iceberg-python/issues/4130) | unreleased (main after 0.12.0, apache/iceberg-python#4401) | `IcebergSource` reads file statistics into preconditions (`io/_common.py`, `stats_facts`) and drops a doubl... |
@@ -138,16 +147,16 @@ What was reported upstream and where it stands, with how sverify handles each.
 | Project | report | filed | fixed | duplicate | not-a-bug | spec-gap | unverified | total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | DuckDB | 6 | 6 | 10 | 2 | 2 | 0 | 3 | 29 |
-| Polars | 5 | 0 | 2 | 5 | 4 | 0 | 9 | 25 |
+| Polars | 5 | 0 | 2 | 5 | 4 | 0 | 10 | 26 |
 | Spark | 8 | 2 | 0 | 1 | 0 | 0 | 4 | 15 |
-| SQLGlot | 4 | 5 | 9 | 1 | 1 | 0 | 0 | 20 |
-| Ibis | 12 | 0 | 0 | 8 | 0 | 0 | 9 | 29 |
-| delta-rs | 2 | 0 | 2 | 2 | 0 | 0 | 1 | 7 |
+| SQLGlot | 7 | 5 | 9 | 1 | 1 | 0 | 0 | 23 |
+| Ibis | 16 | 0 | 1 | 8 | 0 | 0 | 9 | 34 |
+| delta-rs | 3 | 0 | 2 | 2 | 0 | 0 | 1 | 8 |
 | pyiceberg | 0 | 1 | 2 | 0 | 0 | 0 | 1 | 4 |
 | Great Docs | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
 | DataFusion | 3 | 5 | 7 | 4 | 5 | 0 | 1 | 25 |
 | Substrait | 0 | 3 | 0 | 1 | 0 | 16 | 0 | 20 |
-| total | 40 | 22 | 32 | 25 | 12 | 16 | 28 | 175 |
+| total | 48 | 22 | 33 | 25 | 12 | 16 | 29 | 185 |
 
 The classes:
 
@@ -161,7 +170,7 @@ The classes:
 
 filed: [DD-3](bugs/DD-3.json), [DD-4](bugs/DD-4.json), [DD-5](bugs/DD-5.json), [DD-8](bugs/DD-8.json), [DD-9](bugs/DD-9.json), [DD-24](bugs/DD-24.json), [SP-1](bugs/SP-1.json), [SP-2](bugs/SP-2.json), [SG-8](bugs/SG-8.json), [SG-14](bugs/SG-14.json), [SG-15](bugs/SG-15.json), [SG-16](bugs/SG-16.json), [SG-18](bugs/SG-18.json), [PI-4](bugs/PI-4.json), [DF-1](bugs/DF-1.json), [DF-4](bugs/DF-4.json), [DF-8](bugs/DF-8.json), [DF-9](bugs/DF-9.json), [DF-10](bugs/DF-10.json), [ST-13](bugs/ST-13.json), [ST-14](bugs/ST-14.json), [ST-15](bugs/ST-15.json).
 
-fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [DD-27](bugs/DD-27.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [PI-3](bugs/PI-3.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
+fixed: [DD-1](bugs/DD-1.json), [DD-6](bugs/DD-6.json), [DD-7](bugs/DD-7.json), [DD-17](bugs/DD-17.json), [DD-18](bugs/DD-18.json), [DD-19](bugs/DD-19.json), [DD-20](bugs/DD-20.json), [DD-21](bugs/DD-21.json), [DD-25](bugs/DD-25.json), [DD-27](bugs/DD-27.json), [PL-7](bugs/PL-7.json), [PL-14](bugs/PL-14.json), [SG-1](bugs/SG-1.json), [SG-3](bugs/SG-3.json), [SG-4](bugs/SG-4.json), [SG-5](bugs/SG-5.json), [SG-6](bugs/SG-6.json), [SG-7](bugs/SG-7.json), [SG-10](bugs/SG-10.json), [SG-11](bugs/SG-11.json), [SG-13](bugs/SG-13.json), [IB-33](bugs/IB-33.json), [DL-1](bugs/DL-1.json), [DL-3](bugs/DL-3.json), [PI-1](bugs/PI-1.json), [PI-3](bugs/PI-3.json), [DF-2](bugs/DF-2.json), [DF-3](bugs/DF-3.json), [DF-6](bugs/DF-6.json), [DF-11](bugs/DF-11.json), [DF-15](bugs/DF-15.json), [DF-18](bugs/DF-18.json), [DF-22](bugs/DF-22.json).
 
 not-a-bug: [DD-2](bugs/DD-2.json), [DD-15](bugs/DD-15.json), [PL-1](bugs/PL-1.json), [PL-3](bugs/PL-3.json), [PL-4](bugs/PL-4.json), [PL-13](bugs/PL-13.json), [SG-2](bugs/SG-2.json), [DF-5](bugs/DF-5.json), [DF-7](bugs/DF-7.json), [DF-23](bugs/DF-23.json), [DF-24](bugs/DF-24.json), [DF-25](bugs/DF-25.json).
 

@@ -30,9 +30,8 @@ Sverify fits into the tools a data team already runs: it checks a dbt
 project's tests and contracts ([sverify-dbt](dbt/README.md)), runs as a CI
 check and a pre-commit hook ([the command line](docs/how-to-command-line.md)),
 and verifies Ibis and SQL transforms before they reach DuckDB, Polars or Spark.
-The aim is fewer 3 a.m. pages over an unexpected NULL, fewer afternoons spent
-finding out why two engines disagree, and more trust in the tables you hand to
-the next team.
+It aims to cut the 3 a.m. pages over an unexpected NULL and the afternoons
+spent finding out why two engines disagree.
 
 Sverify is a working prototype of a pipeline tool: it proves contracts and runs the checked plan. Production shouldn't depend on it yet, as the API will change (sometimes drastically) between minor releases. It describes each engine as observed at pinned versions, without certifying or ranking it, and isn't affiliated with any engine's project or vendor.
 
@@ -74,10 +73,10 @@ SQL string ─► SQLGlot lift ────────────────�
   prints what it proved.
 * Python (`python/`) is the `sverify` package. It produces plans from Ibis
   and SQL, calls `substrait-check`, writes the checked plan for each engine,
-  and runs it. Delta and Iceberg IO, nodes, sinks and the pytest plugin live
+  and runs it. Delta and Iceberg IO, nodes, sinks and the pytest plugin are
   there too.
-* The two meet at one interface: Substrait JSON in, a report and rewritten
-  plans out. Lean's parser and the writers that print each engine's SQL or
+* The two meet at one interface. Substrait JSON goes in, and a report and
+  rewritten plans come out. Lean's parser and the writers that print each engine's SQL or
   Polars calls are trusted code. Golden and differential tests cover them.
   Each engine's generated lowering table computes the model's value wherever
   the lowered expression doesn't raise (`Lowering.duckdb_exact`, and
@@ -135,7 +134,9 @@ after every merge. [engines/README.md](engines/README.md) says how engine
 facts are judged. [docs/refresh-findings.md](docs/refresh-findings.md) has
 the refresh protocol, specified and proved in Lean.
 
-## The Lean project
+<a id="the-lean-project"></a>
+
+## Build the Lean project
 
 Sverify's core is a formal model of [Substrait](https://substrait.io)
 relational plans in [Lean 4](https://lean-lang.org).
@@ -223,7 +224,9 @@ lint, the type check and every test. [docs/development.md](docs/development.md)
 covers the tasks, where each one runs, how CI picks its jobs, the generated
 files, the Lean rules and the wheels.
 
-## The tour
+<a id="the-tour"></a>
+
+## Take the tour
 
 The eight notebooks in [`docs/notebooks/`](docs/notebooks) form a guided tour, starting at
 [`01_duplicate_payments.py`](docs/notebooks/01_duplicate_payments.py). Open the whole folder, so the
@@ -255,8 +258,8 @@ environment works too: `uv run --project python marimo edit docs/notebooks`.
 | 8 | [Your dbt project](docs/notebooks/08_dbt.py) | `sverify_dbt.check`, the tests proved before the models run, a counterexample and its fix, `--selectors`, refusals and their exits |
 
 [catalogue/backend_semantics.py](catalogue/backend_semantics.py) is a marimo app outside the tour: one
-expression asked of every engine. Under-the-hood detail is in
-[docs/how-it-works.md](docs/how-it-works.md).
+expression asked of every engine. [docs/how-it-works.md](docs/how-it-works.md)
+explains how the checker, the incremental views and the producers work.
 
 `poe test-notebooks` (part of `poe qa`) checks every notebook with `marimo check` and
 runs it headless. The notebooks' tables come from `sverify.display`, which needs
@@ -284,7 +287,7 @@ Sverify is licensed under the [Mozilla Public License 2.0](LICENSE) (MPL-2.0).
 You can use it in any product, open or proprietary, and your own code stays
 yours. If you distribute a modified version of sverify's own files, those
 files stay under the MPL and you share their source. The license applies file
-by file, so it never reaches the code around them.
+by file, so it never applies to the code around them.
 
 `python/src/sverify/ibis_substrait/` is derived from
 [ibis-substrait](https://github.com/ibis-project/ibis-substrait) and stays

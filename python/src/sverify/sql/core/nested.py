@@ -13,10 +13,10 @@ from sverify.sql.core._base import (
     Expr,
     FixedKind,
     Kind,
-    Lit,
     Lst,
     Un,
     _Writer,
+    constructor,
     expr_kind,
     register,
 )
@@ -34,17 +34,6 @@ def call(name: str, args: list[Expr]) -> Expr | None:
         case ("list_prepend" | "list_concat" | "list_contains" | "list_position") as op, [a, b]:
             return Bin(op, a, b)
     return None
-
-
-def constructor(e: Expr) -> list[Expr] | None:
-    """The elements of `list_prepend(a, list_prepend(b, … []))`: a chain ending
-    in an empty list literal, whose lists are never NULL; None for any other
-    `list_prepend` (ruling 372)."""
-    items: list[Expr] = []
-    while isinstance(e, Bin) and e.op == "list_prepend":
-        items.append(e.left)
-        e = e.right
-    return items if isinstance(e, Lit) and e.value == () else None
 
 
 def expr(

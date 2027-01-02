@@ -130,7 +130,7 @@ order the model holds them, and the rows of a `fetch` in list order.
 `Report.deterministic` is true when every result the portable semantics allows is
 `Rel.eval`'s, up to row order and up to the member of each class of doubles
 (`Rel.detClass`, `check_class_determined_sound`, [D48](decisions.md#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)).
-Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX` or
+Which member of a class a `DISTINCT`, a group key, `MIN`, `MAX`, `MODE` or
 `QUANTILE_DISC` keeps ([D31](decisions.md#d31-double-arithmetic-is-exact-rounded-once), [D45](decisions.md#d45-quantile_disc-picks-a-member-of-a-class-as-min-and-max-do)) leaves it true. `Report.deterministic` is
 false where:
 
@@ -263,6 +263,7 @@ tables below use. The other columns are:
 | Option | Core | Substrait | Portable | DuckDB |
 |---|---|---|---|---|
 | `negative_start` (`substring`) | `WRAP_FROM_END`, `LEFT_OF_BEGINNING`, `ERROR` | the three | `WRAP_FROM_END` | `WRAP_FROM_END` native ([R13](../engines/duckdb/facts/duckdb-R13.json)) |
+| `zero_start` (sverify's: a start of 0) | `LEFT_OF_BEGINNING`, `AS_FIRST` | unspecified | `LEFT_OF_BEGINNING`: position 0 is before the first character ([D83](decisions.md#d83-a-substrings-start-of-0-is-an-option)) | `LEFT_OF_BEGINNING` ([R13](../engines/duckdb/facts/duckdb-R13.json)) |
 | `substring_range` (sverify's: an offset outside `[-2³², 2³²)`) | raise, compute | no limit | raise | raises ([substring-range](../engines/duckdb/facts/duckdb-substring-range.json)) |
 | `case_sensitivity` (`like`, `contains`, `starts_with`, `ends_with`, `strpos`, regexes) | the three of the YAML | `CASE_SENSITIVE`, `CASE_INSENSITIVE`, `CASE_INSENSITIVE_ASCII` | `CASE_SENSITIVE` | `CASE_SENSITIVE` (no fact) |
 | `char_set` (`upper`, `lower`) | `UTF8`, `ASCII_ONLY` | the two | `UTF8`, the mapping the engines agree on ([D51](decisions.md#d51-case-mapping-has-the-value-the-engines-agree-on)) | `UTF8` with simple one-to-one mappings (`ß` → `ẞ`); the written plan raises on the scalars the engines map differently ([case-mapping](../engines/duckdb/facts/duckdb-case-mapping.json), [ST-10](upstream/bugs/ST-10.json)) |
@@ -385,7 +386,7 @@ statically. With values in `[-m, m]` and at most `n` rows in a group,
 | Topic | Portable | Status |
 |---|---|---|
 | Widths | `i8`, `i16`, `i32` and `i64` have their declared widths. A column's values lie in its width by its type, and the run refuses a source value outside it ([D46](decisions.md#d46-an-integer-columns-values-lie-in-its-declared-width)). `Rel.eval`'s integers are mathematical; a result outside the declared width is an overflow error. | ✓ An overflow at the declared width is an error; a call's declared output type gives its width. |
-| Result types | A result column has the type `Report.output` declares, and `Report.run` returns it on every engine, so one plan has one schema whichever dialect its SQL came from. An integer column has a narrow type where it is a source's column passed through, a constant by itself, or where the outermost expression for it is a cast to that type; every other computed integer is a `BIGINT`, a `CASE` or `COALESCE` of narrow integers too. Ibis drops a cast to the type it already gives an expression, so `ibis.coalesce(t.a, t.a).cast("int16")` of an `int16` column is a `BIGINT`; `.cast("int32").cast("int16")` gives the `int16`. In SQL, a cast to the type DuckDB already gives is dropped where the checker finds no range for the integer, such as around a scalar subquery or a value read from text, and the column has the type it has without the cast ([#6545](https://github.com/AlexanderNenninger/sverify/issues/6545)). This is the type in the report, in the run and in a new table that a sink creates, also for a number inside a list, a struct or a map; an existing table keeps its column's type where the report's type fits in it ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
+| Result types | A result column has the type `Report.output` declares, and `Report.run` returns it on every engine, so one plan has one schema whichever dialect its SQL came from. An integer column has a narrow type where it is a source's column passed through, a constant by itself, or where the outermost expression for it is a cast to that type; every other computed integer is a `BIGINT`, a `CASE` or `COALESCE` of narrow integers too. The same holds for the integers in a list: `[n]` of an `INTEGER` `n` is a `BIGINT[]`, while `CAST([n] AS INTEGER[])` and SQL's constant list `[5::INTEGER, 6::INTEGER]` are `INTEGER[]`s ([#6737](https://github.com/AlexanderNenninger/sverify/issues/6737)). Ibis drops a cast to the type it already gives an expression, so `ibis.coalesce(t.a, t.a).cast("int16")` of an `int16` column is a `BIGINT`; `.cast("int32").cast("int16")` gives the `int16`. In SQL, a cast to the type DuckDB already gives is dropped where the checker finds no range for the integer, such as around a scalar subquery or a value read from text, and the column has the type it has without the cast ([#6545](https://github.com/AlexanderNenninger/sverify/issues/6545)). This is the type in the report, in the run and in a new table that a sink creates, also for a number inside a list, a struct or a map; an existing table keeps its column's type where the report's type fits in it ([#6500](https://github.com/AlexanderNenninger/sverify/issues/6500)). A decimal `SUM` is `DECIMAL(min(38, p + 10), s)` ([SUM overflow](#sum-overflow)). | ✓ |
 | `overflow` omitted or `ERROR` | `+ - *`, negate, `abs`, `sum`: an error when the result doesn't fit the declared width. | ✓ An integer `sum` that may overflow is an assumption checked on the data (above). |
 | `overflow: SILENT` / `SATURATE` | Wrap-around / clamp at the declared width, when the plan asks. | ✓ for integer `+ - *` and negation: `UnFn.fit` on the exact result. DuckDB runs them through the generated lowering (128-bit arithmetic); Polars, Spark and Snowflake refuse them. `sum`, `abs` and decimals accept only `ERROR`. |
 | `divide` | Truncates toward zero (`Int.tdiv`). | ✓ |
@@ -424,6 +425,10 @@ one is. With `on_division_by_zero: IEEE`, `0.0 / 0.0` raises too, as a
 division by zero. Only a profile that lets a NaN be created, DuckDB's,
 gives the NaN
 ([no operation creates a NaN](decisions.md#d37-no-operation-creates-a-nan)).
+For a sum or an average of `+∞` and `-∞`, that takes a step in SQL: under
+`semantics="duckdb"`, SQL's `sum(x)` and `avg(x)` give DuckDB's NaN, and Ibis's
+`x.sum()` and `x.mean()` raise under every semantics
+([what an Ibis expression means](#the-ibis-frontend)).
 
 #### Overflow to infinity
 
@@ -493,6 +498,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 |---|---|---|
 | Characters | Unicode code points (Lean `Char`); `length`, `substring`, `strpos` count them. Strings compare by code point, which is UTF-8 byte order. | ✓ |
 | `substring` with a negative start | `negative_start` omitted means `WRAP_FROM_END`: `substring('hello', -2, 2) = 'lo'`. A plan that sets `LEFT_OF_BEGINNING` gets that. | ✓ (R13) |
+| `substring` with a start of 0 | Position 0 is before the first character: `substring('hello', 0, 2) = 'h'` ([D83](decisions.md#d83-a-substrings-start-of-0-is-an-option)). Spark's own `substring` reads 0 as 1 and gives `'he'`; the written query takes the substring from position 1. | ✓ (`zero_start`) |
 | `substring` range | An offset outside `[-2³², 2³²)` or a length of `2³²` or more is an error, as in DuckDB ("Substring offset outside of supported range"); NULL arguments give NULL. `verify` reports it as a domain error unless the offset's bounds rule it out, for example `_.start >= -2**32` and `_.start < 2**32` in `requires`. | ✓: `Text.substrInRange`, `Issue.domain`; DuckDB raises itself, and the written plan guards the offset its wrap-around arithmetic shifts |
 | `replace` with an empty pattern | The string unchanged, NULL for a NULL replacement, as DuckDB's ([duckdb-replace-empty-pattern](../engines/duckdb/facts/duckdb-replace-empty-pattern.json), [ST-17](upstream/bugs/ST-17.json)). Polars's own `replace_all` inserts the replacement at every character; the plan folds the empty pattern to the string. | ✓ |
 | Matching | Case-sensitive only (`case_sensitivity` = `CASE_SENSITIVE`); `LIKE` has `%`, `_` and a backslash escape. | ✓ |
@@ -511,7 +517,7 @@ digits and `AVG` as a `DOUBLE`. Its translation compensates
 | `date` | Days since 1970-01-01, proleptic Gregorian. | ✓ |
 | `timestamp` | Microseconds since 1970-01-01 00:00, no time zone. | ✓ |
 | `timestampTz` (an instant) | A timestamp with the time zone UTC: microseconds since 1970-01-01 00:00 UTC, its own kind ([D53](decisions.md#d53-a-timestamp-with-the-time-zone-utc-is-an-instant)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) as an instant, and written back as one; a calendar function in SQL, interval arithmetic, casts to a date or a string, a naive timestamp in the same comparison and other zones are refused. The Ibis producer reads a calendar function of an instant (`year`, `date`, `truncate`, `strftime`, …) over its UTC wall clock ([D69](decisions.md#d69-a-calendar-function-of-a-utc-instant-in-ibis-reads-its-utc-wall-clock); [#1725](https://github.com/AlexanderNenninger/sverify/issues/1725)). The conversion with a naive timestamp at UTC keeps the microseconds (`UnFn.atUtc`), and a literal with an offset is an instant. DuckDB and Polars. | ✓ |
-| `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00, which 64 bits bound to 1677-09-21 to 2262-04-11: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit; calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
+| `timestamp(9)`, `timestampTz(9)` (nanoseconds) | Nanoseconds since 1970-01-01 00:00: kinds of their own ([D61](decisions.md#d61-timestamp-precisions)). Compared, ordered, grouped, joined on and aggregated (`MIN`, `MAX`, `COUNT`) among their kind, and written back with every digit. DuckDB and Polars count them in 64 bits, which hold 1677-09-21 to 2262-04-11; the checker assumes only the years 1 to 9999 of a column. Calendar functions, interval arithmetic, casts and a microsecond timestamp or a literal in the same comparison are refused ([#323](https://github.com/AlexanderNenninger/sverify/issues/323)). Seconds and milliseconds are read as microseconds. DuckDB and Polars; Spark holds microseconds ([`spark-timestamp-precision`](../engines/spark/facts/spark-timestamp-precision.json)) and refuses the column. | ✓ |
 | Timestamp delta | `a.delta(b, unit)` is the number of unit boundaries crossed from `b` to `a` ([D58](decisions.md#d58-a-timestamps-delta-counts-the-unit-boundaries-crossed)): each side floored to its unit, the difference divided by the unit. Units from microsecond to day; week, month, quarter, year and nanosecond are refused. DuckDB, Polars and Spark. | ✓ |
 | Intervals | Day-to-second intervals are microseconds; year-to-month intervals are months. Adding months keeps the day of month, or takes the month's last day where it is shorter (2024-01-31 plus one month is 2024-02-29). | ✓ |
 | An integer's count of an interval | `n.as_interval(unit)` and `n.cast("interval(unit)")` of weeks, days, hours, minutes or seconds, added to or subtracted from a date or a timestamp, are `n` times the unit's microseconds, a checked multiplication: past ±106,751,991 days (64 bits of microseconds) it raises overflow, and the report shows the issue; a NULL count gives NULL ([#1926](https://github.com/AlexanderNenninger/sverify/issues/1926)). A column's count of months or years, added to a date or a timestamp, is added as months ([#1925](https://github.com/AlexanderNenninger/sverify/issues/1925)); a cast of an integer to a month or year interval, and other uses of the interval, are refused. | ✓ |
@@ -679,7 +685,7 @@ The rules for decimals are in [Decimals](#decimals).
 |---|---|---|
 | Aggregates | NULLs are skipped. `COUNT` of no rows is 0, and a [black box](#black-boxes) aggregate gives its row's `empty`; every other aggregate of no rows is NULL. Without grouping keys, an empty input still gives one row; with keys, none. | ✓ |
 | `FIRST` / `LAST` | The first or last non-NULL value in the aggregate's own `ORDER BY`, NULL without one. Rows tied in the order go in list order, so a report is `deterministic` only when the group's and the order's columns contain a key. Without an `ORDER BY` every row ties (any row's value, as in Ibis's `distinct(on=)`), and an engine may take each measure's value from a different row. | ✓ on DuckDB; other engines refuse it |
-| `FIRST` / `LAST` / `list` in SQL | DuckDB's `first(x ORDER BY …)`, `last(x …)` and `list(x …)` (`array_agg`) keep NULLs: the lift aggregates `[x]`, never NULL, and takes `first([x])[1]` or `flatten(array_agg([x]))`. `bool_and` and `bool_or` are `MIN` and `MAX` of booleans. | ✓ on DuckDB; other engines refuse it |
+| `FIRST` / `LAST` / `list` in SQL | DuckDB's `first(x ORDER BY …)`, `last(x …)` and `list(x …)` (`array_agg`) keep NULLs: the lift aggregates `[x]`, never NULL, and takes `first([x])[1]` or `flatten(array_agg([x]))`. DuckDB then runs its own `first(x)`, which keeps the sign of a zero and of a NaN in a `DOUBLE`. Over a list, a struct or a `FLOAT` with an `ORDER BY` DuckDB may give another zero or NaN of the same class, so a run there is refused where the postcondition or the rest of the query tells them apart. `bool_and` and `bool_or` are `MIN` and `MAX` of booleans. | ✓ on DuckDB; other engines refuse it |
 | `STRING_AGG` | The non-NULL strings in the aggregate's own `ORDER BY`, joined by a constant separator; NULL without one. Without an `ORDER BY` every row ties, and the strings may come in any order. It is determined as `FIRST` is: ties go in list order, so a report is `deterministic` only when the group's and the order's columns contain a key. A contract sees some string or NULL, and a postcondition is proved for every order the ties allow ([Tie order and determinism](#tie-order-and-determinism)). | ✓ on DuckDB; other engines refuse it |
 
 ## Windows
@@ -793,8 +799,9 @@ refuses the construct or lists it:
   sverify compares the exact values and doesn't raise; the query as written,
   run in DuckDB, can.
 
-An entry of `Report.dialect_differences` doesn't change the verdict by itself. It is empty for
-an Ibis transformation. Under `semantics="duckdb"` it holds only `list_contains`,
+An entry of `Report.dialect_differences` doesn't change the verdict by itself. It covers the
+DuckDB SQL inside an Ibis transformation too: an `sv.sql` step, Ibis's own `Table.sql`, and a
+condition written as SQL. Without any, it is empty. Under `semantics="duckdb"` it holds only `list_contains`,
 `list_null_order` and `decimal_compare_cast`.
 
 ### What the SQL lift reads
@@ -920,19 +927,50 @@ With sverify-snowflake, `dialect="snowflake"` reads Snowflake SQL (`RULES` in
 - `SELECT`, `* EXCLUDE` and `* RENAME`, `WHERE`, `GROUP BY` (also `ALL`), `HAVING`,
   joins, `ORDER BY`, `LIMIT`, `DISTINCT`, CTEs, the set operations, subqueries, and
   `QUALIFY`;
-- the window functions `ROW_NUMBER`, `LAG` and `LEAD`, with an `ORDER BY`;
-- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `CASE`, `IFF`, `COALESCE`, `NVL`,
-  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `||` of text, `TRIM`, `LTRIM` and `RTRIM`
+- the window functions `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG` and `LEAD`, with an
+  `ORDER BY`;
+- `COUNT`, `SUM`, `MIN` and `MAX` over a window, and `FIRST_VALUE` and `LAST_VALUE` with an
+  `ORDER BY`, each also with a `ROWS` frame. Without a frame, `COUNT` and `SUM` with an
+  `ORDER BY` take the rows up to the current one and its peers, and `FIRST_VALUE` and
+  `LAST_VALUE` the whole partition. `MIN` and `MAX` with an `ORDER BY` need the frame
+  written;
+- logic, comparisons, `IN`, `BETWEEN`, `IS NULL`, `IS [NOT] DISTINCT FROM` and
+  `EQUAL_NULL` of anything but a `FLOAT`, `CASE`, `IFF`, `COALESCE`, `NVL`,
+  `IFNULL`, `NULLIF`, `ZEROIFNULL`, `TRIM`, `LTRIM` and `RTRIM`
   with constant characters, `UPPER` and `LOWER`, whose characters Snowflake's profile
   leaves open (`Report.meaning` names `case_mapping`), and casts between numbers, from a number to text and between
   dates and timestamps without a time zone;
+- `TO_DATE(x)` and `DATE(x)` of a date, a timestamp without a time zone or a constant
+  `YYYY-MM-DD`, and `NULL` or a constant of at most `n` characters as `VARCHAR(n)` or
+  `CHAR(n)`;
+- `||` and `CONCAT` with a text on one side at least, and numbers and booleans beside it as
+  their text, and `CONCAT_WS` with a constant separator: NULL where a value is. Arithmetic
+  beside `||` needs parentheses, `'n' || (id + 1)`;
+- `LENGTH`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `LIKE` with a constant pattern that has no
+  backslash, `MD5` and `SHA2` of 256 bits, in hexadecimal, and `SUBSTR` at constant
+  positions from the start of the text, where Snowflake's profile leaves `substring_range`
+  open;
 - `+`, `-` and `*` of integers and decimals, `COUNT`, `MIN`, `MAX`, and `SUM` of integers
   and decimals;
 - `DATEADD` of a constant number of days to a `DATE`. sverify proves it for dates whose
   result is in the years 1 to 9999, and asks for a bound on the column where it knows none;
-- `YEAR` of a date or of a timestamp without a time zone;
+- `DATEDIFF` in days of two dates;
+- `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR` and `DAYOFWEEKISO` of a date or of a timestamp without
+  a time zone, and `QUARTER`, `HOUR`, `MINUTE` and `SECOND` of such a timestamp;
+- `DAYOFWEEK`, `WEEK` and `WEEKISO` of a date, under the defaults of `WEEK_START` and
+  `WEEK_OF_YEAR_POLICY`: Sunday is day 0, and `WEEK` is the ISO week;
+- `DATE_PART('month', d)` and `EXTRACT(month FROM d)`, for each part with a function above,
+  under every name Snowflake has for it;
+- `DATE_TRUNC` of a date to a month or to a week, which starts on Monday under these
+  defaults. Both are dates. `DATE_TRUNC` of a timestamp without a time zone to a second, a
+  minute, an hour, a day, a month, a quarter or a year;
+- none of these, and no cast to `DATE`, of a `TIMESTAMP_NTZ` or `TIMESTAMP` without a
+  precision, whose nanoseconds sverify's timestamps don't have
+  ([#2318](https://github.com/AlexanderNenninger/sverify/issues/2318)). Such a column can be
+  passed on, compared with another one, grouped by and counted. Store it as a `DATE` or a
+  `TIMESTAMP_NTZ(6)` where a query needs more;
 - `ROUND` of an integer or a decimal to a constant number of places, from 0 to the ones the
-  number has, half away from zero;
+  number has, half away from zero, and `ABS` of either;
 - `CURRENT_DATE`, a date in the clock's range, 1900-01-01 to before 3000-01-01;
 - `CURRENT_TIMESTAMP`, `GETDATE()`, `LOCALTIMESTAMP` and `SYSTIMESTAMP()`, as an output
   column only, such as a load stamp. A `SELECT` that groups, aggregates or takes
@@ -956,17 +994,22 @@ case, such as `"id"` beside `id`, or `SELECT "id" AS id`. A column listed in low
 stands for the name the query has, `"id"` or `id`; one listed in both cases, `Id`, is only
 `"Id"`.
 
-A table may have columns of types sverify doesn't read, such as `VARIANT`, or a `NUMBER`
+A table may have columns of types sverify doesn't read, such as `GEOGRAPHY`, or a `NUMBER`
 listed without its precision and scale. A CTE or a subquery may pass such a column on. A
-query that uses it, also in `WHERE v IS NOT NULL`, or gives it as an output is refused, and
-the message names the column.
+query that uses it or gives it as an output is refused, and the message names the column.
+Such a `NUMBER` needs its digits first: `NUMBER(12,2)`.
 
-A timestamp with the local time zone (`TIMESTAMP_LTZ`), the type of a load stamp, may also
-be an output of the query, by its name or a `*`. List it by Snowflake's type name,
+A column of type `TIMESTAMP_TZ`, `TIMESTAMP_LTZ`, `TIME`, `VARIANT`, `OBJECT`, `ARRAY` or
+`BINARY` may also be an output of the query, by its name or a `*`, and the query may test it
+with `IS NULL` or `IS NOT NULL`. An `ARRAY` or `OBJECT` with the types of its elements,
+such as `ARRAY(NUMBER)`, may not. List the column by Snowflake's type name,
 `{"loaded_at": "TIMESTAMP_LTZ"}`. The report says that sverify doesn't read its value. The
 one condition a contract may state on it is `IS NOT NULL`. `Report.run` refuses a query
-with such an output, and `to_sql` writes it. A `NUMBER` needs its digits before a query may
-give it as an output: `NUMBER(12,2)`.
+with such an output, and `to_sql` writes it.
+
+`COUNT(v)` of such a column is read, but not of a `VARIANT`, `OBJECT` or `ARRAY`:
+Snowflake's `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. Write
+`COUNT(CASE WHEN v IS NOT NULL THEN 1 END)` to count the JSON nulls as well.
 
 `+`, `-`, `*` and `SUM` of numbers are read at Snowflake's type for the result, so
 `NUMBER(12,2) * NUMBER(10,4)` is a `NUMBER(22,6)`. A product that Snowflake would round, of
@@ -975,9 +1018,16 @@ error in the portable semantics, and a guarantee is proved only where none can o
 `id + 1` of a `NUMBER(38,0)` needs a bound: `requires={"orders": ["id < 1000000000000"]}`,
 or a column type of fewer digits.
 
+`a / b` and `AVG(a)` of numbers are read at 6 more digits after the point than `a` has,
+rounded half away from zero, so `NUMBER(12,2) / 100` is a `NUMBER(18,8)`. More than 6 digits
+after the point in `a` are refused. The plan raises where `b` is 0, and where the
+division needs more than 38 digits. `DIV0(a, b)` is 0 where `b` is, but a NULL `a` over 0 raises in
+the plan, since sverify doesn't state what Snowflake gives there. `GREATEST` and `LEAST` of
+numbers or dates are NULL where an argument is.
+
 The report names the versions and parameters the reading assumes.
 
-The Snowflake frontend refuses the rest, `/`, `%` and `AVG` among them, naming
+The Snowflake frontend refuses the rest, `%` among them, naming
 [#3262](https://github.com/AlexanderNenninger/sverify/issues/3262).
 
 ### The Ibis frontend
@@ -987,6 +1037,13 @@ means. `sverify.verify(expr)` compiles the expression with the vendored
 producer (`sverify.ibis_substrait`), and Ibis's SQL for a backend plays no
 part. A proof is about the plan that producer writes, under `Rel.eval`. So
 the meaning is the same whichever Ibis backend the expression came from.
+
+Under an engine's own semantics, an Ibis expression still means the portable
+semantics' functions, except where the producer has a rule for that engine.
+There are two such rules: under `semantics="polars"`, every `%` floors, as
+Polars's does; under `semantics="duckdb"`, an operand of `&`
+or `|` doesn't guard the ones after it, so each may raise. To get the engine's
+own value elsewhere, write the step in the engine's SQL.
 
 Ibis's own `execute` or `to_pyarrow` of an expression a transform returned runs
 Ibis's SQL, not the proved plan. On DuckDB, Ibis rounds a Python `Decimal` with
@@ -1020,8 +1077,10 @@ meaning.
 | `a + 1`, `a - 1`, `a * 2` with `a` an `int8`, `int16` or `int32` | the exact value at the wider type Ibis infers: `127 + 1` is `128` | error past the operands' width ([IB-18](upstream/bugs/IB-18.json)); cast an operand to the result type to get the value | wraps: `-128` |
 | `ts.epoch_seconds()` inside an expression | whole seconds, truncated toward zero: `00:00:00.5` is `0` | keeps the fraction ([IB-19](upstream/bugs/IB-19.json)); truncate first, `ts.truncate("s").epoch_seconds()` | same |
 | `d.mean()` of a `decimal(10, 2)` | the mean at four more places, `decimal(14, 6)`: `0.333333` | a double inside an expression, `0.33` at the result ([IB-20](upstream/bugs/IB-20.json)); cast the mean to `decimal(14, 6)` | a double inside an expression, `0.33` at the result |
+| `d.sign().cast("string")`, also of `d.mean()`, of `d + Decimal("0.5")` and of a `clip` to a finer bound | refused: cast the number to a decimal type first, `d.sign().cast("decimal(4, 1)")` | the text at the SQL's own type: `'1'` for a sign ([IB-30](upstream/bugs/IB-30.json)) | not checked |
 | `n * 0.1`, also `+`, `-` and `%`, with an integer `n` | the exact decimal, given as the double nearest it: `4 + 0.1` is `4.1`. A later step of the same query computes with the decimal; one that reads a stored node starts from the double. | the same decimal ([IB-27](upstream/bugs/IB-27.json)); `to_pyarrow` gives a double that can differ in the last digit, `4.1000000000000005` | computed as a double: `3 * 0.1` is `0.30000000000000004` |
 | `(n * 0.1).mean()` | averages the doubles nearest the decimals: of 0, 1 and 2 it is `0.1`, up to the engine's [summation order](decisions.md#d35-engine-summation-orders-are-bounded-sets) (`0.10000000000000002` on DuckDB) | averages the decimals, and can differ in the last digit: `0.09999999999999999` | averages doubles |
+| `(~a) % 5`, `~(a & b)`, `p == a.identical_to(b)`, `(~p) < q`, `(a < b).isin([False])` | the expression as you build it: `(~4) % 5` is `0` | another expression: Ibis's SQL leaves the parentheses out ([IB-31](upstream/bugs/IB-31.json)), and `(~4) % 5` is `-5`. For Ibis's own run, put the operand in a call, `ibis.coalesce(~a) % 5` | same |
 | `f == 0.1` with a float32 `f` | compared as a float32: true for the float32 0.1. With an exponent (`1e-05`) the constant is a double | same ([IB-27](upstream/bugs/IB-27.json)) | compared as a double: false. `f.cast("float64") == 0.1` and `f == ibis.literal(0.1).cast("float32")` mean the same on both, and on Spark |
 | `f.fill_null(0.1)`, `coalesce`, `ifelse`, `greatest` with a float32 `f` and a constant | the constant as a float32: 0.10000000149011612, typed `float64` | same ([IB-27](upstream/bugs/IB-27.json)) | the double 0.1 |
 | `f / 2`, `f + 0.1` with a float32 `f` | refused: cast `f` with `.cast("float64")` ([#417](https://github.com/AlexanderNenninger/sverify/issues/417)) | computed as a float32 | computed as a double |

@@ -2656,7 +2656,6 @@
     "class": "shim",
     "evidence": "proved",
     "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null",
      "agg.order's nan_order: max_nan_greatest"
     ],
     "rerun": {
@@ -5188,11 +5187,9 @@
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null"
-    ],
+    "shims": [],
     "rerun": {
      "multiset": "proved",
      "sequence": "proved",
@@ -6228,11 +6225,9 @@
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null"
-    ],
+    "shims": [],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",
@@ -6435,11 +6430,9 @@
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null"
-    ],
+    "shims": [],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",
@@ -6882,11 +6875,9 @@
     }
    },
    "polars": {
-    "class": "shim",
+    "class": "exact",
     "evidence": "proved",
-    "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null"
-    ],
+    "shims": [],
     "rerun": {
      "multiset": "refused",
      "sequence": "refused",
@@ -6930,16 +6921,11 @@
   "sql": {
    "source": "ibis",
    "portable": {
-    "verdict": "unproved",
-    "unproved": [
-     "(_.avg_monthly_sales.isnull() | (_.avg_monthly_sales >= 0))"
-    ],
+    "verdict": "proved_with_checks",
     "route": {
-     "outcome": "refused",
-     "kinds": [
-      "an ensures not proved",
-      "domain error"
-     ]
+     "outcome": "translated",
+     "evidence": "tested",
+     "class": "exact"
     }
    },
    "duckdb": {
@@ -7057,7 +7043,6 @@
     "class": "shim",
     "evidence": "tested",
     "shims": [
-     "agg.isum's empty_group_aggregates: sum_empty_null",
      "fp.div's rounding: exact_division",
      "dec.arith's decimal_rescale: decimal_round_half_away"
     ],
@@ -8660,6 +8645,7 @@
     "class": "shim",
     "evidence": "proved",
     "shims": [
+     "str.sub's zero_start: substring from the slice",
      "str.sub's substring_range: substring from the slice",
      "str.sub's string_positions: substring from the slice",
      "dec.arith's decimal_rescale: decimal_round_half_away",
@@ -8675,6 +8661,7 @@
     "class": "shim",
     "evidence": "proved",
     "shims": [
+     "str.sub's zero_start: substr_from_one",
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],

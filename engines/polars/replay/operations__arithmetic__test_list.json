@@ -14,7 +14,7 @@
   "results": {
     "test_list_add_alignment": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
+      "construct": "run: refused on polars: list_concat runs on duckdb only: run it with engine=… (polars does not run it yet; see the open coverage issues, ",
       "collects": 8
     },
     "test_list_add_empty_lists[exec_op_with_expr]": {
@@ -195,7 +195,7 @@
     },
     "test_list_arithmetic_same_size[expected0-<lambda>-column_names0]": {
       "outcome": "refused",
-      "construct": "ProducerUnsupported: ArrayConcat is not supported yet (see #60, ",
+      "construct": "run: refused on polars: list_concat runs on duckdb only: run it with engine=… (polars does not run it yet; see the open coverage issues, ",
       "collects": 1
     },
     "test_list_arithmetic_same_size[expected1-<lambda>-column_names1]": {

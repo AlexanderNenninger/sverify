@@ -98,15 +98,15 @@ open Parse
 
 /-- A timestamp column's values with `p` digits of fractional seconds: the
 reference's calendar (D32, `Time.tsMin` … `Time.tsMax` in microseconds)
-counted in `10^-p` seconds, within 64 bits. -/
+counted in `10^-p` seconds. No engine's own encoding narrows it: 64 bits of
+nanoseconds end in 1677 and 2262, and a source may hold other years (#6861,
+ruling 684 B2). -/
 def tsBounds (p : Nat) : Int × Int :=
-  if 6 ≤ p then
-    (max FloatCode.minI64 (Time.tsMin * 10 ^ (p - 6)),
-      min FloatCode.maxI64 ((Time.tsMax + 1) * 10 ^ (p - 6) - 1))
+  if 6 ≤ p then (Time.tsMin * 10 ^ (p - 6), (Time.tsMax + 1) * 10 ^ (p - 6) - 1)
   else (Time.tsMin / 10 ^ (6 - p), Time.tsMax / 10 ^ (6 - p))
 
 #guard tsBounds 6 == (Time.tsMin, Time.tsMax)
-#guard tsBounds 9 == (FloatCode.minI64, FloatCode.maxI64)
+#guard tsBounds 9 == (-62135596800000000000, 253402300799999999999)
 #guard tsBounds 3 == (-62135596800000, 253402300799999)
 
 /-- What a column's declared type allows: a list's elements and a struct's
@@ -146,8 +146,7 @@ def typeEnv : Nat → Json → AVal
       { null := nullable, int := some ⟨some (-(2 ^ w : Int)), some (2 ^ w - 1)⟩, nk := nk }
     else if ["precisionTimestamp", "timestamp"].contains kind then
       -- The calendar in the column's own unit (#4475, X25): its integers count
-      -- `10^-p` seconds, and a 64-bit count of nanoseconds reaches only
-      -- 1677 … 2262, inside the calendar.
+      -- `10^-p` seconds.
       let p := (body.getObjValAs? Nat "precision").toOption.getD 6
       let (lo, hi) := tsBounds p
       { null := nullable, int := some ⟨some lo, some hi⟩, nk := nk }
@@ -174,11 +173,22 @@ def typeEnv : Nat → Json → AVal
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_REQUIRED")])])).null
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestampTz",
   Json.mkObj [("precision", 6), ("nullability", "NULLABILITY_NULLABLE")])])).null
--- A count of nanoseconds is bounded by its 64 bits, not by the microseconds' calendar.
+-- A count of nanoseconds is bounded by the calendar in nanoseconds, not by the
+-- microseconds' count of it, and not by 64 bits (#6861).
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])).int ==
-  some ⟨some FloatCode.minI64, some FloatCode.maxI64⟩
+  some ⟨some (Time.tsMin * 1000), some (Time.tsMax * 1000 + 999)⟩
 #guard (typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 6)])])).int ==
   some ⟨some Time.tsMin, some Time.tsMax⟩
+-- So a nanosecond column that is read is not known to lie within 64 bits:
+-- 9999-12-31 may be among its values. It is known to lie in the calendar.
+#guard
+  letI := Boxes.Ambient.none
+  let col := typeEnv 8 (Json.mkObj [("precisionTimestamp", Json.mkObj [("precision", 9)])])
+  let known (a b : Expr) := ((Expr.bin .lt a b).absD [{ col with null := false }] []).certainlyTrue
+  let ns (i : Int) : Expr := .lit (.ts i)
+  !known (.field 0) (ns (FloatCode.maxI64 + 1)) && !known (ns (FloatCode.minI64 - 1)) (.field 0) &&
+    known (.field 0) (ns ((Time.tsMax + 1) * 1000)) &&
+    known (ns (Time.tsMin * 1000 - 1)) (.field 0)
 
 def schemaEnv (schema : Json) : List AVal := (columnTypes schema).map (typeEnv 8)
 
@@ -418,8 +428,8 @@ structure Report where
   `SUM` that its type's every value fits. The check of the `SUM` covers them
   (`check_unmarked_issues_sound`). -/
   restsOnSums : List (Issue × Expr) := []
-  /-- The plan's constant errors (`Rel.constIssues`, #609, D21), also in
-  `issues`: they raise on any data, so no precondition rules them out. -/
+  /-- The plan's constant errors (`Rel.constIssues`, #609, D21) of expressions the checker
+  computes, also in `issues`: they raise on any data, so no precondition rules them out. -/
   constant : List (Issue × Expr) := []
   /-- The issues' expressions that sit inside an operand of an `AND` or `OR`
   (`Expr.underAndOr`): untrusted, for the report's suggestion (#604). -/
@@ -456,7 +466,8 @@ structure Report where
   preconditions. -/
   bounds : List (Issue × Expr × Infer.Bounds) := []
   /-- The ranges of `bounds` that follow from the operations alone, merged
-  per base-table column. -/
+  per base-table column. Like the three fields below, without the issues in `restsOnSums`: the
+  run checks those. -/
   inferred : List (String × Nat × Bound) := []
   /-- The values `bounds` rule out per base-table column (a divisor's 0). -/
   inferredNes : List (String × Nat × Int) := []
@@ -1441,8 +1452,8 @@ def parse (input : Json) : Except String Request := do
   return { input, posts, requires, transform, tables }
 
 /-- One output column's type for the report: a decimal with its precision and
-scale, an integer with its width in bits (`Rel.outBits`), otherwise the kind's
-name. -/
+scale, an integer with its width in bits (`Rel.outBits`), a list with that of the integers in
+it, otherwise the kind's name. -/
 def outputKindJson (k : Write.WKind) (bits : Nat) : Json := match k with
   | .dec p s => Json.mkObj [("kind", "dec"), ("precision", Lean.toJson p), ("scale", Lean.toJson s)]
   | .int => Json.mkObj [("kind", "int"), ("bits", Lean.toJson bits)]
@@ -1457,7 +1468,8 @@ def outputKindJson (k : Write.WKind) (bits : Nat) : Json := match k with
   | .instantNs => Json.mkObj [("kind", "instantNs")]
   | .interval => Json.mkObj [("kind", "interval")]
   | .tod => Json.mkObj [("kind", "tod")]
-  | .list _ => Json.mkObj [("kind", "list")]
+  | .list _ => Json.mkObj (("kind", "list") ::
+      if bits == asDeclared then [] else [("bits", Lean.toJson bits)])
   | .struct _ => Json.mkObj [("kind", "struct")]
   | .other => Json.mkObj [("kind", "other")]
 
@@ -1794,17 +1806,33 @@ def assumedStandaloneIn (K : KnowledgeEnv) : Bool := match R.assumedCheckIn K wi
   | some (q, _) => q.checkWF R.cat && q.detPlan R.cat K.cols K.facts K.keys
   | none => false
 
-/-- Does the check cover every assumed issue of the report (`Rel.AssumedCovered`,
+/-- Does the check cover every assumed issue of the report (`Rel.AssumedCoveredIn`,
 ruling 512, A2), as `assumed_pass_standalone` asks (`assumedCovered_of_in`)? A
 property of the plan and its issues, like `standalone`: the theorem is about
 the reference, so under an engine's profile it says nothing. -/
 def assumedCoveredIn (K : KnowledgeEnv) : Bool := match R.transform with
-  | some p => (R.issuesIn K).all fun q => !q.1.assumed || decide (p.root.AssumedCovered q)
+  | some p => (R.issuesIn K).all fun q => !q.1.assumed || decide (p.root.AssumedCoveredIn R.cat K.cols K.facts K.keys q)
   | none => false
 
+/-- Why the check is tested and not proved, where it doesn't cover every assumed issue
+(`assumedCoveredIn`; ruling 692, B3 and C2). A mark that rests on such a `SUM` (`restsOnSumsIn`) is
+tested for the same reason. -/
+def assumedTestedBecause (K : KnowledgeEnv) : List String := match R.transform with
+  | some p =>
+    let open_ := (R.issuesIn K).filter fun q =>
+      q.1.assumed && !decide (p.root.AssumedCoveredIn R.cat K.cols K.facts K.keys q)
+    let ties := open_.any fun q => q.1 == .sumWraps &&
+      p.root.sumCoveredBy (fun _ _ _ m _ _ => m.sumSeen) q.2
+    (if ties then ["the theorem speaks of every order of the tied rows, and the check of the one \
+      that ran: a sort key that breaks the ties, or a RANGE frame, makes the SUM covered"] else []) ++
+    if open_.any fun q => !(q.1 == .sumWraps && p.root.sumCoveredBy (fun _ _ _ m _ _ => m.sumSeen) q.2)
+    then ["no theorem covers the check of a SUM(DISTINCT) of integers, or of an aggregate's own \
+      overflow to infinity"] else []
+  | none => []
+
 /-- The report's `assumed_check`: `assumedCheckIn`'s plan in the writer's JSON,
-its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
-(`assumedCoveredIn`). Null
+its columns' issue indices, `standalone` (`assumedStandaloneIn`), `covered`
+(`assumedCoveredIn`) and `tested_because` (`assumedTestedBecause`), empty where it is covered. Null
 where the report has no assumed issue. -/
 def assumedCheckJson (K : KnowledgeEnv) : Json :=
   match R.transform, R.assumedCheckIn K with
@@ -1813,7 +1841,8 @@ def assumedCheckJson (K : KnowledgeEnv) : Json :=
         ((List.range cols.length).map (s!"c{·}"))),
       ("issues", Lean.toJson cols),
       ("standalone", Lean.toJson (R.assumedStandaloneIn K)),
-      ("covered", Lean.toJson (R.assumedCoveredIn K))]
+      ("covered", Lean.toJson (R.assumedCoveredIn K)),
+      ("tested_because", Lean.toJson (R.assumedTestedBecause K))]
   | _, _ => .null
 
 end Request
@@ -2088,7 +2117,8 @@ theorem Request.classDeterminedIn_eq (R : Request) (K : KnowledgeEnv) :
         cases T.root.allFixed R.cat K.cols K.facts K.keys <;> simp [h₁]
 
 /-- The analyses of a parsed request, given each postcondition's abstract
-values (`ensureEnv`), but for the postconditions' verdicts (`Request.check`). -/
+values (`ensureEnv`), but for the postconditions' verdicts and the preconditions inferred
+from `bounds` (`Request.check`). -/
 def Request.analyses (R : Request) (envs : List (List AVal))
     (raises : List (List (List (Issue × Expr)))) (kenv : KnowledgeEnv)
     (keys : List (List Nat × Bool)) (issues : List (Issue × Expr)) (guardFree : Bool) :
@@ -2168,7 +2198,7 @@ def Request.analyses (R : Request) (envs : List (List AVal))
   -- other rows (D10).
   let windowsDet := transform.all (·.root.windowsTotal cat A F inputKeys)
   let constant := match transform with
-    | some p => if p.root.checkWF cat then p.root.constIssues else []
+    | some p => if p.root.checkWF cat then p.root.constIssues.filter (·.2.evaluable) else []
     | none => []
   let relations := match transform with
     | some p =>
@@ -2222,14 +2252,6 @@ def Request.analyses (R : Request) (envs : List (List AVal))
     rows
     relations
     bounds
-    -- Only for the issues the caps leave.
-    inferred := Infer.merged A (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
-    inferredNes :=
-      Infer.mergedNes (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
-    inferredNotNull :=
-      Infer.mergedNotNull (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
-    inferredText :=
-      Infer.mergedText (bounds.filter fun (i, e, _) => i.isError && issues.contains (i, e))
     guardFree
     constant
     underAndOr := issuesUnderAndOr transform issues
@@ -2280,6 +2302,12 @@ def Request.check (R : Request) : Except String Report :=
       let raises := raises.flatten
       let rep := { rep with ensures, raises, tiePlaces, deterministic, keys, issues, guardFree }
       let rep := { rep with restsOnSums := R.restsOnSumsIn K issues }
+      -- No precondition for what a `SUM`'s own check covers (#6964), or the caps rule out.
+      let open' := rep.bounds.filter fun (i, e, _) =>
+        i.isError && issues.contains (i, e) && !rep.restsOnSums.contains (i, e)
+      let rep := { rep with
+        inferred := Infer.merged K.cols open', inferredNes := Infer.mergedNes open'
+        inferredNotNull := Infer.mergedNotNull open', inferredText := Infer.mergedText open' }
       .ok { rep with optimized, rewrites, fkJoins, inputChecks := R.inputChecksJson }
 
 /-- Check a `--contract` request. -/

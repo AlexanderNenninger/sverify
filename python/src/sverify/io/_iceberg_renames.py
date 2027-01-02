@@ -6,7 +6,8 @@ itself in a list or map, or in the key of a map with a plain value: those it cas
 renamed field is then NULL, or has the values of the field that had its name before. sverify
 refuses what reads one, by the file's schema and not its values (ruling 657). It asks the
 installed pyiceberg, not its version (`misreads`), so a release with a fix ends the refusal;
-`test_the_pinned_pyiceberg_misreads_a_rename` then fails, and this module goes, with its uses."""
+`test_the_pinned_pyiceberg_misreads_a_rename` then fails, and this module is removed, with its
+uses."""
 
 import functools
 import tempfile

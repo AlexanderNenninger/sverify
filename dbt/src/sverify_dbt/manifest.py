@@ -87,7 +87,8 @@ class Relation:
         column has one; None otherwise. A seed's columns are its CSV's, so
         types for some of them type no table (#3720). A catalog that names
         other columns than the seed's CSV is a stale one (the CSV changed after
-        `dbt seed`), and types nothing (#4530)."""
+        `dbt seed`), and types nothing (#4530). So is one that lacks a column of
+        a model's YAML (ruling 640)."""
         if self.catalog and not self._stale_catalog():
             return dict(self.catalog)
         if self.resource_type == "seed" and self.header is None:
@@ -104,8 +105,13 @@ class Relation:
         return {n: typed[n.lower()] for n in names}  # type: ignore[misc]
 
     def _stale_catalog(self) -> bool:
-        """The catalog lists other columns than the seed's CSV header."""
-        if self.header is None or self.catalog is None:
+        """The catalog lists other columns than the seed's CSV header, or not all of the
+        model's YAML."""
+        if self.catalog is None:
+            return False
+        if self.is_model:
+            return not {n.lower() for n in self.columns} <= {n.lower() for n in self.catalog}
+        if self.header is None:
             return False
         return {n.lower() for n in self.header} != {n.lower() for n in self.catalog}
 
@@ -601,7 +607,7 @@ def _tested(
 
 def _file(n: dict[str, Any], install: str, project: str | None) -> str | None:
     """A node's file, relative to the project root. dbt gives the path
-    relative to the node's package, which lives in `<install>/<package>/`
+    relative to the node's package, which is in `<install>/<package>/`
     unless it is the project's own (#4528)."""
     path = n.get("original_file_path")
     package = n.get("package_name")

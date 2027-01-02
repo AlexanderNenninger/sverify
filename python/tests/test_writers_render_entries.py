@@ -5,7 +5,8 @@ its holes filled (`sverify.sql.lowering.entry`), proved in Lean. A writer that w
 Python literal would hold a second copy that no proof covers. This scans every writer module for
 a template node built in
 place: a dict display with the keys of a call (`"fn"` and `"args"`) or of a `CASE`
-(`"if"` and `"then"`)."""
+(`"if"` and `"then"`). A clause of a Substrait plan's `CASE` has those two keys too, inside
+`"ifThen"`: that is a plan a SQL lift builds, no template."""
 
 import ast
 from pathlib import Path
@@ -26,12 +27,31 @@ NODES = ({"fn", "args"}, {"if", "then"})
 def built_nodes(path: Path) -> list[int]:
     """The lines of `path` where a dict display has a template node's keys."""
     out = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Dict):
-            keys = {k.value for k in node.keys if isinstance(k, ast.Constant)}
-            if any(n <= keys for n in NODES):
-                out.append(node.lineno)
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    dicts = [n for n in ast.walk(tree) if isinstance(n, ast.Dict)]
+    clauses = {c for d in dicts for c in plan_clauses(d)}
+    for node in dicts:
+        keys = {k.value for k in node.keys if isinstance(k, ast.Constant)}
+        if any(n <= keys for n in NODES) and node not in clauses:
+            out.append(node.lineno)
     return out
+
+
+def plan_clauses(node: ast.Dict) -> list[ast.expr]:
+    """The clauses of `node`, where it is `{"ifThen": {"ifs": [...], ...}}`: the elements of
+    the list, or the one a comprehension repeats."""
+
+    def at(d: ast.expr, key: str) -> list[ast.expr]:
+        pairs = zip(d.keys, d.values, strict=True) if isinstance(d, ast.Dict) else ()
+        return [v for k, v in pairs if isinstance(k, ast.Constant) and k.value == key]
+
+    ifs = [v for case in at(node, "ifThen") for v in at(case, "ifs")]
+    return [
+        c
+        for v in ifs
+        for c in (v.elts if isinstance(v, ast.List) else [getattr(v, "elt", v)])
+        if isinstance(c, ast.Dict) and {getattr(k, "value", None) for k in c.keys} == {"if", "then"}
+    ]
 
 
 @needs_repo
@@ -51,6 +71,18 @@ def test_the_scan_sees_a_built_template(tmp_path):
     p = tmp_path / "w.py"
     p.write_text('t = {"if": {"fn": "lt", "args": [x, z]}, "then": z, "else": r}\n')
     assert built_nodes(p) == [1, 1]
+
+
+def test_the_scan_passes_a_plans_case(tmp_path):
+    p = tmp_path / "w.py"
+    p.write_text(
+        'a = {"ifThen": {"ifs": [{"if": c, "then": v} for c, v in cases], "else": e}}\n'
+        'b = {"ifThen": {"ifs": [{"if": c, "then": v}], "else": e}}\n'
+        # A template inside a clause is still one, and so is a clause outside `ifThen`.
+        'c = {"ifThen": {"ifs": [{"if": c, "then": {"if": x, "then": y}}], "else": e}}\n'
+        'd = [{"if": c, "then": v}]\n'
+    )
+    assert sorted(built_nodes(p)) == [3, 4]
 
 
 def test_dtrunc_says_how_it_renders():

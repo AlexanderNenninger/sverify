@@ -52,7 +52,7 @@ _OVERFLOW = "a row's weight sum leaves 64 bits"
 #: proportion to the file, so a small change's refresh held memory in
 #: proportion to the state (#4125, ruling 453).
 PREFETCH = "POLARS_ROW_GROUP_PREFETCH_SIZE"
-PREFETCH_ROW_GROUPS = 4
+PREFETCH_ROW_GROUPS = "4"
 
 _capping = threading.Lock()
 _capped = 0  # store runs under the store's cap, in every thread
@@ -72,6 +72,12 @@ def _col(name: str) -> pl.Expr:
     return cs.by_name(name).as_expr()
 
 
+def _typed(frame: pl.LazyFrame, names: Sequence[str], schema: pa.Schema) -> pl.LazyFrame:
+    """The columns `names` of `frame`, by position in the names and types of `schema`."""
+    columns = zip(names, schema, strict=True)
+    return frame.select([_col(n).cast(_dtype(f)).alias(f.name) for n, f in columns])
+
+
 def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
     """A key column as the model compares it: `-0.0` as `0.0` (Polars's joins
     already make every NaN one value, polars-nan-equality)."""
@@ -84,12 +90,14 @@ def _key(e: pl.Expr, t: pa.DataType) -> pl.Expr:
 
 @holding(lambda: _capping)
 def _cap() -> bool:
-    """Cap the read-ahead, unless the user has set it; whether it is capped."""
+    """Cap the read-ahead, unless the user has set it, also while another run is
+    capped; whether it is capped."""
     global _capped
-    mine = _capped > 0 or PREFETCH not in os.environ
+    found = os.environ.get(PREFETCH)
+    mine = found is None or (_capped > 0 and found == PREFETCH_ROW_GROUPS)
     if mine:
         _capped += 1
-        os.environ[PREFETCH] = str(PREFETCH_ROW_GROUPS)
+        os.environ[PREFETCH] = PREFETCH_ROW_GROUPS
     return mine
 
 
@@ -97,7 +105,7 @@ def _cap() -> bool:
 def _uncap() -> None:
     global _capped
     _capped -= 1
-    if not _capped and os.environ.get(PREFETCH) == str(PREFETCH_ROW_GROUPS):
+    if not _capped and os.environ.get(PREFETCH) == PREFETCH_ROW_GROUPS:
         del os.environ[PREFETCH]  # unless the user set it meanwhile
 
 
@@ -126,10 +134,13 @@ class PolarsBackend(Backend):
 
         from sverify_polars import engine
 
-        names = frame.collect_schema().names()
-        frame = frame.select(
-            [_col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
-        )
+        if "://" in path:  # the directory is made, listed and deleted with `os`
+            raise ValueError(
+                f"SVERIFY_STATE_LOCATION names a URI ({path.rsplit('/', 2)[0]}), and on Polars a "
+                "view's state is kept in a local directory: name a directory, or refresh on "
+                "Spark (#5829)"
+            )
+        frame = _typed(frame, frame.collect_schema().names(), schema)
         os.makedirs(path)
         file = os.path.join(path, "part.parquet")
         with self.sized():
@@ -163,18 +174,15 @@ class PolarsBackend(Backend):
             for f, rounds in zip(held, lost, strict=True):
                 if rounds:
                     raise ValueError(misfit(f))
-        frame = frame.select(
-            [_col(n).cast(_dtype(f)).alias(f.name) for n, f in zip(names, schema, strict=True)]
-        )
+        frame = _typed(frame, names, schema)
         # The Arrow schema carries NOT NULL and Iceberg's field ids
-        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types.
+        # (`PARQUET:field_id`) into the file, in Polars's own Arrow types, but for a time:
+        # Polars's has nanoseconds, and a table format's has microseconds (#7061).
         own = pl.DataFrame(schema=frame.collect_schema()).to_arrow().schema
-        arrow = pa.schema(
-            [
-                pa.field(f.name, t.type, f.nullable, f.metadata)
-                for f, t in zip(schema, own, strict=True)
-            ]
-        )
+        types = [
+            f.type if pa.types.is_time(f.type) else o.type for f, o in zip(schema, own, strict=True)
+        ]
+        arrow = pa.schema([f.with_type(t) for f, t in zip(schema, types, strict=True)])
         os.makedirs(directory)
         file = os.path.join(directory, "part-0.parquet")
         frame.sink_parquet(file, engine="streaming", arrow_schema=arrow)
@@ -344,7 +352,7 @@ class PolarsStore(PartsRows, WeightedSQL, PartsStore):
 
     def footer_bounds(self, t: pa.DataType) -> bool:
         # `polars-parquet-writer`: every probed type; NaN is left out of a
-        # double's bounds, and -0.0 sits below 0.0 in them.
+        # double's bounds, and -0.0 is below 0.0 in them.
         return probed_footer_type(t)
 
     def default_backend(self) -> Backend:

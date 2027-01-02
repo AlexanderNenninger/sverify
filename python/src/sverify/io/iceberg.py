@@ -20,7 +20,7 @@ table was written under it (no other writer appended in between). The sink
 writes a change as position delete files and data files of the new rows,
 one commit the size of the change. In a partitioned table, it reads only
 the data files of the partitions the deleted rows fall in, each delete file
-carries the partition of the data file it applies to, and the new rows go to
+has the partition of the data file it applies to, and the new rows go to
 one data file per partition.
 """
 
@@ -34,7 +34,6 @@ import os
 import uuid
 import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -104,8 +103,11 @@ from sverify.incremental import (
     snapshot_diff,
 )
 from sverify.io._common import (
+    COMMIT_KEY,
+    FIELDS_KEY,
     ColumnStats,
     Contract,
+    FieldIds,
     LastRecord,
     SinkWrite,
     _TableSource,
@@ -123,6 +125,7 @@ from sverify.io._sink import (
     _TableSink,
     breaks_constraints,
     row_checks,
+    with_beside,
 )
 from sverify.io._storage import Storage
 from sverify.observation import Lenses
@@ -135,8 +138,6 @@ APP = "sverify.app"
 WRITE = "sverify.contract-sha256"
 """The digest of the contract a write recorded, in its snapshot's summary:
 it names that write's contract among the table's earlier properties (#4308)."""
-COMMIT = "sverify.commit_id"
-"""The write's id (`Sink._drawn`), in its snapshot's summary."""
 
 
 def _digest(text: str) -> str:
@@ -194,6 +195,18 @@ def _replace_schema(tx: Transaction, old: pa.Schema, new: pa.Schema) -> None:
         update.union_by_name(new)
 
 
+def _allow_nulls(tx: Transaction, t: Table, contract: Contract) -> None:
+    """Let the columns of `t` be NULL, in `tx`, that `contract` no longer rules it out for:
+    readers would take them for free of NULLs, and refuse the files that aren't (#6762). An
+    identifier field that another writer named stays, as Iceberg wants it required."""
+    keep = t.schema().identifier_field_ids
+    may = (f for f in t.schema().fields if f.required and f.field_id not in keep)
+    if loose := [f.name for f in may if f.name not in contract.not_null]:
+        with tx.update_schema(allow_incompatible_changes=True) as update:
+            for name in loose:
+                update.update_column((name,), required=False)
+
+
 def _ancestry(t: Table, s: IcebergSnapshot | None = None) -> list[IcebergSnapshot]:
     """Snapshot `s` (default: the current one) and its ancestors, newest first."""
     out = []
@@ -221,15 +234,26 @@ def _whole_history(t: Table) -> bool:
     return ids == set(range(len(ids)))
 
 
-def _reused(t: Table) -> dict[str, int]:
-    """The current columns whose name stood for another field in an earlier
-    schema, with their field ids: dropped and added again, or renamed onto
-    each other. Older rows may hold the other field's values under the name.
-    Only those that the schemas in the metadata show: an expiry may have
-    dropped others (`_whole_history`), which changes no id (ruling 563 D2)."""
-    now = _fields(t.schema())
+def _meant(t: Table, known: FieldIds | None = None) -> dict[str, set[int]]:
+    """The ids of the fields that each current column name has stood for: today's,
+    those of the schemas in the metadata, and those of `known`, which this job or
+    the one that wrote its sink read. A clean-up of the metadata drops the schemas
+    that no snapshot names (`_whole_history`), and with them the sign that a name
+    was used again (#5853)."""
     then = [_fields(s) for s in t.metadata.schemas]
-    return {n: i for n, i in now.items() if any(f.get(n, i) != i for f in then)}
+    known = known or {}
+    return {
+        n: {i, *(f[n] for f in then if n in f), *known.get(n, ())}
+        for n, i in _fields(t.schema()).items()
+    }
+
+
+def _reused(t: Table, known: FieldIds | None = None) -> dict[str, int]:
+    """The current columns whose name stood for another field before (`_meant`),
+    with their field ids: dropped and added again, or renamed onto each other.
+    Older rows may hold the other field's values under the name."""
+    now = _fields(t.schema())
+    return {n: now[n] for n, ids in _meant(t, known).items() if len(ids) > 1}
 
 
 def _same_fields(t: Table, snapshots: Iterable[IcebergSnapshot]) -> bool:
@@ -271,7 +295,12 @@ def _in_schema(t: Table, schema: Schema) -> Table:
     return out
 
 
-def _as_of(t: Table, s: IcebergSnapshot | None, read: str | None = None) -> Table:
+def _as_of(
+    t: Table,
+    s: IcebergSnapshot | None,
+    read: str | None = None,
+    known: FieldIds | None = None,
+) -> Table:
     """`t` with the schema its snapshot `s` is read in: today's, so that a
     renamed column is found by its field id; and the one `s` was written
     under, as Iceberg's time travel has it, for an older snapshot where a
@@ -281,7 +310,7 @@ def _as_of(t: Table, s: IcebergSnapshot | None, read: str | None = None) -> Tabl
     if s is None or s.snapshot_id == t.metadata.current_snapshot_id:
         return t
     then, now = _wrote_in(t, s), _fields(t.schema())
-    if read == _table_id(t) or all(now.get(n, i) == i for n, i in _fields(then).items()):
+    if read == _table_id(t, known) or all(now.get(n, i) == i for n, i in _fields(then).items()):
         held = {f.field_id for f in then.fields if f.required}
         if all(f.field_id in held for f in t.schema().fields if f.required):
             return t
@@ -295,11 +324,11 @@ def _as_of(t: Table, s: IcebergSnapshot | None, read: str | None = None) -> Tabl
     return _in_schema(t, then)
 
 
-def _table_id(t: Table) -> str:
+def _table_id(t: Table, known: FieldIds | None = None) -> str:
     """The table's UUID, and the field ids of the names that stood for other
     fields before (`_reused`): rows read before such a change are not rows of
     the table as it is, as if it had been created again (#5732)."""
-    reused = _reused(t)
+    reused = _reused(t, known)
     uuid = str(t.metadata.table_uuid)
     return f"{uuid} fields {json.dumps(reused, sort_keys=True)}" if reused else uuid
 
@@ -488,7 +517,7 @@ _S3_OPTIONS = {
 
 
 #: FileIO properties that choose how to reach S3 in ways the options above
-#: don't carry: a catalog that signs each request (`s3.signer`), a role, a
+#: don't cover: a catalog that signs each request (`s3.signer`), a role, a
 #: named profile, unsigned requests, virtual-host addressing. A table whose
 #: FileIO sets one is read through its FileIO, in the driver, which honours it.
 _S3_UNMAPPED = (
@@ -690,7 +719,7 @@ class IcebergSource(_TableSource):
     never had partition fields, whose nested fields keep their names, and whose
     deletes that still apply to a file are on top-level columns it has; otherwise
     the read raises and says which. A table
-    of format version 1 is refused: its snapshots carry no sequence numbers.
+    of format version 1 is refused: its snapshots have no sequence numbers.
 
     With `where` (a SQL condition on the columns), the source is the rows on
     which it is TRUE: snapshots read only the data files whose statistics do
@@ -747,6 +776,10 @@ class IcebergSource(_TableSource):
         self.catalog, self.identifier = catalog, identifier
         self.on_violation = _quarantine.check_policy(on_violation)
         super().__init__(name or identifier.rsplit(".", 1)[-1], where, schema)
+        self._names: dict[str, dict[str, set[int]]] = {}
+        """By table UUID, the field ids each column name stood for (`_known`)."""
+        self._to_keep: dict[int, FieldIds] = {}
+        """By version read, those that a sink keeps (`_field_ids_at`)."""
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
         return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
@@ -755,7 +788,7 @@ class IcebergSource(_TableSource):
         """The table as the catalog loads it now (a `pyiceberg.table.Table`).
 
         Raises:
-            ValueError: The table has format version 1. Its snapshots carry
+            ValueError: The table has format version 1. Its snapshots have
                 no sequence numbers, so a refresh couldn't tell them apart.
         """
         t = self.catalog.load_table(self.identifier)
@@ -797,13 +830,37 @@ class IcebergSource(_TableSource):
         # A catalog loads only the table it has now. Its UUID is the id at
         # every version: a version the table never had is another table's,
         # which `other_tables` tells by the version going down.
-        return _table_id(self.table())
+        t = self.table()
+        return _table_id(t, self._known(t))
+
+    def _known(self, t: Table) -> dict[str, set[int]]:
+        """The field ids each column name of `t` stood for when it was read."""
+        return self._names.setdefault(str(t.metadata.table_uuid), {})
+
+    def _know(self, table_id: str, fields: FieldIds) -> None:
+        known = self._names.setdefault(table_id.split(" ")[0], {})
+        for name, ids in fields.items():
+            known.setdefault(name, set()).update(ids)
+
+    def _field_ids_at(self, version: int) -> FieldIds:
+        return self._to_keep.get(version, {})
 
     def _read_at(self, t: Table, version: int) -> None:
-        """Remember the id of the table read at `version`, and check its schema
-        is the declared one."""
+        """Remember the id of the table read at `version` and what its column names
+        stand for, and check its schema is the declared one."""
         self._verify_schema(_arrow_schema(t))
-        self._seen(version, _table_id(t))
+        self._seen(version, _table_id(t, self._known(t)))
+        meant = _meant(t, self._known(t))
+        self._know(str(t.metadata.table_uuid), meant)
+        # The table keeps the schema of each snapshot it has, so what that one shows
+        # needs no copy: for most tables that's all of it. A snapshot may name no schema,
+        # and then shows nothing (`_wrote_in` would give today's).
+        s = _at(t, version)
+        wrote = None if s is None or s.schema_id is None else t.schemas().get(s.schema_id)
+        shown = {} if wrote is None else _fields(wrote)
+        keep = {n: sorted(ids) for n, ids in meant.items() if ids != {shown.get(n)}}
+        self._to_keep = {v: f for v, f in self._to_keep.items() if v in self._ids}
+        self._to_keep[version] = keep
 
     def _facts(
         self, t: Table, version: int | None, files: list[dict[str, Any]], source: str
@@ -877,7 +934,7 @@ class IcebergSource(_TableSource):
         if version is not None and s is None and version != 0:
             raise ValueError(f"{self.identifier} has no snapshot with sequence number {version}")
         v = _version(s)
-        t = _as_of(t, s, self._ids.get(v))
+        t = _as_of(t, s, self._ids.get(v), self._known(t))
         self._read_at(t, v)
         rows, files = self._rows(t, s)
         return Snapshot(version=v, table=rows, facts=self._facts(t, v, files, f"file stats @v{v}"))
@@ -888,13 +945,15 @@ class IcebergSource(_TableSource):
         deletes, and the same facts as `snapshot`. The files are local, or in
         S3 with the options of the table's FileIO (#3760). None where a file
         is not Parquet or in another store, the FileIO reaches S3 in a way
-        those options don't carry (`_S3_UNMAPPED`), or `_by_id` is False."""
+        those options don't cover (`_S3_UNMAPPED`), or `_by_id` is False."""
         t = self.table()
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
             return None
-        t = _as_of(t, s, self._ids.get(_version(s)))
+        t = _as_of(t, s, self._ids.get(_version(s)), self._known(t))
         entries = _live_entries(t, s)
+        if any(e["data_file"]["file_format"] != "PARQUET" for e in entries):
+            return None
         uris = _file_uris(e["data_file"]["file_path"] for e in entries)
         if uris is None or (
             any(local_path(u) is None for u in uris.values()) and _s3_unmapped(t.io.properties)
@@ -911,8 +970,6 @@ class IcebergSource(_TableSource):
             d = e["data_file"]
             if d["content"] == DataFileContent.DATA:
                 continue
-            if d["file_format"] != "PARQUET":
-                return None
             if d["content"] == DataFileContent.POSITION_DELETES:
                 deletes.append((d["file_path"], e["sequence_number"]))
             else:
@@ -982,7 +1039,7 @@ class IcebergSource(_TableSource):
         wrote = _wrote_in(t, mine.walked[-1])
         rows = _read(t, s).select([f.name for f in wrote.fields])
         stored = Stored.of(where, self.identifier, c, rows)
-        return replace(stored, _commit_id=mine.record.get(COMMIT))
+        return with_beside(stored, mine.record)
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         t = self.table()
@@ -1005,7 +1062,7 @@ class IcebergSource(_TableSource):
     def _gone(self, version: int) -> bool:
         # Sequence numbers grow along the current snapshot's ancestry, newest
         # first. Where it reaches back past `version` without it, a rollback
-        # gave it up (ruling 515); where expiry cut it above `version`,
+        # removed it (ruling 515); where expiry cut it above `version`,
         # nothing says so.
         history = [_version(s) for s in _ancestry(self.table())]
         return version not in history and (not history or history[-1] < version)
@@ -1034,8 +1091,8 @@ class IcebergSource(_TableSource):
         if until is not None and current is None and until != 0:
             raise ValueError(f"{self.identifier} has no snapshot with sequence number {until}")
         end = _version(current)
-        t = _as_of(t, current, self._ids.get(end))
-        now = _table_id(t)
+        t = _as_of(t, current, self._ids.get(end), self._known(t))
+        now = _table_id(t, self._known(t))
         was = self._other_table(since, now)
         self._read_at(t, end)
         files = _live_files(t, current)
@@ -1264,6 +1321,8 @@ def _positions(
     are read. Rows match as `row_key` compares them, in Arrow compute."""
     if any(pa.types.is_nested(f.type) for f in schema):
         return None
+    # A deleted row may have a NULL where the node's rows no longer do (#6777).
+    schema = pa.schema([f.with_nullable(True) for f in schema])
     keys = [str(i) for i in range(len(schema))]
     need = _copies(_model_values(removed.cast(schema), keys), keys)
     out: dict[str, list[int]] = {}
@@ -1694,12 +1753,12 @@ class IcebergSink(_TableSink[Table]):
     `refresh`.
 
     After the first write, each state is one snapshot the size of the change:
-    position delete files for the rows that went (one copy each, so
-    duplicates are exact) and a data file of the rows that came. In a
+    position delete files for the removed rows (one copy each, so
+    duplicates are exact) and a data file of the added rows. In a
     partitioned table, the deletes and the new rows go to the partitions
     the change touches, and the other partitions keep their files. A new sink
     on an existing table, or a table that does not hold the rows the sink
-    wrote, is overwritten. Every snapshot carries the contract's plan hash,
+    wrote, is overwritten. Every snapshot records the contract's plan hash,
     the epoch (sum of source versions) and the app id; a state whose epoch
     the last snapshot of this app already has is skipped, unless another
     plan wrote it: then the table is overwritten, schema included. The
@@ -1734,7 +1793,7 @@ class IcebergSink(_TableSink[Table]):
     `snapshot_retention`, it then expires the snapshots older than that
     (keeping the `min_snapshots` newest and the sink's own last snapshot)
     and deletes the files only they referenced. A compaction snapshot
-    carries the contract, and a restarted job resumes past it, as it does
+    records the contract, and a restarted job resumes past it, as it does
     past another writer's compaction. pyiceberg rewrites the table's
     metadata file on every commit; the table properties
     `write.metadata.delete-after-commit.enabled` and
@@ -1757,8 +1816,8 @@ class IcebergSink(_TableSink[Table]):
         properties: Table properties of the table the first write creates,
             such as `"write.target-file-size-bytes"`, besides the sink's own
             (`sverify.*`). Default: None.
-        compact_every: Compact the table after every this many writes of
-            this process (`maintain`). Default: None, never.
+        compact_every: Compact the table after every this many writes
+            (`maintain`), also counted across restarts. Default: None, never.
         snapshot_retention: With `compact_every`, then expire the snapshots
             older than this and delete the files only they referenced
             (`maintain(snapshot_retention=...)`). Nodes reading the stored node from an
@@ -1926,7 +1985,7 @@ class IcebergSink(_TableSink[Table]):
         t, changed = reader.table(), False
         for s in _ancestry(t, _at(t, latest)):
             m = s.summary
-            if own == _version(s) or (m is not None and own == m.get(COMMIT)):
+            if own == _version(s) or (m is not None and own == m.get(COMMIT_KEY)):
                 return _version(s), changed
             # A replacement's emptying snapshot names its plan alone (`_emptied`).
             sverify = m is not None and (m.get(APP) or m.get(PLAN)) is not None
@@ -1959,7 +2018,7 @@ class IcebergSink(_TableSink[Table]):
                 self._changed = ROWS_CHANGED if same else _moved(table, s)
                 epoch = int(s.summary.get(EPOCH, "-1"))
                 record = _contract_of(table, s, _version(s))
-                return epoch, record, kept and same, s.summary.get(COMMIT)
+                return epoch, record, kept and same, s.summary.get(COMMIT_KEY)
             if s.summary is None or not _rewrites(s.summary):
                 kept = False
         return None, None, True, None
@@ -1987,7 +2046,7 @@ class IcebergSink(_TableSink[Table]):
         )
         if mine.record is None or not _same_fields(t, mine.walked[-1:]):
             return [], {}
-        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP, WRITE, COMMIT)}
+        own = {k: mine.record.get(k) for k in (PLAN, EPOCH, APP, WRITE, COMMIT_KEY, FIELDS_KEY)}
         return mine.walked, {k: v for k, v in own.items() if v is not None}
 
     def maintain(
@@ -2119,7 +2178,7 @@ class IcebergSink(_TableSink[Table]):
             EPOCH: str(contract.epoch),
             APP: self.app_id,
             WRITE: _digest(text),
-            **({} if self._drawn is None else {COMMIT: self._drawn}),
+            **self._beside(),
         }
 
     def _write_native(self, table: Table, change: SinkChange) -> SinkWrite | None:
@@ -2140,7 +2199,7 @@ class IcebergSink(_TableSink[Table]):
             return None
         ids = {f.name: f.field_id for f in fields}
 
-        def data_file(sql: str) -> list[DataFile]:
+        def data_file(sql: str, metadata: TableMetadata) -> list[DataFile]:
             uri = t.location_provider().new_data_location(f"{uuid.uuid4()}-sverify.parquet")
             local = _local(uri)
             assert local is not None
@@ -2148,7 +2207,7 @@ class IcebergSink(_TableSink[Table]):
             if not writer.copy(sql, local, schema, ids):
                 os.remove(local)
                 return []
-            return [_data_file(t.io, t.metadata, uri, change)]
+            return [_data_file(t.io, metadata, uri, change)]
 
         if _local(t.location()) is None:
             return None
@@ -2172,9 +2231,11 @@ class IcebergSink(_TableSink[Table]):
             by_file = {uris[f]: pos for f, pos in gone.items()}
             data = {p: tasks[p].file for p in by_file}
             deletes = _position_deletes(t, by_file, data)
-        added = data_file(writer.inserts_sql(delta, schema)) if inserted else []
         with self._transaction(t) as tx:
             tx.set_properties({KEY: contract.to_json()})
+            _allow_nulls(tx, t, contract)
+            rows = writer.inserts_sql(delta, schema)
+            added = data_file(rows, tx.table_metadata) if inserted else []
             _commit_rows(tx, t, added, deletes, props)
         return SinkWrite(
             mode="row_level" if deleted else "append",
@@ -2297,6 +2358,7 @@ class IcebergSink(_TableSink[Table]):
                     tx.delete(AlwaysTrue(), snapshot_properties=_emptied(contract))
                 _commit_rows(tx, t, rows, [], props)
             else:
+                _allow_nulls(tx, t, contract)
                 _commit_rows(tx, t, rows, deletes, props)
         return SinkWrite(
             mode=mode, version=None, contract=contract, inserts=rows.num_rows, deletes=deleted

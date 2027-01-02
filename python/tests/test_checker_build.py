@@ -104,7 +104,7 @@ def test_the_report_names_its_checker(monkeypatch: pytest.MonkeyPatch) -> None:
     assert checker == {
         "sverify": VERSION,
         "generated_proofs": True,
-        "sha256": _proof_cache.binary_hash(str(path)),
+        "sha256": _proof_cache.binary_hash(_proof_cache.build(str(path))),
         "source": "bundled",
         **_proof_cache.host_record(),
     }
@@ -143,15 +143,12 @@ def test_the_checkers_host(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_checkers_source(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    """`SVERIFY_CHECKER` wins over a profile's checker, which wins over the
-    bundled one; a profile's checker is named by its distribution."""
-    from sverify import _plugins
-
+    """`SVERIFY_CHECKER` wins over the bundled one, and no package names one."""
     monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "mine"))
     assert _checker._checker_source() == (tmp_path / "mine", "env")
     monkeypatch.delenv("SVERIFY_CHECKER")
-    monkeypatch.setattr(_plugins, "checker", lambda: (tmp_path / "theirs", "dummy"))
-    assert _checker._checker_source() == (tmp_path / "theirs", "dummy")
+    monkeypatch.setattr(_checker, "bundled_checker", lambda: tmp_path / "sverifys")
+    assert _checker._checker_source() == (tmp_path / "sverifys", "bundled")
     assert _checker.checker_record()["sha256"] is None  # no such file
 
 

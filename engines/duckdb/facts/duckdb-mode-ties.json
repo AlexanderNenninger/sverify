@@ -18,7 +18,8 @@
   "settings": {},
   "description": [
     "`MODE(x)` counts each non-NULL value and keeps, of the most frequent, the one whose first row came first (`first_row`). Without an `ORDER BY` that is the order in which threads read and merge the rows, so ties depend on parallelism: on 3,000,000 rows alternating 5 and 3, starting with 5, `MODE(x)` gave 3. With `MODE(x ORDER BY …)` the rows arrive sorted, and the first of the tied values in that order wins: `MODE(x ORDER BY x)` is the smallest, `ORDER BY x DESC` the largest. `mode() WITHIN GROUP (ORDER BY x)` is the same. NULLs are skipped; no values give NULL. `-0.0` and `0.0` count as one value.",
-    "The docs are silent on the first-occurrence tie rule: a docs gap."
+    "The docs are silent on the first-occurrence tie rule: a docs gap.",
+    "The result is one of the group's most frequent values, or NULL where the group has no value, also with a `FILTER`, where it is a value the filter keeps. Over doubles it keeps a row's sign of zero and NaN; over a `FLOAT`, a list or a struct a grouped `MODE` gives the class's canonical value, which no row need hold (`0.0` for rows of `-0.0`). The profile rests on this: the result is a row's value, another member of its class, or the canonical one."
   ],
   "reference": [
     "`AggFn.mode` (`modeOf`, #53): the most frequent value, and of the values that tie, the first in the measure's sort order (rows that tie on it in list order). The parser refuses `MODE` without an order; Ibis's `mode()` becomes `MODE(x ORDER BY x)`. `Rel.windowsTotal` reports a mode as the engine's choice unless the sort includes its argument's column or the group's and the order's columns contain a key."
@@ -72,7 +73,10 @@
       "method": "source-reading",
       "checked_by": "characterization pipeline reverse pass",
       "evidence": [
-        {"url": "https://github.com/duckdb/duckdb/blob/v2.0.0/extension/core_functions/aggregate/holistic/mode.cpp#L377-L405", "note": "Execute records first_row as the state's own count; Combine keeps the min of two states' local positions, so parallel ties follow thread order"}
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.0/extension/core_functions/aggregate/holistic/mode.cpp#L377-L405",
+          "note": "Execute records first_row as the state's own count; Combine keeps the min of two states' local positions, so parallel ties follow thread order"
+        }
       ]
     },
     {
@@ -80,7 +84,10 @@
       "method": "docs",
       "checked_by": "characterization pipeline reverse pass",
       "evidence": [
-        {"url": "https://duckdb.org/docs/2.0/sql/functions/aggregates", "note": "mode: affected by ordering; tie rule not stated"}
+        {
+          "url": "https://duckdb.org/docs/2.0/sql/functions/aggregates",
+          "note": "mode: affected by ordering; tie rule not stated"
+        }
       ]
     },
     {
@@ -88,9 +95,18 @@
       "method": "engine-test",
       "checked_by": "characterization pipeline reverse pass",
       "evidence": [
-        {"url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/aggregate/aggregates/mode_rewrite.test#L26-L35", "note": "threads=4: mode(v ORDER BY ord) of tied 'z' (1), 'y' (2) → z; DESC → y"},
-        {"url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/aggregate/aggregates/mode_rewrite.test#L48-L54", "note": "an unordered tie may return either candidate"},
-        {"url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/aggregate/aggregates/mode_rewrite.test#L64-L74", "note": "ordered ties keep the first value under the full order (NULLS FIRST/LAST) → b, a, b"}
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/aggregate/aggregates/mode_rewrite.test#L26-L35",
+          "note": "threads=4: mode(v ORDER BY ord) of tied 'z' (1), 'y' (2) → z; DESC → y"
+        },
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/aggregate/aggregates/mode_rewrite.test#L48-L54",
+          "note": "an unordered tie may return either candidate"
+        },
+        {
+          "url": "https://github.com/duckdb/duckdb/blob/v2.0.0/test/sql/aggregate/aggregates/mode_rewrite.test#L64-L74",
+          "note": "ordered ties keep the first value under the full order (NULLS FIRST/LAST) → b, a, b"
+        }
       ]
     },
     {
@@ -104,6 +120,26 @@
         }
       ],
       "notes": "DuckDB 2.0.1 gives what is recorded at 2.0.0 for each of the 5 recorded queries (a multi-statement entry checked statement by statement)."
+    },
+    {
+      "checked_at": "2027-01-01",
+      "method": "probe",
+      "checked_by": "Lean lane (#6583)",
+      "evidence": [
+        {
+          "sql": "CREATE TABLE t AS SELECT i, -0.0::DOUBLE AS d, -0.0::FLOAT AS f, [-0.0::DOUBLE] AS a, {'d': -0.0::DOUBLE} AS s FROM range(20000) r(i); SELECT signbit(mode(d)), signbit(mode(d ORDER BY i)), signbit(mode(f)), signbit(mode(a)[1]), signbit(mode(a ORDER BY i)[1]), signbit(mode(s).d) FROM t",
+          "observed": "(true, true, false, false, false, false) at one and four threads"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT i%4 AS g, CASE WHEN i%4=3 OR (i//4)%15>=9 THEN NULL ELSE 1+(i//4)%15 END AS a, (i//4)%2 AS f FROM range(600000) r(i); SELECT g, mode(a), mode(a) FILTER (f=1) FROM t GROUP BY g",
+          "observed": "nine values from 1 to 9 tie in the groups 0 to 2, and NULL is more frequent than each; group 3 holds only NULLs. Of 80 results in five runs at one and four threads, each in the groups 0 to 2 is one of the nine, and each in group 3 is NULL"
+        },
+        {
+          "sql": "CREATE TABLE t AS SELECT i, (i*7919+3)%9 AS x FROM range(600000) r(i); SELECT mode(x ORDER BY i DESC), first(x ORDER BY i DESC) FROM t",
+          "observed": "the two are equal at one and four threads, also for the orders x, x DESC, i and a hash of i, and over 900 and 90,000 rows"
+        }
+      ],
+      "notes": "DuckDB 2.0.1 (Python), macOS arm64. In the first query every input holds -0.0, so `false` is the canonical value."
     }
   ],
   "issues": [

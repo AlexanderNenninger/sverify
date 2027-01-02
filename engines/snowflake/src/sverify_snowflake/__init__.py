@@ -1,26 +1,22 @@
-"""sverify's Snowflake engine: Snowflake's profile, its checker, its SQL writer
+"""sverify's Snowflake engine: Snowflake's profile, its SQL writer
 (`sverify_snowflake.dialect`), the front-end that reads its SQL
 (`sverify_snowflake.sql`) and the runner on a Snowflake connection
 (`sverify_snowflake.engine`), registered as the `EnginePlugin` `PROFILE`
 under the entry-point group `sverify.engines`.
 
-The checker is `substrait-check-snowflake`, sverify's checker over the built-in
-profiles and `Engine.snowflake`, built into the wheel by `hatch_build.py`.
-With it, `semantics="snowflake"` is verifiable. The proof is
-`Engine.snowflake_sound` over the generated lowering `Lowering.snowflake`.
-sverify's Snowflake writer does not read that lowering until #2979, so the SQL
-a run executes is checked by tests alone.
+The profile is `snowflake.json`, the manifest that the package's Lean half prints
+(`hatch_build.py`), which sverify's own checker loads. With it,
+`semantics="snowflake"` is verifiable. The proof is `Engine.snowflake_sound` over
+the generated lowering `Lowering.snowflake`. sverify's Snowflake writer does not read
+that lowering until #2979, so the SQL a run executes is checked by tests alone.
 
-`$SVERIFY_SNOWFLAKE_CHECKER` overrides the checker. In a checkout without a
-build of the package, the lake build next to it (`.lake/build/bin/`) serves.
-With neither, the plugin names no checker and sverify proves nothing under
-`semantics="snowflake"`.
+A checkout has no manifest until `poe snowflake-manifest` builds one. Without it, the
+plugin names none and sverify proves nothing under `semantics="snowflake"`.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -42,33 +38,16 @@ from sverify.engines import (
 )
 from sverify.engines.plan import function_names
 
-__all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "checker"]
-
-#: The Snowflake versions the profile is stated for.
-VERSIONS = ("10.40.102", "10.41.102", "10.42.104", "10.44.101", "10.44.109")
-
-#: The versions a run goes ahead on: Snowflake upgrades an account by itself, so
-#: a version in the range that is not one of `VERSIONS` warns. A later version
-#: found to change a value the profile states lowers the upper bound.
-VERSION_RANGE = (VERSIONS[0], "11.0")
+__all__ = ["ASSUMES", "PROFILE", "TRANSLATION", "manifest"]
 
 #: Not a parameter: `engine.enabled_bundles` reads which behaviour change bundles are on.
 _BUNDLES_SETTING = "BEHAVIOR_CHANGE_BUNDLES"
 
 
-TARGET = "substrait-check-snowflake"
-
-
-def checker() -> Path | None:
-    """The Snowflake checker: `$SVERIFY_SNOWFLAKE_CHECKER`, else the wheel's,
-    else a checkout's lake build; None where there is none."""
-    if env := os.environ.get("SVERIFY_SNOWFLAKE_CHECKER"):
-        return Path(env)
-    here = Path(__file__).resolve().parent
-    for path in (here / "_bin" / TARGET, here.parents[1] / ".lake" / "build" / "bin" / TARGET):
-        if path.is_file():
-            return path
-    return None
+def manifest() -> Path | None:
+    """The manifest sverify's checker loads; None in a checkout that hasn't built it."""
+    path = Path(__file__).with_name("snowflake.json")
+    return path if path.is_file() else None
 
 
 def _run(
@@ -106,11 +85,8 @@ def _run_version(session: Any) -> str | None:
 def _read_settings(names: Any, session: Any) -> dict[str, Any]:
     from sverify_snowflake import engine
 
-    # This package's own connection, once opened, has `engine.SESSION`.
-    opened = engine.connection.cache_info().currsize > 0
-    conn = session if session is not None else engine.connection() if opened else None
-    if conn is None:
-        return {}
+    # A verified run has opened this package's own connection before (`_run_version`).
+    conn = session if session is not None else engine.connection()
     values = engine.session_parameters(conn, [n for n in names if n != _BUNDLES_SETTING])
     if _BUNDLES_SETTING in names:
         values[_BUNDLES_SETTING] = engine.enabled_bundles(conn)
@@ -147,13 +123,14 @@ def _restore(setting: Setting) -> str:
 
 
 #: What the front-end assumes (`sverify_snowflake.sql`), which a run on a session
-#: checks (`snowflakeSettings` in `Tables.lean`). No session shows a collation: a
+#: checks (`snowflakeSettings` in `Tables.lean`); a test compares the versions with the
+#: manifest's. No session shows a collation: a
 #: database, a schema, a table or a column may have one, and with it text compares
 #: otherwise.
 ASSUMES = (
-    f"Snowflake {VERSIONS[0]} to {VERSIONS[-1]} SQL under DATE_INPUT_FORMAT=AUTO, "
+    "Snowflake 10.40.102 to 10.44.109 SQL under DATE_INPUT_FORMAT=AUTO, "
     "QUOTED_IDENTIFIERS_IGNORE_CASE=FALSE, DEFAULT_NULL_ORDERING=LAST, "
-    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, "
+    "TIMESTAMP_TYPE_MAPPING=TIMESTAMP_NTZ, WEEK_START=0, WEEK_OF_YEAR_POLICY=0, "
     "no collation on the columns read (DEFAULT_DDL_COLLATION unset)"
 )
 
@@ -182,6 +159,11 @@ class SnowflakeType(IbisSnowflakeType):
     _from_sqlglot_SMALLINT = classmethod(_whole)
     _from_sqlglot_INT = classmethod(_whole)
     _from_sqlglot_BIGINT = classmethod(_whole)
+
+    @classmethod
+    def _from_sqlglot_DATETIME(cls, scale: Any = None, nullable: Any = None) -> dt.Timestamp:
+        """`DATETIME` is another name of `TIMESTAMP_NTZ`, with its default precision."""
+        return cls._from_sqlglot_TIMESTAMPNTZ(scale, nullable=nullable)
 
     @classmethod
     def _from_sqlglot_CHAR(cls, length: Any = None, nullable: Any = None) -> dt.String:
@@ -224,7 +206,20 @@ def reads(t: Any) -> bool:
 #: each with the entry that Snowflake returns its values unchanged, NULL included, through
 #: a projection, a filter, sort or join on other columns, a limit and a table built from
 #: the SELECT (ruling 635). A column of any other such type is refused as an output.
-CARRIED = {"TIMESTAMPLTZ": "sf-ev-060"}
+#: Of the same columns `IS NULL` is read (ruling 690).
+CARRIED = {
+    "TIMESTAMPLTZ": "sf-ev-060",
+    "TIMESTAMPTZ": "sf-ev-065",
+    "VARIANT": "sf-ev-066",
+    "OBJECT": "sf-ev-067",
+    "ARRAY": "sf-ev-068",
+    "TIME": "sf-ev-069",
+    "BINARY": "sf-ev-070",
+}
+#: Those whose entry says that `COUNT` counts exactly the rows where the column is not NULL.
+#: `COUNT` leaves out a JSON null too, which isn't NULL to `IS NULL`. A `VARIANT` may be one,
+#: and no page says that an `OBJECT` or an `ARRAY` never is.
+COUNTED = frozenset({"TIMESTAMPLTZ", "TIMESTAMPTZ", "TIME", "BINARY"})
 
 
 class Unread(dt.Binary):
@@ -238,13 +233,25 @@ class Unread(dt.Binary):
         return ("" if self.nullable else "!") + self.listed
 
     @property
-    def carried(self) -> bool:
-        """Whether a query may give such a column as an output (`CARRIED`)."""
+    def _kind(self) -> str | None:
+        """SQLGlot's name of the type; None for one it can't parse, and for a structured
+        `ARRAY` or `OBJECT`, which states the types of its elements."""
         try:
             t = sg.parse_one(self.listed, into=sge.DataType, dialect="snowflake")
         except sg.errors.SqlglotError:
-            return False
-        return t.this.name in CARRIED
+            return None
+        name = getattr(t.this, "name", None)
+        return None if name in ("ARRAY", "OBJECT") and t.expressions else name
+
+    @property
+    def carried(self) -> bool:
+        """Whether a query may give such a column as an output (`CARRIED`)."""
+        return self._kind in CARRIED
+
+    @property
+    def counted(self) -> bool:
+        """Whether `COUNT` of such a column is read (`COUNTED`)."""
+        return self._kind in COUNTED
 
     @property
     def number(self) -> bool:
@@ -276,6 +283,11 @@ class SnowflakeColumn(SnowflakeType):
     #: How dbt builds a table with an enforced contract, for sverify-dbt: it compares the
     #: kind of each type only, and Snowflake converts the values to the declared types.
     _casts_contract = True
+    #: The constraints of a contract that sverify-dbt trusts to stop the build on a NULL.
+    _contract_stops_null = frozenset({"not_null"})
+    #: A catalog lists a timestamp without its precision, for sverify-dbt: `TIMESTAMP_NTZ` is
+    #: read at nine digits, the default, though the column may have fewer (F577, C4).
+    _omits_precision = True
 
     @classmethod
     def from_string(cls, text: str, nullable: bool | None = None) -> dt.DataType:
@@ -370,13 +382,6 @@ def _refuse_unstated(plan: Any) -> None:
             raise UnsupportedError(why)
 
 
-#: Where a refusal points that no issue of its own tracks.
-COVERAGE = (
-    "see the open coverage issues, "
-    "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage"
-)
-
-
 #: Snowflake's plugin: its profile, its SQL writer (`sverify_snowflake.dialect`), its
 #: SQL front-end (`FRONT_END`) and its runner. Snowflake keeps no pipeline state, so it
 #: names no store and a refresh on it is refused by name. `to_sql` reads `context_native`
@@ -385,40 +390,13 @@ COVERAGE = (
 PROFILE = EnginePlugin(
     engine="snowflake",
     title="Snowflake",
-    built_for=20,
+    built_for=22,
     profile=Profile(
-        checker=checker(),
-        versions=VERSIONS,
-        version_range=VERSION_RANGE,
+        manifest=manifest(),
         translation=TRANSLATION,
         refuse_plan=_refuse_unstated,
     ),
     dialect=_dialect,
     sql=FRONT_END,
     runner=RUNNER,
-    refuses={
-        "sverify_raise": (
-            "Snowflake's SQL of the date guards grows past what it runs: a date from "
-            "columns writes 208 MB of nested CASEs",
-            COVERAGE,
-        ),
-        # Its elementary functions of doubles are not documented to be C's libm,
-        # which the Lean model uses, and its bit shifts are not 64-bit.
-        **{
-            f: (
-                f"Snowflake's {f.upper()} is not documented to be C's libm, "
-                "which the Lean model uses",
-                "",
-            )
-            for f in (
-                *("sqrt", "exp", "ln", "log10", "log2"),
-                *("sin", "cos", "tan", "asin", "acos", "atan"),
-            )
-        },
-        "atan2": ("Snowflake's ATAN2 is not documented to be C's libm", ""),
-        **{
-            f: (f"Snowflake's bit shifts are not 64-bit ({f})", "")
-            for f in ("bitwise_shift_left", "bitwise_shift_right")
-        },
-    },
 )

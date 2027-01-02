@@ -793,16 +793,10 @@ omit [Boxes.Ambient] in
 theorem Frame.length_frame_sides {p : Row → Bool} {b a : List Row} {x : Row} (fr : Frame)
     (sort : List SortKey) :
     (fr.rows sort (b.filter p) x (a.filter p)).length ≤ b.length + 1 + a.length := by
-  have hall : (b.filter p ++ x :: a.filter p).length ≤ b.length + 1 + a.length := by
-    have := List.length_filter_le p b
-    have := List.length_filter_le p a
-    simp only [List.length_append, List.length_cons]; omega
-  refine Nat.le_trans ?_ hall
-  unfold Frame.rows
-  split
-  · exact List.length_filter_le _ _
-  · rw [List.length_map]
-    exact Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq List.length_zipIdx)
+  refine Nat.le_trans Frame.length_rows ?_
+  have := List.length_filter_le p b
+  have := List.length_filter_le p a
+  simp only [List.length_append, List.length_cons]; omega
 
 omit [Boxes.Ambient] in
 /-- A bound on a count, read as an integer. -/
@@ -924,8 +918,8 @@ theorem WinFn.abs_sound {env : List AVal} {part : List Nat} {b a : List Row} {x 
   | .cumeDist _ => ⟨_, rfl, Bound.mem_top _, rfl⟩
   | .agg m sort fr => by
       simp only [WinFn.abs, WinFn.value, WinFn.valueIn]
-      exact Measure.abs_sound (fun y hy => ⟨EnvMem.frame hall hy, by simp [FactsHold]⟩) m false
-        (by simp) rows fun n h => Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n h)
+      exact Measure.abs_sound (fun y hy => ⟨EnvMem.frame hall hy, by simp [FactsHold]⟩) m fr.holdsSelf
+        (fun h => Frame.rows_ne_nil h) rows fun n h => Nat.le_trans (Frame.length_frame_sides fr sort) (hrows n h)
   | .firstValue _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_head? h)
   | .lastValue _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_getLast? h)
   | .nthValue _ _ _ _ => EnvMem.row? fun _ h => EnvMem.frame hall (List.mem_of_getElem? h)
@@ -1152,7 +1146,7 @@ theorem EnvMem.measures_all {env : List AVal} {fs : List Fact} {grp : Relation}
   · obtain ⟨s, hp, hsorts, hpick⟩ := hr.eval
     simp only [hm, hb, Option.map_some, Option.getD_some]
     by_cases hs : m.fn.sorts = true
-    · rw [hsorts hs]
+    · refine AVal.mem_of_canonV_eq (hsorts hs).canon ?_
       exact Measure.abs_sound (grp := s) (fun y hy => hall y (hp.mem_iff.mp hy)) m nonEmpty
         (fun hg hs => hne hg (List.eq_nil_of_length_eq_zero (by rw [← hp.length_eq, hs]; rfl))) rows
         (fun n hn => hp.length_eq ▸ hrows n hn)
@@ -1285,8 +1279,7 @@ theorem Rel.ratioPart_sound_allSzWith {cat : Catalog} (hcat : cat.WF) {A : Strin
         (fun k m sort fr hk hpick => ?_) fun y hy => ?_
       · rcases hvs.getElem? k with ⟨f, v, hf, hv, hfv⟩ | ⟨hf, -⟩
         · rw [hk] at hf; cases hf
-          simp only [WinFn.Allowed, hpick, Bool.false_eq_true, ite_false] at hfv
-          rw [hv, hfv]
+          rw [hv, (Measure.picks_of_not_classPick hpick).mp hfv]
         · rw [hk] at hf; cases hf
       · have hy' := hp.mem_iff.mp (hin y (mem_frame_sides hy))
         exact ⟨aeval_sound_allSzWith hcat hA hF hT hL hwf.1 (fun h => (hsz h).2) hi y hy',

@@ -8,7 +8,7 @@ are re-exported by `sverify.io`.
 
 A `Source` turns its batches into the versioned model the pipeline runs on
 (`VersionedSource`): each batch that changes something is a new version, the
-source keeps the table as of its latest version in memory, and it hands out
+source keeps the table as of its latest version in memory, and it gives
 the change between two versions as an append (trusted), a change (trusted)
 or the diff of two full reads (exact). It has no metadata, so preconditions
 on it are checked on the rows.
@@ -31,8 +31,9 @@ import pyarrow.compute as pc
 from sverify._cursor import same_cursor
 from sverify._pipe import Pipeable
 from sverify._retention import SinkKept
+from sverify._store import default_store
 from sverify._to_schema import to_schema
-from sverify._weighted import ChangeLog, split, weighted, weightless
+from sverify._weighted import ChangeLog, change_of, split, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (
     Snapshot,
@@ -173,7 +174,7 @@ class Source(Pipeable, ABC):
     `read(since)` returns what is new since the cursor of the last read (a
     `Batch`), or None if nothing is. The first read gets `since=None` and
     returns the whole table. Each batch that changes something is a new
-    version of the source (1, 2, ...), and a refresh hands the nodes reading
+    version of the source (1, 2, ...), and a refresh gives the nodes reading
     it exactly the change between their version and the latest:
 
     - `kind="append"` batches are the rows added. That rests on an
@@ -437,19 +438,14 @@ class Source(Pipeable, ABC):
             return Snapshot(version=st.version, table=st.table, facts=[])
         if not max(st.log.floor, st.oldest) <= version < st.version:
             raise ValueError(f"{self.name} no longer keeps v{version} (latest: v{st.version})")
-        # Undo the batches after `version`.
-        undo = [
-            t
-            for e in st.log.since(version) or []
-            for t in (weighted(e.deletes, 1), weighted(e.inserts, -1))
-        ]
-        if not undo:
+        entries = st.log.since(version)
+        if not entries:
             return Snapshot(version=version, table=st.table, facts=[])
-        return Snapshot(
-            version=version,
-            table=_apply_change(st.table, pa.concat_tables(undo), self.name),
-            facts=[],
-        )
+        change = pa.concat_tables([change_of(e.deletes, e.inserts) for e in entries])
+        if any(e.deletes.num_rows for e in entries):
+            # Added up: a row that one batch added and a later one removed isn't there to undo.
+            change = default_store().consolidated(change)
+        return Snapshot(version=version, table=_apply_change(st.table, change, self.name), facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the latest, as a refresh reads
@@ -617,8 +613,7 @@ class Source(Pipeable, ABC):
         the deletes a pipeline gets are rows of the table the source holds
         (`_vouches`). A source that knows the result without the work
         overrides it, and its docstring says how its deletes are vouched for."""
-        change = pa.concat_tables([weighted(inserts, 1), weighted(deletes, -1)])
-        return _apply_change(table, change, self.name)
+        return _apply_change(table, change_of(inserts, deletes), self.name)
 
     def _fingerprint(self) -> str | None:
         """What identifies the source where it has no table id, for a sink
@@ -1417,7 +1412,7 @@ def from_files(
     A file may be deleted, or archived outside the directory, once every node
     that reads the source has stored it.
     One that is renamed, merged or moved inside it counts as new, and its rows
-    are stored a second time. A read raises `SinkKept` where a file went to a
+    are stored a second time. A read raises `SinkKept` where a file was moved to a
     subfolder of its folder, as subfolders are read too. After a file is gone, the nodes keep what
     was computed from it, also after a restart, whose report counts such files.
     Without them a node can go on, but it can't be built again, so these raise

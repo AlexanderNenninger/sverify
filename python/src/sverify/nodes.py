@@ -46,6 +46,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import ibis
+import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
@@ -69,6 +70,7 @@ from sverify._retention import (
     may_have_expired,
     whole,
 )
+from sverify._scan import leafwise
 from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning, noting_lost
 from sverify._weighted import arrow_of, negated, positive, rows_of, total, weighted
@@ -81,8 +83,16 @@ from sverify.conditions import (
     TableCondition,
     label,
 )
-from sverify.contracts import _lookup, _register, audited
-from sverify.engine import connect, ibis_schema, plain_schema, plan_json_over, written_plan
+from sverify.contracts import _fused, _lookup, _register, audited
+from sverify.engine import (
+    RefusedAtRun,
+    connect,
+    ibis_schema,
+    plain_schema,
+    plan_json_over,
+    read_tables,
+    written_plan,
+)
 from sverify.incremental import (
     _UNCHECKABLE,
     BatchRefresh,
@@ -90,11 +100,13 @@ from sverify.incremental import (
     Pipeline,
     ResumeRefused,
     Stored,
+    StoredRowsBreak,
     VersionedSource,
     _as_arrow,
     _checked_text,
     _files_gone,
     changes_of,
+    fitted,
     forgets,
     joined_report,
     known_changes,
@@ -292,7 +304,7 @@ class Node:
 
     def to_sql(self, dialect: Any = None) -> str:
         """The node's stage as SQL, in `dialect`: what `refresh` runs for a
-        full recompute, with every run-time check, and the meaning the
+        full recompute, with the checks inside the query, and the meaning the
         proof gives it. Windows of a `deterministic` report need no
         row-order tiebreak (`Report.to_sql`).
 
@@ -300,9 +312,9 @@ class Node:
         (`internal_plan`). A node whose contract is not proved is refused, as
         `refresh` refuses it; a node without a contract (a source, or a
         plain function's result) has no proof to check. The SQL starts with a
-        comment for each threshold on a sum of doubles that a refresh checks
-        on the data, whichever step of the stage has it, as in
-        `Report.to_sql`.
+        comment for each threshold on a sum of doubles and each assumption
+        (`Report.assumed`) that a refresh checks on the data, whichever step of
+        the stage has it, as in `Report.to_sql`.
 
         Args:
             dialect: `"duckdb"`, `"snowflake"` or `"spark"`, or a `Dialect`
@@ -335,11 +347,23 @@ class Node:
         # ones, so the thresholds on them are the whole stage's to name, as a refresh checks
         # them (`IncrementalView._margins`).
         checks = report._margin_checks
+        # A step's report assumes what its own query needs, and nothing of the steps before it.
+        tables = read_tables(json.loads(self.internal_plan))
+
+        def called(t: str, p: Provenance) -> str:
+            name = p.inputs.get(t, t)
+            return name if name in tables else f"{name}, which this query computes"
+
+        assumed = [
+            a for p in _chain(self) for a in p.report._assumptions(functools.partial(called, p=p))
+        ]
         expr = self._query()._expr
         if (prov := _lookup(expr.op())) is not None and prov.doubles_before:
             checks = joined_report(expr, prov.external, report.semantics)._margin_checks
         # As the report writes its own plan (#4501).
-        return report._written(self.internal_plan, dialect, stated=False, checks=checks)
+        return report._written(
+            self.internal_plan, dialect, stated=False, checks=checks, assumed=assumed
+        )
 
     def pipe(self, step: Step, /, **inputs: Any) -> Node:
         """Apply `step` to this node, left to right: `orders.pipe(paid)` is
@@ -597,10 +621,28 @@ class Node:
     def table(self) -> ir.Table:
         """The node's state as an Ibis table, to query further.
 
+        Its integer columns have the types of the node's report. A float column has the
+        type that the engine holds: a `FLOAT` is a `float64` here on Polars and Spark, and a
+        `float32` in `to_arrow`.
+
         Raises:
             RuntimeError: The node has not been refreshed yet.
         """
-        return self._view().table
+        view = self._view()
+        engine = view.con.schema(view.name)
+        # Stated, not cast: a proof over the table would have to see through a cast, and a
+        # run checks that the values are in the stated range (D46, ruling 660 D).
+        types = ibis_schema(pa.schema(_retyped(view, engine, floats=False)))
+        if not types:
+            return view.table
+        op = view.table.op()
+        assert isinstance(op, ops.DatabaseTable)
+        stated = op.copy(schema=ibis.schema({**op.schema, **types}))
+        # Another table to `provenance`, which goes by identity: without the node's contract it
+        # would be read as the engine's own table, replaced by one of other types.
+        if (contract := _lookup(op)) is not None:
+            _register(stated, contract)
+        return stated.to_expr()
 
     @property
     def versions(self) -> dict[str, int]:
@@ -616,14 +658,30 @@ class Node:
     def to_arrow(self) -> pa.Table:
         """The node's state as an Arrow table.
 
+        An integer or float column has the type that the node's report gives, on every
+        engine, as in a table that the node's sink creates. A table that was there before
+        keeps its columns' types, which can be wider.
+
         Returns:
             The node's rows as of the last refresh.
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         view = self._view()
-        return view.con._arrow[view.name]
+        rows = view.con._arrow[view.name]
+        for f in _retyped(view, rows.schema):
+            i, was = rows.schema.get_field_index(f.name), rows.schema.field(f.name).type
+            try:
+                column = fitted(rows.select([i]), pa.schema([f]))
+            except ValueError as e:  # Arrow's own too
+                raise ValueError(
+                    f"{self.name}: column {f.name!r} is {f.type} in the node's report, and the "
+                    f"engine gave a value as {was} that doesn't fit ({_first_line(e)})"
+                ) from e
+            rows = rows.set_column(i, f, column.column(0))
+        return rows
 
     def quarantined(self, source: str | None = None) -> pa.Table:
         """The rows of the node's sources set aside by `on_violation=
@@ -663,6 +721,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         import polars as pl
 
@@ -678,6 +737,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         return self.to_arrow().to_pandas()
 
@@ -872,15 +932,20 @@ class Node:
                 self._stage = None
             return out
         stage = self._stage
+        stage.owed |= out.held is None
         if out.report is not None:
             out.quarantine += out.report.quarantine
         held = stage.pipe.quarantined
         out.quarantined = sum(q.total for q in held.values())
-        if target is not None and (held or stage.pipe.seed):
+        asides = target is not None and bool(held or stage.pipe.seed)
+        if target is not None and asides:
             # Without a rule that sets rows aside, those of an earlier one leave the table.
             out.quarantine_table = target.location if held else None
             for q in out.quarantine:
                 q.table = target.location
+        if not stage.owed:
+            return out  # held: only what an earlier refresh failed to write is written (#5926)
+        if target is not None and asides:
             _write_quarantine(self, stage, target, stage.pipe.aside_since_sink())
         if sink is not None:
             out.write = sink._commit()
@@ -893,6 +958,7 @@ class Node:
         stage.pipe.release()
         # After the write: a sink keeps the buckets the state drops.
         out.retention = self._stage.pipe.retire()
+        stage.owed = False
         return out
 
     def _start(
@@ -931,6 +997,21 @@ class Node:
         out.preconditions = list(stage.pipe.preconditions)
         out.postconditions = list(stage.view.postconditions)
         out.quarantine = list(stage.pipe.quarantine)
+
+
+def _retyped(view: IncrementalView, engine: pa.Schema, floats: bool = True) -> list[pa.Field]:
+    """The columns of a node's state, of the schema `engine`, that its report gives another
+    type, with that type: the one that a new sink stores (`sink_types`, ruling 660 C).
+    Without `floats`, a float in it keeps the engine's type."""
+    from sverify.io._sink import reported, sink_types
+
+    def pick(was: pa.DataType, given: pa.DataType) -> pa.DataType:
+        return given if floats or pa.types.is_integer(given) else was
+
+    given = sink_types(None, engine, reported(view))
+    both = zip(given, engine, strict=True)
+    fields = [(f.with_type(leafwise(pick, e.type, f.type)), e) for f, e in both]
+    return [f for f, e in fields if f.type != e.type]
 
 
 class _Source(Node):
@@ -1345,6 +1426,7 @@ def _recreated(sink: Sink, leaves: Sequence[Node], stored: Stored | Contract) ->
         src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
         if not ids or leaf.name not in ids or not isinstance(src, _TableSource):
             continue
+        src._know(ids[leaf.name], getattr(stored, "_fields", {}).get(leaf.name, {}))
         was, now = ids[leaf.name], src._table_id(stored.sources[leaf.name], live=True)
         change = table_changed(was, now)
         if change == RECREATED:
@@ -1855,10 +1937,7 @@ def _unproved_above(node: Node, leaves: Sequence[Node]) -> dict[str, tuple[list[
         if isinstance(leaf, _Stored) and leaf._stage is not None
     }
     wide: dict[str, dict[str, Condition]] = {}
-    prov = _lookup(node._query()._expr.op())
-    chain = [] if prov is None else [prov]
-    for p in chain:
-        chain += [u for u in p.upstream if all(u is not c for c in chain)]
+    for p in _chain(node):
         for name, t in p.inputs.items():
             if t in stored:
                 own = {label(g) for g in stored[t].guarantees}  # its own stage checks them
@@ -1889,6 +1968,8 @@ class _Stage:
         """The node's quarantine table and its record, as last read or written."""
         self.aside_held: dict[str, Quarantined] | None = None
         """The rows that this stage last wrote there, or found there."""
+        self.owed = False
+        """Whether a refresh brought the stage to a state that isn't all written yet."""
 
     @staticmethod
     def build(
@@ -1925,9 +2006,15 @@ class _Stage:
             try:
                 at_record = {**versions, **stored.sources}
                 stage = _Stage._load(node, leaves, at_record, engine, stored, target=target)
-            except (Held, ResumeRefused, AuditError):
+            except StoredRowsBreak as e:
+                try:  # the sources may have corrected them since (#6763, ruling 676)
+                    return _Stage.build(node, leaves, versions, engine, sink, target, audit, gone=e)
+                except SinkKept:  # the sink may have the only copy of them
+                    raise e from None
+            except (ResumeRefused, AuditError):
                 raise
             except Exception as e:  # noqa: BLE001 - e.g. the stored versions were vacuumed
+                # A row of then may break a rule of now, and be corrected since (#5963).
                 gone = e
             else:
                 assert sink is not None
@@ -1950,16 +2037,26 @@ class _Stage:
             if lost in {
                 t.name for t in leaves if not isinstance(getattr(t, "source", None), Source)
             }:
-                # A table: the engine speaks of the read that failed. A source says it itself.
+                # A table: the engine's error is about the failed read. A source says it itself.
                 says = f"{lost} no longer keeps v{stored.sources[lost]}, which the sink recorded"
             why = f"could not resume from {stored.location}: {says}"
-        if found is not None and sink is not None and why is not None and not moved:
+            if isinstance(gone, StoredRowsBreak):
+                why = f"its stored rows break {label(gone.broken)}, which their record doesn't have"
+        # Its own record would bring rows back that break a guarantee.
+        own = not moved and not isinstance(gone, StoredRowsBreak)
+        if found is not None and sink is not None and why is not None and own:
             caught = _caught_up(node, leaves, versions, engine, sink, found, target, audit)
             if isinstance(caught, _Stage):
                 caught.view.resumed = f"{caught.view.resumed}, and caught up from its own record"
                 return caught
             why = f"{why}; {caught}" if caught else why
         stage = _Stage._load(node, leaves, versions, engine, None, target=target)
+        if isinstance(gone, StoredRowsBreak):
+            from sverify.report import violations
+
+            view = stage.view
+            if any(violations(view.table, c, view.check_engine) for c in gone.guarantees):
+                raise gone  # a source says of its rows what doesn't hold of them
         if sink is None:
             return stage
         if found is None:
@@ -2007,13 +2104,15 @@ class _Stage:
 
         con = connect(_store.holds_tables(engine))
         pipe = Pipeline(con)
-        mapping = {}
+        mapping, looser = {}, False
         for leaf in leaves:
             src = leaf.source if isinstance(leaf, _Source) else leaf._reader  # type: ignore[attr-defined]
             if implied and leaf.name in implied and isinstance(src, _TableSource):
                 src = src._restricted(implied[leaf.name])
             table = pipe.source(leaf.name, src, version=versions[leaf.name])
             mapping[leaf._expr.op()] = table.op()
+            was, now = leaf._expr.schema(), table.schema()
+            looser |= any(now[c].nullable and not t.nullable for c, t in was.items() if c in now)
         query = node._query()._expr
         root = query.op()
         bound: ir.Table = (mapping[root] if root in mapping else root.replace(mapping)).to_expr()  # type: ignore[attr-defined]
@@ -2027,7 +2126,7 @@ class _Stage:
         # The view runs on the node's engine from its first state, so its state
         # is kept in that engine's store (#1881): Spark is no local engine, so
         # `con` is DuckDB's.
-        view = pipe.view(view_name, bound, resume=resume, engine=engine)
+        view = pipe.view(view_name, bound, resume=resume, engine=engine, looser=looser)
         report = node.report
         view.tie_free = report is not None and report._proved and report._tie_free
         prunable = {
@@ -2750,7 +2849,11 @@ class Group:
         runs: Any,
         done: list[StageRefresh],
     ) -> None:
-        """Read the sources, then refresh each node of `order`; its entry goes to `done`."""
+        """Note each sink's record, read the sources, then refresh each node of `order`; its
+        entry goes to `done`."""
+        for n in order:
+            if isinstance(n, _Stored):
+                n.sink._note()
         pins = _pins(order)
         if _start_over(order):
             for n in order:
@@ -2773,7 +2876,14 @@ class Group:
                 continue
             if runs is not None:
                 runs.start(n)
-            entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+            try:
+                entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+            except RefusedAtRun as e:
+                before = [d.node for d in done if d.write and d.write.mode != "skipped"]
+                written = f". Written before it in this refresh: {', '.join(before)}"
+                raise RefusedAtRun(
+                    f"{n.name}: {e.why}. Nothing of it was written{written if before else ''}"
+                ) from e
             _repin(pins, order)
             if runs is not None:
                 runs.complete(n, entry)
@@ -2873,6 +2983,9 @@ def _write_quarantine(
     if before is not None and at == record and _quarantine.same_rows(before, rows):
         stage.aside_held = dict(held)
         return
+    sink = node.sink if isinstance(node, _Stored) else None
+    if sink is not None and sink._unread_plan(stage.view, sink.contract()) is not None:
+        return  # another job's by now: `_commit` raises, or this job's commit came before it
     if (why := _not_ours(node, target)) is not None:
         raise ValueError(
             f"{name}: the quarantine table can't go to {target.location}, which holds another "
@@ -3227,16 +3340,8 @@ def _chain(node: Node) -> list[Provenance]:
     then those of the contracted nodes fused into its stage, transitively
     (`Provenance.upstream`; ruling 492 A1). A stored node it reads is a stage
     of its own, with its own chain."""
-    first = _lookup(node._query()._expr.op())
-    out: list[Provenance] = []
-    todo = [] if first is None else [first]
-    while todo:
-        prov = todo.pop(0)
-        if any(prov is p for p in out):
-            continue
-        out.append(prov)
-        todo += prov.upstream
-    return out
+    prov = _lookup(node._query()._expr.op())
+    return [] if prov is None else _fused(prov)
 
 
 def _route(
@@ -3258,7 +3363,9 @@ def _route(
     e = routes.engine_name(engine)
     need_profile(e)
     warns = not unverified and getattr(prov.transform, "on_unproved", None) == "warn"
-    if (unverified or warns) and not routes.verified(report):
+    verified = routes.verified(report)
+    # "warn" accepts a contract that isn't proved, not an engine that no route reaches.
+    if (unverified and routes.no_route(report, e)) or ((unverified or warns) and not verified):
         routes.refuse_unreproducible(report, e, needed, f"{name}: ", checks_margins=True)
         chosen = routes.unverified(report, engine)
         why = " (on_unproved='warn')" if warns else ""
@@ -3285,13 +3392,13 @@ def _route(
         )
         return chosen
     if chosen.refused:
-        refused = replace(chosen, why=f"{name}: {chosen.why}")
-        if not routes.verified(report):
-            reason = refused.why.replace(
-                "run(..., unverified=True) runs it anyway",
-                "refresh(unverified=True), or on_unproved='warn' on the transform, runs it anyway",
-            )
-            raise UnverifiedRunError(report, replace(refused, why=reason))
+        ways = "refresh(unverified=True)"
+        if not verified:
+            ways += ", or on_unproved='warn' on the transform,"
+        why = chosen.why.replace("run(..., unverified=True) runs", f"{ways} runs")
+        refused = replace(chosen, why=f"{name}: {why}")
+        if not verified:
+            raise UnverifiedRunError(report, refused)
         raise routes.RouteError(refused)
     return chosen
 
@@ -3336,7 +3443,7 @@ def _routes(
     unverified, the stage runs by `"unverified"` with that report's reason.
     Its class is the worst over the chain's reports, and its evidence and
     rerun evidence are "proved" only where every report's is (amendment B).
-    The record speaks of each step: each equals what the portable semantics
+    The record is about each step: each equals what the portable semantics
     allows on the values it reads, up to the lenses. It is no bound on the
     stage's result against the portable value of the whole pipeline."""
     out: dict[int, Route] = {}

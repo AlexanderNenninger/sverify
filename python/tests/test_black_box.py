@@ -11,6 +11,7 @@ import base64
 import json
 import math
 import re
+from typing import Any
 
 import duckdb
 import ibis
@@ -168,6 +169,83 @@ def test_the_laws_prove_contracts(query, ensures, semantics):
     assert list(report.black_boxes) == [name]
     assert all(isinstance(law, tuple) for law in report.black_boxes[name])
     assert f"trusts: black box {name} keeps its declared laws" in str(report)
+
+
+def test_a_black_box_of_a_condition_is_listed():
+    # The proof rests on its laws as on those of a box in the query (#6851).
+    cases: list[tuple[str, dict[str, Any], list[str]]] = [
+        ("SELECT price FROM orders WHERE price IS NOT NULL",
+         {"ensures": ["signbit(price) IS NOT NULL"]}, ["signbit"]),
+        ("SELECT id, qty FROM orders",
+         {"requires": {"orders": ["bit_count(qty::BIGINT) > 3"]},
+          "ensures": ["bit_count(qty::BIGINT) > 3"]},
+         ["bit_count"]),
+        ("SELECT entropy(amount) AS e, max(price) AS p FROM orders",
+         {"ensures": ["signbit(p) OR e >= 0"]}, ["entropy", "signbit"]),
+    ]  # fmt: skip
+    for query, conditions, boxes in cases:
+        report = sv.verify(query, tables=SCHEMAS, counterexamples=0, **conditions)
+        assert list(report.black_boxes) == boxes, (query, report)
+        assert all(f"trusts: black box {name}" in str(report) for name in boxes), report
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        # Lean has no evaluator for `printf`, which may raise.
+        ("printf('%d', 1)", [("domain error", False)]),
+        ("CASE WHEN qty > 0 THEN 'a' ELSE printf('%d', 1) END", [("domain error", False)]),
+        # A call beside or over it, which Lean evaluates where it knows the argument.
+        ("CAST(strlen(printf('%d', 1)) AS VARCHAR)", [("domain error", False)]),
+        ("concat(printf('%d', 1), (1 // 0)::VARCHAR)",
+         [("domain error", False), ("division by zero", True)]),
+        # `signbit` never raises, and Lean has no sign of a NaN.
+        ("signbit('nan'::DOUBLE)::VARCHAR", []),
+        ("CAST(strlen('abc') AS VARCHAR)", []),
+    ],
+)  # fmt: skip
+def test_a_constant_call_lean_does_not_evaluate_may_raise(call, expected):
+    # As one over a column, and the rest of the query is checked (#6852).
+    report = sv.verify(
+        f"SELECT id, {call} AS p FROM orders", tables=SCHEMAS,
+        ensures=["id IS NULL OR id IS NOT NULL"], counterexamples=0,
+    )  # fmt: skip
+    errors = sorted(report.errors, key=lambda i: i.constant)
+    assert [(i.kind, i.constant) for i in errors] == expected, report
+    assert (report.verdict == sv.Verdict.PROVED) == (not expected), report
+
+
+@pytest.mark.parametrize(
+    ("call", "column", "value"),
+    [("printf('%d', {})", "qty", "1"), ("signbit({})", "price", "'nan'::DOUBLE")],
+)
+def test_a_constant_call_is_judged_as_one_over_a_column(call, column, value):
+    # Ruling 682, amendment C: over a column that holds the constant, on one row.
+    constant, over_a_column = (
+        sv.verify(
+            f"SELECT id, {call.format(argument)} AS p FROM orders", tables=SCHEMAS,
+            requires={"orders": [f"{column} = {value}", sv.max_rows(1)]},
+            ensures=["p IS NOT NULL OR p IS NULL"], counterexamples=0,
+        )
+        for argument in (value, column)
+    )  # fmt: skip
+    assert constant.verdict == over_a_column.verdict
+    assert [(i.kind, i.constant) for i in constant.errors] == [
+        (i.kind, i.constant) for i in over_a_column.errors
+    ]
+
+
+def test_a_threshold_lean_does_not_compute_has_no_value():
+    # DuckDB's value of '1e400' isn't modelled: the check of the sum names no threshold.
+    report = sv.verify(
+        "SELECT id, sum(price) AS s FROM orders GROUP BY id"
+        " HAVING sum(price) > TRY_CAST('1e400' AS DOUBLE)",
+        tables=SCHEMAS, requires={"orders": ["price BETWEEN 0 AND 1e300"]}, counterexamples=0,
+    )  # fmt: skip
+    [check] = report._margin_checks
+    assert check["threshold"] is None
+    assert check["label"].startswith("s is farther than its bound from the threshold in every")
+    assert "1e+400" not in report.to_json() and "inf" not in check["label"]
 
 
 def test_what_the_laws_do_not_say_stays_unproved():
@@ -891,3 +969,15 @@ def test_string_split_proves_a_contract():
         counterexamples=0,
     )
     assert all(c.proved for c in report.ensures), report
+
+
+def test_a_condition_lean_does_not_evaluate_has_no_counterexample() -> None:
+    """The search asks the checker for rows, which it refuses, so no example is made up (#6895)."""
+    schema = {"t": {"id": "int64"}}
+    for query, found in (
+        ("SELECT id AS p FROM t", True),
+        ("SELECT printf('%d', id) AS p FROM t", False),
+    ):
+        report = sv.verify(query, tables=schema, ensures=["p IS NULL"])
+        assert report.verdict != sv.Verdict.PROVED
+        assert (report.ensures[0].counterexample is not None) == found, query

@@ -11,6 +11,9 @@
   "prs": [
     6354
   ],
+  "amended_by": [
+    "F690"
+  ],
   "source": "fable-ruling-635-3262-a-column-of-a-type-the-front-end-does-not-read-may-be-an-output-where-a-fact-covers-its-carrying.md",
   "note": "Amends F577 (its answer 5, on outputs), applies D67 and completes F632. An output of a SELECT that groups, aggregates or takes DISTINCT, a set operation and an `IS NULL` written in the query stay refused. A run on an engine is refused by the column's name unless that engine's own entry on carrying covers the type the table holds. sverify-dbt does not compare a contract's type for such a column, and says so."
 }

@@ -341,7 +341,7 @@ def measure(limit: int | None = None) -> dict[str, Any]:
 
 
 #: The pair sets `--pairs DIR` reads, by name: the file under DIR and the
-#: schema it is read over (`None` where each pair carries its own). DIR holds
+#: schema it is read over (`None` where each pair has its own). DIR holds
 #: SQLSolver's `sqlsolver_data/` and VeriEQL's `benchmarks/` (the module doc
 #: says where each comes from).
 PAIR_SETS: dict[str, tuple[str, str | None]] = {

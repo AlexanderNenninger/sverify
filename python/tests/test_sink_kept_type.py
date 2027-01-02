@@ -7,10 +7,12 @@ one."""
 import warnings
 from decimal import Decimal as D
 
+import ibis
 import pyarrow as pa
 import pytest
 
 import sverify as sv
+from _engines import PROFILED
 from sverify.io import Changes, StaticSource
 
 ROWS = pa.table(
@@ -203,9 +205,13 @@ def test_an_integer_the_stored_type_may_not_hold_takes_the_nodes_type(kind, engi
 
 
 @pytest.mark.parametrize("kind", ["delta", "iceberg"])
-def test_a_list_of_integers_keeps_its_type(kind, tmp_path):
+@pytest.mark.parametrize(
+    ("value", "kept"), [("CAST([v.c] AS INTEGER[])", pa.int32()), ("[v.c]", pa.int64())]
+)
+def test_a_list_of_integers_keeps_its_type(value, kept, kind, tmp_path):
     """Polars gives a `VALUES` integer 64 bits and gave it 32 (#6447): a list of one in a
-    table stored before still takes the rows."""
+    table stored before still takes the rows. The query is another than the table's, so a
+    computed list, whose type doesn't fit the stored one, gives the table its own (#6737)."""
     pytest.importorskip("duckdb")
     pytest.importorskip("polars")
     sink, read = _sink(kind, tmp_path)
@@ -214,13 +220,14 @@ def test_a_list_of_integers_keeps_its_type(kind, tmp_path):
     before.pipe(lambda t: t.select("id", "x")).write(sink()).refresh(engine="duckdb")
     assert read().schema.field("x").type.value_type == pa.int32()
     src = StaticSource(INTS, name="t")
-    step = "SELECT id, [v.c] AS x FROM t CROSS JOIN (VALUES (5), (NULL)) v(c)"
+    step = f"SELECT id, {value} AS x FROM t CROSS JOIN (VALUES (5), (NULL)) v(c)"
     node = src.pipe(sv.sql(step, name="t")).write(sink())
     for batch in (None, _ints([], []), _ints([3], [1])):
         if batch is not None:
             src.apply(Changes(inserts=batch))
-        node.refresh(engine="polars")
-    assert read().schema.field("x").type.value_type == pa.int32()
+        report = str(node.refresh(engine="polars"))
+        assert ("the plan changed" in report) == (batch is None)
+    assert read().schema.field("x").type.value_type == kept
     rows = sorted((r["id"], str(r["x"])) for r in read().to_pylist())
     assert rows == sorted((i, x) for i in (1, 2, 3) for x in ("[5]", "[None]"))
 
@@ -249,3 +256,52 @@ def test_a_list_from_a_wider_source_is_not_kept_at_the_old_type(kind, tmp_path):
     node.refresh(engine="duckdb")
     assert read().schema.field("x").type.value_type == pa.int64()
     assert read()["x"].to_pylist() == [[2**40, None]]
+
+
+COMPUTED = {
+    "sql": _step("[a]"),
+    "coalesce": _step("COALESCE(CAST([a] AS SMALLINT[]), [a])"),
+    "ibis": lambda t: t.select("id", x=ibis.array([t.a])),
+}
+SECOND = {
+    "sql": sv.sql("SELECT id, x FROM s", name="s"),
+    "group": sv.sql("SELECT x, max(id) AS id FROM s GROUP BY x", name="s"),
+    "ibis": lambda t: t.filter(t.id > 0),
+}
+
+
+@pytest.mark.parametrize("engine", ["duckdb", "polars"])
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "fused"])
+@pytest.mark.parametrize("second", SECOND)
+@pytest.mark.parametrize("first", COMPUTED)
+def test_a_second_step_reads_a_computed_list_as_the_first_gives_it(
+    first, second, stored, engine, tmp_path
+):
+    """It read the list at Ibis's type and stored it as a narrow one again (#6737)."""
+    pytest.importorskip(engine)
+    sink, read = _sink("delta", tmp_path / "b")
+    step = StaticSource(INTS, name="t").pipe(COMPUTED[first])
+    if stored:
+        step = step.write(_sink("delta", tmp_path / "a")[0]())
+    node = step.pipe(SECOND[second]).write(sink())
+    node.refresh(engine=engine)
+    assert read().schema.field("x").type.value_type == pa.int64()
+    assert sorted((r["id"], r["x"]) for r in read().to_pylist()) == [(1, [7]), (2, [None])]
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("sql", ["TINYINT", "SMALLINT", "INTEGER", "BIGINT"])
+def test_a_cast_list_is_stored_as_the_cast_number_is(sql, engine, tmp_path):
+    """Each cast is to the type that its operand has already (ruling 675 C13)."""
+    sink, read = _sink("delta", tmp_path)
+    type_ = {"TINYINT": pa.int8(), "SMALLINT": pa.int16(), "INTEGER": pa.int32()}
+    type_ = type_.get(sql, pa.int64())
+    rows = pa.table({"id": INTS["id"], "a": pa.array([7, None], type_)})
+    step = f"SELECT id, CAST(a AS {sql}) AS n, CAST([a] AS {sql}[]) AS x FROM t"
+    StaticSource(rows, name="t").pipe(sv.sql(step, name="t")).write(sink()).refresh(engine=engine)
+    schema = read().schema
+    assert (schema.field("n").type, schema.field("x").type.value_type) == (type_, type_)
+    assert sorted(map(str, read().to_pylist())) == [
+        "{'id': 1, 'n': 7, 'x': [7]}",
+        "{'id': 2, 'n': None, 'x': [None]}",
+    ]

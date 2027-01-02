@@ -967,7 +967,7 @@ def replay_collect(plan_text: str, result: Any) -> dict[str, Any]:
             return {"outcome": "unproved", "reason": normalize(why)}
         assert report.internal_plan is not None
         try:
-            rows = {n: [tuple(r.values()) for r in t.to_pylist()] for n, t in inputs.items()}
+            rows = {n: t.to_pylist() for n, t in inputs.items()}
             choices = lean_choices(json.dumps(with_tables(json.loads(report.internal_plan), rows)))
         except Exception as e:  # noqa: BLE001 - a value the model lacks, or the checker failing
             return {"outcome": "skipped", "reason": normalize(f"lean: {type(e).__name__}: {e}")}
@@ -1200,7 +1200,7 @@ def summary_lines(ledger_set: dict[str, dict[str, Any]], readme: Path = README) 
     return lines
 
 
-def changes(fresh: dict[str, dict[str, Any]]) -> tuple[list[str], list[str]]:
+def changes(fresh: dict[str, dict[str, Any]]) -> tuple[list[str], list[str], list[str]]:
     """How a fresh replay differs from the stored ledgers (`replay_ledger.changes`),
     and an `unattributed` collect nobody triaged fails whatever it was."""
     return replay_ledger.changes(
@@ -1222,6 +1222,7 @@ SUITE = replay_ledger.Suite(
     kinds=OUTCOMES,
     replay=replay,
     judge=ledgers,
+    store=replay_ledger.regen("polars-ledgers"),
     changes=changes,
     stored=stored_ledgers,
     write_summary=write_summary,

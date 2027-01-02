@@ -3,7 +3,7 @@
 Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
-A `DeltaSource` hands the nodes reading it Arrow tables: the snapshot at a version,
+A `DeltaSource` gives the nodes reading it Arrow tables: the snapshot at a version,
 and the change between two versions from the Change Data Feed, where
 `insert` and `update_postimage` rows have weight +1 and `delete` and
 `update_preimage` rows weight -1. Its metadata gives facts about every row:
@@ -30,7 +30,6 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import takewhile
@@ -70,6 +69,8 @@ from sverify._weighted import WEIGHT, arrow_of, expanded, rows_of
 from sverify.contracts import Fact
 from sverify.incremental import Snapshot, SourceBatch, Stored, first_line, fitted
 from sverify.io._common import (
+    COMMIT_KEY,
+    FIELDS_KEY,
     ColumnStats,
     Contract,
     LastRecord,
@@ -87,6 +88,7 @@ from sverify.io._sink import (
     breaks_constraints,
     file_leaves,
     row_checks,
+    with_beside,
 )
 from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
@@ -99,8 +101,6 @@ DELETE = ("delete", "update_preimage")
 METADATA_KEY = "sverify.contract"
 #: The key of the records written before 1.0, which `_last_contract` reads too.
 LEGACY_METADATA_KEY = "sverify"
-COMMIT_KEY = "sverify.commit_id"
-"""The key of a commit's id (`Sink._drawn`), beside the record."""
 # Delta keeps timestamp statistics in milliseconds, truncated.
 TIMESTAMP_SLACK = timedelta(microseconds=999)
 
@@ -119,6 +119,18 @@ def _deletion_vectors(dt: DeltaTable) -> bool:
 def _mapping(dt: DeltaTable) -> str:
     """The table's `delta.columnMapping.mode`: `none`, `name` or `id`."""
     return dt.metadata().configuration.get("delta.columnMapping.mode", "none")
+
+
+def _refuse_mapped(dt: DeltaTable, location: str) -> None:
+    """Refuse to replace the rows of a column-mapped table. The new schema would lack the
+    mapping's annotations (#5526), or, from deltalake 1.8.0, get a mapping that delta-rs
+    chooses. Up to 1.7.0 delta-rs refused it, and sverify left the check to it."""
+    if (mode := _mapping(dt)) != "none":
+        raise DeltaError(
+            f"{location}: the table is column-mapped (delta.columnMapping.mode = {mode!r}), and "
+            "sverify can't replace the rows of such a table; nothing was written. Write to a new "
+            "table, or drop this one if its rows can be computed again"
+        )
 
 
 def _physical(dt: DeltaTable) -> dict[str, str]:
@@ -285,12 +297,6 @@ def _recorded(commit: Mapping[str, Any]) -> Contract | None:
     return None
 
 
-def _marked(contract: Contract, commit_id: str | None) -> dict[str, str]:
-    """What a commit's metadata says: the contract and the id of the write."""
-    mark = {} if commit_id is None else {COMMIT_KEY: commit_id}
-    return {METADATA_KEY: contract.to_json(), **mark}
-
-
 def _transaction(commit: Mapping[str, Any]) -> Transaction | None:
     """The transaction `(app_id, epoch)` of a commit that wrote a sink's rows, or
     None."""
@@ -326,18 +332,18 @@ def _outdated(last: LastRecord[dict[str, Any], Contract], epoch: int | None) -> 
 
 def _last_state(
     dt: DeltaTable, at: Callable[[int], DeltaTable], epoch: int | None = None
-) -> tuple[Contract | None, str | None, str | None]:
+) -> tuple[Contract | None, str | None, dict[str, Any]]:
     """The contract the last sverify commit recorded, why the table may no longer
     hold the state it names (None: it does, since every later commit changes no
-    rows), and that commit's id. `at` opens the table at a version, and `epoch` is
+    rows), and that commit's metadata. `at` opens the table at a version, and `epoch` is
     its last transaction's, where the sink is known."""
     last = _last_commit(dt)
     if last.record is None:
-        return None, None, None
+        return None, None, {}
     if _outdated(last, epoch):
-        return last.record, _OUTDATED, None
+        return last.record, _OUTDATED, {}
     *later, own = last.walked
-    return last.record, _changed_since(dt, own["version"], later, at), own.get(COMMIT_KEY)
+    return last.record, _changed_since(dt, own["version"], later, at), own
 
 
 def _changed_since(
@@ -413,6 +419,39 @@ def _basename(uri: str) -> str:
     return base.replace(".", "_")
 
 
+#: The writer features under which sverify commits files of its own (`_takes_files`). delta-rs
+#: refuses a feature that it doesn't implement, but one that a later release implements in its
+#: own writer, such as row tracking, would say nothing of these files.
+_NATIVE_WRITES = {
+    "appendOnly",
+    "catalogManaged",
+    "changeDataFeed",
+    "checkConstraints",
+    "checkpointProtection",
+    "deletionVectors",
+    "domainMetadata",
+    "generatedColumns",
+    "inCommitTimestamp",
+    "invariants",
+    "timestampNtz",
+    "v2Checkpoint",
+    "vacuumProtocolCheck",
+}
+
+
+def _takes_files(dt: DeltaTable) -> bool:
+    """Whether sverify may commit files that an engine wrote to the table `dt`. Else delta-rs
+    writes them: the engine's have a mapped table's logical names and no field ids."""
+    features = set(dt.protocol().writer_features or ()) - {"columnMapping"}
+    return _mapping(dt) == "none" and features <= _NATIVE_WRITES
+
+
+def _has_deleted(dt: DeltaTable) -> bool:
+    """Whether a file of the table has a deletion vector. The log names a file by its path and
+    its vector, and deltalake's `RemoveAction` only by the path: the file would stay (#6909)."""
+    return _deletion_vectors(dt) and pa.table(dt.deletion_vectors()).num_rows > 0
+
+
 # Reader features `_native` reads: deletion vectors itself, the others change no
 # row.
 _NATIVE_FEATURES = {"deletionVectors", "timestampNtz", "v2Checkpoint", "vacuumProtocolCheck"}
@@ -448,7 +487,7 @@ def _in_micros(t: pa.DataType) -> pa.DataType:
 def _micros(change: SinkChange, location: str) -> pa.Schema:
     """The change's schema with microseconds for nanoseconds: readers of Delta,
     sverify's own included, don't read those. Raises `ValueError` where a row to
-    write has finer digits, which the writers would cut in silence (#5512)."""
+    write has finer digits, which the writers would cut without an error (#5512)."""
     schema = pa.schema([f.with_type(_in_micros(f.type)) for f in change.schema])
     fine = [n for n in schema.names if schema.field(n).type != change.schema.field(n).type]
     if fine:
@@ -596,7 +635,7 @@ class DeltaSource(_TableSource):
     (`unity_workspace_url`, `unity_access_token`, `unity_allow_http_url`):
     delta-rs refuses the uppercase spellings with "Failed to get a
     credential from UnityCatalog client configuration". The keys the
-    catalog vends carry no endpoint, so a MinIO or other S3-compatible
+    catalog vends have no endpoint, so a MinIO or other S3-compatible
     endpoint goes in the same options (`aws_endpoint_url`, `aws_region`,
     `aws_allow_http`).
 
@@ -875,12 +914,12 @@ class DeltaSource(_TableSource):
     def _stored(self, dt: DeltaTable, epoch: int | None = None) -> Stored | None:
         """`stored`, of the table `dt`. With the `epoch` of its last transaction,
         a record from before it is none."""
-        c, changed, commit_id = _last_state(dt, self.table, epoch)
+        c, changed, own = _last_state(dt, self.table, epoch)
         if c is None or changed is not None:
             return None
         where_key = public_uri(self.uri)
         where = f"{where_key}@v{dt.version()}"
-        return replace(Stored.of(where, where_key, c, _read(dt)), _commit_id=commit_id)
+        return with_beside(Stored.of(where, where_key, c, _read(dt)), own)
 
     def _recorded_rows(self) -> tuple[int, pa.Table] | None:
         last = _last_commit(self.table())
@@ -1002,9 +1041,10 @@ class DeltaSource(_TableSource):
         kind = cdf.column("_change_type").cast(pa.string())
         rows = to_schema(cdf.select(schema.names), schema)
         # The net inserts are rows at `end` written after `since`, so they
-        # lie in the files `end` has and `since` had not.
+        # lie in the files `end` has and `since` had not; or in one whose deletion
+        # vector was removed, as a `RESTORE` does, and then any file may be it.
         if old is not None:
-            before = file_stats(old)
+            before = {} if _has_deleted(old) else file_stats(old)
             new_files = {p: s for p, s in files.items() if p not in before}
             facts = self._facts(dt, new_files, f"file stats @v{end} (new files)")
         else:
@@ -1026,7 +1066,8 @@ def _refuse_misread(
 ) -> None:
     """Refuse CHECK constraints delta-rs would store as another condition
     (DL-6: it drops a decimal literal's scale, so `price >= 1.50` on a
-    decimal(12, 2) column is stored as `price >= 150`). They are added to an
+    decimal(12, 2) column is stored as `price >= 150`. DL-8: it drops the
+    parentheses of `q = (p IS NOT DISTINCT FROM r)`). They are added to an
     empty table of `schema` first, in a scratch directory, and read back, so
     nothing is written to the sink."""
     if not checks:
@@ -1048,7 +1089,8 @@ def _refuse_misread(
         said = "; ".join(f"{v} as {stored.get(k)}" for k, v in wrong.items())
         raise UnsupportedError(
             f"{location}: delta-rs would store the CHECK constraint {said}, another "
-            "condition (DL-6, docs/upstream/bugs/DL-6.json); nothing was written. Compare "
+            "condition (DL-6 for a decimal literal, DL-8 for lost parentheses, "
+            "docs/upstream/bugs/); nothing was written. Compare "
             "the column with a literal of another type, such as a double, or drop the "
             "condition from the view's `ensures`",
             construct="CHECK constraint",
@@ -1214,7 +1256,7 @@ class DeltaSink(_TableSink[DeltaTable]):
     """Stores a node in a Delta table, exactly once per state:
     `node.write(DeltaSink(uri))`, written by every `refresh`.
 
-    Each commit carries the transaction `(app_id, epoch)`, where the epoch is
+    Each commit records the transaction `(app_id, epoch)`, where the epoch is
     the sum of the node's source versions; a state whose epoch the table has
     already committed is skipped, unless another plan committed it, or it
     was computed from a source table that has since been dropped and created
@@ -1264,12 +1306,12 @@ class DeltaSink(_TableSink[DeltaTable]):
             (`delta.checkpointInterval`). Default: None, the table's
             setting (delta-rs: 100).
         log_retention: How long the log keeps a commit
-            (`delta.logRetentionDuration`); older commits go when a
+            (`delta.logRetentionDuration`); older commits are deleted when a
             checkpoint is written. Keep it longer than the gap between two
             writes of the sink, since the contract is read from the log.
             Default: None, the table's setting (30 days).
-        compact_every: Compact the table after every this many writes of
-            this process (`maintain`). Default: None, never.
+        compact_every: Compact the table after every this many writes
+            (`maintain`), also counted across restarts. Default: None, never.
         vacuum_retention: With `compact_every`, then remove the files that
             no version newer than this needs (`maintain(vacuum_retention=...)`).
             Nodes reading the stored node that fell further behind read the
@@ -1443,8 +1485,11 @@ class DeltaSink(_TableSink[DeltaTable]):
         return _quarantine.Found(names, not dt.file_uris(), record, first == 0)
 
     def _write_quarantine(self, rows: pa.Table, record: dict[str, Any]) -> None:
+        dt = self._table()
+        if dt is not None:
+            _refuse_mapped(dt, self.location)
         write_deltalake(
-            self.uri,
+            self.uri if dt is None else dt,
             rows,
             mode="overwrite",
             schema_mode="overwrite",
@@ -1461,7 +1506,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         for c in _history(dt):
             if _quarantine.RECORD_KEY in c:
                 record = _quarantine.read_record(json.loads(c[_quarantine.RECORD_KEY]))
-                return dt.to_pyarrow_table(), record
+                return _read(dt), record
         return None
 
     def _write(self, change: SinkChange) -> SinkWrite:
@@ -1501,9 +1546,9 @@ class DeltaSink(_TableSink[DeltaTable]):
         done = self._epoch_of(table)
         if done is None:
             return None, None, True, None
-        record, changed, commit_id = _last_state(table, self.source().table, done)
+        record, changed, own = _last_state(table, self.source().table, done)
         self._changed = changed or ROWS_CHANGED
-        return done, record, changed is None, commit_id
+        return done, record, changed is None, own.get(COMMIT_KEY)
 
     def maintain(
         self,
@@ -1532,7 +1577,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         return self._compacted(vacuum_retention)
 
     def _compacted(self, vacuum_retention: Duration | None) -> dict[str, object]:
-        """`maintain` without the record. Its commits carry none: delta-rs puts a
+        """`maintain` without the record. Its commits record none: delta-rs puts a
         compaction on top of what another job committed meanwhile, whatever its
         `max_commit_retries`, and the older record would then name the newer rows
         (#5766)."""
@@ -1565,13 +1610,14 @@ class DeltaSink(_TableSink[DeltaTable]):
         txn = _transaction(own)
         if txn is None and epoch is not None:
             txn = Transaction(self.app_id, epoch)
+        beside = {k: own[k] for k in (COMMIT_KEY, FIELDS_KEY) if own.get(k)}
         with contextlib.suppress(CommitFailedError):  # another writer committed: its commit counts
             dt.create_write_transaction(
                 [],
                 mode="append",
                 schema=dt.schema(),
                 commit_properties=CommitProperties(
-                    custom_metadata=_marked(last.record, own.get(COMMIT_KEY)),
+                    custom_metadata={METADATA_KEY: last.record.to_json(), **beside},
                     app_transactions=None if txn is None else [txn],
                     max_commit_retries=0,
                 ),
@@ -1606,6 +1652,8 @@ class DeltaSink(_TableSink[DeltaTable]):
         )
 
     def _opened(self, table: DeltaTable, created: bool, change: SinkChange) -> DeltaTable:
+        if change.replace and not created:
+            _refuse_mapped(table, self.location)
         dt = table if created else self._set_properties(table)
         self._missing, self._stale = self._constraints(
             dt, change.contract, replace=created or change.replace
@@ -1620,12 +1668,24 @@ class DeltaSink(_TableSink[DeltaTable]):
         for k in self._stale:
             dt.alter.drop_constraint(k, commit_properties=_ONCE)
 
+    def _promise(self, dt: DeltaTable, contract: Contract) -> None:
+        """Before a change is written to an existing table: add the CHECKs of `contract` that
+        it lacks, and let the columns be NULL that `contract` no longer rules it out for.
+        delta-rs refuses a NULL there, and a native commit would write it into a column that
+        readers take for free of NULLs (#6762). Each is a commit of its own, as delta-rs has
+        no other way; where the write stops in between, the next one goes on from them."""
+        if self._missing:
+            dt.alter.add_constraint(self._missing, commit_properties=_ONCE)
+        for f in dt.schema().fields:
+            if not f.nullable and f.name not in contract.not_null:
+                dt.alter.drop_column_not_null(f.name, commit_properties=_ONCE)
+
     def _commit_properties(self, contract: Contract) -> CommitProperties:
         """What a commit records: the contract and the transaction
         `(app_id, epoch)`; delta-rs's conflict check covers the latter
         (#517). Like every commit of a write, it is never retried (`_ONCE`)."""
         return CommitProperties(
-            custom_metadata=_marked(contract, self._drawn),
+            custom_metadata={METADATA_KEY: contract.to_json(), **self._beside()},
             app_transactions=[Transaction(self.app_id, contract.epoch)],
             max_commit_retries=0,
         )
@@ -1635,7 +1695,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         lacks CHECKs, they hold only once the rows are in, so that commit
         records no contract and `_add_missing` commits it after them: a job
         that stops in between writes the state again. The transaction
-        carries the version read (-1 for none), for delta-rs's conflict
+        has the version read (-1 for none), for delta-rs's conflict
         check (#517)."""
         if not self._missing:
             return self._commit_properties(contract)
@@ -1660,10 +1720,10 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _write_native(self, table: DeltaTable, change: SinkChange) -> SinkWrite | None:
         root = local_path(self.uri)
-        if root is None:
+        if root is None or not _takes_files(table) or _has_deleted(table):
             return None
         commit = self._commit_properties(change.contract)
-        done = self._commit_files(table, root, change, self._missing, commit)
+        done = self._commit_files(table, root, change, commit)
         if done is None:
             return None
         contract = change.contract
@@ -1692,9 +1752,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         if root is None:
             return None
         if not created:
-            if _mapping(table) != "none":
-                # The new schema would lack the mapping's annotations, and
-                # nobody could open the table (#5526). delta-rs refuses.
+            if not _takes_files(table):
                 return None
             # `create_write_transaction` writes the new schema and leaves the
             # protocol: nobody could open the table again (#5503). The Arrow
@@ -1776,15 +1834,22 @@ class DeltaSink(_TableSink[DeltaTable]):
 
     def _write_arrow(self, table: DeltaTable, created: bool, change: SinkChange) -> SinkWrite:
         assert self._view is not None
-        dt, contract, schema, missing = table, change.contract, change.schema, self._missing
+        dt, contract, schema = table, change.contract, change.schema
         options = resolve(self.storage_options)
         commit = self._commit_properties(contract)
         read = self._read
         mode: Literal["created", "overwrite", "merge"]
+
+        def refuse_broken(rows: pa.Table) -> None:
+            # As the native path does, before anything is committed. delta-rs checks a
+            # merge's rows after `_promise`, and a replace's only once they are in.
+            if broken := change._broken(rows):
+                raise breaks_constraints(self.location, contract, broken)
+
         if not created and not change.replace:
             mode = "merge"
-            if missing:
-                dt.alter.add_constraint(missing, commit_properties=_ONCE)
+            refuse_broken(change.inserts)
+            self._promise(dt, contract)
             self._check(dt, contract, read)
             inserted, deleted = self._merge(
                 dt, schema, change.change, self._view.state, commit, self._view.store
@@ -1794,11 +1859,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             # The rows may come from another plan, with other columns: the
             # schema becomes the rows'.
             rows = change.table
-            # delta-rs checks the constraints only as it adds them, after the
-            # rows are in: check them first, as the native path does.
-            broken = change._broken(rows)
-            if broken:
-                raise breaks_constraints(self.location, contract, broken)
+            refuse_broken(rows)
             self._check(dt, contract, read)
             self._drop_stale(dt)
             before = dt.version()
@@ -1826,7 +1887,6 @@ class DeltaSink(_TableSink[DeltaTable]):
         dt: DeltaTable,
         root: str,
         change: SinkChange,
-        missing: dict[str, str],
         commit: CommitProperties,
     ) -> tuple[int, int] | None:
         """Have DuckDB write the files of the change, and commit them in one transaction with the
@@ -1865,7 +1925,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         # The rows to insert must meet every constraint the table holds after
         # the commit: a proof can rest on a source fact the files contradict
         # (#3122). DuckDB checks them in one scan; where it cannot read one,
-        # the Arrow path writes, and delta-rs checks them.
+        # the Arrow path writes, and checks them (`SinkChange._broken`).
         broken = writer.breaking(writer.inserts_sql(delta, schema), row_checks(change.contract))
         if broken is None:
             return None
@@ -1885,8 +1945,7 @@ class DeltaSink(_TableSink[DeltaTable]):
             if found is None:
                 return None
             gone = found
-        if missing:
-            dt.alter.add_constraint(missing, commit_properties=_ONCE)
+        self._promise(dt, change.contract)
         if gone:
             logged = _file_uris(root, file_stats(dt)) or {}
             by_local = {v: k for k, v in logged.items()}
@@ -1945,9 +2004,16 @@ class DeltaSink(_TableSink[DeltaTable]):
         ours = _added_constraints(dt, stale, self._epoch_of(dt)) if replace and stale else set()
         foreign = {k: v for k, v in stale.items() if k not in ours}
         if foreign:
+            old = [k for k in foreign if re.fullmatch(r"sverify_\d+", k)]
+            wrote = (
+                f". An older release of sverify may have written {', '.join(old)} for a condition "
+                f'of this view: then drop it, `DeltaTable(...).alter.drop_constraint("{old[0]}")`'
+                if old
+                else ""
+            )
             raise ValueError(
                 f"{self.uri} has constraints the view does not guarantee: {foreign}; "
-                "add them to the view's `ensures`, or drop them from the table"
+                "add them to the view's `ensures`, or drop them from the table" + wrote
             )
         return {k: v for k, v in contract.checks.items() if k not in have or k in stale}, list(
             stale

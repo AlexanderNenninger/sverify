@@ -24,11 +24,13 @@ from hypothesis import strategies as st
 from ibis import _
 
 import sverify as sv
+import sverify_spark
 from _default_engine import as_a_user
 from _pipelines import make_orders, orders_table, paid
 from _repo import needs_repo
 from sverify import _engine_settings, routes
 from sverify.routes import EngineSettingsError, EngineVersionError, EngineVersionWarning
+from sverify_spark import _pinned
 from sverify_spark.dialect import EXCLUDED_RULES, INFERRED_FILTERS, SPARK_CONF
 
 MIN, MAX = -(2**63), 2**63 - 1
@@ -90,6 +92,8 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         # `first` and `last` without NULLs (D78), tracked until #2902 (ruling 348).
         "agg_nulls",
         "collect_nulls_empty",
+        # A start of 0 reads as 1 on Spark (D83).
+        "substr_from_one",
         # The writer's own sort in an ordered `first`, `last` and `array_agg`: a named
         # exception, tested and not proved (#2824).
         "writer_sort",
@@ -102,6 +106,7 @@ def test_the_profile_is_the_checkers(tables: dict) -> None:
         "int_sum_decimal": "Spark.partial_sums_fit",
         "int_avg_decimal": "Shim.avg_trunc",
         "null_order": "Shim.null_order",
+        "substr_from_one": "Shim.substr_from_one",
         "decimal_negate_sub": "Spark.decimal_negate_sub",
         "collect_nulls_empty": "Rel.AllowedI.aggShims",
     }
@@ -178,7 +183,7 @@ def test_an_integer_sum_no_overflow_reaches_keeps_its_written_shim() -> None:
 
 
 def test_a_session_without_ansi_is_refused(report: sv.Report) -> None:
-    values = dict(SPARK_CONF)
+    values = _pinned()
     assert _engine_settings.differences("spark", values) == []
     values["spark.sql.ansi.enabled"] = "false"
     with pytest.raises(EngineSettingsError, match="spark.sql.ansi.enabled.*spark.conf.set"):
@@ -188,7 +193,7 @@ def test_a_session_without_ansi_is_refused(report: sv.Report) -> None:
 def test_a_session_that_substitutes_variables_is_refused(report: sv.Report) -> None:
     """With `spark.sql.variable.substitute` on, Spark rewrites `${name}` in a
     string literal of the written SQL (#4492, Y17)."""
-    values = {**SPARK_CONF, "spark.sql.variable.substitute": "true"}
+    values = {**_pinned(), "spark.sql.variable.substitute": "true"}
     with pytest.raises(EngineSettingsError, match="spark.sql.variable.substitute"):
         routes.check_settings("spark", values, report._depends)
 
@@ -206,11 +211,19 @@ def test_a_literal_naming_a_setting_is_kept(spark) -> None:
 
 
 def test_a_legacy_setting_refuses_only_the_plans_it_changes() -> None:
-    values = {**SPARK_CONF, "spark.sql.legacy.statisticalAggregate": "true"}
+    values = {**_pinned(), "spark.sql.legacy.statisticalAggregate": "true"}
     with pytest.warns(routes.EngineSettingsWarning, match="does not rely on it"):
         routes.check_settings("spark", values, [{"group": None, "option": "overflow"}])
     with pytest.raises(EngineSettingsError, match="statisticalAggregate"):
         routes.check_settings("spark", values, [{"group": "agg.var", "option": "stat_degenerate"}])
+
+
+def test_the_settings_are_read_before_a_session_starts(monkeypatch) -> None:
+    """Ruling 687: a run reads the settings before it starts sverify's session, which gets
+    these values and is read back (`check_pinned`)."""
+    monkeypatch.setattr(sverify_spark, "_local_session", lambda: None)
+    assert _engine_settings.differences("spark") == []
+    assert _engine_settings.current("spark").items() <= _pinned().items()
 
 
 class _Conf:
@@ -235,6 +248,9 @@ def test_sverifys_session_is_read_back() -> None:
     check_pinned(_Session({k: v.upper() for k, v in SPARK_CONF.items()}))
     with pytest.raises(EngineSettingsError, match="spark.sql.ansi.enabled is 'false'"):
         check_pinned(_Session({**SPARK_CONF, "spark.sql.ansi.enabled": "false"}))
+    legacy = "spark.sql.legacy.statisticalAggregate"
+    with pytest.raises(EngineSettingsError, match=f"{legacy} is 'true'"):
+        check_pinned(_Session({**SPARK_CONF, legacy: "true"}))
     unset = {k: v for k, v in SPARK_CONF.items() if k != "spark.sql.session.timeZone"}
     with pytest.raises(EngineSettingsError, match="timeZone is None"):
         check_pinned(_Session(unset))

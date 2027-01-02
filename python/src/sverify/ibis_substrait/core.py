@@ -131,12 +131,11 @@ def _refuse_single(op: Any) -> None:
 
 def _floors() -> bool:
     """Does the profile the plan is produced for floor integer `//` and `%`
-    (`Profile.floor_division`, Polars's)? Then the producer writes them
-    as that engine computes them."""
-    from sverify import _plugins
+    (`_checker.floors`, Polars's)? Then the producer writes them as that engine
+    computes them."""
+    from sverify import _checker
 
-    p = _plugins.need(semantics())
-    return p is not None and p.profile is not None and p.profile.floor_division
+    return _checker.floors(semantics())
 
 
 def _modulus(x: Exprs, op: Any) -> Json:
@@ -236,7 +235,8 @@ def _rounding(name: str) -> Callable[[Exprs, Any], Json]:
         if getattr(op, "digits", None) is not None:
             args.append(x(op.digits))
         e = call(name, args)
-        return e if same_type(op.arg.dtype, op.dtype) else cast_json(e, op.dtype)
+        # The cast of `(d + f).round(2)` too, a decimal to Ibis and a double to its SQL (#6753).
+        return e if same_type(exact(op.arg), op.dtype) else cast_json(e, op.dtype)
 
     return rule
 

@@ -28,15 +28,17 @@ give back the value is taken of the engine: such comparisons and products are
 exact in IEEE arithmetic, and `test_the_split_is_frexp` checks every literal
 and step on DuckDB, Polars and Spark. Each row checks only the result's
 normal form, an integer mantissa below `2⁵³` and, for a normal value, at
-least `2⁵²`; a row that fails counts in the `BROKEN` slot, which raises at the
-finish. A limb holds at most `HEADROOM` pieces' worth before `DECIMAL(38,0)`
-could overflow, so the finish raises for a group with more values, and for a
-NULL limb, an overflow an engine let through (#1873 lists the conditions).
+least `2⁵²`; a row that fails counts in the `BROKEN` slot by its copies,
+inserted or deleted, and the slot raises at the finish. A limb holds at most
+`HEADROOM` pieces' worth before `DECIMAL(38,0)` could overflow, so the finish
+raises for a group with more values, and for a NULL limb, an overflow an engine
+let through (#1873 lists the conditions).
 
 It is trusted glue (`docs/proofs.md`): the engine computes the limbs with
 the checked plans, and this module reads them back for the touched groups
 only and finishes them as Lean does. CPython's `int / int` is correctly
-rounded, ties to even, which is `ofExactDiv`; `sqrt_mag` is Lean's `sqrtMag`.
+rounded, ties to even, which is `ofExactDiv` once `_div` drops a zero's sign;
+`sqrt_mag` is Lean's `sqrtMag`.
 """
 
 from __future__ import annotations
@@ -306,6 +308,9 @@ def limbs(
         bad: Any = r[f"{xc}_bad"]
         if yc:
             bad = bad + r[f"{yc}_bad"]
+        # Each piece is multiplied by the row's weight: with its sign, a failed row
+        # counts by its copies, so a deleted one can't cancel an inserted one (#5877).
+        bad = ibis.ifelse(r["__w"] < 0, -bad, bad)
         pieces.append((i, ibis.literal(BROKEN, "int64"), zero, ibis.ifelse(ok, bad, 0)))
     # One row per (row, piece): a cross join with the piece numbers, so the
     # split runs once per row.
@@ -369,9 +374,10 @@ def _of_mag(m: int) -> float:
 
 
 def _div(v: int, d: int) -> float:
-    """`ofExactDiv`: `v / d` rounded once, `±∞` past the largest double."""
+    """`ofExactDiv`: `v / d` rounded once, `±∞` past the largest double. A
+    negative one that rounds to zero is `0.0`, as Lean's code is (#5875)."""
     try:
-        return v / d
+        return v / d + 0.0
     except OverflowError:
         return math.inf if v > 0 else -math.inf
 
@@ -423,7 +429,7 @@ def finish(
         return math.nan
     c = n * sxy - sx * sy
     m = min(sqrt_mag(c * c * 2**2148, max(nx * ny, 0)), 2**1074)
-    return -_of_mag(m) if c < 0 else _of_mag(m)
+    return -_of_mag(m) if c < 0 < m else _of_mag(m)
 
 
 def raises(kind: Kind, mo: Moments) -> str | None:
@@ -497,8 +503,8 @@ def attach(
     exact measure's `__s` finished from its limbs. Raises where a group has
     more values than the limbs hold, a value's split failed, a limb is NULL,
     a measure with no values has limbs that are not 0, or a limb row has no
-    own row of its group; with `check`, also where the written plan raises
-    a domain error. `CheckFired` where a measure of `raising` (by index) of a
+    own row of its group. `CheckFired` with `check` where the written plan raises
+    a domain error (#5874), and where a measure of `raising` (by index) of a
     touched group finishes to ±∞ from finite inputs, whether or not the
     view reads the measure (ruling 483, A4).
     Python reads the state's rows only, a chunk at a time: a group's rows and
@@ -528,6 +534,8 @@ def attach(
     def flush() -> None:
         for e, n in zip(exact, counts, strict=True):
             own = slots.get(e.index, {})
+            if own.get(BROKEN, 0):
+                raise ValueError(f"a double's split into limbs failed in measure {e.index} (#1447)")
             if n == 0 and any(own.values()):
                 # Linear over Z-sets, a measure with no values has no limbs;
                 # one left means a deleted row the group did not hold.
@@ -535,8 +543,6 @@ def attach(
                     f"changes delete rows that are not in the inputs: measure {e.index} "
                     "has no values but limbs that are not 0 (#1447)"
                 )
-            if own.get(BROKEN, 0):
-                raise ValueError(f"a double's split into limbs failed in measure {e.index} (#1447)")
             if n >= HEADROOM:
                 raise ValueError(
                     f"a group of {n} values exceeds the exact state's {HEADROOM} (#1447)"
@@ -544,7 +550,7 @@ def attach(
             mo = moments(e, own)
             value = finish(e.kind, mo, n, e.sample, e.sqrt)
             if check and (why := raises(e.kind, mo)):
-                raise ValueError(why)
+                raise CheckFired(why)
             if e.index in raising and overflows(e.kind, mo, value):
                 what = e.shown or f"measure {e.index}"
                 raise CheckFired(f"overflow to infinity: {what} stays finite on finite inputs")

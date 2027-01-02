@@ -74,7 +74,7 @@ def _run_results(project: Path) -> dict[str, float]:
 
 
 #: `dbt_utils.get_column_values` asks the warehouse for the values of a column
-#: at compile time, and the warehouse here has no data: the stub answers with
+#: at compile time, and the warehouse here has no data: the stub returns
 #: one placeholder value, so the models that pivot on it still compile.
 _STUB = """{% macro duckdb__get_column_values(table, column, order_by='count(*) desc',
     max_records=none, default=none, where=none) %}
@@ -99,7 +99,7 @@ def _stub_column_values(project: Path) -> None:
 def _compile(project: Path, limit: int = 150) -> list[str]:
     """`dbt compile`, leaving out each model whose compilation asks the
     warehouse for data it does not have here (`dbt_utils.get_column_values`
-    on a table nothing built), until the rest compile. The models left out,
+    on a table nothing built), until the rest compile. Returns the models left out,
     each with its descendants: an ephemeral model compiles inside the models
     that read it."""
     left_out: list[str] = []

@@ -86,6 +86,53 @@ def test_landing_dbt_card_runs_the_readmes_commands():
     assert lines[build - 1] == commands[-2]
 
 
+#: The pages a reader works from, whose headings don't start with "The".
+READER_PAGES = [
+    *(ROOT / name for name in ("README.md", "python/README.md", "dbt/README.md")),
+    *(ROOT / "docs" / name for name in ("landing.md", "getting-started.md", "action-check.md")),
+    *sorted((ROOT / "docs").glob("how-to-*.md")),
+    *(
+        ROOT / "docs" / f"engine-{engine}.md"
+        for engine in ("duckdb", "polars", "spark", "snowflake")
+    ),
+]
+
+#: A label that names a thing ("The contract") or turns its verb into a noun
+#: ("Using the command line"). "Bring" is an imperative.
+_NO_ACTION = re.compile(r"(?:The|An?|(?!Bring\s)[A-Z][a-z]+ing)\s")
+
+
+def _headings(text: str) -> list[str]:
+    """A page's headings, without the comments of its code blocks."""
+    prose = re.sub(r"(?ms)^```.*?^```", "", text)
+    return re.findall(r"(?m)^#{1,6} (.+)$", prose)
+
+
+def test_reader_pages_headings_do_not_start_with_the():
+    wrong = [
+        f"{page.relative_to(ROOT)}: {heading}"
+        for page in READER_PAGES
+        for heading in _headings(page.read_text(encoding="utf-8"))
+        if heading.startswith("The ")
+    ]
+    assert not wrong, wrong
+
+
+def test_labels_say_what_the_reader_does():
+    """The landing page's headings, steps and links, and the tutorial's steps
+    (`.claude/skills/write-docs/reference/voice.md`, "Headings")."""
+    landing = (ROOT / "docs" / "landing.md").read_text(encoding="utf-8")
+    labels = _headings(landing)
+    steps = re.findall(r"(?m)^\[\d\]\{\.svl-step\} (.+)$", landing)
+    links = re.findall(r"\[([^]]+)\]\([^)]*\)\{\.svl-[^}]*\}", landing)
+    tutorial = re.findall(
+        r"(?m)^## \d+\. (.+)$", (ROOT / "docs" / "getting-started.md").read_text(encoding="utf-8")
+    )
+    assert steps and links and tutorial
+    wrong = [label for label in labels + steps + links + tutorial if _NO_ACTION.match(label)]
+    assert not wrong, wrong
+
+
 #: The site's address, as the READMEs (PyPI's pages) link it.
 SITE = "https://alexandernenninger.github.io/sverify/"
 
@@ -246,10 +293,17 @@ def test_the_map_names_each_page_s_site_section(pages):
     assert checked > 40, checked
 
 
+def test_no_page_shows_a_note_to_the_test_runner(pages):
+    """`# skip: reason` is for `test_readme.py`; the code after it stays."""
+    assert not [name for name, text in pages.items() if "# skip:" in text]
+    [snowflake] = [text for name, text in pages.items() if "engine-snowflake" in name]
+    assert "```bash\npip install 'sverify[snowflake]'" in snowflake
+
+
 def test_the_examples_page_is_getting_started(pages):
     page = pages["examples/00-examples.md"]
     assert page.startswith('---\ntitle: "Getting started"')
-    assert "## 8. Substrait's own semantics" in page
+    assert "## 8. Check a plan under Substrait's semantics" in page
 
 
 def test_the_index_has_one_row_per_entry(pages):

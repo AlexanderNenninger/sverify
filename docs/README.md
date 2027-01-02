@@ -39,7 +39,7 @@ resolve and that no page names the old place of the engine facts.
 | [notebooks/06_running_in_production.py](notebooks/06_running_in_production.py) | Running it in production: the command in CI, tests, credentials, lineage, late rows |
 | [notebooks/07_engines.py](notebooks/07_engines.py) | Engines: one proved plan on DuckDB, Polars and Spark, SQL for a warehouse, refusals and their exits |
 | [notebooks/08_dbt.py](notebooks/08_dbt.py) | Your dbt project: the tests sverify-dbt proves before the models run, a counterexample, `--selectors` |
-| [build-an-engine-plugin.md](build-an-engine-plugin.md) | A package that gives sverify an engine: its SQL dialect, a runtime behind a token, a profile and tests; the one page for plugins (on the site: Design) |
+| [build-an-engine-plugin.md](build-an-engine-plugin.md) | A package that gives sverify an engine: its SQL dialect, a runtime that requires a token, a profile and tests; the one page for plugins (on the site: Design) |
 
 The notebooks run on molab from the `published` branch, which follows the
 release on PyPI.
@@ -83,7 +83,8 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [upgrading.md](upgrading.md) | Upgrading from 0.9 to 0.10 and from 0.8 to 0.9: a migration note with an example for each breaking change, and the evidence of each soundness fix | Semantics |
 | [engine-duckdb.md](engine-duckdb.md) | DuckDB: when you need it, install and version, what is proved, shims, known differences, settings, limits | Engines |
 | [engine-polars.md](engine-polars.md) | Polars, on its streaming engine: the same entries | Engines |
-| [engine-spark.md](engine-spark.md) | Spark 4: the same entries | Engines |
+| [engine-spark.md](engine-spark.md) | Spark 4.3: the same entries | Engines |
+| [engine-snowflake.md](engine-snowflake.md) | Snowflake: writing its SQL, what is proved, known differences, settings, limits | Engines |
 | [dbt-reference.md](dbt-reference.md) | What sverify-dbt reads: its adapters, how a model's tests become its contract, each dbt test with its condition, materializations, limits, the replay of dbt's suites | dbt |
 | [dbt-measurements.md](dbt-measurements.md) | sverify-dbt on public dbt projects: models read, tests proved, refusals by cause, time and memory, test queries skipped | dbt |
 | [action-check.md](action-check.md) | The check action: a workflow, inputs and outputs from `action.yml`, SARIF, pinning, permissions | CI and containers |

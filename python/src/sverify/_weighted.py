@@ -18,7 +18,7 @@ are not written a second time here.
 from __future__ import annotations
 
 import weakref
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
@@ -26,7 +26,7 @@ import pyarrow.compute as pc
 
 from sverify._keys import canonical_key
 from sverify._meta import WEIGHT
-from sverify._to_schema import to_schema
+from sverify._to_schema import times_in_micros, to_schema
 
 if TYPE_CHECKING:
     from sverify._scan import Native
@@ -48,18 +48,26 @@ def _indices(n: int) -> pa.Array:
     return _call("subtract", _call("cumulative_sum", ones), 1)
 
 
-def weightless(rows: pa.Table) -> pa.Table:
-    """`rows`, which have no column of the weight's name.
-
-    Raises:
-        ValueError: They have one (#4319).
-    """
-    if WEIGHT in rows.column_names:
+def refuse_weight(names: Iterable[str], what: str = "a table") -> None:
+    """Refuse a column of the weight's name in any case: an engine that reads names
+    without case takes it for the weight (#4319, #6778)."""
+    if found := next((c for c in names if c.lower() == WEIGHT), None):
         raise ValueError(
-            f"a table has a column named {WEIGHT!r}, which sverify reserves for the weight of "
+            f"{what} has a column named {found!r}, which sverify reserves for the weight of "
             "a row in a change: rename it"
         )
+
+
+def weightless(rows: pa.Table) -> pa.Table:
+    """`rows`, which have no column of the weight's name (`refuse_weight`)."""
+    refuse_weight(rows.column_names)
     return rows
+
+
+def weighted_schema(schema: pa.Schema) -> pa.Schema:
+    """`schema` with the weight as its last column; refuses as `weightless`."""
+    refuse_weight(schema.names)
+    return pa.schema([*schema, pa.field(WEIGHT, pa.int64())])
 
 
 def weighted(rows: pa.Table, weight: int) -> pa.Table:
@@ -100,6 +108,12 @@ def concat(parts: Sequence[pa.Table]) -> pa.Table:
     nullability may differ in name only, as `string` and `large_string`)."""
     schema = parts[0].schema
     return pa.concat_tables([to_schema(p, schema) if p.schema != schema else p for p in parts])
+
+
+def change_of(inserts: pa.Table, deletes: pa.Table) -> pa.Table:
+    """The change that adds `inserts` and removes `deletes`, one copy each: in that
+    order, and not added up."""
+    return concat([weighted(inserts, 1), weighted(deletes, -1)])
 
 
 def positive(z: pa.Table) -> pa.Table:
@@ -251,15 +265,23 @@ def instants_schema(schema: pa.Schema) -> pa.Schema:
     )
 
 
-def instants_in_utc(table: pa.Table) -> pa.Table:
-    """`table` with its instants labelled UTC (`instants_schema`): a native
-    relabelling of the type, no loop over the values."""
-    schema = instants_schema(table.schema)
+def modelled_schema(schema: pa.Schema) -> pa.Schema:
+    """`schema`, an engine's, with the types of the model: instants labelled UTC
+    (`instants_schema`), and times of day in microseconds, which Polars and Spark give in
+    nanoseconds (#7061)."""
+    fields = [f.with_type(times_in_micros(f.type)) for f in instants_schema(schema)]
+    return pa.schema(fields, metadata=schema.metadata)
+
+
+def modelled(table: pa.Table) -> pa.Table:
+    """`table` with the types of the model (`modelled_schema`): a native cast, no loop over the
+    values. It raises `pa.ArrowInvalid` where a time has digits below a microsecond."""
+    schema = modelled_schema(table.schema)
     return table if schema.equals(table.schema) else to_schema(table, schema)
 
 
 def arrow_of(z: pa.Table | Native) -> pa.Table:
-    return instants_in_utc(z if isinstance(z, pa.Table) else z.to_arrow())
+    return modelled(z if isinstance(z, pa.Table) else z.to_arrow())
 
 
 def _pairs(rows: pa.Table, rounded: Sequence[str]) -> tuple[Any, Any] | None:

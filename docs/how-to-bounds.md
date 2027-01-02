@@ -1,6 +1,6 @@
 # Bounds, row caps and suggested preconditions
 
-The examples on this page run in order (`python/tests/test_readme.py`), from this setup:
+The examples run in order (`python/tests/test_readme.py`), from this setup:
 
 ```python
 import ibis
@@ -129,7 +129,7 @@ per_minute = samples.group_by(["host", samples.ts.truncate("m").name("minute")])
 print(sv.verify(per_minute))
 # ...
 # Notes:
-#   SUM of `cpu`: the job checks the sum as it runs. To prove it, bound it in `requires` of samples, for example `_.cpu <= 1_000_000_000` and `_.cpu >= -1_000_000_000`; then a row cap in `requires` of samples proves it: ...
+#   SUM of `cpu`: a run by sverify checks the sum. To prove it, bound it in `requires` of samples, for example `_.cpu <= 1_000_000_000` and `_.cpu >= -1_000_000_000`; then a row cap in `requires` of samples proves it: ...
 ```
 
 ## Row caps
@@ -150,8 +150,8 @@ print(report.details())
 # requires samples: (_.cpu <= 100)
 # requires samples: max_rows(1000000000000)
 # semantics: portable
-# evidence: duckdb exact, proved on duckdb's model (facts duckdb-R6)
-# evidence: polars exact, proved by Polars.sum_leaves_i64 on polars's model (facts polars-sum-int, polars-decimal-arith)
+# evidence: duckdb exact, proved by Rel.allowed_of_basisOn
+# evidence: polars exact, proved by Rel.allowed_of_basisOn
 # evidence: spark shim, proved by Spark.partial_sums_fit on spark's model (facts spark-sum-int, spark-exec-parallel)
 # known about the output:
 #   rows: at most 1,000,000,000,000

@@ -6,6 +6,7 @@ and a row that arrived at or below the cursor while the job was down is in the
 restored table but not in the sink. Before the comparison, `refresh(audit=True)`
 resumed and the sink silently lacked the row."""
 
+import json
 import shutil
 from datetime import timedelta
 
@@ -315,3 +316,82 @@ def test_an_audit_goes_on_where_the_files_of_the_stored_version_are_gone(
     stored = DeltaTable(str(tmp_path / "both")).to_pyarrow_table().to_pylist()
     assert sorted((r["k"], r["v"], r["w"]) for r in stored) == [(1, 1, 11), (2, 2, 21)]
     node.refresh(engine=target, audit=True)
+
+
+def _claims(path, rows, rule="amount >= 0"):
+    """A Delta table of `rows` whose log states the CHECK `rule`, though no writer checked it."""
+    write_deltalake(path, _amounts(rows), configuration=CDF)
+    log = path / "_delta_log"
+    first = [json.loads(line) for line in (log / f"{0:020}.json").read_text().splitlines()]
+    meta = next(a for a in first if "metaData" in a)
+    meta["metaData"]["configuration"]["delta.constraints.rule"] = rule
+    done = {"commitInfo": {"timestamp": 1, "operation": "ADD CONSTRAINT"}}
+    (log / f"{1:020}.json").write_text("".join(json.dumps(a) + "\n" for a in (meta, done)))
+
+
+def _amounts(rows):
+    return pa.table(
+        {
+            "id": pa.array([i for i, _a in rows], pa.int64()),
+            "amount": pa.array([a for _i, a in rows], pa.int64()),
+        }
+    )
+
+
+@sv.transform(requires={"t": [_.amount >= 0]})
+def amounts(t):
+    return t.select("id", "amount")
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+def test_a_running_audit_checks_old_rows_that_the_metadata_vouched_for(tmp_path, engine):
+    """#5916: only the first refresh and the inserted rows were checked, so a row that an
+    earlier refresh without an audit took on a CHECK's word stayed unseen."""
+    src, out = tmp_path / "t", tmp_path / "out"
+    _claims(src, [(1, 5), (2, -3)])
+    node = amounts(DeltaSource(str(src), name="t")).write(DeltaSink(str(out)))
+    (how,) = node.refresh(engine=engine).nodes[0].preconditions
+    assert how.source == "Delta constraint"
+    wrong = r"1 row\(s\) of t violate \(_.amount >= 0\), which Delta constraint discharged"
+    before = held(out)
+    with pytest.raises(AuditError, match=wrong):
+        node.refresh(engine=engine, audit=True)  # an unchanged table
+    write_deltalake(src, _amounts([(3, 7)]), mode="append")
+    with pytest.raises(AuditError, match=wrong):
+        node.refresh(engine=engine, audit=True)  # a good row beside the bad one
+    assert held(out) == before
+    DeltaTable(src).delete("id = 2")
+    assert node.refresh(engine=engine, audit=True).outcome == "ok"  # corrected with this batch
+    assert held(out)[1] == [1, 3]
+    DeltaTable(src).delete()
+    assert node.refresh(engine=engine, audit=True).outcome == "ok"
+    assert held(out)[1] == []
+
+
+def test_a_running_audit_checks_a_table_that_did_not_change(tmp_path):
+    """The bad row is in the one of two tables that the batch leaves as it is."""
+    for name, rows in (("t", [(1, 5), (2, -3)]), ("u", [(1, 1)])):
+        _claims(tmp_path / name, rows)
+
+    @sv.transform(requires={"t": [_.amount >= 0], "u": [_.amount >= 0]})
+    def both(t, u):
+        return t.join(u, "id").select("id", total=t.amount)
+
+    node = both(*(DeltaSource(str(tmp_path / n), name=n) for n in "tu"))
+    node.refresh()
+    write_deltalake(tmp_path / "u", _amounts([(9, 9)]), mode="append")
+    with pytest.raises(AuditError, match=r"1 row\(s\) of t violate"):
+        node.refresh(audit=True)
+
+
+def test_an_audit_leaves_out_a_null_that_the_rule_allows(tmp_path):
+    """SQL's CHECK passes on NULL, and the precondition says so too."""
+    _claims(tmp_path / "t", [(1, None), (2, 3)])
+
+    @sv.transform(requires={"t": [_.amount.isnull() | (_.amount >= 0)]})
+    def kept(t):
+        return t.select("id", "amount")
+
+    node = kept(DeltaSource(str(tmp_path / "t"), name="t"))
+    node.refresh()
+    assert node.refresh(audit=True).outcome == "ok"

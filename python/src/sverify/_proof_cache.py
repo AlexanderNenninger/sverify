@@ -10,7 +10,7 @@ to any of them misses. Each entry is a file, written to a temporary name
 and renamed into place, so processes that share the cache read whole
 entries or none; one that does not parse is a miss.
 
-The cache lives in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`,
+The cache is in `SVERIFY_CACHE_DIR`, else `$XDG_CACHE_HOME/sverify`,
 else `~/.cache/sverify`. `SVERIFY_CACHE=off` (or `0`, `false`, `no`)
 turns it off. Each checker build gets a directory of its own; the
 directories of builds unused for `KEEP_DAYS` are removed.
@@ -65,13 +65,11 @@ def cache_dir() -> Path | None:
     return (Path(base) if base else Path.home() / ".cache") / "sverify"
 
 
-@functools.cache
-def _binary_hash(path: str, size: int, mtime_ns: int, inode: int) -> str:
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+Build = tuple[str, int, int, int]
+"""A checker binary as the file system sees it (`build`)."""
 
 
-def build(path: str) -> tuple[str, int, int, int]:
+def build(path: str) -> Build:
     """The build of the checker binary at `path` as the file system sees it:
     the path, and the size, modification time and inode of the file it
     names (through symlinks). A rebuild, also in place, changes it. One
@@ -80,9 +78,19 @@ def build(path: str) -> tuple[str, int, int, int]:
     return path, st.st_size, st.st_mtime_ns, st.st_ino
 
 
-def binary_hash(path: str) -> str:
-    """A SHA-256 of the checker binary at `path`, once per process and build."""
-    return _binary_hash(*build(path))
+@functools.cache
+def binary_hash(binary: Build) -> str:
+    """A SHA-256 of the checker `binary` (`build`), once per process.
+
+    Raises:
+        OSError: Its file is gone, or holds another build by now, whose hash
+            must not stand for this one's (#6854).
+    """
+    with open(binary[0], "rb") as f:
+        found = hashlib.file_digest(f, "sha256").hexdigest()
+    if build(binary[0]) != binary:
+        raise OSError(f"the checker at {binary[0]} was replaced")
+    return found
 
 
 def _version() -> str:
@@ -164,7 +172,7 @@ def _private_dir(d: Path) -> bool:
 
 
 def _entry(
-    path: str, flags: tuple[str, ...], stdin: str, manifests: str = ""
+    binary: Build, flags: tuple[str, ...], stdin: str, manifests: str = ""
 ) -> tuple[Path, str] | None:
     """The entry's file and key; None where the request isn't kept."""
     if (" ".join(flags) or "-") not in CACHED_MODES:
@@ -172,9 +180,9 @@ def _entry(
     root = cache_dir()
     if root is None:
         return None
-    binary = binary_hash(path)
-    k = key(binary, flags, stdin, manifests)
-    return _build_dir(root, binary) / k[:2] / f"{k}.json", k
+    sha256 = binary_hash(binary)
+    k = key(sha256, flags, stdin, manifests)
+    return _build_dir(root, sha256) / k[:2] / f"{k}.json", k
 
 
 def _dirs(entry: Path) -> list[Path]:
@@ -184,12 +192,12 @@ def _dirs(entry: Path) -> list[Path]:
 
 
 def get(
-    path: str, flags: tuple[str, ...], stdin: str, manifests: str = ""
+    binary: Build, flags: tuple[str, ...], stdin: str, manifests: str = ""
 ) -> tuple[int, str, str] | None:
-    """The checker's answer to the request, if the cache has it in files
-    only this user can write."""
+    """The answer to the request that the checker `binary` gave, if the cache
+    has it in files only this user can write."""
     try:
-        found = _entry(path, flags, stdin, manifests)
+        found = _entry(binary, flags, stdin, manifests)
         if found is None:
             return None
         entry, k = found
@@ -210,16 +218,16 @@ def get(
 
 
 def put(
-    path: str,
+    binary: Build,
     flags: tuple[str, ...],
     stdin: str,
     answer: tuple[int, str, str],
     manifests: str = "",
 ) -> None:
-    """Keep the checker's answer to the request. Failing to write (a
+    """Keep the answer to the request that the checker `binary` gave. Failing to write (a
     read-only or full disk) leaves the cache as it was."""
     try:
-        found = _entry(path, flags, stdin, manifests)
+        found = _entry(binary, flags, stdin, manifests)
         if found is None:
             return
         entry, k = found

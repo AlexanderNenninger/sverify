@@ -14,8 +14,7 @@ report (`check_issues_sound_all`).
 
 The caps change nothing on data within them, on every order:
 
-* capped reads have the same orders (`Rel.orderAllowed_of_capReads`, and
-  `Rel.orderAllowed_capReads` the other way) and the same views;
+* capped reads have the same orders and the same views (`AllowedAnalysis.lean`);
 * capped joins too (`Rel.orderAllowed_capJoins`,
   `Rel.orderAllowed_of_capJoins`): a join on a key of its right side has at
   most its left side's rows on every order;
@@ -27,148 +26,6 @@ The caps change nothing on data within them, on every order:
 namespace Substrait
 
 variable [Boxes.Ambient]
-
-/-! ## Capped reads -/
-
-section
-variable {cat : Catalog} {caps : String → Option Nat}
-
-/-- On tables within their caps, every order of the plan with capped reads
-is one of the plan. -/
-theorem Rel.orderAllowed_of_capReads (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
-    ∀ {r : Rel} {out : Relation}, (r.capReads caps).OrderAllowed cat out → r.OrderAllowed cat out
-  | .read t, out, h => by
-    unfold capReads at h
-    split at h
-    · rename_i n hn
-      obtain ⟨i, hi, rfl⟩ := h
-      simp only [List.drop_zero]
-      rw [List.take_of_length_le (hi.length_eq ▸ hc t n hn)]
-      exact hi
-    · exact h
-  | .values _ _, _, h => h
-  | .filter r _, _, ⟨i, hi, h⟩ | .project r _, _, ⟨i, hi, h⟩ | .emit r _, _, ⟨i, hi, h⟩ =>
-    ⟨i, orderAllowed_of_capReads hc (r := r) hi, h⟩
-  | .fetch r _ _, _, ⟨i, hi, h⟩ => ⟨i, orderAllowed_of_capReads hc (r := r) hi, h⟩
-  | .cross a b, _, ⟨x, y, hx, hy, h⟩ | .unionAll a b, _, ⟨x, y, hx, hy, h⟩
-  | .semi a b _ _, _, ⟨x, y, hx, hy, h⟩ =>
-    ⟨x, y, orderAllowed_of_capReads hc (r := a) hx, orderAllowed_of_capReads hc (r := b) hy, h⟩
-  | .join a b .inner _, _, ⟨x, y, hx, hy, h⟩ =>
-    ⟨x, y, orderAllowed_of_capReads hc (r := a) hx, orderAllowed_of_capReads hc (r := b) hy, h⟩
-  | .join a b .left _, _, ⟨x, y, hx, hy, h⟩ => by
-    refine ⟨x, y, orderAllowed_of_capReads hc (r := a) hx, orderAllowed_of_capReads hc (r := b) hy,
-      ?_⟩
-    rw [← capReads_arity caps cat b]; exact h
-  | .window r _ _ _, _, ⟨i, hi, h⟩ => ⟨i, orderAllowed_of_capReads hc (r := r) hi, h⟩
-  | .orderBy r _, _, ⟨i, hi, h⟩ => ⟨i, orderAllowed_of_capReads hc (r := r) hi, h⟩
-  | .distinct r, _, ⟨i, hi, h⟩ | .unnest r _, _, ⟨i, hi, h⟩ =>
-    ⟨i, orderAllowed_of_capReads hc (r := r) hi, h⟩
-  | .aggregate r _ _, _, ⟨i, hi, h⟩ => ⟨i, orderAllowed_of_capReads hc (r := r) hi, h⟩
-
-theorem Rel.capReads_smallAll (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
-    ∀ {r : Rel}, r.SmallAll cat → (r.capReads caps).SmallAll cat
-  | .read t, h => by unfold capReads; split <;> trivial
-  | .values _ _, h => h
-  | .filter r _, h | .project r _, h | .emit r _, h | .orderBy r _, h
-  | .unnest r _, h | .fetch r _ _, h | .distinct r, h => capReads_smallAll hc (r := r) h
-  | .aggregate r _ _, h | .window r _ _ _, h =>
-    ⟨fun i hi => h.1 i (orderAllowed_of_capReads hc hi), capReads_smallAll hc h.2⟩
-  | .cross a b, h | .unionAll a b, h | .semi a b _ _, h | .join a b _ _, h =>
-    ⟨capReads_smallAll hc h.1, capReads_smallAll hc h.2⟩
-
-omit [Boxes.Ambient] in
-theorem Rel.isPair_capReads : ∀ r : Rel, (r.capReads caps).isPair = r.isPair
-  | .read t => by unfold capReads; split <;> rfl
-  | .values _ _ | .filter _ _ | .project _ _ | .emit _ _ | .cross _ _ | .join _ _ _ _
-  | .fetch _ _ _ | .unionAll _ _ | .window _ _ _ _ | .semi _ _ _ _ | .orderBy _ _ | .distinct _
-  | .aggregate _ _ _ | .unnest _ _ => rfl
-
-/-- Outside a cross or a join, a view is an order. -/
-theorem Rel.viewAllowed_of_not_pair {r : Rel} (hr : r.isPair = false) {cols : List Nat}
-    {out : Relation} : r.ViewAllowed cat cols out ↔ r.OrderAllowed cat out := by
-  cases r <;> simp_all [Rel.isPair, Rel.ViewAllowed]
-
-theorem Rel.viewAllowed_capReads (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
-    ∀ {r : Rel} {cols : List Nat} {out : Relation}, r.ViewAllowed cat cols out →
-      (r.capReads caps).ViewAllowed cat cols out
-  | .cross a b, cols, out, h | .join a b _ _, cols, out, h => by
-    simp only [capReads, ViewAllowed, capReads_arity] at h ⊢
-    split
-    · rename_i h1; simp only [h1, ↓reduceIte] at h
-      obtain ⟨x, hx, rfl⟩ := h; exact ⟨x, viewAllowed_capReads hc hx, rfl⟩
-    · rename_i h1; simp only [h1, Bool.false_eq_true, ↓reduceIte] at h
-      split
-      · rename_i h2; simp only [h2, ↓reduceIte] at h
-        obtain ⟨y, hy, rfl⟩ := h; exact ⟨y, viewAllowed_capReads hc hy, rfl⟩
-      · rename_i h2; simp only [h2, Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨x, y, hx, hy, rfl⟩ := h
-        exact ⟨x, y, viewAllowed_capReads hc hx, viewAllowed_capReads hc hy, rfl⟩
-  | .read t, _, _, h | .values _ _, _, _, h | .filter _ _, _, _, h | .project _ _, _, _, h
-  | .emit _ _, _, _, h | .fetch _ _ _, _, _, h | .unionAll _ _, _, _, h
-  | .window _ _ _ _, _, _, h | .semi _ _ _ _, _, _, h | .orderBy _ _, _, _, h
-  | .distinct _, _, _, h | .aggregate _ _ _, _, _, h | .unnest _ _, _, _, h => by
-    rw [viewAllowed_of_not_pair (by rw [isPair_capReads]; rfl)]
-    exact orderAllowed_capReads hc ((viewAllowed_of_not_pair rfl).mp h)
-
-theorem Rel.viewIssue_capReads (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
-    {r : Rel} {e : Expr} {p : Issue × Expr} (h : r.ViewIssue cat e p) :
-    (r.capReads caps).ViewIssue cat e p :=
-  let ⟨d, hd, out, hv, hrow⟩ := h; ⟨d, hd, out, viewAllowed_capReads hc hv, hrow⟩
-
-theorem Rel.orderAllowed_capReads_ite (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
-    (u : Bool) {r : Rel} {out : Relation} (h : (if u then r.loose cat else r).OrderAllowed cat out) :
-    (if u then (r.capReads caps).loose cat else r.capReads caps).OrderAllowed cat out := by
-  cases u
-  · exact orderAllowed_capReads hc h
-  · simp only [↓reduceIte, capReads_loose] at h ⊢; exact orderAllowed_capReads hc h
-
-/-- An issue of the plan, on any order, is one of the plan with capped reads,
-on tables within their caps. -/
-theorem Rel.hasIssueAll_capReads (hc : ∀ t n, caps t = some n → (cat t).rows.length ≤ n) :
-    ∀ {u : Bool} {r : Rel} {p : Issue × Expr}, r.HasIssueAll cat u p →
-      (r.capReads caps).HasIssueAll cat u p
-  | _, .read _, _, h | _, .values _ _, _, h => h.elim
-  | _, .filter r _, _, h => by
-    simp only [HasIssueAll, capReads, capReads_loose] at h ⊢
-    rcases h with h | ⟨i, hi, hrow⟩ | hv
-    · exact .inl (hasIssueAll_capReads hc h)
-    · exact .inr (.inl ⟨i, orderAllowed_capReads hc hi, hrow⟩)
-    · exact .inr (.inr (viewIssue_capReads hc hv))
-  | u, .project r _, _, h => by
-    simp only [HasIssueAll, capReads] at h ⊢
-    rcases h with h | ⟨i, hi, hrow⟩ | ⟨hu, e, he, hv⟩
-    · exact .inl (hasIssueAll_capReads hc h)
-    · exact .inr (.inl ⟨i, orderAllowed_capReads_ite hc u hi, hrow⟩)
-    · rw [capReads_loose]; exact .inr (.inr ⟨hu, e, he, viewIssue_capReads hc hv⟩)
-  | _, .emit r _, _, h | _, .fetch r _ _, _, h | _, .orderBy r _, _, h | _, .distinct r, _, h
-  | _, .unnest r _, _, h => by
-    simp only [HasIssueAll, capReads] at h ⊢
-    exact hasIssueAll_capReads hc (r := r) h
-  | _, .window r _ _ _, _, h => by
-    simp only [HasIssueAll, capReads] at h ⊢
-    rcases h with h | ⟨i, hi, h⟩
-    · exact .inl (hasIssueAll_capReads hc h)
-    · exact .inr ⟨i, orderAllowed_capReads hc hi, h⟩
-  | _, .cross a b, _, h | _, .unionAll a b, _, h => by
-    simp only [HasIssueAll, capReads] at h ⊢
-    exact h.imp (hasIssueAll_capReads hc) (hasIssueAll_capReads hc)
-  | _, .join a b _ _, _, h | _, .semi a b _ _, _, h => by
-    simp only [HasIssueAll, capReads, capReads_loose] at h ⊢
-    rcases h with h | h | ⟨xs, hxs, ys, hys, hrow⟩ | hv
-    · exact .inl (hasIssueAll_capReads hc h)
-    · exact .inr (.inl (hasIssueAll_capReads hc h))
-    · exact .inr (.inr (.inl ⟨xs, orderAllowed_capReads hc hxs, ys, orderAllowed_capReads hc hys,
-        hrow⟩))
-    · exact .inr (.inr (.inr (viewIssue_capReads (r := Rel.cross _ _) hc hv)))
-  | u, .aggregate r _ _, _, h => by
-    simp only [HasIssueAll, capReads] at h ⊢
-    rcases h with h | ⟨i, hi, hrow⟩ | ⟨i, hi, h⟩ | ⟨hu, e, he, hv⟩
-    · exact .inl (hasIssueAll_capReads hc h)
-    · exact .inr (.inl ⟨i, orderAllowed_capReads_ite hc u hi, hrow⟩)
-    · exact .inr (.inr (.inl ⟨i, orderAllowed_capReads hc hi, h⟩))
-    · rw [capReads_loose]; exact .inr (.inr (.inr ⟨hu, e, he, viewIssue_capReads hc hv⟩))
-
-end
 
 /-! ## Capped joins -/
 
@@ -570,8 +427,9 @@ theorem Rel.sumsPer_sound_all (hcat : cat.WF)
     exact sumsPer_sound_all hcat hA hF hT hK hP (r := r) hw hs h
   | _, .window r _ _ _, _, hw, hs, h => by
     simp only [HasIssueAll] at h; simp only [sumsPer, List.mem_append, List.mem_filterMap]
-    rcases h with h | ⟨_, _, ⟨m, hm, hf, heq, _⟩ | ⟨_, _, heq, _⟩ | ⟨_, _, heq, _⟩⟩
+    rcases h with h | ⟨_, _, h⟩
     · exact .inl (sumsPer_sound_all hcat hA hF hT hK hP hw.1 hs.2 h)
+    obtain ⟨m, hm, _, -, ⟨hf, heq, -⟩ | ⟨heq, -⟩ | ⟨heq, -⟩⟩ := h.rows
     · simp only [Prod.mk.injEq] at heq
       exact .inr ⟨m, hm, by simp [hf, heq.2]⟩
     · exact (sumWraps_ne_domain heq).elim

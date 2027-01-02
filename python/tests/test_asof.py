@@ -5,6 +5,7 @@ runs the join as its own as-of join (#3824)."""
 import datetime as dt
 import json
 
+import duckdb
 import ibis
 import pytest
 from hypothesis import HealthCheck, example, given, settings
@@ -497,7 +498,7 @@ def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():
     """With no range stated, `verify` infers the bound that keeps
     `on - tolerance` from overflowing, and the run is refused before any
     engine is asked, as on every engine, naming the `requires` line. With that
-    line declared, the plan carries no check, and Polars runs its `join_asof`
+    line declared, the plan has no check, and Polars runs its `join_asof`
     with the tolerance on the matched pair."""
     from sverify.engine import written_plan
     from sverify.report import UnverifiedRunError
@@ -511,7 +512,7 @@ def test_a_tolerance_needs_its_bound_declared_and_then_runs_as_join_asof():
     out = report.run(con, "polars")
     assert out.num_rows == 50
     assert out.column("ts").to_pylist() == out.column("ts_right").to_pylist()
-    # The run took the form, not a range join: the plan carries no check
+    # The run took the form, not a range join: the plan has no check
     # (`guard_free`), and its translation without checks is `join_asof`.
     assert report._guard_free and report.internal_plan is not None
     tables = {n: con.get(n) for n in ("l", "r")}
@@ -745,3 +746,16 @@ def test_the_join_keeps_a_column_named_as_its_own_helpers():
     right = ibis.table({"ts": "int64", "_asof_row_": "string"}, name="r")
     out = sv.asof_join(left, right, on="ts")
     assert out.columns == ("ts", "_asof_row", "_asof_rank", "ts_right", "_asof_row_")
+
+
+def test_the_row_number_has_no_name_of_the_users_in_any_case():
+    """#6778: DuckDB and Spark read `_ASOF_ROW` and `_asof_row` as one name."""
+    left = ibis.table({"ts": "int64", "_ASOF_ROW": "int64"}, name="l")
+    right = ibis.table({"ts": "int64", "_Asof_Rank": "int64"}, name="r")
+    con = duckdb.connect()
+    con.execute('CREATE TABLE l AS SELECT * FROM (VALUES (1, 7), (5, NULL)) t(ts, "_ASOF_ROW")')
+    con.execute('CREATE TABLE r AS SELECT * FROM (VALUES (0, 3), (4, 4)) t(ts, "_Asof_Rank")')
+    out = sv.asof_join(left, right, on="ts")
+    assert out.columns == ("ts", "_ASOF_ROW", "ts_right", "_Asof_Rank")
+    rows = con.execute(str(ibis.to_sql(out, dialect="duckdb"))).fetchall()
+    assert sorted(rows) == [(1, 7, 0, 3), (5, None, 4, 4)]

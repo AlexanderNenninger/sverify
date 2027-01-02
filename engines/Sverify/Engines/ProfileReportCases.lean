@@ -201,15 +201,15 @@ def Measure.issueAbsorbs (os : List String) (m : Measure) : Bool :=
     (o == "nan_creation" && (m.fn matches .fsum | .avg | .var _ _ | .cov _ | .corr)) ||
     (o == "overflow" && m.fn == .sum)
 
-/-- A1's side condition on a plan's aggregates and windows: each aggregate's
-measures map onto the issue analysis, and no window aggregate's group has an
-option of `os`. -/
+/-- A1's side condition on a plan's aggregates and windows: each measure maps onto the
+issue analysis. A window's needs no condition on its frame, since the analysis answers for any
+rows of the input, up to all of them, in any order (ruling 684). -/
 def Rel.issueAbsorbs (os : List String) : Rel → Bool
   | .read _ | .values _ _ => true
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
   | .unnest r _ => r.issueAbsorbs os
   | .window r _ _ fns => r.issueAbsorbs os &&
-      (WinFn.aggs fns).all fun m => m.fn.groupOptions.all (!os.contains ·)
+      (WinFn.aggs fns).all (·.issueAbsorbs os)
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ => a.issueAbsorbs os && b.issueAbsorbs os
   | .aggregate r _ ms => r.issueAbsorbs os && ms.all (·.issueAbsorbs os)
 
@@ -309,12 +309,15 @@ theorem Rel.hasIssueAll_of_hitsAll {cat : Catalog} {os : List String}
       exact ⟨p, .inr (.inr (.inl ⟨x', hx', y', hy', xr, hxs xr hxr, yr, hys yr hyr, hp⟩))⟩
   | u, .window r _ _ fns, hc, hl, hd, hab, h => by
     simp only [Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hab
-    rcases h with h | ⟨i, -, m, hm, s, -, ⟨rw, hr, gos, hg, o, ho, hoos, -⟩⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · obtain ⟨p, hp⟩ := hasIssueAll_of_hitsAll hos u (r := r) hc hl hd hab.1 h
       exact ⟨p, .inl hp⟩
-    · have := hab.2 m hm o (by rw [AggFn.groupOptions_eq hr hg]; exact ho)
-      simp at this
-      exact absurd hoos this
+    · obtain ⟨m, ms, fr, hm, f, hf, s, hs, hh⟩ := hw
+      have ho := Rel.allowed_orderAllowed (r := r) hc hi
+      rcases Measure.issue_of_scope (hab.2 m (List.mem_filterMap.mpr ⟨_, hm, rfl⟩)) hs hh with
+        ⟨hsum, hok⟩ | hn
+      · exact ⟨_, .inr ⟨i, ho, m, ms, fr, hm, f, hf, .inl ⟨hsum, rfl, hok⟩⟩⟩
+      · exact ⟨_, .inr ⟨i, ho, m, ms, fr, hm, f, hf, .inr (.inl ⟨rfl, hn⟩)⟩⟩
   | u, .aggregate r gs ms, hc, hl, hd, hab, h => by
     simp only [Rel.closedB, Rel.issueAbsorbs, Bool.and_eq_true, List.all_eq_true] at hc hab
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
@@ -331,8 +334,9 @@ theorem Rel.hasIssueAll_of_hitsAll {cat : Catalog} {os : List String}
       · exact ⟨_, .inr (.inr (.inl ⟨i, ho, .inl ⟨m, hm, hs, rfl, grp, hgrp, hok⟩⟩))⟩
       · exact ⟨_, .inr (.inr (.inl ⟨i, ho, .inr (.inl ⟨m, hm, rfl, grp, hgrp, hn⟩)⟩))⟩
 
-/-- **A1** (ruling 309): where the issue analysis reports no issue, no call of an
-absorbable plan is in an issue option's scope on any reference result. -/
+/-- **A1** (ruling 309): where the issue analysis reports no issue of the plan with its reads
+capped, no call of an absorbable plan is in an issue option's scope on any reference result over
+tables within the caps. -/
 theorem Rel.not_hitsAll_of_noIssues {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
     {F : String → List Fact}
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
@@ -340,9 +344,12 @@ theorem Rel.not_hitsAll_of_noIssues {cat : Catalog} (hcat : cat.WF) {A : String 
     {os : List String} (hos : ∀ o ∈ os, o ∈ issueOptions) {r : Rel} (hwf : r.WF cat)
     (hsm : r.SmallAll cat) (hc : r.closedB = true) (hl : r.looseSub = true)
     (hd : r.distinctFree = true) (hab : r.issueAbsorbs os = true)
-    (hm : r.mayIssues cat A F T false = []) : ¬r.HitsAll cat (InScope os) := fun h => by
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    (hm : (r.capReads caps).mayIssues cat A F T false = []) :
+    ¬r.HitsAll cat (InScope os) := fun h => by
   obtain ⟨p, hp⟩ := Rel.hasIssueAll_of_hitsAll hos false hc hl hd hab h
-  have := Rel.mayIssues_sound_all hcat hA hF hT hwf hsm p hp
+  have := Rel.mayIssues_sound_all hcat hA hF hT (Rel.capReads_wf hwf)
+    (Rel.capReads_smallAll hcaps hsm) p (Rel.hasIssueAll_capReads hcaps hp)
   rw [hm] at this; exact absurd this (List.not_mem_nil)
 
 /-! ## A2: options only doubles read, in a plan without doubles
@@ -432,16 +439,17 @@ theorem Rel.not_hitsAll_of_noList {cat : Catalog} {tk : String → List Kind} (h
         (Rel.noLists_of_allowed hcat hk hd.1.2 hy yr hyr)) hh
   | .window r _ _ fns, hd, h => by
     simp only [Rel.mayList, Bool.or_eq_false_iff, List.any_eq_false] at hd
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · exact not_hitsAll_of_noList hcat hk hos hd.1 h
-    · simp only [WinFn.aggs, List.mem_filterMap] at hm
+    · obtain ⟨m, hm, s, hs, hh⟩ := hw.rows
+      simp only [WinFn.aggs, List.mem_filterMap] at hm
       obtain ⟨f, hf, hfm⟩ := hm
       cases f <;> simp only [reduceCtorEq, Option.some.injEq] at hfm
       subst hfm
       have hmd := hd.2 _ hf
       simp only [WinFn.mayList, Measure.mayList, Bool.or_eq_false_iff, Bool.not_eq_true] at hmd
       exact InScope.false_of_noList hos (Measure.inputs_mayList hmd.1.2
-        ((Rel.noLists_of_allowed hcat hk hd.1 hi).sub hs)) hh
+        ((Rel.noLists_of_allowed hcat hk hd.1 hi).sub hs.1)) hh
   | .aggregate r gs ms, hd, h => by
     simp only [Rel.mayList, Bool.or_eq_false_iff, List.any_eq_false] at hd
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
@@ -603,10 +611,11 @@ theorem Rel.not_hitsAll_of_listSite {cat : Catalog} {tk : String → List Kind} 
     · exact Expr.not_hits_of_readsLists hos hd.2 hh
   | .window r _ _ fns, hwf, hd, h => by
     simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
+    rcases h with h | ⟨i, hi, hw⟩
     · exact not_hitsAll_of_listSite hcat hk hos (r := r) hwf.1 hd.1 h
-    · exact Measure.not_inScope_of_listSite hos hcat hk hwf.1
-        (by simpa using List.any_eq_false.mp hd.2 m hm) hi hs hh
+    · obtain ⟨m, hm, s, hs, hh⟩ := hw.rows
+      exact Measure.not_inScope_of_listSite hos hcat hk hwf.1
+        (by simpa using List.any_eq_false.mp hd.2 m hm) hi hs.1 hh
   | .aggregate r gs ms, hwf, hd, h => by
     simp only [Rel.listSite, Bool.or_eq_false_iff] at hd
     rcases h with h | ⟨i, hi, ⟨_, _, e, he, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
@@ -667,22 +676,33 @@ theorem Expr.not_hits_emptyGroup {os : List String} (hos : ∀ o ∈ os, o = "em
     · exact not_hits_emptyGroup hos h
     · exact not_hits_emptyGroup hos h
 
-/-- Does (c) absorb `empty_group_aggregates` at `r`'s aggregates (ruling 309): each
-aggregate whose group has the option groups its rows, has no `FILTER`, and its
-argument is proved NOT NULL on its input; no window aggregate has the option. -/
+/-- (c)'s condition on a measure of rows `env` and `fs` describe (ruling 309): where its group has
+`empty_group_aggregates`, its rows are some (`held`: a group's, or a frame's that holds its own
+row), nothing filters them and the argument is never NULL, so it reads a value. -/
+def Measure.nonEmptyAbsorbs (env : List AVal) (fs : List Fact) (held : Bool) (m : Measure) : Bool :=
+  !m.fn.groupOptions.contains "empty_group_aggregates" ||
+    (held && m.filter.isNone && !(m.arg.absD env fs).null)
+
+#guard letI := Boxes.Ambient.none
+  let m : Measure := { fn := .sum, arg := .lit (.int 1) }
+  m.nonEmptyAbsorbs [] [] true && !m.nonEmptyAbsorbs [] [] false &&
+    !{ m with arg := .lit .null }.nonEmptyAbsorbs [] [] true &&
+    !{ m with filter := some (.lit (.bool false)) }.nonEmptyAbsorbs [] [] true
+
+/-- Does (c) absorb `empty_group_aggregates` at `r`'s aggregates and window aggregates
+(`Measure.nonEmptyAbsorbs`)? -/
 def Rel.nonEmptyAbsorbs (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
     (T : WindowKeys) : Rel → Bool
   | .read _ | .values _ _ => true
   | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .orderBy r _ | .distinct r
   | .unnest r _ => r.nonEmptyAbsorbs cat A F T
-  | .window r _ _ fns => r.nonEmptyAbsorbs cat A F T &&
-      (WinFn.aggs fns).all fun m => !m.fn.groupOptions.contains "empty_group_aggregates"
+  | .window r _ _ fns => r.nonEmptyAbsorbs cat A F T && fns.all fun
+      | .agg m _ fr => m.nonEmptyAbsorbs (r.aeval cat A F T false) (r.facts cat F T) fr.holdsSelf
+      | _ => true
   | .cross a b | .unionAll a b | .join a b _ _ | .semi a b _ _ =>
       a.nonEmptyAbsorbs cat A F T && b.nonEmptyAbsorbs cat A F T
-  | .aggregate r gs ms => r.nonEmptyAbsorbs cat A F T && ms.all fun m =>
-      !m.fn.groupOptions.contains "empty_group_aggregates" ||
-        (!gs.isEmpty && m.filter.isNone &&
-          !(m.arg.absD (r.aeval cat A F T false) (r.facts cat F T)).null)
+  | .aggregate r gs ms => r.nonEmptyAbsorbs cat A F T &&
+      ms.all (Measure.nonEmptyAbsorbs (r.aeval cat A F T false) (r.facts cat F T) !gs.isEmpty)
 
 omit [Boxes.Ambient] in
 theorem canonReps_ne_nil {α : Type} [DecidableEq α] {c : α → α} {le : α → α → Bool} {l : List α}
@@ -711,6 +731,27 @@ theorem Measure.inputs_ne_nil_of_notNull {m : Measure} (hf : m.filter = none) {r
   split
   · exact canonReps_ne_nil hv
   · exact hv
+
+/-- **(c) at one measure**: where it absorbs `empty_group_aggregates` on rows `env` and `fs`
+describe, the measure is not in the option's scope on them, in any order. -/
+theorem Measure.not_inScope_of_nonEmpty {os : List String}
+    (hos : ∀ o ∈ os, o = "empty_group_aggregates") {env : List AVal} {fs : List Fact} {held : Bool}
+    {m : Measure} (hab : m.nonEmptyAbsorbs env fs held = true) {rows s : Relation}
+    (hne : held = true → rows ≠ []) (henv : ∀ row ∈ rows, EnvMem env row ∧ FactsHold fs row)
+    (hp : s.Perm rows) : ¬InScope os (.agg m.fn) (m.inputs s) m.sumDigits := by
+  rintro ⟨rw, hr, gos, hg, o, ho, hoos, hs⟩
+  rw [hos o hoos] at ho hs
+  simp only [Measure.nonEmptyAbsorbs, AggFn.groupOptions_eq hr hg, List.contains_iff_mem.mpr ho,
+    Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true',
+    Option.isNone_iff_eq_none] at hab
+  obtain ⟨⟨hh, hf⟩, hnull⟩ := hab
+  have hnn : ∀ row ∈ rows, m.arg.eval row ≠ .null := fun row hrow he => by
+    have hmem := Expr.absD_sound (henv row hrow).1 (henv row hrow).2 (KsHold.nil row) m.arg
+    rw [he] at hmem
+    simp [AVal.Mem, AVal.MemR, hnull] at hmem
+  have hne' : m.inputs s ≠ [] := fun h0 => Measure.inputs_ne_nil_of_notNull hf hnn (hne hh)
+    (List.Perm.eq_nil ((Measure.inputs_perm m hp).symm.trans (h0 ▸ .refl _)))
+  simp [optionScope, List.isEmpty_iff, hne'] at hs
 
 /-- **(c)** (ruling 309): where (c) absorbs `empty_group_aggregates`, no aggregate
 of `r` is in its scope on any reference result of its inputs. -/
@@ -753,37 +794,25 @@ theorem Rel.not_hitsAll_of_nonEmpty {cat : Catalog} (hcat : cat.WF) {A : String 
     · exact Expr.not_hits_emptyGroup hos hh
   | .window r _ _ fns, hwf, hc, hn, h => by
     simp only [Rel.nonEmptyAbsorbs, Bool.and_eq_true, List.all_eq_true] at hn
-    rcases h with h | ⟨_, -, m, hm, _, -, ⟨rw, hr, gos, hg, o, ho, hoos, -⟩⟩
+    rcases h with h | ⟨i, hi, m, ms, fr, hm, f, hf, s, hp, hh⟩
     · exact not_hitsAll_of_nonEmpty hcat hA hF hT hos hwf.1 hc hn.1 h
-    · have := hn.2 m hm
-      rw [AggFn.groupOptions_eq hr hg] at this
-      rw [hos o hoos] at ho
-      simp at this
-      exact this ho
+    · exact Measure.not_inScope_of_nonEmpty hos (hn.2 _ hm) (fun hs => hf.ne_nil hs)
+        (fun row hrow =>
+          have hoa := Rel.allowed_orderAllowed (r := r) hc hi
+          ⟨Rel.aeval_sound_allSz hcat hA hF hT (sz := false) hwf.1 (by simp) hoa row (hf.sub.1 row hrow),
+            Rel.facts_sound_all hcat hF hT hwf.1 hoa row (hf.sub.1 row hrow)⟩) hp hh
   | .aggregate r gs ms, hwf, hc, hn, h => by
     simp only [Rel.closedB, Rel.nonEmptyAbsorbs, Bool.and_eq_true, List.all_eq_true] at hc hn
     rcases h with h | ⟨i, hi, ⟨_, -, _, -, hh⟩ | ⟨m, hm, s, ⟨grp, hgrp, hp⟩, hh⟩⟩
     · exact not_hitsAll_of_nonEmpty hcat hA hF hT hos hwf.1 hc.1 hn.1 h
     · exact Expr.not_hits_emptyGroup hos hh
-    · obtain ⟨rw, hr, gos, hg, o, ho, hoos, hs⟩ := hh
-      rw [hos o hoos] at ho hs
-      have hab := hn.2 m hm
-      simp only [AggFn.groupOptions_eq hr hg, List.contains_iff_mem.mpr ho, Bool.not_true,
-        Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none,
-        List.isEmpty_eq_false_iff] at hab
-      obtain ⟨⟨hge, hf⟩, hnull⟩ := hab
-      have hoa := Rel.allowed_orderAllowed hc.1 hi
-      have hnn : ∀ row ∈ grp, m.arg.eval row ≠ .null := fun row hrow he => by
-        have hy := mem_of_mem_aggGroups hgrp hrow
-        have hmem := Expr.absD_sound
-          (Rel.aeval_sound_allSz hcat hA hF hT (sz := false) hwf.1 (by simp) hoa row hy)
-          (Rel.facts_sound_all hcat hF hT hwf.1 hoa row hy) (KsHold.nil row) m.arg
-        rw [he] at hmem
-        simp [AVal.Mem, AVal.MemR, hnull] at hmem
-      have hne := Measure.inputs_ne_nil_of_notNull hf hnn (aggGroups_ne_nil (by simpa using hge) hgrp)
-      have hne' : m.inputs s ≠ [] := fun h0 =>
-        hne (List.Perm.eq_nil ((Measure.inputs_perm m hp).symm.trans (h0 ▸ .refl _)))
-      simp [optionScope, List.isEmpty_iff, hne'] at hs
+    · exact Measure.not_inScope_of_nonEmpty hos (hn.2 m hm)
+        (fun hg => aggGroups_ne_nil (by simpa using hg) hgrp)
+        (fun row hrow =>
+          have hoa := Rel.allowed_orderAllowed hc.1 hi
+          ⟨Rel.aeval_sound_allSz hcat hA hF hT (sz := false) hwf.1 (by simp) hoa row
+              (mem_of_mem_aggGroups hgrp hrow),
+            Rel.facts_sound_all hcat hF hT hwf.1 hoa row (mem_of_mem_aggGroups hgrp hrow)⟩) hp hh
 
 /-! ## Unreached options, together -/
 
@@ -843,10 +872,10 @@ theorem Rel.hitsAllI_or {vt : ProfileTable} {cat : Catalog} {bad p p' : CallPred
         (fun hh => .inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
         (fun hh => .inr (.inr ⟨x, y, hx, hy, xr, hxr, yr, hyr, hh⟩))
   | .window r _ _ _, h => by
-    rcases h with h | ⟨i, hi, m, hm, s, hs, hh⟩
+    rcases h with h | ⟨i, hi, m, ms, fr, hm, f, hf, s, hs, hh⟩
     · exact (hitsAllI_or hb (r := r) h).imp .inl .inl
-    · exact (hb hh).imp (fun hh => .inr ⟨i, hi, m, hm, s, hs, hh⟩)
-        (fun hh => .inr ⟨i, hi, m, hm, s, hs, hh⟩)
+    · exact (hb hh).imp (fun hh => .inr ⟨i, hi, m, ms, fr, hm, f, hf, s, hs, hh⟩)
+        (fun hh => .inr ⟨i, hi, m, ms, fr, hm, f, hf, s, hs, hh⟩)
   | .aggregate r _ _, h => by
     rcases h with h | ⟨i, hi, ⟨row, hrow, e, he, hh⟩ | ⟨m, hm, s, hs, hh⟩⟩
     · exact (hitsAllI_or hb (r := r) h).imp .inl .inl
@@ -922,7 +951,7 @@ theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}
     · exact not_hitsAllI_nil (r := b) h
     · exact Expr.not_hits_nil hh
   | .window r _ _ _, h => by
-    rcases h with h | ⟨_, -, _, -, _, -, ⟨_, -, _, -, _, -, ho, -⟩⟩
+    rcases h with h | ⟨_, -, _, _, _, -, _, -, _, -, ⟨_, -, _, -, _, -, ho, -⟩⟩
     · exact not_hitsAllI_nil (r := r) h
     · exact List.not_mem_nil ho
   | .aggregate r _ _, h => by
@@ -934,6 +963,46 @@ theorem Rel.not_hitsAllI_nil {vt : ProfileTable} {cat : Catalog} : ∀ {r : Rel}
 theorem Rel.not_hitsAll_nil {cat : Catalog} {r : Rel} : ¬r.HitsAll cat (InScope []) :=
   mt (Rel.hitsAllI_reference r).mpr Rel.not_hitsAllI_nil
 
+/-! ## Nonzero divisors and starts (ruling 458, D83) -/
+
+/-- No call is moved at no option. -/
+theorem Rel.not_hitsAllI_extra_nil {vt : ProfileTable} {cat : Catalog} {u : ProfileTable} {r : Rel} :
+    ¬r.HitsAllI vt cat (ExtraIn u []) := Rel.not_hitsAllI_extra u Rel.not_hitsAllI_nil
+
+/-- What holds at each option of `os` holds at them together. -/
+theorem Rel.not_hitsAllI_each {vt : ProfileTable} {cat : Catalog} {u : ProfileTable} {r : Rel} :
+    ∀ {os : List String}, (∀ o ∈ os, ¬r.HitsAllI vt cat (ExtraIn u [o])) →
+      ¬r.HitsAllI vt cat (ExtraIn u os)
+  | [], _ => Rel.not_hitsAllI_extra_nil
+  | _ :: os, h => Rel.not_hitsAllI_append (os' := os) (h _ (.head _))
+      (not_hitsAllI_each fun o ho => h o (.tail _ ho))
+
+theorem Rel.mem_nonzeroAt {r : Rel} {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
+    {T : WindowKeys} {u : ProfileTable} {os : List String} {o : String}
+    (h : o ∈ r.nonzeroAt cat A F T u os) : o ∈ nonzeroOptions ∧ r.nonzeroSecond u o
+      (Rel.showsNonzero o (fun r => r.checkWF cat && r.closedB) (·.aeval cat A F T false) (·.facts cat F T)) = true := by
+  simpa only [Rel.nonzeroAt, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] using
+    (List.mem_filter.mp h).2
+
+/-- **Nonzero divisors and starts**, on the reference's results: no call that `u` moves has a zero
+where the checker shows its second argument nonzero (`Rel.nonzeroAt`). -/
+theorem Rel.not_hitsAll_of_nonzero {cat : Catalog} (hcat : cat.WF) {A : String → List AVal}
+    {F : String → List Fact}
+    (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
+    (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
+    {u : ProfileTable} {r : Rel} {os : List String}
+    (h : ∀ o ∈ os, o ∈ nonzeroOptions ∧ r.nonzeroSecond u o
+      (Rel.showsNonzero o (fun r => r.checkWF cat && r.closedB) (·.aeval cat A F T false) (·.facts cat F T)) = true) :
+    ¬r.HitsAll cat (ExtraIn u os) :=
+  mt (Rel.hitsAllI_reference r).mpr <| Rel.not_hitsAllI_each fun o ho =>
+    Rel.not_hitsAllI_of_nonzeroSecond (h o ho).1 (fun {r i} hi row hrow =>
+      Rel.showsNonzero_clear (h o ho).1 fun hw => by
+        simp only [Bool.and_eq_true] at hw
+        have hwf := Rel.checkWF_iff.mp hw.1
+        have hoa := Rel.allowed_orderAllowed hw.2 ((Rel.allowedI_reference cat r i).mp hi)
+        exact ⟨Rel.aeval_sound_allSz hcat hA hF hT (sz := false) hwf (by simp) hoa row hrow,
+          Rel.facts_sound_all hcat hF hT hwf hoa row hrow⟩) (h o ho).2
+
 /-! ## The decision -/
 
 /-- The options `r` reads at which `u` allows a behaviour the reference does not, or refuses
@@ -944,15 +1013,15 @@ def Rel.untransferred (u : ProfileTable) (r : Rel) : List String :=
 /-- What `r`'s analyses give the absorbers: whether the issue analysis reports
 none (A1), the options on doubles that no site of the plan reads on a double (A2), whether no aggregate group of an
 empty-group option is empty ((c)), whether no list or struct occurs
-(ruling 310 (1)) or meets a call that orders its arguments (`Rel.listSite`), and whether every
-divisor is a nonzero constant where
-the engine's table gives a zero one an extra behaviour (ruling 458). -/
+(ruling 310 (1)) or meets a call that orders its arguments (`Rel.listSite`), and the options about
+a zero divisor or start at which every call the engine's table moves has one that is shown nonzero
+(ruling 458, D83). -/
 structure Absorbers where
   issues : Bool
   noDouble : List String
   nonEmpty : Bool
   noList : Bool
-  nonzeroDiv : Bool
+  nonzero : List String
 
 /-- The options on doubles that no site of `r` reads on a double (`Rel.doubleSite`), where `os` asks
 for one. -/
@@ -970,15 +1039,18 @@ theorem Rel.mem_noDoubleOptions {r : Rel} {cat : Catalog} {tk : String → List 
   · simp at h
 
 /-- Each absorber's analysis runs only where `os` holds an option it absorbs:
-`&&` stops at the first `false`. -/
+`&&` stops at the first `false`. The issue analysis reads the plan with its reads capped
+(`Rel.capReads`), as the report's list of issues does, on tables within `caps`. -/
 def Rel.absorbers (r : Rel) (cat : Catalog) (A : String → List AVal) (F : String → List Fact)
-    (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable) (os : List String) : Absorbers where
-  issues := os.any (· ∈ issueOptions) && r.mayIssues cat A F T false == [] && r.closedB &&
+    (T : WindowKeys) (tk : String → List Kind) (u : ProfileTable) (os : List String)
+    (caps : String → Option Nat := fun _ => none) : Absorbers where
+  issues := os.any (· ∈ issueOptions) && (r.capReads caps).mayIssues cat A F T false == [] &&
+    r.closedB &&
     r.looseSub && r.distinctFree && r.issueAbsorbs (os.filter (· ∈ issueOptions))
   noDouble := r.noDoubleOptions cat tk os
   nonEmpty := os.contains "empty_group_aggregates" && r.closedB && r.nonEmptyAbsorbs cat A F T
   noList := os.any (· ∈ listOptions) && (!r.mayList cat tk || !r.listSite cat tk)
-  nonzeroDiv := os.contains "on_division_by_zero" && r.divisorsNonzero u
+  nonzero := r.nonzeroAt cat A F T u os
 
 /-- **Each option's basis** (ruling 309, S5): the absorber that leaves it
 unreached, or `none` where none does. -/
@@ -987,7 +1059,7 @@ def Absorbers.basis (a : Absorbers) (o : String) : Option String :=
   else if o ∈ a.noDouble then some "no double"
   else if a.nonEmpty && o == "empty_group_aggregates" then some "non-empty"
   else if a.noList && o ∈ listOptions then some "no list"
-  else if a.nonzeroDiv && o == "on_division_by_zero" then some "nonzero divisor"
+  else if o ∈ a.nonzero then some (if o == "zero_start" then "nonzero start" else "nonzero divisor")
   else none
 
 /-- The options of `os` each absorber leaves unreached. -/
@@ -1003,46 +1075,27 @@ def Absorbers.byNonEmpty (a : Absorbers) (os : List String) : List String :=
 def Absorbers.byNoList (a : Absorbers) (os : List String) : List String :=
   if a.noList then os.filter (· ∈ listOptions) else []
 
-def Absorbers.byNonzeroDiv (a : Absorbers) (os : List String) : List String :=
-  if a.nonzeroDiv then os.filter (· == "on_division_by_zero") else []
+def Absorbers.byNonzero (a : Absorbers) (os : List String) : List String :=
+  os.filter (· ∈ a.nonzero)
 
 omit [Boxes.Ambient] in
-/-- A basis stays where only the nonzero-divisor absorber may come to hold. -/
-theorem Absorbers.basis_nonzeroDiv {a : Absorbers} {z : Bool} (hz : a.nonzeroDiv = true → z = true)
-    {o : String} (h : (a.basis o).isSome = true) :
-    (({ a with nonzeroDiv := z } : Absorbers).basis o).isSome = true := by
-  unfold Absorbers.basis at h ⊢
-  split
-  · rfl
-  · next h1 =>
-    rw [ite_eq_right h1] at h
-    split
-    · rfl
-    · next h2 =>
-      rw [ite_eq_right h2] at h
-      split
-      · rfl
-      · next h3 =>
-        rw [ite_eq_right h3] at h
-        split
-        · rfl
-        · next h4 =>
-          rw [ite_eq_right h4] at h
-          split at h
-          · next h5 =>
-            simp only [Bool.and_eq_true] at h5
-            simp [hz h5.1, h5.2]
-          · simp at h
+/-- An option keeps its basis where the nonzero absorber keeps it. -/
+theorem Absorbers.basis_nonzero {a : Absorbers} {zs : List String} {o : String}
+    (hz : o ∈ a.nonzero → o ∈ zs) (h : (a.basis o).isSome = true) :
+    (({ a with nonzero := zs } : Absorbers).basis o).isSome = true := by
+  simp only [Absorbers.basis] at h ⊢
+  repeat' split
+  all_goals first | rfl | simp_all
 
-/-- The reset table keeps each option's basis: it gives no divisor an extra behaviour that `u`
-does not. -/
+/-- The reset table keeps each option's basis: it gives no second argument an extra behaviour that
+`u` does not. -/
 theorem Rel.basis_refAt {r : Rel} {cat : Catalog} {A : String → List AVal} {F : String → List Fact}
     {T : WindowKeys} {tk : String → List Kind} {u : ProfileTable} {X os : List String} {o : String}
-    (h : ((r.absorbers cat A F T tk u os).basis o).isSome = true) :
-    ((r.absorbers cat A F T tk (u.refAt X) os).basis o).isSome = true :=
-  Absorbers.basis_nonzeroDiv (a := r.absorbers cat A F T tk u os) (fun hz => by
-    simp only [Rel.absorbers, Bool.and_eq_true] at hz ⊢
-    exact ⟨hz.1, Rel.divisorsNonzero_mono (fun _ => extraAtB_of_refAt) hz.2⟩) h
+    {caps : String → Option Nat} (h : ((r.absorbers cat A F T tk u os caps).basis o).isSome = true) :
+    ((r.absorbers cat A F T tk (u.refAt X) os caps).basis o).isSome = true :=
+  Absorbers.basis_nonzero (a := r.absorbers cat A F T tk u os caps) (fun ho => by
+    simp only [Rel.absorbers, Rel.nonzeroAt, List.mem_filter, Bool.and_eq_true] at ho ⊢
+    exact ⟨ho.1, ho.2.1, Rel.nonzeroSecond_mono (fun _ => extraAtB_of_refAt) ho.2.2⟩) h
 
 /-- **The decision is sound, for the absorbers of any options `os`**: where
 every option `r` reads that `u` moves off the reference is one of `os` with a
@@ -1058,21 +1111,25 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {extra : List String}
     (hext : ∀ o ∈ extra, o ∈ issueOptions) (hnX : ¬r.HitsAll cat (InScope extra)) {os : List String}
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : ∀ o ∈ r.untransferred u,
-      (o ∈ os ∧ ((r.absorbers cat A F T tk u os).basis o).isSome = true) ∨ o ∈ extra)
+      (o ∈ os ∧ ((r.absorbers cat A F T tk u os caps).basis o).isSome = true) ∨ o ∈ extra)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out := by
-  let a := r.absorbers cat A F T tk u os
+  let a := r.absorbers cat A F T tk u os caps
   let osI := a.byIssues os
   let osD := a.byNoDouble os
   let osE := a.byNonEmpty os
   let osL := a.byNoList os
-  let osZ := a.byNonzeroDiv os
+  let osZ := a.byNonzero os
   have hD : ∀ o ∈ osD, o ∈ r.noDoubleOptions cat tk os := fun o ho => by
     have h : o ∈ a.noDouble := by simpa using (List.mem_filter.mp ho).2
     exact h
+  have hZ : ∀ o ∈ osZ, o ∈ r.nonzeroAt cat A F T u os := fun o ho => by
+    have h : o ∈ a.nonzero := by simpa using (List.mem_filter.mp ho).2
+    exact h
   have hsub : ∀ o ∈ r.untransferred u, o ∈ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) := fun o ho => by
     simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
-      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append]
+      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzero, List.mem_append]
     rcases hb o ho with ⟨hos, hs⟩ | hs
     · simp only [Absorbers.basis] at hs
       repeat' split at hs
@@ -1080,18 +1137,18 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
     · simp [hs]
   have hos : ScopedOnly (osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra))))) := fun o ho => by
     simp only [osI, osD, osE, osL, osZ, Absorbers.byIssues, Absorbers.byNoDouble,
-      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzeroDiv, List.mem_append] at ho
+      Absorbers.byNonEmpty, Absorbers.byNoList, Absorbers.byNonzero, List.mem_append] at ho
     have key : o ∈ issueOptions ∨ o ∈ doubleOptions ∨ o = "empty_group_aggregates" ∨
-        o ∈ listOptions ∨ o = "on_division_by_zero" := by
+        o ∈ listOptions ∨ o ∈ nonzeroOptions := by
       rcases ho with ho | ho | ho | ho | ho | ho
       · split at ho <;> simp_all
       · exact .inr (.inl (Rel.mem_noDoubleOptions (hD o ho)).1)
       · split at ho <;> simp_all
       · split at ho <;> simp_all
-      · split at ho <;> simp_all
+      · exact .inr (.inr (.inr (.inr (Rel.mem_nonzeroAt (hZ o ho)).1)))
       · exact .inl (hext o ho)
-    rcases key with h | h | rfl | h | rfl <;>
-      (try simp only [issueOptions, doubleOptions, listOptions, List.mem_cons, List.not_mem_nil,
+    rcases key with h | h | rfl | h | h <;>
+      (try simp only [issueOptions, doubleOptions, listOptions, nonzeroOptions, List.mem_cons, List.not_mem_nil,
         or_false] at h) <;>
       (try rcases h with rfl | rfl | rfl | rfl | rfl | rfl) <;> decide
   have hl : ∀ p ∈ r.reads, p.2.1 ∉ osI ++ (osD ++ (osE ++ (osL ++ (osZ ++ extra)))) →
@@ -1109,7 +1166,7 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         simp [osI, Absorbers.byIssues, a, Rel.absorbers, hany, hm, hc, hl', hd, hab]
       rw [hosI]
       exact Rel.not_hitsAll_of_noIssues hcat hA hF hT (fun o ho => by simpa using (List.mem_filter.mp ho).2)
-        hwf hsm hc hl' hd hab hm
+        hwf hsm hc hl' hd hab hcaps hm
     · have : osI = [] := by simp [osI, Absorbers.byIssues, hi]
       rw [this]; exact Rel.not_hitsAll_nil
   have hnD : ¬r.HitsAll cat (InScope osD) :=
@@ -1136,13 +1193,8 @@ theorem Rel.allowed_of_basisOn {cat : Catalog} (hcat : cat.WF) {A : String → L
         (Rel.not_hitsAll_of_listSite hcat hk hosL' hwf)
     · have : osL = [] := by simp [osL, Absorbers.byNoList, hd]
       rw [this]; exact Rel.not_hitsAll_nil
-  have hnZ : ¬r.HitsAll cat (ExtraIn u osZ) := by
-    by_cases hz : a.nonzeroDiv = true
-    · simp only [a, Rel.absorbers, Bool.and_eq_true] at hz
-      exact Rel.not_hitsAll_of_divisorsNonzero
-        (fun o ho => by simp [osZ, Absorbers.byNonzeroDiv, a, Rel.absorbers, hz] at ho; exact ho.2.2) hz.2
-    · have : osZ = [] := by simp [osZ, Absorbers.byNonzeroDiv, hz]
-      rw [this]; exact Rel.not_hitsAll_extra u Rel.not_hitsAll_nil
+  have hnZ : ¬r.HitsAll cat (ExtraIn u osZ) :=
+    Rel.not_hitsAll_of_nonzero hcat hA hF hT fun o ho => (Rel.mem_nonzeroAt (hZ o ho))
   exact Rel.allowed_of_unreached hos hl (Rel.not_hitsAll_append (Rel.not_hitsAll_extra u hnI) (Rel.not_hitsAll_append
     (Rel.not_hitsAll_extra u hnD) (Rel.not_hitsAll_append (Rel.not_hitsAll_extra u hnE) (Rel.not_hitsAll_append (Rel.not_hitsAll_extra u hnL)
       (Rel.not_hitsAll_append hnZ (Rel.not_hitsAll_extra u hnX)))))) h
@@ -1159,10 +1211,11 @@ theorem Rel.allowed_of_basisWith {cat : Catalog} (hcat : cat.WF) {A : String →
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {extra : List String}
     (hext : ∀ o ∈ extra, o ∈ issueOptions) (hnX : ¬r.HitsAll cat (InScope extra))
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : (r.untransferred u).all (fun o =>
-      ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome || extra.contains o) = true)
+      ((r.absorbers cat A F T tk u (r.untransferred u) caps).basis o).isSome || extra.contains o) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out :=
-  Rel.allowed_of_basisOn hcat hA hF hT hk hwf hsm hext hnX (fun o ho => by
+  Rel.allowed_of_basisOn hcat hA hF hT hk hwf hsm hext hnX hcaps (fun o ho => by
     have hs := List.all_eq_true.mp hb o ho
     simp only [Bool.or_eq_true, List.contains_iff_mem] at hs
     exact hs.imp (fun h => ⟨ho, h⟩) id) h
@@ -1175,10 +1228,11 @@ theorem Rel.allowed_of_basis {cat : Catalog} (hcat : cat.WF) {A : String → Lis
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat)
-    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome) = true)
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
+    (hb : (r.untransferred u).all (fun o => ((r.absorbers cat A F T tk u (r.untransferred u) caps).basis o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) : r.Allowed cat out :=
   Rel.allowed_of_basisWith hcat hA hF hT hk hwf hsm (extra := []) (by simp) Rel.not_hitsAll_nil
-    (by simpa using hb) h
+    hcaps (by simpa using hb) h
 
 /-! ## The contract under an engine's profile -/
 
@@ -1208,13 +1262,14 @@ theorem contract_sound_profile {cat : Catalog} (hcat : cat.WF) {S : String → L
     (hA : ∀ t, ∀ row ∈ (cat t).rows, EnvMem (A t) row)
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat) {u : ProfileTable}
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : (T.untransferred u).all (fun o =>
-      ((T.absorbers cat A F T' tk u (T.untransferred u)).basis o).isSome) = true)
+      ((T.absorbers cat A F T' tk u (T.untransferred u) caps).basis o).isSome) = true)
     {t : Relation} (ht : T.AllowedP u cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true :=
   contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
-    ⟨_, ⟨t, Rel.allowed_of_basis hcat hA hF hT' hk hT hsm hb ht, rfl⟩, rfl⟩
+    ⟨_, ⟨t, Rel.allowed_of_basis hcat hA hF hT' hk hT hsm hcaps hb ht, rfl⟩, rfl⟩
 
 /-- **Keys under the engine's own profile**: a key the reference's analysis derives
 is a key of every result the engine's table `u` allows for `r`, where every option
@@ -1230,12 +1285,12 @@ theorem keys_sound_profile {cat : Catalog} (hcat : cat.WF) {A : String → List 
     {u : ProfileTable} {r : Rel} (hwf : r.WF cat) (hsm : r.SmallAll cat) (hc : r.closedB = true)
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : (r.untransferred u).all (fun o =>
-      ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome) = true)
+      ((r.absorbers cat A F T' tk u (r.untransferred u) caps).basis o).isSome) = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F K, KeyOn k out :=
   fun k hkey => Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
     (Rel.orderAllowed_capReads hcaps
-      (Rel.allowed_orderAllowed hc (Rel.allowed_of_basis hcat hA hF hT' hk hwf hsm hb h)))
+      (Rel.allowed_orderAllowed hc (Rel.allowed_of_basis hcat hA hF hT' hk hwf hsm hcaps hb h)))
 
 -- Without caps it is the statement over the keys of `r` itself (ruling 528).
 example {cat : Catalog} (hcat : cat.WF) {A : String → List AVal} {F : String → List Fact}
@@ -1438,8 +1493,9 @@ theorem Rel.allowed_of_open {cat : Catalog} (hcat : cat.WF) {A : String → List
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T : WindowKeys} (hT : T.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) {u : ProfileTable} {r : Rel}
     (hwf : r.WF cat) (hsm : r.SmallAll cat) {X : List String}
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : ∀ o ∈ r.untransferred u,
-      o ∈ X ∨ ((r.absorbers cat A F T tk u (r.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((r.absorbers cat A F T tk u (r.untransferred u) caps).basis o).isSome = true)
     {S : TaintSources} (hS : (TaintSources.ofReset u X).Le S)
     (htot : r.resetTotal cat u X S = true) (hrows : (r.taint S cat).rows = false)
     {I : Impl} (hI : I.Within u) {out : Relation} (h : r.AllowedOpen S u I cat out) :
@@ -1448,7 +1504,7 @@ theorem Rel.allowed_of_open {cat : Catalog} (hcat : cat.WF) {A : String → List
   obtain ⟨out', ho', hs⟩ := Rel.taint_simOpen hcat ((TaintSources.ofReset_sim htot.1 X I).mono hS)
     hwf hrows (fun m hm o ho => by simpa using htot.2 m hm o ho) h
   refine ⟨out', Rel.allowed_of_basisOn hcat hA hF hT hk hwf hsm (extra := []) (by simp)
-    Rel.not_hitsAll_nil (os := r.untransferred u) (fun o ho => ?_) ⟨I.reset u X, hI.reset X, ho'⟩, hs⟩
+    Rel.not_hitsAll_nil (os := r.untransferred u) hcaps (fun o ho => ?_) ⟨I.reset u X, hI.reset X, ho'⟩, hs⟩
   obtain ⟨hx, hou⟩ := Rel.untransferred_refAt ho
   exact .inl ⟨hou, Rel.basis_refAt ((hb o hou).resolve_left hx)⟩
 
@@ -1482,15 +1538,16 @@ theorem contract_sound_profile_open {cat : Catalog} (hcat : cat.WF) {S : String 
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat) {u : ProfileTable}
     {X : List String}
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : ∀ o ∈ T.untransferred u,
-      o ∈ X ∨ ((T.absorbers cat A F T' tk u (T.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((T.absorbers cat A F T' tk u (T.untransferred u) caps).basis o).isSome = true)
     {G : TaintSources} (hG : (TaintSources.ofReset u X).Le G) (htot : T.resetTotal cat u X G = true)
     (hclean : ∀ j ∈ mp, (T.taint G cat).cleanFor (postExpr (T.arity cat) es j).cols = true)
     (hrows : (T.taint G cat).rows = false)
     {I : Impl} (hI : I.Within u) {t : Relation} (ht : T.AllowedOpen G u I cat t) :
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true := by
-  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_open hcat hA hF hT' hk hT hsm hb hG htot hrows hI ht
+  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_open hcat hA hF hT' hk hT hsm hcaps hb hG htot hrows hI ht
   have hpost := contract_sound_allowed hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved
     (out := (t'.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)))
     ⟨_, ⟨t', ht', rfl⟩, rfl⟩
@@ -1528,8 +1585,9 @@ theorem contract_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {S : String
     (hF : ∀ t, ∀ row ∈ (cat t).rows, FactsHold (F t) row) {T' : WindowKeys} (hT' : T'.SoundAll cat)
     {tk : String → List Kind} (hk : cat.HasKinds tk) (hsm : T.SmallAll cat) {u : ProfileTable}
     {X : List String}
+    {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     (hb : ∀ o ∈ T.untransferred u,
-      o ∈ X ∨ ((T.absorbers cat A F T' tk u (T.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((T.absorbers cat A F T' tk u (T.untransferred u) caps).basis o).isSome = true)
     (htot : T.resetTotal cat u X = true)
     (hclean : ∀ j ∈ mp, (T.taint (.ofReset u X) cat).cleanFor (postExpr (T.arity cat) es j).cols = true)
     (hrows : (T.taint (.ofReset u X) cat).rows = false)
@@ -1537,7 +1595,7 @@ theorem contract_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {S : String
     ∀ row ∈ (t.map fun row => row ++ es.map (·.eval row)).map (fun row => mp.map (row.getD · .null)),
       ∀ v ∈ row, v = .bool true :=
   let ⟨_, hI, ht⟩ := ht
-  contract_sound_profile_open hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved hA hF hT' hk hsm hb
+  contract_sound_profile_open hcat hS hpre hT hq hsafe hsh hrob hQ hW hproved hA hF hT' hk hsm hcaps hb
     (.refl _) htot hclean hrows hI ht.toOpen
 
 /-- **A key whatever the engine gives at the sources**, as `contract_sound_profile_open`:
@@ -1552,13 +1610,13 @@ theorem keys_sound_profile_open {cat : Catalog} (hcat : cat.WF) {A : String → 
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     {X : List String}
     (hb : ∀ o ∈ r.untransferred u,
-      o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u) caps).basis o).isSome = true)
     {G : TaintSources} (hG : (TaintSources.ofReset u X).Le G) (htot : r.resetTotal cat u X G = true)
     {I : Impl} (hI : I.Within u) {out : Relation} (h : r.AllowedOpen G u I cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F K, (r.taint G cat).cleanFor k = true → KeyOn k out := by
   intro k hkey hck
   simp only [Taint.cleanFor, Bool.and_eq_true, Bool.not_eq_true'] at hck
-  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_open hcat hA hF hT' hk hwf hsm hb hG htot hck.1 hI h
+  obtain ⟨t', ht', o, hop, hf, -⟩ := Rel.allowed_of_open hcat hA hF hT' hk hwf hsm hcaps hb hG htot hck.1 hI h
   have hk' := Rel.keys_sound_all hcat hA hF hK (Rel.capReads_wf hwf) k hkey
     (Rel.orderAllowed_capReads hcaps (Rel.allowed_orderAllowed hc ht'))
   have hkey : ∀ {x y : Row}, ColsAgree (r.taint G cat).cols x y → keyOf k x = keyOf k y :=
@@ -1582,7 +1640,7 @@ theorem keys_sound_profile_reset {cat : Catalog} (hcat : cat.WF) {A : String →
     {caps : String → Option Nat} (hcaps : ∀ t n, caps t = some n → (cat t).rows.length ≤ n)
     {X : List String}
     (hb : ∀ o ∈ r.untransferred u,
-      o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u)).basis o).isSome = true)
+      o ∈ X ∨ ((r.absorbers cat A F T' tk u (r.untransferred u) caps).basis o).isSome = true)
     (htot : r.resetTotal cat u X = true)
     {out : Relation} (h : r.AllowedP u cat out) :
     ∀ k ∈ (r.capReads caps).keys cat A F K,
@@ -1605,13 +1663,34 @@ def Absorbers.unmodelledBasis (a : Absorbers) (o : String) : Option String :=
 def Absorbers.readBasis (a : Absorbers) (u : ProfileTable) (g o : String) : Option String :=
   if u.unmodelled.contains (g, o) then a.unmodelledBasis o else a.basis o
 
+-- A window's measures count as an aggregate's (ruling 684): a `SUM` that the analysis bounds has
+-- a basis at `overflow`, over the partition and over a frame that the order chooses, and one of
+-- values that may leave 64 bits has none. A row cap bounds the sum of a table's rows, in a window
+-- and in a group (ruling 684, amendment C).
+#guard letI := Boxes.Ambient.none
+  let basis (o : String) (r : Rel) (caps : String → Option Nat := fun _ => none) := (r.absorbers (fun _ => ⟨2, []⟩)
+    (fun _ => []) (fun _ => []) WindowKeys.none (fun _ => []) Profile.reference.table [o] caps).basis o
+  let v (i : Int) : Rel := .values 2 [[.int i, .int 1], [.int i, .int 2]]
+  let sum (fr : Frame) (r : Rel) : Rel :=
+    .window r [] [{ col := 1 }] [.agg { fn := .sum, arg := .field 0 } [{ col := 1 }] fr]
+  let last : Frame := ⟨false, .preceding 1, .preceding 0⟩
+  let sevens : Rel := .project (.read "t") [.lit (.int 7), .lit (.int 1)]
+  let cap (n : Nat) (t : String) : Option Nat := if t == "t" then some n else none
+  let grouped : Rel := .aggregate sevens [.field 3] [{ fn := .sum, arg := .field 2 }]
+  let issue := some "unreached: issue"
+  [.all, last].all (fun fr => basis "overflow" (sum fr (v 7)) == issue &&
+      (basis "overflow" (sum fr (v (2 ^ 62)))).isNone && (basis "overflow" (sum fr (.read "t"))).isNone) &&
+    [grouped, .window sevens [] [] [.agg { fn := .sum, arg := .field 2 } [] .all]].all fun r =>
+      basis "overflow" r (cap 1000) == issue && (basis "overflow" r (cap (2 ^ 62))).isNone &&
+        (basis "overflow" r).isNone
+
 -- A table whose keys compare zeros as IEEE does, which `AllowedI` does not read: the read has
 -- a basis where no site reads it on a double, and fails closed where one may, whatever else holds.
 #guard letI := Boxes.Ambient.none
   let t : ProfileTable := { Profile.reference.table with choices :=
     (some "rel.keys", "zero_sign", .oneOf ["IEEE"]) :: Profile.reference.table.choices }
   let all : Absorbers :=
-    { issues := true, noDouble := doubleOptions, nonEmpty := true, noList := true, nonzeroDiv := true }
+    { issues := true, noDouble := doubleOptions, nonEmpty := true, noList := true, nonzero := nonzeroOptions }
   t.unmodelled.contains ("rel.keys", "zero_sign") &&
     all.readBasis t "rel.keys" "zero_sign" == some "no double" &&
     (({ all with noDouble := [] } : Absorbers).readBasis t "rel.keys" "zero_sign").isNone &&
@@ -1620,8 +1699,8 @@ def Absorbers.readBasis (a : Absorbers) (u : ProfileTable) (g o : String) : Opti
 -- No other option has a basis where it is unmodelled, though every absorber holds.
 #guard
   let all : Absorbers :=
-    { issues := true, noDouble := doubleOptions, nonEmpty := true, noList := true, nonzeroDiv := true }
+    { issues := true, noDouble := doubleOptions, nonEmpty := true, noList := true, nonzero := nonzeroOptions }
   (issueOptions ++ listOptions ++ ["empty_group_aggregates", "on_division_by_zero",
-    "window_sum_algo"]).all fun o => (all.unmodelledBasis o).isNone
+    "zero_start", "window_sum_algo"]).all fun o => (all.unmodelledBasis o).isNone
 
 end Substrait

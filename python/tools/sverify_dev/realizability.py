@@ -213,6 +213,7 @@ SHIM_NOTES = {
     "corr_degenerate_null": "writes degenerate correlations as the portable semantics states them",
     "avg_int_declared": "writes an integer mean as the portable semantics states it",
     "sum_empty_null": "writes a sum of no values as the portable semantics states it",
+    "substr_from_one": "takes a substring that starts before the string from position 1",
     "substring from the slice": "turns Polars's 0-based string positions into the portable "
     "profile's 1-based ones",
     "strpos from the split": "turns Polars's 0-based string positions into the portable "

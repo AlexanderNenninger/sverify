@@ -856,7 +856,7 @@ raises or leaves the result open where engines disagree."
 - Where a class has several members, a `DISTINCT` row, a `GROUP BY` key and
   a `MIN` or `MAX` in a group or a window frame may be any member of the
   class present in the input, or the class's canonical value (`IsReps`,
-  `AggFn.Picks`, `WinFn.Allowed`; `QUANTILE_DISC` too since D45). Spark and DuckDB
+  `AggFn.Picks`, `WinFn.Allowed`; `QUANTILE_DISC` and `MODE` too since D45). Spark and DuckDB
   emit the canonical value, so a group of `-0.0`s comes out as `+0.0`;
   Polars emits a present member. `Rel.eval` keeps one admitted value, the
   raw-least member. Where the keys and arguments hold no doubles, each class
@@ -965,7 +965,8 @@ In the model: `Time.tsMin` and `Time.tsMax` replace `nsMin`, `nsMax`,
 `UnFn.issue` now raises (`datePart`, `dayPart`); `UnFn.mayIssue` reports it
 unless the operand's bounds are inside the range. A column's type gives
 those bounds (`ContractCheck.typeEnv`: a DATE in `dayMin` … `dayMax`, a
-TIMESTAMP in `tsMin` … `tsMax`), so a column read discharges it. `UnFn.mayIssue_sound` covers
+TIMESTAMP in `tsMin` … `tsMax`, counted in the column's own unit), so a column
+read discharges it. `UnFn.mayIssue_sound` covers
 the new rows with the existing `rangeIssue_sound`. `Infer.atIssue` infers the
 range as a precondition.
 
@@ -1024,6 +1025,7 @@ never narrower; one not pinned down yet is every call.
 | `nan_kind` | an argument or the reference result is NaN |
 | `on_domain_error`, `on_log_zero`, `substring_range`, `cast_failure`, `date_range` | the reference reports the issue at the call (a domain error, a failed cast, a date out of range) |
 | `negative_start` | a negative start |
+| `zero_start` | a start of 0 ([D83](#d83-a-substrings-start-of-0-is-an-option)) |
 | `null_handling` | an argument is NULL |
 | `empty_group_aggregates` | a `SUM`, `array_agg` or integer `AVG` of no values (`emptyReads`; a double `AVG` is narrowed out, 2026-12-12, ruling 414) |
 | `avg_int_result` | an `AVG` with an integer result (`AggFn.iavg`); a `SUM` never meets it |
@@ -1308,6 +1310,7 @@ each is:
 | `decimal_rescale` | `TIE_AWAY_FROM_ZERO` when a result scale is smaller than the exact one | this decision |
 | `round_zero_sign` | `ANY`: either zero, observed up to `canon`; `eval` gives IEEE's zero | D34 (scope); the ruling of 2026-11-09 in duckdb-R15-round, amended by [D75](#d75-the-reference-keeps-ieees-zero-under-rounding) |
 | `negative_start` | `LEFT_OF_BEGINNING` where the plan asks (`Text.substr`), `WRAP_FROM_END` otherwise (`Text.substrWrap`); `ERROR` is not modelled | #209 |
+| `zero_start` | `LEFT_OF_BEGINNING`: position 0 is before the first character | [D83](#d83-a-substrings-start-of-0-is-an-option) |
 | `char_set` | `UTF8`; `ASCII_ONLY` is refused | this decision |
 | `float_to_int` | `TRUNCATE` | D40 gives only its scope; the value is this decision |
 | `cast_failure` | `THROW_EXCEPTION`, also for an unspecified `failureBehavior`; `RETURN_NULL` where the plan asks | this decision |
@@ -1495,6 +1498,26 @@ certified deterministic at the exact level; it keeps the certificate at the
 class level
 ([D48](#d48-a-result-is-determined-up-to-the-classes-its-observation-reads)).
 
+Amended 2027-01-01 by the theory advisor (ruling 655, amendments D and E;
+[#6583](https://github.com/AlexanderNenninger/sverify/issues/6583); the
+maintainer may reverse it): `MODE` joins. It counts equal values as one, so its
+result is a class, and the reference allows the value it picks, any other of the
+measure's values in that class, or the class's canonical value (`Measure.Picks`),
+in a group and over a window's frame. Why: the reference gave the picked row's
+own value, which no engine keeps in every case. Spark always gives the
+canonical value ([spark-mode](../engines/spark/facts/spark-mode.json)), DuckDB
+over a `FLOAT`, a list or a struct
+([duckdb-mode-ties](../engines/duckdb/facts/duckdb-mode-ties.json)), and Polars's
+streaming engine over lists and structs
+([polars-mode](../engines/polars/facts/polars-mode.json)). `Rel.eval` keeps its
+value. A `MODE` whose argument may hold a double loses its certificate at the
+exact level and keeps it at the class level. `FIRST` and `LAST` stay out: the
+reference gives the row's value, and a profile that opens `tie_pick` allows
+another member of its class
+([D78](#d78-a-null-among-an-aggregates-values-agg_nulls)).
+
+Recomputes sinks: no. `Rel.eval`'s values do not change.
+
 ### D46. An integer column's values lie in its declared width
 
 Decided 2026-11-17 (theory advisor).
@@ -1516,6 +1539,12 @@ incremental view's first load and each batch; a transform called on bound
 tables is verified on the schemas the engine reports for them, so it declares
 no type the data could exceed, and a view planned again after a schema change
 (`_replan`) likewise.
+
+DuckDB's `HUGEINT` is read as `DECIMAL(38, 0)`, whose values have at most 38
+digits, and holds larger ones. Such a value fails the read too, also inside a
+list or struct, where a date outside 0001–9999 does ([#6872](https://github.com/AlexanderNenninger/sverify/issues/6872)).
+Of a table that an engine reads from its files, the files' statistics decide, or a
+query over the column where they have none: Parquet writers store such values.
 
 Why: the docs state the width of results and said nothing of a source value
 outside the declared width. D32 settled the same gap for dates, and D46 has
@@ -2252,7 +2281,9 @@ refusals are built (#323, PR a). The nanosecond kinds are built for reading
 (#323): a column is read, compared with its own kind, used as a key, counted
 and its `MIN` and `MAX` taken, and Spark refuses it. The casts between
 microseconds and nanoseconds wait until after 1.0 (maintainer, ruling 237);
-until then the two kinds never meet.
+until then the two kinds never meet. A nanosecond column that is read is taken
+to lie in the calendar of D32, not in the 64 bits of its count, which end in
+1677 and 2262: a source may hold other years (ruling 684 B2, #6861).
 
 Recomputes sinks: no
 
@@ -2339,6 +2370,7 @@ be an input where Ibis on DuckDB raises and the reference gives a value:
 | A negative window offset: `rows_window(preceding=3, following=-1)` | every input | raises: the SQL writes `-1 FOLLOWING` ([IB-4](upstream/bugs/IB-4.json)) | the signed offset on the other side, `1 PRECEDING`. `preceding=(3, 1)` runs on both | ruling 467 |
 | `+`, `-`, `*` and `%` of integers with a constant like `0.1`, at the result | a decimal whose nearest double pyarrow's cast misses: `4 + 0.1` | the DECIMAL, which `to_pyarrow` casts to `4.1000000000000005` ([IB-27](upstream/bugs/IB-27.json)) | the double nearest the DECIMAL: `4.1` | ruling 549 |
 | The `mean` of such a number | a mean that rounds differently: 0, 1 and 2 times `0.1` | averages the DECIMAL: `0.09999999999999999` | averages the nearest doubles: `0.1`, up to the engine's summation order ([D35](#d35-engine-summation-orders-are-bounded-sets)) | ruling 549 |
+| An operand whose parentheses Ibis's DuckDB SQL leaves out: `~` of an integer before `+`, `-`, `*`, `/` or `%`, and `~` of a `&`, a `\|`, a shift or another `~`; `identical_to` beside a comparison, or of a `&`, a `\|`, a `^`, a `~`, a null test or a comparison with a negated boolean; a negated boolean (`~p`, `notin`) left of `<`, `<=`, `>` or `>=`; `isin`, `notin` and `between` of a condition; `^` of booleans left of another `^` | every input; the values can agree by chance | the value of the SQL as DuckDB reads it: `(~k) % 5` is written `~k % 5` and read as `~(k % 5)`, `-5` for `k = 4`. For `(p ^ q) ^ r`, and for some of the others, an error ([IB-31](upstream/bugs/IB-31.json)) | the value of the expression as built, also where Ibis on DuckDB raises: `0` | ruling 677 |
 
 Integer `//` agrees with Ibis on DuckDB wherever both operands are below 2⁵³ in magnitude: a
 quotient that is not an integer is at least `1/|b|` from the nearest integer, which is more than
@@ -2354,6 +2386,12 @@ overflow below 64 bits. Tests of their own take `//` at
 products of 18 and 19 digits; `tests/test_timestamp_precisions.py` asserts both values of row
 4, from a double, a timestamp and a string. `test_ibis_vs_duckdb.py` compares doubles rounded to six decimal places, with one zero and one NaN (`round(float(v), 6) + 0.0`), so the statement is
 tested at that precision.
+
+The text of a decimal shows its places, so it is refused where Ibis's SQL computes the number at another
+type than the plan: a `sign` ([IB-30](upstream/bugs/IB-30.json)), a `mean` ([IB-20](upstream/bugs/IB-20.json)),
+a constant without a type of its own ([IB-25](upstream/bugs/IB-25.json)) and a clip to a bound with more
+places than the column ([#6774](https://github.com/AlexanderNenninger/sverify/issues/6774)).
+`tests/test_ibis_decimal_texts.py` tests it.
 
 `isnan()` of NULL is NULL, the reference's `is_nan`, in plans and in contracts. A filter on
 `~x.isnan()` drops the NULL rows. On a column that may be NULL, a `requires` of `~_.v.isnan()`
@@ -2406,6 +2444,16 @@ rows 21 and 22. Ibis's SQL writes a float constant as a bare `0.1`, a DECIMAL to
 arithmetic with integers is exact there and in the frontend. The last digit of the double at the
 result, and of a `mean`, can differ. `tests/test_ibis_exact_constants.py` asserts both rows on
 both sides.
+
+Amended 2026-12-31 (ruling 677, [#6779](https://github.com/AlexanderNenninger/sverify/issues/6779)):
+row 23. The meaning of an Ibis expression is its tree, which the frontend computes; the fault is in
+the text Ibis writes. Refusing these operands would refuse right rows. Running sverify needs
+nothing; to get the same rows from Ibis's own run, put the operand in a call,
+`ibis.coalesce(~t.k) % 5`. A `mutate` before it doesn't help, since Ibis merges the two, nor does a
+cast to the operand's own type, which Ibis drops. Unary minus and `**` agree. `tests/test_ibis_parentheses.py` asserts each form and
+the remedy on both sides, and compares every pair of operations: a pair outside the row that
+differs fails it. The random expressions of `test_ibis_vs_duckdb.py` build none of these operands, and
+the test asserts that.
 
 A note, not a row: Ibis's SQL drops `include_null=False` from `first` and `last` over a
 window, so both Ibis on DuckDB and the frontend keep the NULLs there
@@ -2550,9 +2598,25 @@ reads it too once it has its group (ruling 316).
 The option is read at the measure, before its NULLs are dropped. `Measure.AllowedP` has a third
 case, `MeasureExtra`: where a table allows a behaviour the reference does not at `agg_nulls`, and
 the values the measure keeps after its `FILTER` hold a NULL (`optionScope "agg_nulls"`, the one
-scope function), the measure may give any value. `AggExtra`, which reads every other option on
-`Measure.inputs`, never sees a NULL there. It stays uninterpreted until a census needs `KEEP`
-modelled.
+scope function), the measure may give what its function gives over those values, NULLs included
+(`Measure.KeptP`). `AggExtra`, which reads every other option on `Measure.inputs`, never sees a
+NULL there.
+
+Amended 2027-01-01 by the theory advisor (ruling 655, amendment B;
+[#6583](https://github.com/AlexanderNenninger/sverify/issues/6583)). Until then the measure could
+give any value. `DISTINCT` applies to the kept values too, as DuckDB's `list(DISTINCT v)` keeps one
+NULL ([duckdb-agg-keeps-nulls](../engines/duckdb/facts/duckdb-agg-keeps-nulls.json)). The same
+ruling narrows `tie_pick` (amendments B and C): a measure takes its rows in any order that keeps its
+sort, so the row an engine reads first is one the core allows already. Where a table allows `first`
+or `last` a behaviour the reference doesn't at `tie_pick` (`AggFn.TieOpen`), the result may also be
+another member of that value's class: one of the values the measure keeps, or the class's canonical
+value (`Measure.SameClass`), in a group and over a window's frame (amendment E). DuckDB gives the
+canonical value of a list or a struct, its `any_value` over a window too
+([duckdb-first-last-ties](../engines/duckdb/facts/duckdb-first-last-ties.json)); Polars and Spark
+give a row's value ([polars-first-last](../engines/polars/facts/polars-first-last.json),
+[spark-first-last](../engines/spark/facts/spark-first-last.json)). The reference keeps the row's
+value. Polars's `array_agg` over a
+group of only NULLs still may give any value, through `empty_group_aggregates`.
 
 Where an engine keeps the NULL, the checker writes the measure with `AND NOT v IS NULL` added to
 its `FILTER` (`AggShimKind.nulls`); under the reference that filter changes nothing.
@@ -2693,3 +2757,22 @@ Why: the engines disagree there, and where engines disagree the reference raises
 raised at results of 2⁶³ − 1 and −(2⁶³ − 1), which are its infinities, so no shim reaches a value
 there. DuckDB and Spark raised at a subtracted count of −2⁶³, and Polars gave the value. The probe
 did not cover a timestamp with a time zone, an interval from a column, or Spark with ANSI off.
+
+### D83. A substring's start of 0 is an option
+
+Decided 2027-01-01 by the theory advisor (ruling 692,
+[#6943](https://github.com/AlexanderNenninger/sverify/issues/6943)).
+
+`substring` at a start of 0 is an option, `zero_start`, in the group `str.sub`, with the scope of a
+call whose start is 0. The reference counts position 0 as the one before the first character
+(`LEFT_OF_BEGINNING`, the name `negative_start` has for a start left of the first), so
+`substring(s, 0, n)` gives the first `n - 1` characters. An engine may count it as the first
+(`AS_FIRST`), and gives `n`: Spark does
+([spark-substring](../engines/spark/facts/spark-substring.json)).
+
+Recomputes sinks: no. The reference keeps the value it had, which is DuckDB's.
+
+Why: without the option, no table could state what Spark computes there, and a plan under Spark's
+own semantics was proved by a value Spark doesn't give. Such a plan is now unproved until the start
+is shown not to be 0. On the portable route, the written query takes the substring from position 1
+(`Shim.substr_from_one`).

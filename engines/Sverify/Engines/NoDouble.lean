@@ -61,11 +61,11 @@ theorem CallExtra.false_of_noDouble {c : Ctor} {args : List Value} {q : Option N
     (hr : (c.result args).hasDouble = false) : ¬CallExtra t c args q := by
   rintro ⟨o, ⟨row, hrow, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
   by_cases hf : o ∈ floatOnlyOptions
-  · rw [optionScope_floatOnly hf hi ha hr] at hs; exact Bool.false_ne_true hs
+  · rw [optionScope_floatOnly hf (not_mem_aggInterpreted hi) ha hr] at hs; exact Bool.false_ne_true hs
   · have hp : (row.group, o, c.asks o) ∈ ctorReads c := by
       simp only [ctorReads, hrow, hos, Option.getD_some, List.mem_map, List.mem_filter]
       exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩
-    exact hn ((hl _ hp).mem hi (by rw [ProfileTable.refAt_allows_of_not_mem hf]; exact hb))
+    exact hn ((hl _ hp).mem (not_mem_aggInterpreted hi) (by rw [ProfileTable.refAt_allows_of_not_mem hf]; exact hb))
 
 theorem AggExtra.false_of_noDouble {f : AggFn} {q : Option Nat} {vs : List Value}
     (hl : ∀ p ∈ ctorReads (.agg f), NearRef t p) (ha : ∀ v ∈ vs, v.hasDouble = false)
@@ -191,16 +191,18 @@ theorem Measure.allowedP_noDouble (hI : I.Within t) {m : Measure} (hm : m.mayDou
     (hl : ∀ p ∈ m.reads, NearRef t p) {rows : Relation} (hr : NoDoubles rows) {v : Value}
     (h : m.AllowedP t I rows v) :
     m.AllowedP Profile.reference.table Impl.lean rows v ∧ v.hasDouble = false := by
-  obtain ⟨s, hs, hsort, ha⟩ := h
-  have ha := ha.resolve_right (MeasureExtra.false_of_nearRef
-    fun p hp => hl p (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp))))
+  obtain ⟨w, ⟨s, hs, hsort, ha⟩, hw⟩ := h.canon
+  have ha := ha.resolve_right fun hk => MeasureExtra.false_of_nearRef
+    (fun p hp => hl p (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp)))) hk.1
   have hsr := hr.perm hs
   rw [Measure.inputsI_noDouble hI hm hl hsr] at ha
   have hf := (Measure.mayDouble_parts hm).1
   obtain ⟨h1, h2⟩ := AggFn.allowedP_noDouble hf
     (fun p hp => hl p (List.mem_append_right _ (List.mem_append_left _ hp)))
     (Measure.inputs_hasDouble (Measure.mayDouble_parts hm).2.1 hsr) ha
-  refine ⟨⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => ?_) (hsort hso), .inl h1⟩, h2⟩
+  obtain rfl := Value.eq_of_canonV hw h2
+  refine ⟨Measure.PickP.allowed ⟨s, hs, fun hso => NullsSortedP.monoOn (fun p hp => ?_) (hsort hso),
+    .inl h1⟩, h2⟩
   exact (hl p (List.mem_append_right _ (List.mem_append_right _
     (List.mem_append_left _
       (by simp only [Measure.sortReads, hso, ↓reduceIte]; exact hp))))).of_refAt
@@ -289,15 +291,15 @@ theorem WinFn.allowedP_noDouble {f : WinFn} (hf : f.mayDouble = false)
         rcases hs with hs | hs <;> simp [hs, AggFn.mayDouble] at this
     · rename_i ho
       simp only [ho, Bool.false_eq_true, ↓reduceIte]
-      replace h := h.resolve_right (MeasureExtra.false_of_nearRef fun p hp =>
+      obtain ⟨w, hw, hv⟩ := h
+      replace hw := hw.resolve_right fun hk => MeasureExtra.false_of_nearRef (fun p hp =>
         hl p (List.mem_append_left _ (List.mem_append_right _
-          (List.mem_append_left _ (List.mem_append_left _ hp)))))
-      refine ⟨.inl h, ?_⟩
-      simp only [WinFn.Allowed] at h
-      split at h
-      · exact h.hasDouble (Measure.mayDouble_parts hf).1
-          (Measure.inputs_hasDouble (Measure.mayDouble_parts hf).2.1 hfr)
-      · rw [h]; exact WinFn.valueIn_hasDouble (f := .agg m sort fr) hf hr
+          (List.mem_append_left _ (List.mem_append_left _ hp))))) hk.1
+      have hd : w.hasDouble = false := by
+        rw [← Value.hasDouble_canonV, WinFn.Allowed.canon hw, Value.hasDouble_canonV]
+        exact WinFn.valueIn_hasDouble (f := .agg m sort fr) hf hr
+      obtain rfl := Value.eq_of_canonV (v := v) (w := w) (hv.elim (· ▸ rfl) (·.2.1)) hd
+      exact ⟨⟨v, .inl hw, .inl rfl⟩, hd⟩
   | _ => exact ⟨h, by rw [show v = _ from h]; exact WinFn.valueIn_hasDouble hf hr⟩
 
 theorem windowRowsP_noDouble {part : List Nat} {fns : List WinFn}
