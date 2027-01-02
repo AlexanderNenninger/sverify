@@ -423,6 +423,11 @@ theorem allowedP_paddedProject [Boxes.Ambient] (t : ProfileTable) (cat : Catalog
   · rintro ⟨i, hi, rfl⟩
     exact ⟨_, ⟨i, hi, rfl⟩, (paddedProject_rows I (h I i hi)).symm⟩
 
+/-- `padded k` for the least `k` whose form is free in `tables`. Forms of different `k` have
+different keys there, so one is free among one more than the entries. -/
+def padApart {α : Type} (tables : Tables) (padded : Nat → α) (free : α → Bool) : α :=
+  (((List.range (tables.length + 1)).map padded).find? free).getD (padded 0)
+
 /-- A virtual table as the plan holds it, with its entry in `Tables`: key, column count and
 schema. `Rel.values` has no types, and its entry is found by its rows, so a second table with the
 rows of one of other types gets columns of NULLs until no table of other types has its key
@@ -439,10 +444,8 @@ def valuesApart (tables : Tables) (n : Nat) (rows : Relation) (schema : Json) :
       ("names", Json.arr (names schema ++ (List.range k).toArray.map fun i => Json.str s!"$null{i}")),
       ("struct", Json.mkObj [("nullability", "NULLABILITY_REQUIRED"),
         ("types", Json.arr (columnTypes schema ++ List.replicate k pad).toArray)])])
-  let free (k : Nat) : Bool :=
-    let (_, key, _, schema) := padded k
+  let (rel, key, n, schema) := padApart tables padded fun (_, key, _, schema) =>
     (tables.lookup key).all fun (_, was) => typesOf was == typesOf schema
-  let (rel, key, n, schema) := padded (((List.range (tables.length + 1)).find? free).getD 0)
   -- A table read twice has its types alone, as the digests that sinks store have it.
   let schema := if (tables.lookup key).isSome && (typesOf schema).2.isEmpty then
       Json.mkObj [("struct", Json.mkObj [("types", Json.arr (columnTypes schema).toArray)])]
@@ -4402,18 +4405,16 @@ the entry of their widths (`projectBitsKey`), so where another has these at an i
 the plan doesn't state here, columns of `NULL`s follow until none has (`paddedProject`, #7082). -/
 def widthsApart (tables : Tables) (bound : List (Json × Expr)) : List (Json × Expr) :=
   let pad := Json.mkObj [("literal", Json.mkObj [("null", Json.mkObj [("i64", Json.mkObj [])])])]
-  let padded (k : Nat) := bound ++ List.replicate k (pad, .lit .null)
-  let apart (k : Nat) : Bool :=
-    let es := (padded k).unzip.2
+  padApart tables (fun k => bound ++ List.replicate k (pad, .lit .null)) fun bound =>
+    let es := bound.unzip.2
     let types := (tables.lookup (projectBitsKey es)).elim [] (columnTypes ·.2)
     let kinds := declaredProjectKinds tables es
-    !(types.zip (padded k)).zipIdx.any fun ((ty, j, e), i) =>
+    !(types.zip bound).zipIdx.any fun ((ty, j, e), i) =>
       -- The entry leaves out the 64 bits of an integer `NULL`.
       let was := (intTagBits? ty).or (if e == .lit .null && kinds[i]? == some .int then some 64 else none)
       match was, statedBits j with
       | some was, some now => was != now
       | _, _ => false
-  padded (((List.range (tables.length + 1)).find? apart).getD 0)
 
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
@@ -4690,8 +4691,7 @@ def bindNulls (fns : List (Nat × String)) (inp : Rel) (js : List Json) :
       | none, _ => true
       | some old, .ok (_, new) => new.lookup key == some old
       | _, .error _ => false
-  let bound := ((List.range (tables.length + 1)).map fun n =>
-    bound ++ (List.replicate n (bound.take 1)).flatten).find? apart |>.getD bound
+  let bound := padApart tables (fun k => bound ++ (List.replicate k (bound.take 1)).flatten) apart
   record bound
   let (ejs, es) := bound.unzip
   return (.project inp es, fun j => match ejs.idxOf? j with

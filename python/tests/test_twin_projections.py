@@ -9,6 +9,8 @@ import pytest
 import sverify as sv
 from _engines import PROFILED
 from sverify.engine import connect
+from sverify.ibis_substrait import to_substrait_json
+from sverify.incremental import plan_digest, written_plan
 from sverify.io import DeltaSink, DeltaSource, IcebergSink
 
 deltalake = pytest.importorskip("deltalake")
@@ -64,6 +66,19 @@ def test_sql_against_duckdb(first, second):
     got = sv.verify(sql, tables={"t": {"a": "int64"}}).run(con, "duckdb")
     want = own.sql(sql).to_arrow_table()
     assert got.schema.types == want.schema.types and got.to_pylist() == want.to_pylist()
+
+
+@pytest.mark.parametrize(
+    "column, digest",
+    [
+        ("constant", "b37fe7c473ebb985e1f53b96cef23894d52a03a9e8572d2c9219f24e1a2162a5"),
+        ("NULL", "813a4c55f849078dc9d622e088a1c8bc3e09f0d5607e9580e851cbdb079342ca"),
+    ],
+)
+def test_equal_widths_keep_their_digest(column, digest):
+    """The digests from before #7082, which sinks have stored."""
+    plan = to_substrait_json(joined(T, column, ("int32", "int32")))
+    assert plan_digest(written_plan(plan)) == digest
 
 
 @pytest.mark.parametrize("sink", ["delta", "iceberg"])
