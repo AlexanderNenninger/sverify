@@ -492,7 +492,7 @@ class PartsState(Native):
         kind = "TABLE" if table else "VIEW"
         if self.parts:
             cols = ", ".join(_q(c) for c in self.schema.names)
-            body = f"SELECT {cols} FROM read_parquet([{_globs(self.parts)}])"
+            body = f"SELECT {cols} FROM {_read(self.parts)}"
         else:
             body = (
                 "SELECT "
@@ -609,9 +609,9 @@ class Expanded(Native):
         copies = f"CASE WHEN {w} < 0 THEN error('{_NEGATIVE}') ELSE {w} END"
         z = self.state
         body = (
-            f"WITH p AS (SELECT {of('t')}, t.{w} FROM read_parquet([{_globs(z.parts)}]) t), "
+            f"WITH p AS (SELECT {of('t')}, t.{w} FROM {_read(z.parts)} t), "
             f"k AS (SELECT DISTINCT {of('t')} "
-            f"FROM read_parquet([{_globs(z.negative_parts())}]) t), "
+            f"FROM {_read(z.negative_parts())} t), "
             f"inside AS (SELECT {of('p')}, sum(p.{w}) AS {w} FROM p SEMI JOIN k ON {on} "
             "GROUP BY ALL), "
             f"weighted AS (SELECT {of('p')}, p.{w} FROM p ANTI JOIN k ON {on} UNION ALL "
@@ -626,12 +626,14 @@ class Expanded(Native):
         return drop
 
 
-def _globs(parts: Sequence[Part]) -> str:
-    """The parts' Parquet files as DuckDB's `read_parquet` list: a pattern for
+def _read(parts: Sequence[Part]) -> str:
+    """DuckDB's `read_parquet` of the parts' Parquet files: a pattern for
     each part, with its directory's own `[`, `*` and `?` escaped (#4321).
-    DuckDB raises where one matches no file."""
+    DuckDB raises where one matches no file. A folder `name=value` of the state's
+    location is no partition: its value would hide the column of that name (#7123)."""
     globs = (os.path.join(glob.escape(p.path), "*.parquet") for p in parts)
-    return ", ".join("'" + g.replace("'", "''") + "'" for g in globs)
+    files = ", ".join("'" + g.replace("'", "''") + "'" for g in globs)
+    return f"read_parquet([{files}], hive_partitioning = false)"
 
 
 def _frame_of(z: Any, backend: Backend) -> Any:

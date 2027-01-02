@@ -371,7 +371,7 @@ def scan_sql(
         options += f", filename = {lit(path)}"
     if numbered:
         options += f", {ROW_NUMBER} = true"
-    source = f"read_parquet({files}, {options})"
+    source = read_parquet(files, options)
     present = {r[0] for r in database.fetched(db, f"DESCRIBE SELECT * FROM {source}")}
     # Each column's value, as the scan's rows have it: the partition's, the
     # file's by its physical name, or NULL. An equality delete reads these.
@@ -403,6 +403,14 @@ def scan_sql(
     if scan.where is not None:
         sql = f"SELECT * FROM ({sql}) WHERE {scan.where}"
     return sql
+
+
+def read_parquet(files: str, *options: str) -> str:
+    """The call that reads `files` (SQL: a literal or a list) with `options`, every one of
+    this package. By default DuckDB takes a folder `name=value` anywhere in a path for a
+    partition, whose value hides the file's own column of that name (`duckdb-hive-folders`,
+    #7123). A scan has its partition values from the table's log."""
+    return f"read_parquet({', '.join([files, *options, 'hive_partitioning = false'])})"
 
 
 def parquet_schema(columns: Iterable[tuple[int | str, str, str]]) -> str:
@@ -447,10 +455,8 @@ def _equality(
     fields = parquet_schema([(i, c, by_name[c]) for i, c in zip(e.ids, e.columns, strict=True)])
     same = " AND ".join(f"d.{_q(c)} IS NOT DISTINCT FROM {values[c]}" for c in e.columns)
     files = ", ".join(map(lit, e.applies_to))
-    return (
-        f"NOT ({path} IN ({files}) AND EXISTS (SELECT 1 FROM read_parquet({lit(_exact(e.file))}, "
-        f"{fields}, can_have_nan = true) d WHERE {same}))"
-    )
+    keys = read_parquet(lit(_exact(e.file)), fields, "can_have_nan = true")
+    return f"NOT ({path} IN ({files}) AND EXISTS (SELECT 1 FROM {keys} d WHERE {same}))"
 
 
 def _column(t: str, ref: str, present: bool) -> str:

@@ -40,6 +40,7 @@ from sverify_duckdb.scan import (
     duckdb_types,
     lit,
     parquet_schema,
+    read_parquet,
 )
 
 if TYPE_CHECKING:
@@ -203,19 +204,17 @@ def rewrite(path: str, gone: pa.Table, new: str, field_ids: dict[str, int] | Non
         name = f"__sverify_gone_{uuid.uuid4().hex}"
         db.register(name, gone)
         try:
-            source = f"read_parquet({lit(_exact(path))}"
-            columns = db.execute(f"DESCRIBE SELECT * FROM {source})").fetchall()
+            file, options = lit(_exact(path)), []
+            columns = db.execute(f"DESCRIBE SELECT * FROM {read_parquet(file)}").fetchall()
             if any(c[0].lower() == ROW_NUMBER for c in columns):
                 # The file has a column of that name itself.
                 own = {f"c{i}": (c[0], c[1]) for i, c in enumerate(columns)}
-                source += ", " + parquet_schema([(lit(c), as_, t) for as_, (c, t) in own.items()])
+                options = [parquet_schema([(lit(c), as_, t) for as_, (c, t) in own.items()])]
                 kept = ", ".join(f"{as_} AS {_q(c)}" for as_, (c, _) in own.items())
             else:
                 kept = f"* EXCLUDE ({ROW_NUMBER})"
-            src = (
-                f"SELECT {kept} FROM {source}, {ROW_NUMBER} = true) "
-                f"WHERE {ROW_NUMBER} NOT IN (SELECT pos FROM {name})"
-            )
+            source = read_parquet(file, *options, f"{ROW_NUMBER} = true")
+            src = f"SELECT {kept} FROM {source} WHERE {ROW_NUMBER} NOT IN (SELECT pos FROM {name})"
             options = "FORMAT parquet"
             if field_ids is not None:
                 ids = ", ".join(f"{_q(c)}: {i}" for c, i in field_ids.items())
