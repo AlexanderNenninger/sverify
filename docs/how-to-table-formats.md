@@ -131,6 +131,22 @@ files that the commits removed and added, and counts a row that is in both as
 unchanged. So a commit that rewrites one file of many costs a read of that file,
 twice, and a compaction costs a read of the files it rewrote.
 
+The files that are read are in memory as a whole, so a refresh needs memory for the
+files that the commits touched, and not only for the rows that changed. Measured with
+deltalake 1.8.0 on a table of 10 files (#7121):
+
+| Rows | The commit touches | Peak memory of a refresh |
+|---|---|---|
+| 4 million | 1 file | 290 MB |
+| 4 million | every file | 1.6 GB |
+| 10 million | 1 file | 680 MB |
+| 10 million | every file | over 4 GB |
+| 10 million | none, it appends | 15 MB |
+
+If a large update needs too much memory, split it into commits that touch a part of
+the files each, such as one partition, and refresh after each. DuckDB's `memory_limit`
+doesn't lower the peak, as these rows are outside DuckDB.
+
 Where the files can't be compared, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta it reads
 the whole snapshot at the new version, so that refresh costs a full read. It does
