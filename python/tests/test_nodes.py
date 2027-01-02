@@ -347,7 +347,7 @@ def test_a_refresh_summarizes_each_node_in_one_line(tmp_path):
     batch = stored.refresh()
     assert not batch.notable
     assert batch.summary() == (
-        "paid: changes from orders v1→v2 (change feed), requires checked on 1 row(s) "
+        "paid: changes from orders v1→v2 (snapshot diff), requires checked on 1 row(s) "
         "(3 proved from metadata), merge v3: +1 −0"
     )
     assert str(batch).count("\n") > 1  # the full report is still there

@@ -101,7 +101,7 @@ def test_without_statistics_the_log_still_shows_a_compaction(tmp_path, engine: s
     assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
     lake.put(7)
     lake.vacuum()
-    stop = r"a vacuum removed files that v\d+ had, and v\d+ \(WRITE\) changed rows since"
+    stop = r"a vacuum removed files that v\d+ had, and v\d+ \(WRITE\) may have changed rows since"
     for _again in range(2):
         with pytest.raises(PreconditionError, match=stop):
             node.refresh(engine=engine)
