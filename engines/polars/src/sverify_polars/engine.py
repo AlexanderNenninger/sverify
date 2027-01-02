@@ -138,6 +138,7 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     positional_type,
     relabel,
     type_of,
+    typed,
     unify,
     unnamed,
 )
@@ -1140,7 +1141,7 @@ class Windows:
                     "an offset at both ends, or one over the whole partition, or run it with "
                     "engine='duckdb'"
                 )
-            x = v if f.agg == "concat" else v.cast(pl.Float64)
+            x = v.cast(pl.String if f.agg == "concat" else pl.Float64)
             m = Measure(f.agg, Val(x, pl.String if f.agg == "concat" else pl.Float64), False,
                         None, sep=f.sep)  # fmt: skip
             return self.framewise(x, fr, m)
@@ -1457,6 +1458,12 @@ class Translator:
         each row sees its partition's rows before and after it."""
         ex = self.exprs(dtypes)
         part, sorts = ws[0].get("partitions", []), ws[0].get("sorts", [])
+        # An untyped NULL is an integer while a function or a `RANGE` frame reads it, and has no
+        # type again after the node. An opaque column is `pl.Null` too, and no function here
+        # reads one (ruling 693).
+        nulls = self.untyped(ex, dtypes, ws, sorts)
+        lf = lf.with_columns([pl.col(col(i)).cast(pl.Int64) for i in nulls]) if nulls else lf
+        read = [pl.Int64 if i in nulls else t for i, t in enumerate(dtypes)]
         for w in ws:
             if w.get("partitions", []) != part or w.get("sorts", []) != sorts:
                 raise Unsupported("window functions in one project must share PARTITION/ORDER BY")
@@ -1482,7 +1489,7 @@ class Translator:
                     offset = literal(args[1]["literal"])[0]
                     if offset < 0:
                         raise Unsupported(f"negative {name} offset")
-                default = pl.lit(None, t)
+                v, dt = None, pl.Null
                 if len(args) > 2:
                     if "literal" not in args[2]:
                         raise Unsupported(f"{name} defaults must be literals")
@@ -1490,10 +1497,13 @@ class Translator:
                     both = unify(t, dt, f"{name} default")
                     if nested(t) and positional_type(both) != positional_type(t):
                         raise Unsupported(f"{name} default of {t} and {dt}")
-                    default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
+                if t == pl.Null:  # Polars shifts no untyped column with a fill value
+                    t = materialize(dt)
+                    c = c.cast(t)
+                default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
                 e = c.shift(offset if name == "lag" else -offset, fill_value=default)
             else:
-                spec = self.window_spec(ex, name, args, w, dtypes)
+                spec = self.window_spec(ex, name, args, w, read)
                 framed.append((n + k, spec))
                 out.append(spec.dtype)
                 continue
@@ -1501,11 +1511,25 @@ class Translator:
             out.append(materialize(t))
         lf = lf.with_columns(new)
         if framed:
-            win = Windows(lf, dtypes + out, keys, self.sort_specs(ex, sorts), restore=self.sequence)
+            win = Windows(lf, read + out, keys, self.sort_specs(ex, sorts), restore=self.sequence)
             outs = {o: win.value(f).cast(f.dtype) for o, f in framed}
             win.lf = self.guard(win.lf, [Val(pl.lit(None), pl.Null, tuple(win.issues))])
             lf = win.finish(outs)
+        if nulls:
+            lf = lf.with_columns([pl.col(col(i)).cast(pl.Null) for i in nulls])
         return lf, dtypes + out
+
+    @staticmethod
+    def untyped(ex: Exprs, dtypes: list[DType], ws: list[dict], sorts: list[dict]) -> set[int]:
+        """The columns without a type that a window function or a sort key reads. `LAG` and
+        `LEAD` read theirs at their default's type."""
+        keys = [s["expr"] for s in sorts]
+        for w in ws:
+            if ex.function(w.get("functionReference")) not in ("lag", "lead"):
+                keys += [a["value"] for a in w.get("arguments", [])[:1]]
+        sels = [k.get("cast", {}).get("input", k).get("selection", {}) for k in keys]
+        found = {ex.field(s) for s in sels if ex.is_column(s)}
+        return {i for i in found if dtypes[i] == pl.Null}
 
     def sort_specs(self, ex: Exprs, sorts: list[dict]) -> list[tuple[int, bool, bool]]:
         """`(column, desc, nulls_first)` of each sort key."""
@@ -1796,7 +1820,7 @@ class Translator:
                 "mode() sorted by anything but its own value, ascending, is not supported "
                 "on Polars: sort the MODE by its own value ascending"
             )
-        arg = ex(args[0])
+        arg = typed(ex(args[0]), pl.String if name == "string_agg" else pl.Int64)
         # Every measure drops its argument's NULLs, so the filter needn't: a filter
         # that reads the argument would evaluate it on the rows it rejects (#5105).
         kept = _without_null_skip(ex, j["filter"], args[0]) if "filter" in j else None
@@ -1833,7 +1857,7 @@ class Translator:
             fn = "collect"
         elif name in ("first", "last"):
             fn = name
-        elif name == "string_agg" and sep is not None and t in (pl.String, pl.Null):
+        elif name == "string_agg" and sep is not None and t == pl.String:
             fn = "concat"
         elif name in ("bit_and", "bit_or", "bit_xor") and t == pl.Int64:
             fn = name
