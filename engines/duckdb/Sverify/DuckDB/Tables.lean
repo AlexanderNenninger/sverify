@@ -245,6 +245,7 @@ def Profile.duckdb.obs : ObsTable := [
       "../engines/duckdb/tests/test_duckdb_int_avg.py::test_the_integer_mean_is_the_references", "duckdb-avg-int-rendering"]).proved
       "Shim.avg_trunc"),
   (none, "empty_group_aggregates", (ObsRow.native ["duckdb-sum-double", "duckdb-avg-int"]).tracking 1985),
+  (some "agg.seq", "empty_group_aggregates", (ObsRow.native ["duckdb-string-agg-empty"]).tracking 1985),
   -- The printer writes every key's placement (`NULLS FIRST`/`LAST`).
   (none, "null_order", (ObsRow.shimmed "null_order"
       "NULLs sorted as the portable semantics sorts them" ["duckdb-F2", "duckdb-window-frame"]).proved "Shim.null_order"),

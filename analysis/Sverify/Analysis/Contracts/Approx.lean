@@ -557,7 +557,7 @@ theorem WinFn.absA_sound_approx {t : ProfileTable} (ht : t.Approx) {env : List A
         · exact Measure.absA_sound_approx ht hallf m _ (fun h => Frame.rows_ne_nil h) rows hfr h
         · exact absurd hf hs
       · simp only [ho, Bool.false_eq_true, ite_false, WinFn.Allowed] at h
-        obtain ⟨w, hw, hv⟩ := h
+        obtain ⟨w, hw, hv⟩ := h.resolve_right fun h => ht.noAggExtra _ _ _ h.aggExtra
         replace hw := hw.resolve_right fun hk => ht.noMeasureExtra _ _ _ hk.1
         refine AVal.mem_of_canonV_eq (v := v) (w := w) (hv.elim (· ▸ rfl) (·.2.1)) ?_
         refine Measure.absA_of_abs hs ?_

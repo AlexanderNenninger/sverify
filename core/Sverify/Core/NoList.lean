@@ -537,7 +537,7 @@ theorem WinFn.AllowedP.mayList {t : ProfileTable} (h1 : ∀ f q vs, ¬AggExtra t
         have h2' := ha.2
         rw [hb, hc] at h2'
         exact absurd h2' (by decide)
-    · obtain ⟨w, hw, hv⟩ := h
+    · obtain ⟨w, hw, hv⟩ := h.resolve_right fun h => h1 _ _ _ h.aggExtra
       rw [← Value.mayList_canonV_eq, show v.canonV = w.canonV from hv.elim (· ▸ rfl) (·.2.1),
         Value.mayList_canonV_eq]
       exact WinFn.Allowed.mayList hf hr (hw.resolve_right fun hk => h2 _ _ _ hk.1)

@@ -5,6 +5,18 @@
   "title": "`str.join` of no values is the empty string, not NULL: over no rows, and over only NULLs",
   "verdict": "No non-NULL value (no rows, only NULLs, a window of NULLs): the empty string, where the reference gives NULL",
   "area": "aggregates",
+  "options": [
+    "empty_group_aggregates"
+  ],
+  "rows": [
+    {
+      "group": "agg.seq",
+      "option": "empty_group_aggregates",
+      "types": [
+        "any"
+      ]
+    }
+  ],
   "constructs": [
     "str.join",
     "group_by"
@@ -18,8 +30,8 @@
   "description": [
     "`pl.col('s').str.join(sep)` (Polars's string aggregate) skips NULLs and gives the empty string where no value is left: ungrouped over no rows, ungrouped over only NULLs, a group of only NULLs (a group of no rows doesn't exist), and over a window. The same under `engine=\"in-memory\"` and `engine=\"streaming\"`. One empty string gives the empty string, so a group of only NULLs can't be told from one of empty strings."
   ],
-  "reference": "The reference's `string_agg` of no values is NULL, as DuckDB and Spark give it (duckdb-string-agg-empty, spark-string-agg). Polars gives something else; no option states it for `agg.seq` yet, so the plan's meaning differs here (ruling 626, #6273).",
-  "status": "open",
+  "reference": "The reference's `string_agg` of no values is NULL, as DuckDB and Spark give it (duckdb-string-agg-empty, spark-string-agg). Polars gives something else, which its table states as `ZERO` at `empty_group_aggregates`; the checker writes NULL through a `COUNT` (`Rel.aggShims`, ruling 626).",
+  "status": "shimmed",
   "evidence": "probe",
   "provenance": [
     {

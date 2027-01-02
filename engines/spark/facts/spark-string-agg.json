@@ -6,12 +6,20 @@
   "verdict": "native: `string_agg(v, sep) WITHIN GROUP (ORDER BY …)`, and `string_agg(v, sep) OVER (…)` over a window",
   "area": "aggregates",
   "options": [
-    "tie_order"
+    "tie_order",
+    "empty_group_aggregates"
   ],
   "rows": [
     {
       "group": "agg.seq",
       "option": "tie_order",
+      "types": [
+        "any"
+      ]
+    },
+    {
+      "group": "agg.seq",
+      "option": "empty_group_aggregates",
       "types": [
         "any"
       ]

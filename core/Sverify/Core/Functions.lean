@@ -479,11 +479,11 @@ def groups : List (String × List String) := [
   ("agg.stat", ["stat_algo", "nan_creation", "stat_degenerate", "float_overflow"]),
   ("agg.order", ["nan_order", "zero_sign", "list_null_order"]),
   ("agg.quant", ["quantile_interp", "nan_creation", "nan_order"]), ("agg.pick", ["tie_pick"]),
-  -- `array_agg` of no values and of a NULL value: a group of its own, since `string_agg`
-  -- reads neither option (rulings 316, 330).
+  -- `array_agg` of a NULL value: a group of its own, since `string_agg` doesn't read
+  -- `agg_nulls` (rulings 316, 330).
   ("agg.list", ["tie_order", "empty_group_aggregates", "agg_nulls"]),
   ("agg.first", ["tie_pick", "agg_nulls"]),
-  ("agg.seq", ["tie_order"]), ("agg.plain", []),
+  ("agg.seq", ["tie_order", "empty_group_aggregates"]), ("agg.plain", []),
   ("win.agg", ["window_sum_algo"]), ("win.rank", ["tie_order"]), ("win.ntile", ["tie_order"]),
   ("win.value", ["tie_order"])]
 

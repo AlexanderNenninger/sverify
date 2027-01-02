@@ -31,9 +31,10 @@ theorem CallExtra.refAt_of {t : ProfileTable} {os : List String} {c : Ctor} {arg
     (h : ∀ r, rowOf c = some r → ∀ gos, groups.lookup r.group = some gos →
       ∀ o ∈ gos, o ∈ os → optionScope o c args = false) :
     CallExtra t c args → CallExtra (t.refAt os) c args := by
-  rintro ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
+  rintro ⟨o, hx, hs⟩
+  obtain ⟨r, hr, gos, hgos, ho, -⟩ := id hx
   have hno : o ∉ os := fun hm => by simp [h r hr gos hgos o ho hm] at hs
-  exact ⟨o, ⟨r, hr, gos, hgos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
+  exact ⟨o, hx.refAt hno, hs⟩
 
 /-- **Functions within `t` are within `t.refAt os`**, where no option of
 `os` a call's group lists is in scope for the call. -/
