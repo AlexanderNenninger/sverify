@@ -46,6 +46,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import ibis
+import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
@@ -69,6 +70,7 @@ from sverify._retention import (
     may_have_expired,
     whole,
 )
+from sverify._scan import leafwise
 from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning, noting_lost
 from sverify._weighted import arrow_of, negated, positive, rows_of, total, weighted
@@ -619,13 +621,23 @@ class Node:
     def table(self) -> ir.Table:
         """The node's state as an Ibis table, to query further.
 
+        Its integer columns have the types of the node's report. A float column has the
+        type that the engine holds: a `FLOAT` is a `float64` here on Polars and Spark, and a
+        `float32` in `to_arrow`.
+
         Raises:
             RuntimeError: The node has not been refreshed yet.
         """
         view = self._view()
-        table = view.table
-        types = ibis_schema(pa.schema(_retyped(view, view.con.schema(view.name))))
-        return table.mutate(**{c: table[c].cast(t) for c, t in types.items()}) if types else table
+        engine = view.con.schema(view.name)
+        # Stated, not cast: a proof over the table would have to see through a cast, and a
+        # run checks that the values are in the stated range (D46, ruling 660 D).
+        types = ibis_schema(pa.schema(_retyped(view, engine, floats=False)))
+        if not types:
+            return view.table
+        op = view.table.op()
+        assert isinstance(op, ops.DatabaseTable)
+        return op.copy(schema=ibis.schema({**op.schema, **types})).to_expr()
 
     @property
     def versions(self) -> dict[str, int]:
@@ -640,6 +652,10 @@ class Node:
 
     def to_arrow(self) -> pa.Table:
         """The node's state as an Arrow table.
+
+        An integer or float column has the type that the node's report gives, on every
+        engine, as in a table that the node's sink creates. A table that was there before
+        keeps its columns' types, which can be wider.
 
         Returns:
             The node's rows as of the last refresh.
@@ -975,13 +991,19 @@ class Node:
         out.quarantine = list(stage.pipe.quarantine)
 
 
-def _retyped(view: IncrementalView, engine: pa.Schema) -> list[pa.Field]:
+def _retyped(view: IncrementalView, engine: pa.Schema, floats: bool = True) -> list[pa.Field]:
     """The columns of a node's state, of the schema `engine`, that its report gives another
-    type, with that type: the one that a new sink stores (`sink_types`, ruling 660 C)."""
+    type, with that type: the one that a new sink stores (`sink_types`, ruling 660 C).
+    Without `floats`, a float in it keeps the engine's type."""
     from sverify.io._sink import reported, sink_types
 
+    def pick(was: pa.DataType, given: pa.DataType) -> pa.DataType:
+        return given if floats or pa.types.is_integer(given) else was
+
     given = sink_types(None, engine, reported(view))
-    return [f for f, was in zip(given, engine, strict=True) if f.type != was.type]
+    both = zip(given, engine, strict=True)
+    fields = [(f.with_type(leafwise(pick, e.type, f.type)), e) for f, e in both]
+    return [f for f, e in fields if f.type != e.type]
 
 
 class _Source(Node):
