@@ -4,6 +4,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,14 +14,14 @@ from sverify.sql import Unsupported
 
 
 def test_rows_are_functions_lean_writes() -> None:
-    """Each function a plugin refuses (`EnginePlugin.refuses`) is
+    """Each function an engine refuses over a window frame (`EnginePlugin.refuses`) is
     one Lean writes (`Functions.lean`'s tables, from the snapshot), and every
     restricted one runs on DuckDB, but for a function that only the plans the checker
     rewrites for an engine hold (`ExactKind.calls`)."""
     from sverify import _plugins
 
     known = {r["name"] for r in _lean_tables.export("functions")} | black_box.NAMES
-    listed = {n for p in _plugins.plugins().values() for n in p.refuses}
+    listed = {n for p in _plugins.plugins().values() for n, _ in p.refuses}
     assert listed <= known, listed - known
     written = {
         row["fn"]
@@ -55,14 +56,12 @@ def test_the_extras_give_the_lists_verdicts() -> None:
     """Parity (ruling 409 R1-3, R1-4): for every engine in the tree and
     every standard function, black box or listed name, `supported` and
     `window_supported` are what the union of the engines' lists gave before #3653."""
-    from sverify import _plugins
-
     entries = _in_tree()
 
     def old(name: str, engine: str, field: str) -> bool:
         restricted = frozenset().union(*(getattr(e, field) for e in entries.values()))
         listed = name not in restricted or name in getattr(entries[engine], field)
-        return name not in _plugins.plugins()[engine].refuses and listed
+        return name not in entries[engine].refused and listed
 
     names = black_box.standard_names() | black_box.NAMES
     names |= {n for e in entries.values() for n in (*e.functions, *e.window_functions)}
@@ -173,8 +172,7 @@ def test_messages() -> None:
     assert _support.refusal("sverify_raise", "snowflake").endswith(
         ": Snowflake's SQL of the date guards grows past what it runs: a date from "
         "columns writes 208 MB of nested CASEs; run it with engine='duckdb' "
-        "(see the open coverage issues, "
-        "https://github.com/AlexanderNenninger/sverify/issues?q=is%3Aopen+label%3Acoverage)"
+        "(see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849)"
     )
 
 
@@ -297,7 +295,7 @@ def test_every_name_the_model_writes_is_standard() -> None:
     ],
 )
 def test_a_function_refused_for_good_says_why_and_to_rewrite(name, engine, why):
-    """#5005: the record alone states such a refusal. Its text is what the
+    """#5005: the manifest alone states such a refusal. Its text is what the
     dialect's own list gave, both before the plan is written and where a
     writer's hook asks for the function."""
     pytest.importorskip(f"sverify_{engine}")
@@ -313,8 +311,36 @@ def test_a_function_refused_for_good_says_why_and_to_rewrite(name, engine, why):
     assert str(hook.value) == str(e.value)
 
 
+@pytest.mark.parametrize(
+    ("tracked", "said"),
+    [
+        ({}, "acme's package refuses md5: no MD5 \\(MYDB-12\\); rewrite this step$"),
+        ({"ids": ("acme-no-md5",)}, "no MD5 .*; run it with engine='duckdb' \\(see acme-no-md5 in"),
+        ({"issue": 7}, "no MD5 .*; run it with engine='duckdb' \\(see #7, https://"),
+    ],
+    ids=["nothing", "a fact", "an issue"],
+)
+def test_what_tracks_a_refusal_gives_its_hint(
+    install_plugins: Callable[..., None],
+    state_engine: Callable[..., None],
+    tracked: dict[str, Any],
+    said: str,
+) -> None:
+    """Ruling 688, D-1 and F-5: without a tracker sverify says whose word the refusal is."""
+    from sverify.engines import PLUGIN_API, EnginePlugin, Runner
+
+    stated: dict[str, Any] = {"ids": (), "issue": None, **tracked}
+    row = _checker.RefusedFunction("md5", "no MD5 (MYDB-12)", **stated)
+    state_engine("acme", refused={"md5": row})
+    install_plugins(
+        ("acme", EnginePlugin(engine="acme", runner=Runner(run=print), built_for=PLUGIN_API))
+    )
+    with pytest.raises(Unsupported, match=said):
+        _support.check(plan("md5"), "acme", Unsupported)
+
+
 def test_snowflake_refuses_every_elementary_function_and_shift():
-    """Its record names them; one added to the function table is refused too."""
+    """Its manifest names them; one added to the function table is refused too."""
     from sverify.sql.core import BITWISE, FMATH
 
     pytest.importorskip("sverify_snowflake")

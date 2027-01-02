@@ -31,7 +31,6 @@ import sverify as sv
 import sverify.engines
 from _pipelines import doubled, make_orders, paid
 from _repo import ROOT, needs_repo
-from _snowflake import needs_snowflake
 from sverify import _checker, _lean_tables, _manifests, _plugins, _support, cli, routes
 from sverify._checker import _CHECKER, PROTOCOL, run_checker
 from sverify._plugins import PLUGIN_API, EnginePlugin, Profile, Runner
@@ -101,58 +100,7 @@ def test_the_checker_answers_for_engines_from_their_manifests(engines) -> None:
     assert routes.lean_transfer("reference", "mydb", []) == {"ok": True, "failures": []}
 
 
-@pytest.fixture
-def both_checkers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, str]]:
-    """The checker of `sverify-snowflake`, which this job uses, and sverify's own. CI's
-    `test (snowflake)` names the second in `SVERIFY_OWN_CHECKER`, and there it is no skip."""
-    own = os.environ.get("SVERIFY_OWN_CHECKER")
-    if own is None:
-        assert not os.environ.get("SVERIFY_REQUIRE_SNOWFLAKE"), "SVERIFY_OWN_CHECKER is not set"
-        pytest.skip("SVERIFY_OWN_CHECKER names no checker of sverify's own")
-    monkeypatch.setenv("SVERIFY_CACHE_DIR", str(tmp_path / "cache"))
-    yield str(_checker.checker_path()), own
-    _new_process()
-
-
-@needs_snowflake
-def test_snowflakes_checker_states_the_model_of_sverifys_own(both_checkers) -> None:
-    """Ruling 683, amendment B: a manifest's proofs hold for one where they hold for the other."""
-    theirs, own = (
-        json.loads(subprocess.run([path, "--model"], capture_output=True, check=True).stdout)
-        for path in both_checkers
-    )
-    assert theirs == own
-    assert own["model"]["hash"]
-
-
-@needs_snowflake
-@pytest.mark.parametrize("vouched", [True, False], ids=["proved", "capped"])
-def test_snowflakes_checker_judges_another_packages_engine_as_sverifys_own(
-    engines, both_checkers, monkeypatch, vouched
-) -> None:
-    """#6844: `sverify-snowflake` brings a checker of its own, which every engine then uses."""
-    manifest = _copy("polars", "mydb")
-    manifest["header"] |= {"generated_proofs": vouched, "axioms": ["propext"]}
-    engines(mydb=_sealed(manifest))
-    found = []
-    for path in both_checkers:
-        monkeypatch.setenv("SVERIFY_CHECKER", path)
-        _new_process()
-        report = sv.verify(T.mutate(y=T.x + 1), requires=[ibis._.x < 100], semantics="mydb")
-        assert sv.verify(T.select("id")).verdict == "proved"  # it names no engine
-        rows = _checker.lean_table("options")["observations"]["mydb"]
-        answer = dict(routes.verdict(report, "mydb") or {})
-        # Snowflake's checker also names its own engine there; the rest is compared.
-        answer["transfer"] = {e: v for e, v in answer["transfer"].items() if e != "snowflake"}
-        found.append((report.verdict, answer, rows))
-    assert found[0] == found[1]
-    _, answer, rows = found[0]
-    assert answer["evidence"] == ("proved" if vouched else "tested")
-    assert any("proved" in (r["row"]["evidence"] or {}) for r in rows) == vouched
-
-
-@needs_snowflake
-def test_snowflakes_checker_refuses_a_manifest_of_another_model(engines) -> None:
+def test_a_manifest_of_another_model_is_refused(engines) -> None:
     manifest = _copy("polars", "mydb")
     manifest["header"]["model"] = {"hash": "0" * 64, "sverify": "9.9.9"}
     engines(mydb=_sealed(manifest))
@@ -952,14 +900,6 @@ def test_a_misspelt_guard_free_theorem_is_refused(
             _plugins.plugins()["mydb"]
 
 
-def test_a_profile_names_a_checker_or_a_manifest(install_plugins, tmp_path: Path) -> None:
-    both = Profile(checker=tmp_path / "check", manifest=tmp_path / "mydb.json")
-    with pytest.warns(_plugins.EnginePluginWarning, match="names a checker and a manifest"):
-        install_plugins(("mydb", EnginePlugin(engine="mydb", profile=both, built_for=PLUGIN_API)))
-        found = _plugins.plugins()
-    assert "mydb" not in found
-
-
 @pytest.mark.parametrize(
     "answer",
     [
@@ -1059,8 +999,8 @@ def test_the_manifest_that_the_docs_write_by_hand(install_plugins, tmp_path: Pat
 
 def test_a_profile_without_a_manifest_names_the_command(install_plugins, monkeypatch) -> None:
     """Ruling 683, C2: what to do where the checker in use doesn't know the engine."""
-    record = _outside(Profile(checker="/no/such/checker"))
-    install_plugins(("mydb", record))
+    install_plugins(("mydb", _outside(Profile())))
+    monkeypatch.setattr(_plugins, "unstated", lambda plugin: False)
     monkeypatch.setattr(_checker, "knows", lambda engine: False)
     with pytest.raises(EngineMissingError, match="sverify manifest derive BASE mydb`"):
         _checker.need_profile("mydb")
@@ -1186,7 +1126,7 @@ def test_a_run_on_the_callers_session_goes_there(install_plugins, tmp_path: Path
         run_tables=run_tables if hook else None,
         session=lambda obj: isinstance(obj, _Session),
     )
-    profile = replace(profile, checker=None, manifest=path)
+    profile = replace(profile, manifest=path)
     install_plugins(("lazy", replace(polars, engine="lazy", runner=runner, profile=profile)))
     con = sv.connect("duckdb")
     con.put("t", pa.table({"id": [1, 2], "x": [3, 4]}))

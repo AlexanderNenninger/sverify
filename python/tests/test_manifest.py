@@ -16,7 +16,7 @@ import pytest
 
 import sverify as sv
 from _repo import ROOT, needs_repo
-from sverify import _checker, _plugins, _support, contracts
+from sverify import contracts
 from sverify._checker import run_checker
 from sverify.cli import main
 from sverify.cli._common import ExitCode
@@ -197,19 +197,6 @@ def test_an_axiom_outside_the_trusted_base_makes_the_proofs_tests() -> None:
         rows = json.loads(options[1])["choices"][name]
         evidence[name] = "proved" in {row.get("evidence") for row in rows}
     assert evidence == {"ours": True, "theirs": False, "unsaid": False}
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-def test_the_manifest_refuses_what_the_record_does(engine: str) -> None:
-    """A record states why its engine refuses a function (`EnginePlugin.refuses`); the
-    manifest refuses the same ones, with the same reason and the same link."""
-    record = _plugins.plugins()[engine]
-    refused = {r["name"] for r in printed(engine)["functions"]["refused"]}
-    assert refused == {n for n in record.refuses if isinstance(n, str)}
-    entry = _checker.engine_entry(record)
-    assert {n: (r.reason, _support._tracker(r, engine)) for n, r in entry.refused.items()} == dict(
-        record.refuses
-    )
 
 
 @needs_repo
