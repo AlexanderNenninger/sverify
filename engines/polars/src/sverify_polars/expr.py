@@ -276,14 +276,14 @@ def interval_micros(d: dict) -> int:
 def null_type(t: dict) -> DType:
     """The dtype of a typed NULL: `type_of`'s, but the writer types unknown
     kinds as `i64`, so those stay untyped (`pl.Null`) and take the type of
-    what they meet."""
+    what they meet, in a list or a struct too (`held`)."""
     match _plan_read.type_kind(t):
         case "int", _:
             return pl.Null
         case "list", elem:
-            return pl.List(materialize(null_type(elem or {"i64": {}})))
+            return pl.List(null_type(elem or {"i64": {}}))
         case "struct", fields:
-            return struct_type([materialize(null_type(f)) for f in fields])
+            return struct_type([null_type(f) for f in fields])
     return type_of(t)
 
 
@@ -325,8 +325,9 @@ def nested(t: Any) -> bool:
 
 def relabel(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
     """`e` of type `have` with the field names of `want`, which `unify` gives: a type of the
-    same shape, whose decimals may have a larger precision. Polars casts a struct by field
-    name, nulling the fields it does not find, so structs are renamed, and cast only inside."""
+    same shape, whose decimals may have a larger precision and whose untyped NULLs a type.
+    Polars casts a struct by field name, nulling the fields it does not find, so structs are
+    renamed, and cast only inside."""
     if have == want or have == pl.Null:
         return e
     if isinstance(have, pl.Struct) and isinstance(want, pl.Struct):
@@ -345,9 +346,10 @@ def relabel(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
 
 
 def _inside(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
-    """A field or an element, `relabel`ed and at the precision `want` has (#7051)."""
+    """A field or an element, `relabel`ed, at the precision `want` has (#7051), and an untyped
+    NULL at its type (#7071)."""
     out = relabel(e, have, want)
-    return out if positional_type(have) == positional_type(want) else out.cast(want)
+    return out if positional_type(have) == positional_type(want) else out.cast(materialize(want))
 
 
 def literal(lit: dict) -> tuple[Any, DType]:
@@ -377,17 +379,17 @@ def literal(lit: dict) -> tuple[Any, DType]:
         case "tod":
             return _int(v) * 1000, pl.Time  # Polars counts nanoseconds
         case "emptyList":
-            return [], pl.List(materialize(null_type(v)))
+            return [], pl.List(null_type(v))
         case "struct":
             fields = [literal(e) for e in v]
-            dtype = struct_type([materialize(t) for _, t in fields])
+            dtype = struct_type([t for _, t in fields])
             return {positional_name(i): f for i, (f, _) in enumerate(fields)}, dtype
         case "list":
             elems = [literal(e) for e in v]
             t: DType = pl.Null
             for _, et in elems:
                 t = unify(t, et, "list literal")
-            return [e for e, _ in elems], pl.List(materialize(t))
+            return [e for e, _ in elems], pl.List(t)
     raise Unsupported(f"unsupported literal {json.dumps(lit)}")
 
 
@@ -395,7 +397,7 @@ def lit_expr(value: Any, dtype: DType) -> pl.Expr:
     if value is not None and dtype in (US, INTERVAL, pl.Date, pl.Time):
         # Temporal literals are given as their integer encoding.
         return pl.lit(value, pl.Int64 if dtype != pl.Date else pl.Int32).cast(dtype)
-    return pl.lit(value, dtype)
+    return pl.lit(value, held(dtype))
 
 
 # --- Expressions -----------------------------------------------------------
@@ -1468,8 +1470,7 @@ class Exprs:
         elem: DType = pl.Null
         for v in items:
             elem = unify(elem, v.dtype, "list elements")
-        elem = materialize(elem)
-        parts = [relabel(v.expr, v.dtype, elem).cast(elem) for v in items]
+        parts = [relabel(v.expr, v.dtype, elem).cast(materialize(elem)) for v in items]
         return Val(pl.list(parts), pl.List(elem), issues(*items))
 
     @staticmethod
@@ -1923,7 +1924,7 @@ class Exprs:
         lst = self(arg_js[0])
         if not isinstance(lst.dtype, pl.List):
             raise Unsupported(f"{name} of a value of type {lst.dtype}")
-        inner: Any = lst.dtype.inner
+        inner = materialize(lst.dtype.inner)  # pyrefly: ignore
         body = self.lambda_body(inner, arg_js[1]["lambda"]["body"])
         # The lambda runs on every element (`Expr.issues`): a row fails where
         # one of its elements does.
@@ -1974,6 +1975,8 @@ class Exprs:
             out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
+        if out.dtype == pl.Null:  # `held` as an integer inside, which it isn't on its own
+            out = replace(out, expr=out.expr.cast(pl.Null))
         child = seg.get("structField", seg.get("listElement", {})).get("child")
         return self.segments(out, child) if child is not None else out
 
@@ -2389,6 +2392,16 @@ def type_of(t: dict) -> DType:
     raise Unsupported(f"unsupported column type {json.dumps(t)}")
 
 
-def materialize(t: DType) -> DType:
+def held(t: Any) -> DType:
+    """The dtype of the Polars expression of a `Val` of type `t`: an untyped NULL in a list or
+    a struct is held as an `i64`, and one of its own as it is."""
+    if isinstance(t, pl.List):
+        return pl.List(materialize(t.inner))
+    if isinstance(t, pl.Struct):
+        return pl.Struct([pl.Field(f.name, materialize(f.dtype)) for f in t.fields])
+    return t
+
+
+def materialize(t: Any) -> DType:
     """Untyped NULL columns are `i64`, like the writer's placeholder types."""
-    return pl.Int64 if t == pl.Null else t
+    return pl.Int64 if t == pl.Null else held(t)

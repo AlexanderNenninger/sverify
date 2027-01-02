@@ -547,6 +547,82 @@ def test_a_join_on_a_built_struct(key: str, rows: list[Any]) -> None:
     assert {(r["a"], r["b"]) for r in report.run(con, "polars").to_pylist()} == want
 
 
+#: A type for each field, and two values of it.
+TYPED: dict[str, tuple[pa.DataType, list[Any]]] = {
+    "string": (pa.string(), ["a", ""]),
+    "integer": (pa.int64(), [1, -2]),
+    "boolean": (pa.bool_(), [True, False]),
+    "double": (pa.float64(), [1.5, -2.0]),
+    "decimal": (pa.decimal128(6, 2), [Decimal("1.25"), Decimal("-9999.99")]),
+    "date": (pa.date32(), [date(2027, 1, 2), date(1969, 12, 31)]),
+    "timestamp": (pa.timestamp("us"), [datetime(2027, 1, 2, 3), datetime(1969, 12, 31)]),
+    "list": (pa.list_(pa.string()), [["a", None], []]),
+    "struct": (pa.struct([("x", pa.string()), ("y", pa.list_(pa.date32()))]),
+               [{"x": "a", "y": [date(2027, 1, 2)]}, {"x": None, "y": None}]),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", TYPED)
+@pytest.mark.parametrize("empty", [False, True], ids=["a NULL", "an empty list"])
+def test_a_built_struct_with_a_null_meets_a_tables(kind: str, empty: bool) -> None:
+    """A NULL or an empty list in a built struct was an integer on Polars, so that the run
+    stopped beside a table's struct of any other type, after `proved` (#7071)."""
+    pytest.importorskip("sverify_polars")
+    of, (one, two) = TYPED[kind]
+    field = pa.list_(of) if empty else of
+    s = pa.struct([("p", field), ("q", pa.int64())])
+    some = [[one, None], [two]] if empty else [one, two]
+    values = [{"p": p, "q": q} for q, p in enumerate([*some, None])]
+    rows = dict(enumerate([*values, None, {"p": [] if empty else None, "q": 9}]))
+    con = sv.connect(engine="polars")
+    data = [{"a": a, "s": v} for a, v in rows.items()]
+    con.put("t", pa.Table.from_pylist(data, pa.schema([("a", pa.int64()), ("s", s)])))
+    t = con.table("t")
+    built = {"p": [] if empty else None, "q": 9}
+    made = ibis.literal(built, type=t.s.type())
+    queries: dict[str, tuple[Any, dict[int, Any]]] = {
+        "list": (ibis.array([t.s, made]), {a: [v, built] for a, v in rows.items()}),
+        "built first": (ibis.array([made, t.s]), {a: [built, v] for a, v in rows.items()}),
+        "coalesce": (ibis.coalesce(t.s, made), rows | {3: built}),
+        "case": (ibis.cases((t.a < 2, made), else_=t.s), rows | {0: built, 1: built}),
+        "two built": (
+            ibis.cases((t.a < 1, made), (t.a < 2, made), else_=t.s),
+            rows | {0: built, 1: built},
+        ),
+        "its field": (ibis.coalesce(made.p, t.s.p), {
+            a: built["p"] if empty or v is None else v["p"] for a, v in rows.items()
+        }),
+    }  # fmt: skip
+    for name, (value, want) in queries.items():
+        report = sv.verify(t.select("a", v=value))
+        assert report.verdict == sv.Verdict.PROVED, name
+        got = {r["a"]: r["v"] for r in report.run(con, "polars").to_pylist()}
+        assert got == want, name
+
+
+@pytest.mark.parametrize("rows", [0, 2])
+def test_a_column_of_a_built_struct_with_a_null_meets_a_tables(rows: int) -> None:
+    """The NULL keeps no type through a subquery, a `UNION ALL` and a join too (#7071)."""
+    pytest.importorskip("sverify_polars")
+    s = pa.struct([("p", pa.string()), ("q", pa.int64())])
+    con = sv.connect(engine="polars")
+    data = [{"a": a, "s": v} for a, v in enumerate([{"p": "a", "q": 1}, None][:rows])]
+    con.put("t", pa.Table.from_pylist(data, pa.schema([("a", pa.int64()), ("s", s)])))
+    t = con.table("t")
+    null = {"p": None, "q": 1}
+    made = t.select("a", s=ibis.literal(null, type=t.s.type()))
+    both = made.filter(made.a >= 0)
+    both = both.select("a", s=ibis.cases((both.a < 9, both.s), else_=both.s))
+    report = sv.verify(both.union(t))
+    assert report.verdict == sv.Verdict.PROVED
+    got = sorted((r["a"], str(r["s"])) for r in report.run(con, "polars").to_pylist())
+    assert got == sorted((r["a"], str(v)) for r in data for v in (null, r["s"]))
+    u = made.view()
+    report = sv.verify(t.join(u, t.s == u.s).select(t.a, b=u.a))
+    assert report.verdict == sv.Verdict.PROVED
+    assert report.run(con, "polars").num_rows == 0  # no row of the table has a NULL `p`
+
+
 def test_structs_of_other_scales_are_refused() -> None:
     unify = pytest.importorskip("sverify_polars.expr").unify
     import polars as pl
