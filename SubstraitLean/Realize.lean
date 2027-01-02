@@ -836,6 +836,16 @@ def openMembers (exact : Bool) (required : Seen)
       | (d, some (.open, ev)) => if choosesMember d.option then some (rerunOpen d ev) else none
       | (d, none) => if choosesMember d.option then some (rerunUnknown d) else none
 
+/-- **May the engine's picks change what the plan does with them?** Where an operator above a pick
+may tell the members of a class apart (`upToClass` false, `Epsilon.picksUpToClass`) and `stated`,
+the engine's statement about a pick's member, isn't exact: a filter, a join or an arithmetic step
+then reads a value that no row of the group need hold, and the rows may differ whatever the
+postcondition reads (ruling 655, F3). -/
+def picksRead (upToClass : Bool) (stated : Option (RerunStmt × Evidence)) : Bool :=
+  !upToClass && match stated with
+    | some (.upTo v, _) => v.zeros != .exact
+    | _ => true
+
 /-- The rerun check's problems, as data, and whether its answer is proved. `det` is the
 report's `class_determined`, `exact` its `deterministic`, `rowsExact` whether every row
 decision reads the reference's value on the engine (`Epsilon.rowsExact`); `rows` pairs each
@@ -1081,7 +1091,10 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
   -- 642, amendment A).
   let listsOrdered (d : Dep) : Bool := listOptions.contains d.option &&
     kindOptions.any (·.1 == d.group) && plan.root.mayList P.R.cat P.R.tableKinds
-  let based : List (Dep × String) := (ds.filter (!listsOrdered ·)).filterMap fun d =>
+  -- A pick's member is no call's option either, and the plan names it only where the kind of what
+  -- it picks leaves it open (`Epsilon.pickReads`), so no basis drops it.
+  let picked (d : Dep) : Bool := pickMemberOptions.any fun (g, o, _) => g == d.group && o == d.option
+  let based : List (Dep × String) := (ds.filter fun d => !listsOrdered d && !picked d).filterMap fun d =>
     (ab.basis d.option).map (d, ·)
   -- Whether a tie-down above each output column closes the plan's picks: a `LIMIT` beside one
   -- keeps it open (`Rel.fixedCols`), wherever the tie-down stands.
@@ -1102,6 +1115,9 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
         if (p.getObjValAs? String "code").toOption == some "class_picks" then tiedPicks.get
         else !tied.any fun d => (p.getObjValAs? String "group").toOption == some d.group &&
           (p.getObjValAs? String "option").toOption == some d.option)
+  let upToClass := Epsilon.picksUpToClass plan
+  let readPicks (stated : String → String → Option (RerunStmt × Evidence)) : Json :=
+    toJson (pickMemberOptions.any fun (g, o, _) => picksRead upToClass (stated g o))
   let profiled := es.map fun E =>
     let gone := based.filter fun (d, b) => (keptAt E d b).isNone
     let ds := ds.filter fun d => !gone.any fun (g, _) => g.group == d.group && g.option == d.option
@@ -1118,6 +1134,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
       |>.setObjVal! "translated_evidence"
         (toJson (if proved && because.isEmpty then "proved" else "tested"))
       |>.setObjVal! "rerun" (rerunOf (some E))
+      |>.setObjVal! "picks_read" (readPicks E.rerunAt?)
       |>.setObjVal! "unreached" (Json.arr unreached.toArray)
     let v := match stated? with
       | some st =>
@@ -1151,6 +1168,7 @@ def enginesJson (es : List EngineProfile) (P : Epsilon.Parsed) (rowsExact : Json
     (n, unprofiledJson.setObjVal! "epsilon" epsN
       |>.setObjVal! "problems" (Json.arr probs.toArray)
       |>.setObjVal! "rerun" (rerunOf none)
+      |>.setObjVal! "picks_read" (readPicks fun _ _ => none)
       |>.setObjVal! "open_members" (Json.arr (membersOf ds fun _ => none).toArray))
   return [("engines", Json.mkObj (profiled ++ others)),
     ("seen", Json.mkObj [("held", Json.mkObj (held.map fun (c, i) => (c, toJson i)))]),

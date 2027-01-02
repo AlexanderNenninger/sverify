@@ -23,6 +23,7 @@ from sverify import _plugins, openlineage
 from sverify._lean_eval import LeanRaised, lean_values, with_tables
 from sverify._unsupported import ConditionError, UnsupportedError
 from sverify.conditions import PreconditionError
+from sverify.engine import run_plan
 from sverify.engines import dialect_tables
 from sverify.engines.plan import settings_of
 from sverify.io import StaticSource
@@ -1130,6 +1131,38 @@ def test_arithmetic_past_38_digits_raises(item: str) -> None:
     big = {"cust": [(D("9" * 38), "ann")]}
     with pytest.raises(LeanRaised, match="overflow"):
         lean_values(json.dumps(with_tables(plan, big)))
+
+
+@pytest.mark.parametrize("divisor", ["NUMBER(9,0)", "NUMBER(9,2)"])
+def test_a_quotient_is_null_only_where_an_operand_is(divisor: str) -> None:
+    """A zero divisor raises, in the model and on an engine, in a column without a NULL too
+    (#6873). `test_snowflake_profile.py` has the proof."""
+    types = {
+        "a": SnowflakeType.from_string("NUMBER(12,2)"),
+        "k": SnowflakeType.from_string(divisor),
+    }
+    tables = {"t": ibis.schema(types)}
+    query = "SELECT a / k AS v FROM t"
+
+    plan = json.dumps(lift_snowflake(query, tables, "portable").plan)
+    for ks, want in {
+        (2, 4): [D(3), D("1.5")], (2, None): [D(3), None], (): [], (2, 0): None, (None, 0): None,
+    }.items():  # fmt: skip
+        rows = [{"a": D(6), "k": None if k is None else D(k)} for k in ks]
+        table = pa.Table.from_pylist(rows, ibis.schema(types).to_pyarrow())
+        con = sv.connect(engine="duckdb")
+        con.put("t", table)
+        given_rows = json.dumps(
+            with_tables(json.loads(plan), {"t": [(r["a"], r["k"]) for r in rows]})
+        )
+        if want is None:
+            with pytest.raises(LeanRaised, match="divByZero"):
+                lean_values(given_rows)
+            with pytest.raises(Exception, match="(?i)division by zero"):
+                run_plan(con, plan, "duckdb")
+        else:
+            assert [v for (v,) in lean_values(given_rows)] == want
+            assert run_plan(con, plan, "duckdb")[0].to_pylist() == want
 
 
 def test_every_rule_has_a_query() -> None:

@@ -324,9 +324,9 @@ def nested(t: Any) -> bool:
 
 
 def relabel(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
-    """`e` of type `have` with the field names of `want`, a type of the same
-    shape (`positional_type`). Polars casts a struct by field name, nulling
-    the fields it does not find, so structs are renamed, never cast."""
+    """`e` of type `have` with the field names of `want`, which `unify` gives: a type of the
+    same shape, whose decimals may have a larger precision. Polars casts a struct by field
+    name, nulling the fields it does not find, so structs are renamed, and cast only inside."""
     if have == want or have == pl.Null:
         return e
     if isinstance(have, pl.Struct) and isinstance(want, pl.Struct):
@@ -334,13 +334,20 @@ def relabel(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
         if all(h.dtype == w.dtype for h, w in zip(hs, ws, strict=True)):
             return e.struct.rename_fields([w.name for w in ws])
         fields = [
-            relabel(e.struct.field(h.name), h.dtype, w.dtype).alias(w.name)
+            _inside(e.struct.field(h.name), h.dtype, w.dtype).alias(w.name)
             for h, w in zip(hs, ws, strict=True)
         ]
-        return pl.when(e.is_null()).then(None).otherwise(pl.struct(fields))
+        # It keeps a NULL struct NULL, and a `when` can panic in a join's condition (PL-26).
+        return e.struct.rename_fields([w.name for w in ws]).struct.with_fields(fields)
     if isinstance(have, pl.List) and isinstance(want, pl.List):
-        return e.list.eval(relabel(pl.element(), have.inner, want.inner))
+        return e.list.eval(_inside(pl.element(), have.inner, want.inner))
     return e
+
+
+def _inside(e: pl.Expr, have: Any, want: Any) -> pl.Expr:
+    """A field or an element, `relabel`ed and at the precision `want` has (#7051)."""
+    out = relabel(e, have, want)
+    return out if positional_type(have) == positional_type(want) else out.cast(want)
 
 
 def literal(lit: dict) -> tuple[Any, DType]:
@@ -447,14 +454,18 @@ def issue(when: pl.Expr, kind: type[RuntimeIssue], message: str) -> Issue:
     return Issue(when.fill_null(False), kind, message)
 
 
-def unify(a: DType, b: DType, what: str) -> DType:
+def unify(a: Any, b: Any, what: str) -> DType:
     if a == pl.Null:
         return b
     if b == pl.Null or a == b:
         return a
-    if positional_type(a) == positional_type(b):
-        # Structs of one shape: a table's field names win over those by position.
-        return b if a == positional_type(a) else a
+    if isinstance(a, pl.List) and isinstance(b, pl.List):
+        return pl.List(unify(a.inner, b.inner, what))
+    if isinstance(a, pl.Struct) and isinstance(b, pl.Struct) and len(a.fields) == len(b.fields):
+        # A table's field names win over those by position.
+        built = all(f.name == positional_name(i) for i, f in enumerate(a.fields))
+        fields = zip(b.fields if built else a.fields, a.fields, b.fields, strict=True)
+        return pl.Struct([pl.Field(n.name, unify(x.dtype, y.dtype, what)) for n, x, y in fields])
     if is_decimal(a) and is_decimal(b) and a.scale == b.scale:  # pyrefly: ignore
         # One scale: the larger precision holds both (`Parse.returnsOperandFns`).
         return decimal_type(max(a.precision, b.precision), a.scale)  # pyrefly: ignore
@@ -1799,8 +1810,13 @@ class Exprs:
                 .then(relabel(then.expr, then.dtype, dtype))
                 .otherwise(relabel(out.expr, out.dtype, dtype))
             )
+            if is_decimal(dtype):
+                value = value.cast(dtype)
+            elif isinstance(dtype, pl.Struct):
+                # The same value, which Polars compares without a panic (PL-26).
+                value = value.struct.with_fields([])
             out = Val(
-                value.cast(dtype) if is_decimal(dtype) else value,
+                value,
                 dtype,
                 (
                     *c.issues,

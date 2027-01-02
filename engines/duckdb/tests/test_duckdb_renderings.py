@@ -88,7 +88,7 @@ def test_a_pair_with_a_null_part_is_left_out(fn: str) -> None:
 def test_substring_from_a_start_below_one() -> None:
     """DuckDB counts a negative start from the end (duckdb-R13); the reference
     takes the characters at the positions `a … a+n-1` that exist."""
-    starts = [None, -(2**31), -7, -3, -1, 0, 1, 2, 5, 6, 2**31 - 1]
+    starts = [None, -(2**32), -(2**31), -7, -3, -1, 0, 1, 2, 5, 6, 2**31, 2**32 - 1]
     lengths = [0, 1, 3, 10]
     rows = [(s, a) for s in (None, "", "abcde") for a in starts]
     schema = _typed(s=pa.string(), a=pa.int64())

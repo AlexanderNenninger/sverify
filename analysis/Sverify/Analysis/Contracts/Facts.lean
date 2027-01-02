@@ -54,11 +54,13 @@ theorem FactsHold.append {fs gs : List Fact} {row : Row} (h₁ : FactsHold fs ro
   · exact h₂ f hf
 
 /-- Does the expression read a row only up to the class of each value: a
-column or a literal? Rows of one class give it values of one class
+column, a literal or an element of a list? Rows of one class give it values of one class
 (`Expr.classCongr_canonV`). Each function a lemma shows maps a class to a class
-can join it (ruling 301). -/
+can join it (ruling 301). The SQL lift writes a `first` that keeps NULLs as the element of a
+list, `first([x])[1]` (#6996). -/
 def Expr.classCongr : Expr → Bool
   | .field _ | .lit _ => true
+  | .un (.listElement _) a => a.classCongr
   | _ => false
 
 /-- A comparison (`=`, `<`) of a class-congruent expression (`Expr.classCongr`)
@@ -85,13 +87,38 @@ theorem isNull_canonV {u w : Value} (h : u.canonV = w.canonV) :
     UnFn.apply .isNull u = UnFn.apply .isNull w := by
   cases u <;> cases w <;> simp_all [Value.canonV, UnFn.apply]
 
+/-- An element of a list's canonical value is the canonical value of its element. -/
+theorem listElement_canonV (off : Int) (v : Value) :
+    (UnFn.apply (.listElement off) v).canonV = UnFn.apply (.listElement off) v.canonV := by
+  cases v with
+  | list vs =>
+    have hg : ∀ n, (vs.getD n .null).canonV = (vs.map Value.canonV).getD n .null := fun n => by
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_map]
+      cases vs[n]? <;> simp [Value.canonV]
+    simp only [UnFn.apply, Value.canonV, Value.listElement, List.length_map]
+    generalize (if off < 0 then (vs.length : Int) + off else off) = k
+    by_cases hk : 0 ≤ k
+    · simp only [hk, ↓reduceIte, hg]
+    · simp only [hk, ↓reduceIte, Value.canonV]
+  | _ => simp [UnFn.apply, Value.canonV]
+
 /-- **A class-congruent expression gives rows of one class values of one
 class.** -/
 theorem Expr.classCongr_canonV {x y : Row} (h : x.canon = y.canon) :
     ∀ {e : Expr}, e.classCongr = true → (e.eval x).canonV = (e.eval y).canonV
   | .field j, _ => getD_canonV_of_canon h j
   | .lit _, _ => rfl
-  | .un _ _, he | .bin _ _ _, he | .ifThen _ _ _, he | .hof _ _ _, he => by
+  | .un f a, he => by
+    unfold Expr.classCongr at he
+    split at he
+    · contradiction
+    · contradiction
+    · rename_i off b heq
+      obtain ⟨rfl, rfl⟩ := Expr.un.inj heq
+      simp only [Expr.eval, Impl.lean]
+      rw [listElement_canonV, listElement_canonV, Expr.classCongr_canonV h he]
+    · simp at he
+  | .bin _ _ _, he | .ifThen _ _ _, he | .hof _ _ _, he => by
     simp [Expr.classCongr] at he
 
 /-- A comparison `Expr.cmpLitSafe` admits has one value on a class of rows. -/

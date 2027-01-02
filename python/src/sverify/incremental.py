@@ -140,6 +140,7 @@ from sverify._weighted import (
     inserted_count,
     instants_schema,
     masked_schema,
+    modelled_schema,
     negated,
     negative,
     one_pair,
@@ -4027,7 +4028,7 @@ class IncrementalView:
         return fitted(held[0], schema)
 
     def _set_schema(self, schema: pa.Schema) -> None:
-        self.schema = schema = instants_schema(schema)
+        self.schema = schema = modelled_schema(schema)
         what = f"view `{self.name}`"
         self._merge = Merger(self.con, weighted_schema(schema), self.store, what)
         """Adds up weighted tables of the view's rows by a plan Lean

@@ -1806,17 +1806,33 @@ def assumedStandaloneIn (K : KnowledgeEnv) : Bool := match R.assumedCheckIn K wi
   | some (q, _) => q.checkWF R.cat && q.detPlan R.cat K.cols K.facts K.keys
   | none => false
 
-/-- Does the check cover every assumed issue of the report (`Rel.AssumedCovered`,
+/-- Does the check cover every assumed issue of the report (`Rel.AssumedCoveredIn`,
 ruling 512, A2), as `assumed_pass_standalone` asks (`assumedCovered_of_in`)? A
 property of the plan and its issues, like `standalone`: the theorem is about
 the reference, so under an engine's profile it says nothing. -/
 def assumedCoveredIn (K : KnowledgeEnv) : Bool := match R.transform with
-  | some p => (R.issuesIn K).all fun q => !q.1.assumed || decide (p.root.AssumedCovered q)
+  | some p => (R.issuesIn K).all fun q => !q.1.assumed || decide (p.root.AssumedCoveredIn R.cat K.cols K.facts K.keys q)
   | none => false
 
+/-- Why the check is tested and not proved, where it doesn't cover every assumed issue
+(`assumedCoveredIn`; ruling 692, B3 and C2). A mark that rests on such a `SUM` (`restsOnSumsIn`) is
+tested for the same reason. -/
+def assumedTestedBecause (K : KnowledgeEnv) : List String := match R.transform with
+  | some p =>
+    let open_ := (R.issuesIn K).filter fun q =>
+      q.1.assumed && !decide (p.root.AssumedCoveredIn R.cat K.cols K.facts K.keys q)
+    let ties := open_.any fun q => q.1 == .sumWraps &&
+      p.root.sumCoveredBy (fun _ _ _ m _ _ => m.sumSeen) q.2
+    (if ties then ["the theorem speaks of every order of the tied rows, and the check of the one \
+      that ran: a sort key that breaks the ties, or a RANGE frame, makes the SUM covered"] else []) ++
+    if open_.any fun q => !(q.1 == .sumWraps && p.root.sumCoveredBy (fun _ _ _ m _ _ => m.sumSeen) q.2)
+    then ["no theorem covers the check of a SUM(DISTINCT) of integers, or of an aggregate's own \
+      overflow to infinity"] else []
+  | none => []
+
 /-- The report's `assumed_check`: `assumedCheckIn`'s plan in the writer's JSON,
-its columns' issue indices, `standalone` (`assumedStandaloneIn`) and `covered`
-(`assumedCoveredIn`). Null
+its columns' issue indices, `standalone` (`assumedStandaloneIn`), `covered`
+(`assumedCoveredIn`) and `tested_because` (`assumedTestedBecause`), empty where it is covered. Null
 where the report has no assumed issue. -/
 def assumedCheckJson (K : KnowledgeEnv) : Json :=
   match R.transform, R.assumedCheckIn K with
@@ -1825,7 +1841,8 @@ def assumedCheckJson (K : KnowledgeEnv) : Json :=
         ((List.range cols.length).map (s!"c{·}"))),
       ("issues", Lean.toJson cols),
       ("standalone", Lean.toJson (R.assumedStandaloneIn K)),
-      ("covered", Lean.toJson (R.assumedCoveredIn K))]
+      ("covered", Lean.toJson (R.assumedCoveredIn K)),
+      ("tested_because", Lean.toJson (R.assumedTestedBecause K))]
   | _, _ => .null
 
 end Request

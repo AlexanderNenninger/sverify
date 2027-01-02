@@ -103,6 +103,9 @@ def Profile.spark.table : ProfileTable where
     -- `collect_list` and `array_agg` skip NULLs (spark-collect-empty).
     (some "agg.list", "agg_nulls", .oneOf ["SKIP"]),
     (none, "negative_start", .asked ["WRAP_FROM_END"] ["WRAP_FROM_END"]),
+    -- A start of 0 reads as 1 (spark-substring). `Profile.spark` keeps the reference's value
+    -- there, for a start the written call never has (ruling 290's form, as `shift_range`).
+    (none, "zero_start", .oneOf ["AS_FIRST"]),
     (none, "case_sensitivity", .asked ["CASE_SENSITIVE"] ["CASE_SENSITIVE"]),
     (none, "string_positions", .oneOf ["ONE_BASED_CHARS"]),
     -- Decimals raise past their type under ANSI (spark-decimal-arith).
@@ -289,12 +292,14 @@ def Profile.spark.obs : ObsTable := [
     rerun := some { rows := .tiesPermuted, elements := .multiset },
     rerunEvidence := .probed ["spark-sort-stability", "spark-exec-parallel"],
     note := ObsRow.writerSortNote }).tracking 2544),
-  -- Only starts from 1 reach Spark's `substring`, whose start 0 reads as 1
-  -- (`Dialect.substring` of the writer).
-  -- Spark's `substring` reads a start of 0 as 1, where the portable semantics puts it left of the
-  -- string (spark-substring). The writer calls it with starts of at least 1 (a rendering), and
+  -- The writer calls Spark's `substring` with starts of at least 1 (`Dialect.substring`), and
   -- `Rel.spark_sound` takes the native call as the reference's.
   (none, "negative_start", (ObsRow.native ["spark-substring"]).tracking 2544),
+  -- Spark's `substring` reads a start of 0 as 1, where the portable semantics puts it left of the
+  -- string. The mapping of a start below 1 is the option's shim (ruling 692, R18).
+  (none, "zero_start", (ObsRow.shimmed "substr_from_one"
+      "a substring taken from position 1 where its start is before it"
+    ["spark-substring"]).proved "Shim.substr_from_one"),
   -- An offset outside the range gives a string where the reference raises. It is never returned:
   -- a plan is proved not to have one, or the writer checks it.
   (none, "substring_range", (ObsRow.native ["spark-substring-range"]).tracking 2544),
@@ -356,6 +361,7 @@ def Profile.spark.reruns : RerunTable := [
   rerunOneZeroOn (some "agg.order") "zero_sign" ["spark-zero-order"],
   rerunExactOn (some "rel.keys") "zero_sign" ["spark-float-keys", "spark-zero-order"],
   rerunExactOn (some "rel.sort") "zero_sign" ["spark-zero-order"],
+  rerunExactOn (some "agg.first") "zero_sign" ["spark-first-last"],
   rerunExactOn (some "time.arith") "date_range" ["spark-date-range"],
   rerunExactOn (some "time.arith") "time_interval_months" ["spark-time-type"],
   rerunExactOn (some "agg.var") "distribution" ["spark-var-stddev"],
@@ -380,7 +386,7 @@ def Profile.spark.shimCosts : List (String × ShimCost) :=
   [("int_sum_decimal", .expression), ("int_avg_decimal", .expression),
    ("null_order", .argument), ("sort on the keys", .sort), ("decimal_negate_sub", .expression),
    ("decimal_cast", .expression), ("quantile_guard", .sort), ("agg_nulls", .expression),
-   ("collect_nulls_empty", .expression), ("writer_sort", .sort),
+   ("collect_nulls_empty", .expression), ("writer_sort", .sort), ("substr_from_one", .expression),
    ("integer power as checked products", .expression), ("log(b, x) domain guard", .expression)]
 
 theorem Profile.spark_leB : Profile.spark.table.leB Profile.core.table = true := by
