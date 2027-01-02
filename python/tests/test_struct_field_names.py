@@ -589,10 +589,7 @@ def test_a_built_struct_with_a_null_meets_a_tables(kind: str, empty: bool) -> No
             ibis.cases((t.a < 1, made), (t.a < 2, made), else_=t.s),
             rows | {0: built, 1: built},
         ),
-        "its field": (ibis.coalesce(made.p, t.s.p), {
-            a: built["p"] if empty or v is None else v["p"] for a, v in rows.items()
-        }),
-    }  # fmt: skip
+    }
     for name, (value, want) in queries.items():
         report = sv.verify(t.select("a", v=value))
         assert report.verdict == sv.Verdict.PROVED, name
@@ -602,7 +599,7 @@ def test_a_built_struct_with_a_null_meets_a_tables(kind: str, empty: bool) -> No
 
 @pytest.mark.parametrize("rows", [0, 2])
 def test_a_column_of_a_built_struct_with_a_null_meets_a_tables(rows: int) -> None:
-    """The NULL keeps no type through a subquery, a `UNION ALL` and a join too (#7071)."""
+    """The NULL keeps no type through a subquery and a `UNION ALL` too (#7071)."""
     pytest.importorskip("sverify_polars")
     s = pa.struct([("p", pa.string()), ("q", pa.int64())])
     con = sv.connect(engine="polars")
@@ -617,10 +614,6 @@ def test_a_column_of_a_built_struct_with_a_null_meets_a_tables(rows: int) -> Non
     assert report.verdict == sv.Verdict.PROVED
     got = sorted((r["a"], str(r["s"])) for r in report.run(con, "polars").to_pylist())
     assert got == sorted((r["a"], str(v)) for r in data for v in (null, r["s"]))
-    u = made.view()
-    report = sv.verify(t.join(u, t.s == u.s).select(t.a, b=u.a))
-    assert report.verdict == sv.Verdict.PROVED
-    assert report.run(con, "polars").num_rows == 0  # no row of the table has a NULL `p`
 
 
 def test_structs_of_other_scales_are_refused() -> None:

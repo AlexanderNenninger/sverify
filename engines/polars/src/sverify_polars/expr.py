@@ -1975,8 +1975,8 @@ class Exprs:
             out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
-        if out.dtype == pl.Null:  # `held` as an integer inside, which it isn't on its own
-            out = replace(out, expr=out.expr.cast(pl.Null))
+        if out.dtype == pl.Null:  # on its own it is the integer that holds it (`held`)
+            out = replace(out, dtype=pl.Int64)
         child = seg.get("structField", seg.get("listElement", {})).get("child")
         return self.segments(out, child) if child is not None else out
 
