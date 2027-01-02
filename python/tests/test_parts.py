@@ -179,18 +179,29 @@ def test_a_key_named_like_the_count_column_counts_its_duplicates(store, key):
     assert store.duplicate_key_rows(state, [key], None, 5).column(key).to_pylist() == [1, 1]
 
 
-def test_a_state_location_named_with_glob_characters_keeps_its_rows(store, tmp_path, monkeypatch):
+@pytest.mark.parametrize("name", ["state[1]*?", "k=9", "K="])
+def test_a_state_reads_its_rows_whatever_its_locations_name(store, tmp_path, monkeypatch, name):
     """#4321 (I23): the run directory's own `[`, `*` and `?` are not a
-    pattern; its parts are measured, merged and read with their rows."""
+    pattern; its parts are measured, merged and read with their rows. Nor is its `k=9` a
+    partition, whose value DuckDB would read in the column `k` of every row (#7123)."""
     import sverify._parts as parts
+    from sverify_duckdb.database import lazy as duckdb
 
-    run = tmp_path / "state[1]*?"
+    def attached(native):
+        with duckdb.connect() as db:
+            native.attach(db, "held")
+            return sorted(r[0] for r in db.execute("SELECT k FROM held").fetchall())
+
+    run = tmp_path / name
     run.mkdir()
     monkeypatch.setattr(parts, "_DIR", str(run))
     state = store.kept(weighted([(1, "a", 1.5, 1), (2, "b", 2.0, 1)]))
     assert [p.rows for p in state.parts] == [2]
+    assert attached(state) == [1, 2]
     state = _merger(store)(state, weighted([(3, "c", 3.0, 2)]), keep=True)
     assert sorted(r["k"] for r in rows_of(store.expanded(state)).to_pylist()) == [1, 2, 3, 3]
+    state = _merger(store)(state, weighted([(2, "b", 2.0, -1)]), keep=True)
+    assert attached(store.expanded(state)) == [1, 3, 3]
 
 
 def _hide_parts(monkeypatch, listing, times=None):

@@ -1,0 +1,160 @@
+{
+  "id": "duckdb-hive-folders",
+  "engine": "duckdb",
+  "engine_version": "2.0.1",
+  "title": "read_parquet takes a folder name=value anywhere in a path for a partition, whose value hides the file's column of that name",
+  "verdict": "workaround: every `read_parquet` passes `hive_partitioning = false`",
+  "area": "io",
+  "layer": "io",
+  "constructs": [
+    "read_parquet",
+    "hive_partitioning"
+  ],
+  "description": [
+    "Without `hive_partitioning`, `read_parquet` of a list of files looks for folders `name=value` in the whole path, not only below a table's own folder. A file's column of that name, also in another case, reads as the folder's value in every row: `region=` gives '', and `region=__HIVE_DEFAULT_PARTITION__` gives NULL. The column takes the value's type, so `id=x` makes an integer column text. A folder whose name is no column adds one.",
+    "`hive_partitioning = false` reads the file's own columns, and so does a read with the option `schema`. `union_by_name = true` changes nothing."
+  ],
+  "reference": [
+    "A scan's rows are the files' own, and its partition values come from the table's log (`sverify._scan.Scan.partitions`).",
+    "Workaround (#7123): `sverify_duckdb.scan.read_parquet` and `sverify._parts._read` pass `hive_partitioning = false`."
+  ],
+  "status": "workaround",
+  "evidence": "probe",
+  "provenance": [
+    {
+      "checked_at": "2027-01-02",
+      "method": "probe",
+      "checked_by": "#7123 session: duckdb 2.0.1, Python 3.12, macOS arm64; the file holds (1, 'de'), (2, NULL), (NULL, '')",
+      "evidence": [
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/orders/f.parquet'])",
+          "observed": "['id', 'region']: [(1, 'eu'), (2, 'eu'), (None, 'eu')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [(1, 'eu'), (2, 'eu'), (None, 'eu')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../REGION=eu/orders/f.parquet'])",
+          "observed": "['id', 'region']: [(1, 'eu'), (2, 'eu'), (None, 'eu')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../REGION=eu/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [(1, 'eu'), (2, 'eu'), (None, 'eu')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../REGION=eu/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../REGION=eu/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=/orders/f.parquet'])",
+          "observed": "['id', 'region']: [(1, ''), (2, ''), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [(1, ''), (2, ''), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=__HIVE_DEFAULT_PARTITION__/orders/f.parquet'])",
+          "observed": "['id', 'region']: [(1, None), (2, None), (None, None)]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=__HIVE_DEFAULT_PARTITION__/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [(1, None), (2, None), (None, None)]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=__HIVE_DEFAULT_PARTITION__/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=__HIVE_DEFAULT_PARTITION__/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=7/orders/f.parquet'])",
+          "observed": "['id', 'region']: [(7, 'de'), (7, None), (7, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=7/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [(7, 'de'), (7, None), (7, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=7/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=7/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=x/orders/f.parquet'])",
+          "observed": "['id', 'region']: [('x', 'de'), ('x', None), ('x', '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=x/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [('x', 'de'), ('x', None), ('x', '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=x/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../id=x/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../other=1/orders/f.parquet'])",
+          "observed": "['id', 'region', 'other']: [(1, 'de', 1), (2, None, 1), (None, '', 1)]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../other=1/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region', 'other']: [(1, 'de', 1), (2, None, 1), (None, '', 1)]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../other=1/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../other=1/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/id=7/orders/f.parquet'])",
+          "observed": "['id', 'region']: [(7, 'eu'), (7, 'eu'), (7, 'eu')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/id=7/orders/f.parquet'], union_by_name = true)",
+          "observed": "['id', 'region']: [(7, 'eu'), (7, 'eu'), (7, 'eu')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/id=7/orders/f.parquet'], hive_partitioning = false)",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        },
+        {
+          "sql": "SELECT * FROM read_parquet(['.../region=eu/id=7/orders/f.parquet'], schema = map {'id': {name: 'id', type: 'INTEGER', default_value: NULL}, 'region': {name: 'region', type: 'VARCHAR', default_value: NULL}})",
+          "observed": "['id', 'region']: [(1, 'de'), (2, None), (None, '')]"
+        }
+      ]
+    }
+  ]
+}
