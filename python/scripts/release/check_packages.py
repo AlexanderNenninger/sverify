@@ -13,7 +13,7 @@ with EXTRA one of:
     polars       sverify[polars] (brings DuckDB)
     spark        sverify[spark] (brings DuckDB)
     spark-light  sverify[duckdb] and sverify-spark, no PySpark
-    snowflake    sverify[snowflake]: its checker and its SQL writer
+    snowflake    sverify[snowflake]: its manifest and its SQL writer
     dbt          sverify and sverify-dbt
     delta        sverify[delta], and each other extra in EXTRAS alone (#183)
 
@@ -156,17 +156,23 @@ def spark_light() -> None:
 
 
 def snowflake() -> None:
-    """sverify[snowflake]: the wheel contains its checker, the profile is
-    found, and a verified plan is written as Snowflake SQL (#4256)."""
+    """sverify[snowflake]: sverify's checker loads the wheel's manifest, whose build
+    checked every proof, and a verified plan is written as Snowflake SQL (#4256)."""
     import ibis
 
     import sverify as sv
     import sverify_snowflake
     from sverify.engines import plugins
+    from sverify.routes import profiles
 
     assert "snowflake" in plugins(), sorted(plugins())
-    checker = sverify_snowflake.checker()
-    assert checker is not None and checker.is_file(), "the wheel carries no checker"
+    manifest = sverify_snowflake.manifest()
+    assert manifest is not None, "the wheel carries no manifest"
+    import json
+
+    header = json.loads(manifest.read_text("utf-8"))["header"]
+    assert header["generated_proofs"] is True and header["axioms"], header
+    assert "snowflake" in profiles(), sorted(profiles())
     t = ibis.table({"a": "int64"}, name="t")
     report = sv.verify(
         t.filter(t.a > 2), requires={"t": [sv.unique("a")]}, ensures=[sv.unique("a")]

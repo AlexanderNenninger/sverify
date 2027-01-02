@@ -252,8 +252,7 @@ jobs:
         with:
           name: checker-other
           path: ${{ runner.temp }}/checker-other
-      # The ref's own checker is the one sverify uses, linked where
-      # ./.github/actions/checker links the run's artifact.
+      # The ref's own checker is the one sverify uses, where `lake build` puts it.
       - if: env.WITH_CHECKER == 'true'
         run: |
           chmod +x "$RUNNER_TEMP"/checker-*/substrait-check

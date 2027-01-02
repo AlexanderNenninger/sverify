@@ -4,9 +4,10 @@ open Lake DSL
 /-! Snowflake's Lean half: its choice table, its shims, `Profile.snowflake`
 and its lowering (the generated entries and the lemmas they compute with), its
 `Engine` value and its entry. Unlike the engines built into `substrait-check`,
-it is a package with a checker of its own, as an engine from outside builds
-one (`docs/templates/engine/outside/`): `substrait-check-snowflake` is
-`checkerMain` over `builtinEntries ++ [snowflake]`. It requires the root
+it is a package of its own, as an engine from outside is
+(`docs/templates/engine/outside/`): `substrait-check-snowflake`,
+`checkerMain` over `builtinEntries ++ [snowflake]`, prints the manifest that the
+wheel ships (`hatch_build.py`). It requires the root
 package by path, so it builds against the commit it sits in. -/
 
 /-- `lake -R -Kcheck_generated=true build` checks the proofs of the root

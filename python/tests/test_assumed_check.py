@@ -170,11 +170,11 @@ def test_the_notes_leave_the_sql_usable_inside_a_statement():
 @pytest.mark.parametrize("dialect", ["duckdb", "spark", snowflake_param("snowflake")])
 def test_the_sql_with_notes_is_one_query(dialect):
     if dialect == "snowflake":
-        # The package can be there without its checker, which bounds the doubles.
-        from sverify_snowflake import checker
+        # The package can be there without its manifest, which bounds the doubles.
+        from sverify_snowflake import manifest
 
-        if checker() is None:
-            pytest.skip("no Snowflake checker built")
+        if manifest() is None:
+            pytest.skip("no Snowflake manifest built")
     [tree] = sqlglot.parse(_verify("product-coalesce").to_sql(dialect), read=dialect)
     assert isinstance(tree, sqlglot.exp.Query)
 

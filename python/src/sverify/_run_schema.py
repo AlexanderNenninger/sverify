@@ -21,7 +21,7 @@ What is compared:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -106,10 +106,12 @@ def declared_columns(plan: object) -> dict[str, list[list[Declared]]]:
     return found
 
 
-def empty_inputs(plan: object) -> dict[str, pa.Table] | None:
-    """An empty table of the declared types for each named table of a plan;
-    None where a column's type is not known here (a struct, an opaque column,
-    a list of either)."""
+def empty_inputs(
+    plan: object, actual: Callable[[str], pa.Schema | None] = lambda _: None
+) -> dict[str, pa.Table] | None:
+    """An empty table of the declared types for each named table of a plan. A plan doesn't
+    give the type of a struct, an opaque column or a list of either: it is the one in
+    `actual`'s schema of the table, and without that the answer is None."""
 
     def known(kind: tuple[str, object] | None) -> bool:
         if kind is None or kind[0] in ("struct", "opaque"):
@@ -118,9 +120,16 @@ def empty_inputs(plan: object) -> dict[str, pa.Table] | None:
 
     tables = {}
     for name, (cols, *_) in declared_columns(plan).items():
-        if not all(known(c.kind) for c in cols):
-            return None
-        tables[name] = pa.schema([pa.field(c.name, c.arrow(pa.null())) for c in cols]).empty_table()
+        fields = []
+        given = None if all(known(c.kind) for c in cols) else actual(name)
+        for c in cols:
+            at = pa.null()
+            if not known(c.kind):
+                if given is None or c.name not in given.names:
+                    return None
+                at = given.field(c.name).type
+            fields.append(pa.field(c.name, c.arrow(at)))
+        tables[name] = pa.schema(fields).empty_table()
     return tables
 
 
