@@ -42,7 +42,7 @@ print(report.to_sql("snowflake"))
 
 The SQL quotes every name as you wrote it. Snowflake stores a name created without quotes in upper case, so describe such a table in upper case, as above. `node.to_sql("snowflake")` writes a node's plan the same way.
 
-Nothing checks the preconditions on the data that you run the SQL on. Where a proof rests on an assumption about the data, the SQL starts with a comment that names it ([Engines and SQL](how-to-engines-and-sql.md#engines-and-sql)).
+Nothing checks the data that you run the SQL on. Before you run it, check the preconditions you declared in `requires` yourself, such as a unique key: the SQL doesn't mention them. It starts with a comment only where the proof also rests on a condition in `report.assumed`, such as a sum that fits 64 bits, or on a threshold on a sum of doubles ([Engines and SQL](how-to-engines-and-sql.md#engines-and-sql)).
 
 The SQL assumes that:
 
@@ -72,27 +72,35 @@ Where Snowflake computes something else than the portable semantics, the SQL mak
 
 ## Settings
 
-The written SQL assumes these session parameters. Compare them with `SHOW PARAMETERS` in your session before you run it:
+Compare your session's parameters with these values, for example with `SHOW PARAMETERS`. The SQL that sverify writes needs these:
 
 | Parameter | Value |
 |---|---|
 | `DATE_INPUT_FORMAT`, `TIMESTAMP_INPUT_FORMAT`, `TIME_INPUT_FORMAT` | `AUTO` |
 | `QUOTED_IDENTIFIERS_IGNORE_CASE` | `FALSE` |
+| `ROWS_PER_RESULTSET` | `0` |
+
+A query of your own that sverify reads (`sv.sql(query, dialect="snowflake")`, or a dbt model) can also depend on these. The SQL that sverify writes doesn't:
+
+| Parameter | Value |
+|---|---|
 | `DEFAULT_NULL_ORDERING` | `LAST` |
 | `TIMESTAMP_TYPE_MAPPING` | `TIMESTAMP_NTZ` |
 | `WEEK_START`, `WEEK_OF_YEAR_POLICY` | `0` |
-| `ROWS_PER_RESULTSET` | `0` |
 
 A behaviour change bundle can change what an account computes without a new version. [The package's README](../engines/snowflake/README.md#snowflake-versions) names the bundle the profile was checked with.
 
 ## Limits
 
-- Arithmetic on decimals is refused, `SUM` and `AVG` among it. A plan may select, compare and filter on decimal columns.
-- `UPPER` and `LOWER` are refused on anything but a constant.
-- Also refused: the square root, exponential, logarithm and trigonometric functions of doubles, `%` of doubles, and bit shifts.
-- `string_agg` (`LISTAGG`) is refused, since Snowflake gives an empty string over no values where the portable semantics gives NULL.
-- Snowflake has no interval type, so an interval can't be a result column.
-- Snowflake tables have no row order. Under `rows="sequence"`, a `LIMIT` is refused, and so is a window over ties unless the report is `deterministic`.
-- Sverify reads part of Snowflake SQL ([what it reads](portable-semantics.md#what-the-sql-lift-reads)) and refuses the rest by name.
+When sverify writes Snowflake SQL, it refuses:
+
+- arithmetic on decimals, `SUM` and `AVG` among it. A plan may select, compare and filter on decimal columns;
+- `UPPER` and `LOWER` of anything but a constant;
+- the square root, exponential, logarithm and trigonometric functions of doubles, `%` of doubles, and bit shifts;
+- `string_agg` (`LISTAGG`), since Snowflake gives an empty string over no values where the portable semantics gives NULL;
+- an interval as a result column, since Snowflake has no interval type;
+- under `rows="sequence"`, a `LIMIT`, and a window over ties unless the report is `deterministic`, since Snowflake tables have no row order.
+
+Reading has limits of its own. `sv.sql(query, dialect="snowflake")` reads some of what writing refuses, such as arithmetic, `SUM` and `AVG` of decimals, and `UPPER` and `LOWER` of a column. It reads part of Snowflake SQL ([what it reads](portable-semantics.md#what-the-sql-lift-reads)) and refuses the rest by name.
 
 The SQL that sverify writes for Snowflake is in the 1.x promise, and reading Snowflake SQL isn't ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Polars](engine-polars.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them.
