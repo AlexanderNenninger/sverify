@@ -276,6 +276,21 @@ may give any value, as a call may. `q` are the measure's `SUM` digits
 abbrev AggExtra (t : ProfileTable) (f : AggFn) (q : Option Nat) (vs : List Value) : Prop :=
   CallExtra t (.agg f) vs q
 
+/-- Does `t` allow `m`'s function a behaviour the reference does not at `empty_group_aggregates`,
+over `rows` that hold no value of `m`? It is the one option of `AggExtra` that an aggregate reads
+over a frame where the window's order decides its value (`WinFn.AllowedP`). -/
+def Measure.EmptyExtra (t : ProfileTable) (m : Measure) (rows : Relation) (I : Impl) : Prop :=
+  ExtraAt t (.agg m.fn) "empty_group_aggregates" ∧
+    optionScope "empty_group_aggregates" (.agg m.fn) (m.inputs rows I) m.sumDigits = true
+
+theorem Measure.EmptyExtra.aggExtra {t : ProfileTable} {m : Measure} {rows : Relation} {I : Impl}
+    (h : m.EmptyExtra t rows I) : AggExtra t m.fn m.sumDigits (m.inputs rows I) := ⟨_, h⟩
+
+theorem Measure.EmptyExtra.inputs_nil {t : ProfileTable} {m : Measure} {rows : Relation} {I : Impl}
+    (h : m.EmptyExtra t rows I) : m.inputs rows I = [] := by
+  have hs : (emptyReads (.agg m.fn) && (m.inputs rows I).isEmpty) = true := h.2
+  simpa using (Bool.and_eq_true_iff.mp hs).2
+
 /-- The argument's values on the rows `m` keeps, NULLs included: where
 `agg_nulls` is read (D78), before `Measure.inputs` drops the NULLs. -/
 def Measure.keptVals (m : Measure) (rows : Relation) (I : Impl) : List Value :=
@@ -447,23 +462,23 @@ allows (`WinFn.Allowed`), or what it gives with the NULLs its measure skips wher
 `t` lets it keep them (`Measure.KeptP`, #4441 W20): `FIRST` over a frame that starts
 with one. Where `t` leaves the member of the class open (`AggFn.TieOpen`), `FIRST` and `LAST`
 may give another one, as over a group, such as the canonical value of a list or a struct
-(ruling 655, E8). Every other window function gives its value. The frame's rows come from the
+(ruling 655, E8). Over a frame of no values it may give any value where `t` allows a behaviour
+at `empty_group_aggregates` that the reference doesn't (`Measure.EmptyExtra`), such as the empty
+string for `STRING_AGG`. Every other window function gives its value. The frame's rows come from the
 window's own columns, so the measure reads them with Lean's functions, as
 `WinFn.valueIn` does.
 
-Left out: the other options a grouped aggregate reads through `AggExtra`, such as
-`empty_group_aggregates` at `array_agg` over a frame of no values, which engines
-open. No plan reaches it: the parser refuses a window's `array_agg`. The
-change that lifts that refusal reads the frame's inputs through `AggExtra` with the
-reference's rows at `tie_pick` and `tie_order`: a frame's rows come in the window's
-order, so its aggregate breaks no tie of its own (ruling 513). -/
+Left out: `tie_pick` and `tie_order`, which a grouped aggregate reads through `AggExtra`. A
+frame's rows come in the window's order, so its aggregate breaks no tie of its own (ruling
+513). -/
 def WinFn.AllowedP (t : ProfileTable) (pb : List Row) (x : Row) (pa : List Row) (f : WinFn)
     (v : Value) : Prop :=
   match f with
   | .agg m sort fr =>
     if m.orderFree then m.AllowedP t Impl.lean (fr.rows sort pb x pa) v ∨ SlidingSum t m
-    else ∃ w, (f.Allowed pb x pa w ∨ m.KeptP t (fr.rows sort pb x pa) Impl.lean w) ∧
-      (v = w ∨ m.fn.TieOpen t ∧ m.SameClass (fr.rows sort pb x pa) Impl.lean w v)
+    else (∃ w, (f.Allowed pb x pa w ∨ m.KeptP t (fr.rows sort pb x pa) Impl.lean w) ∧
+      (v = w ∨ m.fn.TieOpen t ∧ m.SameClass (fr.rows sort pb x pa) Impl.lean w v)) ∨
+      m.EmptyExtra t (fr.rows sort pb x pa) Impl.lean
   | _ => v = f.valueIn pb x pa
 
 /-- `windowRows` with each function's value one `WinFn.AllowedP` allows. -/
@@ -522,10 +537,15 @@ section Mono
 variable {t u : ProfileTable} (h : t.Le u)
 include h
 
+omit [Boxes.Ambient] in
+theorem ExtraAt.mono {c : Functions.Ctor} {o : String} : ExtraAt t c o → ExtraAt u c o :=
+  fun ⟨r, hr, os, hos, ho, hi, b, hb, hn⟩ => ⟨r, hr, os, hos, ho, hi, b, h _ _ _ _ hb, hn⟩
+
 theorem AggExtra.mono {f : AggFn} {q : Option Nat} {vs : List Value} :
-    AggExtra t f q vs → AggExtra u f q vs :=
-  fun ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩ =>
-    ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, h _ _ _ _ hb, hn⟩⟩, hs⟩
+    AggExtra t f q vs → AggExtra u f q vs := fun ⟨o, hx, hs⟩ => ⟨o, hx.mono h, hs⟩
+
+theorem Measure.EmptyExtra.mono {m : Measure} {rows : Relation} {I : Impl} :
+    m.EmptyExtra t rows I → m.EmptyExtra u rows I := And.imp_left (ExtraAt.mono h)
 
 theorem MeasureExtra.mono {m : Measure} {rows : Relation} {I : Impl} :
     MeasureExtra t m rows I → MeasureExtra u m rows I :=
@@ -586,8 +606,8 @@ theorem WinFn.AllowedP.mono {pb : List Row} {x : Row} {pa : List Row} {f : WinFn
   cases f <;> simp only [WinFn.AllowedP] <;> try exact id
   split
   · exact Or.imp (Measure.AllowedP.mono h) fun ⟨hf, hb⟩ => ⟨hf, h _ _ _ _ hb⟩
-  · exact fun ⟨w, hw, hv⟩ => ⟨w, hw.imp id (And.imp_left (MeasureExtra.mono h)),
-      hv.imp_right (And.imp_left (AggFn.TieOpen.mono h))⟩
+  · exact Or.imp (fun ⟨w, hw, hv⟩ => ⟨w, hw.imp id (And.imp_left (MeasureExtra.mono h)),
+      hv.imp_right (And.imp_left (AggFn.TieOpen.mono h))⟩) (Measure.EmptyExtra.mono h)
 
 theorem windowRowsP.mono {part : List Nat} {fns : List WinFn} :
     ∀ {before s : List Row} {out : Relation},
@@ -783,7 +803,8 @@ theorem WinFn.allowedP_reference (pb : List Row) (x : Row) (pa : List Row) (f : 
   · next hm =>
     rw [or_iff_left (hs _), Measure.allowedP_reference, Measure.allowed_iff_picks hm]
     exact (Measure.picks_iff (AggFn.ne_collect_of_orderFree hm)).symm
-  · exact ⟨fun ⟨w, hw, hv⟩ => (hv.resolve_right fun h => AggFn.TieOpen.not_reference _ h.1) ▸
+  · rw [or_iff_left fun h => AggExtra.not_reference _ _ _ (Measure.EmptyExtra.aggExtra h)]
+    exact ⟨fun ⟨w, hw, hv⟩ => (hv.resolve_right fun h => AggFn.TieOpen.not_reference _ h.1) ▸
       hw.resolve_right (Measure.KeptP.not_reference _ _ _ _), fun h => ⟨v, .inl h, .inl rfl⟩⟩
 
 theorem windowRowsP_reference (part : List Nat) (fns : List WinFn) :

@@ -248,6 +248,7 @@ def Profile.spark.obs : ObsTable := [
       "the mean of integers written over exact decimals" ["spark-avg-int"]).proved
       "Shim.avg_trunc"),
   (none, "empty_group_aggregates", (ObsRow.native ["spark-sum-int", "spark-sum-double"]).tracking 2544),
+  (some "agg.seq", "empty_group_aggregates", (ObsRow.native ["spark-string-agg"]).tracking 2544),
   -- `[]` for no values: the checker writes NULL through a `COUNT` (`AggShimKind.collect`,
   -- ruling 316).
   (some "agg.list", "empty_group_aggregates", (ObsRow.shimmed "collect_nulls_empty"
