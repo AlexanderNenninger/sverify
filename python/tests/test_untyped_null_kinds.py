@@ -1,6 +1,6 @@
 """Beside a column of NULLs without a type, a value's type is its own in every later step (#7112,
 ruling 695). The plan states such a column as an integer, so a cast of `coalesce(u, f)` to BIGINT
-was dropped: the plan was proved, and it gave 1.5 where DuckDB gives 2."""
+was dropped: the plan was proved, and it gave 1.25 in place of 1."""
 
 import datetime as dt
 from collections.abc import Callable
@@ -18,7 +18,8 @@ from sverify.errors import SverifyError
 TABLE = pa.table(
     {
         "a": pa.array([1, 2, 3, 4], pa.int64()),
-        "f": [1.5, 2.5, None, -3.0],
+        # An Ibis cast to an integer truncates and DuckDB's rounds (D54): these give one value.
+        "f": [1.25, 2.25, None, -3.0],
         "b": [True, False, None, True],
         "s": ["007", "x", None, ""],
         "d": [dt.date(2024, 1, 2), dt.date(1999, 5, 6), None, dt.date(2024, 1, 2)],
@@ -117,7 +118,8 @@ def test_conditions_and_keys(engine: str) -> None:
     o = U.mutate(o=ibis.coalesce(U.u, U.f), y=ibis.coalesce(U.u, U.b))
     check(o.filter(o.o > 2).select("a"), engine)
     check(o.filter(o.y).select("a"), engine)
-    check(o.select("a", "o").join(T.select(k="f"), ibis._.o == ibis._.k).select("a"), engine)
+    keys = T.select(k="f")
+    check(o.join(keys, o.o == keys.k).select("a"), engine)
     check(o.order_by("o").limit(2).select("a", "o"), engine)
     check(o.group_by("o").agg(n=o.a.sum()), engine)
     check(o.select("a", r=ibis.dense_rank().over(ibis.window(order_by=o.o))), engine)
@@ -129,7 +131,7 @@ def test_later_steps_read_the_values_type(engine: str) -> None:
     for column, use in [
         ("f", lambda o: o.agg(r=o.o.sum())),
         ("f", lambda o: o.select("a", r=o.o + 1)),
-        ("f", lambda o: o.select("a", r=o.o == 1.5)),
+        ("f", lambda o: o.select("a", r=o.o == 1.25)),
         ("s", lambda o: o.select("a", r=o.o.length())),
         ("s", lambda o: o.select("a", r=ibis.coalesce(o.o, "none"))),
         ("d", lambda o: o.select("a", r=o.o.year())),
