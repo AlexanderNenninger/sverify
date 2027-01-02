@@ -224,12 +224,170 @@ structure Manifest.BlackBoxAggregate where
   evidence : Evidence
   deriving ToJson, FromJson, BEq
 
-/-- The engine's own functions that a plan may call as black boxes (ruling 682). No checker reads a row
-yet, so a manifest that states one is refused (`Manifest.sections`). -/
+/-- The engine's own functions that a plan may call as black boxes (ruling 682), which the checker reads
+as a catalogue (`Manifest.BlackBoxes.read`). -/
 structure Manifest.BlackBoxes where
   scalars : List Manifest.BlackBoxScalar
   aggregates : List Manifest.BlackBoxAggregate
   deriving ToJson, FromJson, BEq
+
+/-- Each type of a black box under the name that `--black-boxes` and a manifest give it. -/
+def BlackBox.Ty.names : List (BlackBox.Ty × String) :=
+  [(.int, "int"), (.double, "double"), (.str, "str"), (.bool, "bool"), (.date, "date"),
+    (.timestamp, "timestamp"), (.atom, "atom"), (.doubles, "doubles"), (.ints, "ints"), (.strs, "strs"),
+    (.any, "any")]
+
+def BlackBox.Ty.name (t : BlackBox.Ty) : String := (names.lookup t).getD ""
+
+def BlackBox.Ty.ofName? (n : String) : Option BlackBox.Ty := (names.find? (·.2 == n)).map (·.1)
+
+#guard BlackBox.Ty.names.all fun (t, n) => t.name == n && BlackBox.Ty.ofName? n == some t
+
+namespace Manifest
+
+/-! ### The functions as a catalogue
+
+A row comes with no function, so the checker never computes one (`BlackBox.unevaluated`): what it proves
+of a plan holds for every function that fits the row. Each part of a row is read or refused. -/
+
+/-- A type a row names. -/
+def boxType (key n : String) : Except String BlackBox.Ty :=
+  match BlackBox.Ty.ofName? n with
+  | some t => .ok t
+  | none => .error s!"{key}: {n}: a type this sverify does not know; it knows \
+      {", ".intercalate (BlackBox.Ty.names.map (·.2))}"
+
+/-- The type of a result, which is one type: `atom` and `any` stand for several. -/
+def boxResult (n : String) : Except String BlackBox.Ty := do
+  let t ← boxType "result" n
+  if t == .atom || t == .any then throw s!"result: {n}: stands for several types, and a result has one"
+  return t
+
+/-- The code of the double nearest to `q`, as a manifest states one: a whole number or a fraction, `"1/2"`.
+None where `q` is past the largest double. A bound keeps its sense when it is rounded so: no double lies
+between `q` and the nearest one. -/
+def boxDouble (j : Json) : Option Int := do
+  let q : Rat ← match (fromJson? j : Except String Int) with
+    | .ok i => some i
+    | .error _ => (fromJson? j : Except String Rat).toOption
+  guard (q.num.natAbs ≤ (2 ^ 53 - 1) * 2 ^ 971 * q.den)
+  return FloatCode.signedCode (decide (q.num < 0)) (FloatCode.roundRat (q.num.natAbs * 2 ^ 1074) q.den)
+
+#guard (boxDouble 1, boxDouble "1/2", boxDouble "-1/3", boxDouble 0) ==
+  (some (FloatCode.ofFloat 1.0), some (FloatCode.ofFloat 0.5), some (FloatCode.ofFloat (-1.0 / 3.0)), some 0)
+#guard boxDouble (toJson ((2 ^ 53 - 1) * 2 ^ 971 : Int)) == some (FloatCode.ofFloat 1.7976931348623157e308) &&
+  boxDouble (toJson (2 ^ 1024 : Int)) == none && boxDouble "0.5" == none && boxDouble .null == none
+
+/-- A value of type `t`: a double as `boxDouble` reads it, a date in days and a timestamp in microseconds
+since 1970-01-01. -/
+def boxValue (key : String) (t : BlackBox.Ty) (j : Json) : Except String Value :=
+  let wrong {α : Type} : Except String α := .error s!"{key}: {j.compress}: no value of type {t.name}"
+  let int (f : Int → Value) (j : Json) : Except String Value :=
+    match (fromJson? j : Except String Int) with | .ok i => .ok (f i) | .error _ => wrong
+  let dbl (j : Json) : Except String Value := ((boxDouble j).map (.ok <| .float ·)).getD wrong
+  let str (j : Json) : Except String Value := match j with | .str s => .ok (.str s) | _ => wrong
+  let list (f : Json → Except String Value) : Except String Value := match j with
+    | .arr vs => .list <$> vs.toList.mapM fun v => if v == .null then .ok .null else f v
+    | _ => wrong
+  if j == .null then .ok .null else match t with
+    | .int => int .int j
+    | .double => dbl j
+    | .date => int .date j
+    | .timestamp => int .ts j
+    | .str => str j
+    | .bool => match j with | .bool b => .ok (.bool b) | _ => wrong
+    | .ints => list (int .int)
+    | .doubles => list dbl
+    | .strs => list str
+    | .atom | .any => wrong
+
+/-- A law of a result of type `t`, its bound as `boxValue` reads a value. A bound on a value that has no number would say nothing
+(`BlackBox.Law.holds`), so it is refused. -/
+def boxLaw (t : BlackBox.Ty) (j : Json) : Except String BlackBox.Law :=
+  let bound (k : Json) (f : Int → BlackBox.Law) : Except String BlackBox.Law :=
+    if ![.int, .double, .date, .timestamp].contains t then
+      .error s!"laws: {j.compress}: a bound, and the result is of type {t.name}"
+    else match boxValue "laws" t k with
+      | .ok (.int k) | .ok (.float k) | .ok (.date k) | .ok (.ts k) => .ok (f k)
+      | _ => .error s!"laws: {j.compress}: the bound is no value of type {t.name}"
+  match j with
+  | .arr #[.str "non_null"] => .ok .nonNull
+  | .arr #[.str "at_least", k] => bound k .atLeast
+  | .arr #[.str "at_most", k] => bound k .atMost
+  | _ => .error s!"laws: {j.compress}: a law this sverify does not know"
+
+def boxRaises : String → Except String BlackBox.Raises
+  | "never" => .ok .never
+  | "sometimes" => .ok .sometimes
+  | r => .error s!"raises: {r}: never or sometimes"
+
+/-- Is `n` a name for a function of the engine's own: the engine's, an underscore, and the function? -/
+def boxNamed (engine n : String) : Bool :=
+  let first := engine ++ "_"
+  n.startsWith first && n.length > first.length &&
+    n.all fun c => ('a' ≤ c && c ≤ 'z') || c.isDigit || c == '_'
+
+/-- What holds of a scalar's and of an aggregate's row, of `args` arguments. The SQL is empty where
+none can be written from the arguments; else it has each of them, and no other. The evidence names what
+shows that the function gives equal results on equal arguments, which no proof can: sverify has no
+definition of it. -/
+def boxCommon (engine name sql : String) (args : Nat) (evidence : Evidence) : Except String Unit := do
+  unless boxNamed engine name do
+    throw s!"name: a function of {engine}'s own is named {engine}_ and the function, in lower-case \
+      letters, digits and _"
+  let held (i : Nat) : Bool := (sql.splitOn ("{" ++ toString i ++ "}")).length > 1
+  unless sql.isEmpty do
+    if let some i := (List.range args).find? (!held ·) then
+      throw s!"sql: has no \{{i}}, and the function takes {args} argument(s)"
+    if held args then throw s!"sql: has \{{args}}, and the function takes {args} argument(s)"
+  match evidence with
+  | .proved thm _ => throw s!"evidence: {thm}: no theorem is about a function that sverify has no \
+      definition of; name the facts that show it"
+  | .tested ids _ | .probed ids _ => if ids.all (·.isEmpty) then unshown
+  | .none => unshown
+where
+  unshown : Except String Unit := throw "evidence: names nothing that shows that equal arguments give equal results"
+
+def boxSample (t : BlackBox.Ty) (laws : List BlackBox.Law) (j : Json) : Except String Value := do
+  let v ← boxValue "sample" t j
+  unless BlackBox.ok t laws true v do
+    throw s!"sample: {j.compress}: no value of type {t.name} that keeps the laws"
+  return v
+
+def BlackBoxScalar.read (engine : String) (b : BlackBoxScalar) : Except String BlackBox.Scalar := do
+  boxCommon engine b.name b.sql b.args.length b.evidence
+  unless b.args.length == 1 || b.args.length == 2 do
+    throw s!"args: {b.args.length} of them, and a plan calls a black box with one or two"
+  let result ← boxResult b.result
+  let laws ← b.laws.mapM (boxLaw result)
+  return { name := b.name, sql := b.sql, args := ← b.args.mapM (boxType "args"), result
+           strict := b.strict, raises := ← boxRaises b.raises, laws
+           sample := ← boxSample result laws b.sample }
+
+def BlackBoxAggregate.read (engine : String) (b : BlackBoxAggregate) :
+    Except String BlackBox.Aggregate := do
+  boxCommon engine b.name b.sql 1 b.evidence
+  let result ← boxResult b.result
+  let laws ← b.laws.mapM (boxLaw result)
+  let empty ← boxValue "empty" result b.empty
+  unless result.has empty do throw s!"empty: {b.empty.compress}: no value of type {b.result}"
+  return { name := b.name, sql := b.sql, arg := ← boxType "arg" b.arg, result
+           raises := ← boxRaises b.raises, empty, laws, sample := ← boxSample result laws b.sample }
+
+def BlackBoxes.names (b : BlackBoxes) : List String :=
+  b.scalars.map (·.name) ++ b.aggregates.map (·.name)
+
+/-- The rows as a catalogue of `engine`'s. Why not otherwise, by the function and the key. -/
+def BlackBoxes.read (engine : String) (b : BlackBoxes) : Except String Boxes := do
+  let of {α : Type} (name : String) (row : Except String α) : Except String α :=
+    row.mapError fun e => s!"black_boxes: {name}: {e}"
+  let scalars ← b.scalars.mapM fun s => of s.name (s.read engine)
+  let aggregates ← b.aggregates.mapM fun a => of a.name (a.read engine)
+  if let some n := b.names.find? fun n => b.names.count n > 1 then
+    throw s!"black_boxes: {n}: stated twice"
+  return { scalars, aggregates }
+
+end Manifest
 
 /-- The theorems the engine's soundness rests on, by name. -/
 structure Manifest.Theorems where
@@ -766,9 +924,11 @@ def sections (m : Manifest) (own : Unit → List Manifest) : Except String Unit 
     if let some fn := m.profile.bind fun p => l.missing? p.missing then
       throw s!"profile.missing: {fn}, which the lowering runs"
   if let some why := m.functions.problem? then throw why
-  if let some name := m.black_boxes.bind fun b => (b.scalars.map (·.name) ++ b.aggregates.map (·.name)).head? then
-    throw s!"black_boxes: {name}: this sverify reads no function of an engine's own from a manifest yet; \
-      leave the section out"
+  if let some b := m.black_boxes then
+    let _ ← b.read m.header.engine
+    let f := m.functions
+    if let some n := b.names.find? (f.extra ++ f.window ++ f.refused.map (·.name)).contains then
+      throw s!"functions: {n}: a row of black_boxes, which alone says what is known of it"
   if let some l := m.lift then
     if m.table.isNone then throw "table: missing: a manifest with lift has it too"
     if let some c := l.own.unproved.head? then
