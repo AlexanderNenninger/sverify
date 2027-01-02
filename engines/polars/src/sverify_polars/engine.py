@@ -123,7 +123,6 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     and3,
     col,
     fdiv,
-    held,
     i128,
     is_decimal,
     is_true,
@@ -135,6 +134,7 @@ from sverify_polars.expr import (  # the errors are re-exported: a run raises th
     nested,
     of_unscaled,
     ordered,
+    physical_type,
     positional_type,
     relabel,
     type_of,
@@ -1446,7 +1446,7 @@ class Translator:
         # Every expression is evaluated on every row, used later or not.
         lf = self.guard(self.bound(lf, binds), new).with_columns(
             [
-                v.expr.cast(held(t)).alias(col(n + k))
+                v.expr.cast(physical_type(t)).alias(col(n + k))
                 for k, (v, t) in enumerate(zip(new, out, strict=True))
             ]
         )
@@ -2255,7 +2255,7 @@ class Translator:
         frames = [
             lf.with_columns(
                 [
-                    relabel(pl.col(col(i)), ts[i], t).cast(held(t)).alias(col(i))
+                    relabel(pl.col(col(i)), ts[i], t).cast(physical_type(t)).alias(col(i))
                     for i, t in enumerate(out)
                 ]
             )

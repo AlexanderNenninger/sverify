@@ -276,7 +276,7 @@ def interval_micros(d: dict) -> int:
 def null_type(t: dict) -> DType:
     """The dtype of a typed NULL: `type_of`'s, but the writer types unknown
     kinds as `i64`, so those stay untyped (`pl.Null`) and take the type of
-    what they meet, in a list or a struct too (`held`)."""
+    what they meet, in a list or a struct too (`physical_type`)."""
     match _plan_read.type_kind(t):
         case "int", _:
             return pl.Null
@@ -397,7 +397,7 @@ def lit_expr(value: Any, dtype: DType) -> pl.Expr:
     if value is not None and dtype in (US, INTERVAL, pl.Date, pl.Time):
         # Temporal literals are given as their integer encoding.
         return pl.lit(value, pl.Int64 if dtype != pl.Date else pl.Int32).cast(dtype)
-    return pl.lit(value, held(dtype))
+    return pl.lit(value, physical_type(dtype))
 
 
 # --- Expressions -----------------------------------------------------------
@@ -437,7 +437,7 @@ def issues(*vals: Val) -> tuple[Issue, ...]:
 
 def null_everywhere(v: Val) -> bool:
     """Is `v` NULL on every row: an untyped NULL, or a NULL literal?"""
-    return v.dtype == pl.Null or v.expr.meta.eq(pl.lit(None, v.dtype))
+    return v.dtype == pl.Null or v.expr.meta.eq(pl.lit(None, physical_type(v.dtype)))
 
 
 def compare(name: str, a: Val, b: Val, x: pl.Expr, y: pl.Expr) -> Val:
@@ -1975,7 +1975,7 @@ class Exprs:
             out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
-        if out.dtype == pl.Null:  # on its own it is the integer that holds it (`held`)
+        if out.dtype == pl.Null:  # on its own it is the integer that holds it (`physical_type`)
             out = replace(out, dtype=pl.Int64)
         child = seg.get("structField", seg.get("listElement", {})).get("child")
         return self.segments(out, child) if child is not None else out
@@ -2392,7 +2392,7 @@ def type_of(t: dict) -> DType:
     raise Unsupported(f"unsupported column type {json.dumps(t)}")
 
 
-def held(t: Any) -> DType:
+def physical_type(t: Any) -> DType:
     """The dtype of the Polars expression of a `Val` of type `t`: an untyped NULL in a list or
     a struct is held as an `i64`, and one of its own as it is."""
     if isinstance(t, pl.List):
@@ -2404,4 +2404,4 @@ def held(t: Any) -> DType:
 
 def materialize(t: Any) -> DType:
     """Untyped NULL columns are `i64`, like the writer's placeholder types."""
-    return pl.Int64 if t == pl.Null else held(t)
+    return pl.Int64 if t == pl.Null else physical_type(t)
