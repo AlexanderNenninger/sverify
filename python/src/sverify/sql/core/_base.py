@@ -293,7 +293,7 @@ class Dialect:
     def fn(self, name: str, *args: str) -> str:
         """The function `name` of `args` (SQL text), as this dialect spells it
         (`spellings`) or else as the function table does (`sverify._functions`).
-        Refused where its engine's plugin refuses it (`EnginePlugin.refuses`),
+        Refused where its engine's manifest refuses it (`functions.refused`),
         also where the plan calls it by another name (a logarithm to a base is
         written with `ln`)."""
         row = _functions.BY_NAME[name]

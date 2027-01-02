@@ -23,7 +23,8 @@ on:
       - lean-toolchain
       - python/scripts/lean/packages.py
       - .github/actions/setup-lean/**
-      - .github/actions/snowflake-checker/**
+      - .github/actions/snowflake-manifest/**
+      - engines/snowflake/hatch_build.py
       - .github/workflows/lean-cache.yml
   workflow_dispatch:
 
@@ -53,15 +54,14 @@ jobs:
           done
           lake -R -Kcheck_generated=true build
 
-  # Snowflake's checker, which `test (snowflake)` of ci.yml restores and otherwise
-  # builds: the action saves it. In a job of its own, since it builds the root's
-  # generated modules unchecked, which must not go into the cache above.
-  snowflake-checker:
+  # Snowflake's manifest, which `test (snowflake)` of ci.yml restores and otherwise
+  # builds: the action saves it.
+  snowflake-manifest:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/snowflake-checker
+      - uses: ./.github/actions/snowflake-manifest

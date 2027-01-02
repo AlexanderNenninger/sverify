@@ -5,7 +5,7 @@
 with PACKAGE one of `core`, `dbt`, `duckdb`, `polars`, `spark`, `snowflake`.
 A publisher downloads artifacts by pattern, so an artifact missing between the
 tests and the upload would otherwise publish the rest. Each package needs its
-sdist and wheels; `core` and `snowflake` carry a binary, so they need one wheel
+sdist and wheels; `core` carries a binary, so it needs one wheel
 per platform the Wheels workflow builds for (Linux x86 and Arm, macOS Arm),
 and Snowflake has no sdist. A wheel or sdist that no package of the release
 names fails it too, since a publisher uploads every file of its directory.
@@ -25,7 +25,7 @@ PACKAGES = {
     "duckdb": ("sverify_duckdb", False, True),
     "polars": ("sverify_polars", False, True),
     "spark": ("sverify_spark", False, True),
-    "snowflake": ("sverify_snowflake", True, False),
+    "snowflake": ("sverify_snowflake", False, False),
 }
 
 
