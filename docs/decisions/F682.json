@@ -1,0 +1,15 @@
+{
+  "id": "F682",
+  "date": "2026-12-31",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "A function that an engine has and sverify doesn't model is read as a black box of that engine's catalogue. Its row states the types, that equal arguments give equal results, whether it may raise, and the laws that are shown. A proof holds for every function that fits the row, and the checker computes no value. The function belongs to one engine: no other engine's semantics, route or writer takes a plan that calls it. A function that isn't one of its arguments alone is refused by name.",
+  "issues": [
+    3262,
+    6895,
+    6904
+  ],
+  "source": "fable-ruling-682-3262-a-function-whose-value-sverify-does-not-model-is-read-as-a-black-box-of-its-engines-catalogue.md",
+  "note": "Applies D16, F140, F251, F577 and F641. Amendment A: an engine from outside states its rows in its manifest. The checker builds its catalogue from its own rows and the loaded manifests', and refuses a manifest with a row that it can't use. A row is its package's claim, a name starts with the engine's, and no verdict depends on which other packages are installed. Amendment B: a row names the evidence for each of its claims. Amendment C: a call with constants only is judged as one over a column. Built so far: the checker's part. The SQL lift and the reports don't read the rows of a manifest yet."
+}

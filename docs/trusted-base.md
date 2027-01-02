@@ -1185,6 +1185,10 @@ Sverify's words claim no more than these theorems give
   DuckDB computes under its name, and keeps its row's laws.
   `python/tests/test_black_box.py` tests both: DuckDB on the SQL against
   DuckDB on the plan the checker writes back, and the laws on random data.
+  A row in the manifest of an engine from outside is its package's claim: the
+  type of the result, the laws, whether it may raise, and that equal arguments
+  give equal results. The manifest names the facts that show it, and the checker
+  doesn't test them.
 
   No proof reads the evaluators behind black boxes and regular expressions.
   These are the `implemented_by` in `DuckDB/Boxes.lean`, and `Text.lean`'s

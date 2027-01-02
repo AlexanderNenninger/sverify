@@ -413,7 +413,7 @@ def windows : List FnRow := [
   { name := "nth_value", anchor := 77, group := "win.value" }]
 
 /-- Each area's name, rows and the range its new anchors come from. Black
-boxes (#325, anchors 700–799) have a table of their own,
+boxes (#325, anchors from 700) have a table of their own,
 `core/Sverify/Core/BlackBox.lean`. -/
 def areas : List (String × List FnRow × Nat) :=
   [("core", core, 100), ("strings", strings, 200), ("temporal", temporal, 300),
