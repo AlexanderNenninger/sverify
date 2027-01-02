@@ -6,8 +6,7 @@ disable-model-invocation: true
 
 # Statechart
 
-pstack's own tool reads Lean 4.34.1 only, and sverify is on a newer version
-(`lean-toolchain`). So the chart is drawn from the sources.
+pstack's own tool doesn't read our Lean version. So the chart is drawn from the sources.
 
 ## A proof
 

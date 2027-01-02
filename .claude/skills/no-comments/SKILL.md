@@ -17,8 +17,9 @@ Stays:
 - a reason the code can't show and we can't remove: an engine's behaviour, a
   library's bug, a format's rule. It names the fact, the ledger entry or the
   issue (`DD-3`, `#5352`);
-- docstrings, Lean's `/-- -/` included: they are the API reference and the proof
-  map;
+- docstrings, Lean's `/-- -/` included, and the `#:` comments on constants: the
+  API reference and the proof map are built from them, and `test_package_api.py`
+  looks for `#:` on public names;
 - licence headers, and the lines that tools read (`# skip:`, PEP 723 headers, the
   comments that tests check as output).
 

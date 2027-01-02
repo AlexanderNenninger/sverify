@@ -13,7 +13,8 @@ reported and not fixed.
 1. Fix the scope: what was named, otherwise the diff from the merge base,
    uncommitted changes included. Write the intent in one sentence.
 2. Start two or three agents, on different models where possible, each in its
-   own worktree with the whole change in it. The brief:
+   own worktree with the whole change in it. Add the limits from
+   [work-mode, Agents](../work-mode/SKILL.md#agents) to this brief:
 
    > Break this. The intent is: … Show each finding by running the real code: a
    > query, a failing test, a counterexample in Lean. For each, give the command,

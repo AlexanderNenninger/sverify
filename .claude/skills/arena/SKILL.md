@@ -9,8 +9,9 @@ disable-model-invocation: true
 It costs several times one attempt, so keep it for designs, statements of
 theorems and interfaces that are hard to change later.
 
-1. Frame. Write one brief that all get: the task, the files, the limits. Write
-   three to six criteria for yourself and keep them out of the brief.
+1. Frame. Write one brief that all get: the task, the files and the limits
+   from [work-mode, Agents](../work-mode/SKILL.md#agents). Write three to six
+   criteria for yourself and keep them out of the brief.
 2. Run three agents at once, each in its own worktree or scratch folder, on more
    than one model ([choose-models](../choose-models/SKILL.md)). Each returns its
    result, what else it considered, and why not that.

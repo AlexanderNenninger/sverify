@@ -38,7 +38,8 @@ fail, as well as how many.
 ### Subtract first
 When: before an addition or a rewrite.
 Remove dead code, spare checks and unused parameters, then build on what is
-left. The subtraction is also the "Improvement" that every PR owes.
+left. It can be the PR's improvement in code quality. The one in performance is
+still due.
 
 ### Reader load
 When: code is hard to follow.

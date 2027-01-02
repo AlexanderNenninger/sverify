@@ -27,6 +27,9 @@ coordinator's instructions come before anything here.
 
 [principles](../principles/SKILL.md) holds the rules behind these.
 
+The skills linked here start only when a person types their name. When a step sends
+you to one, open the linked file and follow it.
+
 ## Pick a playbook
 
 The steps are in [references/playbooks.md](references/playbooks.md). Copy the
@@ -63,6 +66,8 @@ Otherwise do it yourself.
 - Every brief carries the limits an agent can't know: no Lean build and no long
   checker run on the laptop, no plain `uv run`, expensive commands through the
   drivers, no `gh` polling, no push and no GitHub comment unless you say so.
+- Agents that build or test take slots like everyone else, through the drivers. At
+  most three sessions build or test at once, and each such agent counts as one.
 - Two agents never write to one worktree. Reading agents can share one.
 - Keep to three or four at once: the laptop runs out of memory with more, and
   other sessions are awake too.

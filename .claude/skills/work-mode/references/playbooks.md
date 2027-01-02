@@ -113,8 +113,8 @@ Build time and the written plan's size are the usual metrics here.
 ## Long run
 
 1. Write down when you are done, as something a command can answer.
-2. Let events wake you: background commands and the app's PR watching. Don't
-   poll GitHub, whose quota all sessions share.
+2. Let events wake you: background commands, and Auto-fix if the user
+   switched it on for the PR. Don't poll GitHub, whose quota all sessions share.
 3. Each round: the smallest useful change, a check, keep it or take it back, a
    line in the log.
 4. Small obstacles on the way are yours. Anything in "Ask first" waits while you
@@ -145,10 +145,17 @@ It costs many agent runs, so ask before starting one.
 
 ## Worktrees
 
-1. `git worktree list`, the size of each, and `git -C <path> status --short`.
+1. `git worktree list`, the size of each, and
+   `git -C <path> status --short --ignored`.
 2. Find which belong to a live session (`list_sessions`) or an open PR. Those
    stay.
-3. For uncommitted work, show the diff and ask. A clean tree whose branch is
-   merged can go: `git worktree remove <path>`, without `--force`.
-4. Delete only what you were asked to clean. Report the space before and after,
+3. Worktrees lend each other their `.venv`. Look where each one's link points
+   (`readlink <path>/.venv`), and keep a tree that another one uses.
+4. Look at what is ignored, since git deletes it without a word and with exit 0.
+   Build output can go. `docs/decisions/private/` holds rulings that exist
+   nowhere else: compare it with the main checkout's, and ask about any
+   difference.
+5. For uncommitted work, show the diff and ask. A tree that passed all of this and
+   whose branch is merged can go: `git worktree remove <path>`, without `--force`.
+6. Delete only what you were asked to clean. Report the space before and after,
    and why each of the others stayed.
