@@ -2188,7 +2188,9 @@ def Request.analyses (R : Request) (envs : List (List AVal))
   let outputKinds := match transform with
     | some p =>
       if p.root.checkWF cat then
-        let ks := Write.relKinds (Write.planSchemas p) cat p.root
+        -- Of the plan that is written: a `NULL` of no type has the type of its place (#7099).
+        let w := p.filled p.root
+        let ks := Write.relKinds (Write.planSchemas w) cat w.root
         let bits := p.root.outBits tables
         (ks.zipIdx.map fun (k, i) => outputKindJson k (bits.getD i 64))
       else []
