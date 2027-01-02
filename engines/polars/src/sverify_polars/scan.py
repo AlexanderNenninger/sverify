@@ -14,6 +14,7 @@ does not widen to the schema's (`Scan.widens`) raises.
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -32,6 +33,13 @@ if TYPE_CHECKING:
     from sverify.engines import EqualityDelete
 
 _FIELD_ID = b"PARQUET:field_id"
+
+
+@functools.lru_cache(maxsize=10_000)
+def _local_footer(file: str, _written: int, _size: int) -> pa.Schema:
+    """`file`'s Parquet schema, kept for the next read of the table while the file stays as it
+    was written."""
+    return pq.read_schema(file)
 
 
 class _Store:
@@ -66,7 +74,8 @@ class _Store:
         """The Parquet schema of `file`, its field ids included, read once."""
         if (held := self._footers.get(file)) is None:
             if Scan.local_path(file) is not None:
-                held = pq.read_schema(file)
+                at = os.stat(file)
+                held = _local_footer(file, at.st_mtime_ns, at.st_size)
             else:
                 held = pq.read_schema(file.split("://", 1)[1], filesystem=self._s3)
             self._footers[file] = held

@@ -817,6 +817,8 @@ class IcebergSource(_TableSource):
         self._read_as: dict[tuple[str, int], pa.Schema] = {}
         """The schema that a version of a table was first read with, by table id: another
         node over this source may read it again with a changed one (#7130)."""
+        self._forgot = -1
+        """The last version that was dropped from `_read_as`."""
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
         return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
@@ -890,7 +892,9 @@ class IcebergSource(_TableSource):
         self._seen(version, table_id)
         if (table_id, version) not in self._read_as:
             if len(self._read_as) >= IDS_KEPT:
-                del self._read_as[next(iter(self._read_as))]
+                oldest = next(iter(self._read_as))
+                del self._read_as[oldest]
+                self._forgot = max(self._forgot, oldest[1])
             self._read_as[table_id, version] = schema
         meant = _meant(t, self._known(t))
         self._know(str(t.metadata.table_uuid), meant)
@@ -904,21 +908,30 @@ class IcebergSource(_TableSource):
         self._to_keep = {v: f for v, f in self._to_keep.items() if v in self._ids}
         self._to_keep[version] = keep
 
-    def _retyped(self, table_id: str, since: int, now: pa.Schema) -> list[str]:
-        """The columns that `where` reads and whose type in `now` isn't the one they were read
-        with at `since`: `where` may pass other rows of the files there were, and a changed
-        type makes no snapshot (#7130)."""
+    def _retyped(self, table_id: str, since: int, now: pa.Schema) -> str | None:
+        """Why `where` may pass other rows than it did of the files there were at `since`, or
+        None: a column that it reads had another type when they were read, which makes no
+        snapshot (#7130), or this source no longer knows."""
+        if self.where is None:
+            return None
         then = self._read_as.get((table_id, since))
-        if self.where is None or then is None or then.equals(now):
-            return []
+        if then is None:
+            lost = since <= self._forgot
+            return f"the column types read at v{since} are forgotten" if lost else None
         read = names_in(self.where)
-        return [
+        retyped = [
             f.name
             for f in now
             if (read is None or f.name.lower() in read)
             and f.name in then.names
             and then.field(f.name).type != f.type
         ]
+        if not retyped:
+            return None
+        return (
+            f"the type of {', '.join(retyped)}, which the source's where reads, changed since "
+            f"v{since}; each refresh reads the table again until its next commit or a restart"
+        )
 
     def _facts(
         self, t: Table, version: int | None, files: list[dict[str, Any]], source: str
@@ -1181,7 +1194,7 @@ class IcebergSource(_TableSource):
                 since,
                 end,
                 self._rows(t, current)[0],
-                f"the type of {', '.join(retyped)}, which the where reads, changed since v{since}",
+                retyped,
                 snapshot_facts,
                 schema,
             )
