@@ -164,14 +164,26 @@ def test_both_copies_of_a_final_row_updated_to_differ_are_no_expiry(tmp_path, en
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("restart", [False, True])
 def test_rows_that_the_update_makes_equal_are_released_and_not_late(tmp_path, engine, restart):
-    """Two rows of a key, set aside, become one new row: the final bucket stays as it is."""
-    later = (2, 4, 20, "a")
+    """Two rows of a key, set aside, become equal, and one is released: the final bucket
+    stays as it is."""
+    later, new = (2, 4, 20, "a"), (1, 0, 10, "c")
     job = Job(tmp_path, (1, 0, 10, "a"), (1, 0, 10, "b"), restart=restart, engine=engine)
     went_on(job.add(later))
     assert job.sums() == {4: (1, 20)}
+    q = went_on(job.replace(new, new, later))
+    assert (q.total, q.released_final) == (1, 1)  # the other copy stays set aside
+    assert job.sums() == {4: (1, 20)} and job.expired() == 0
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_one_row_in_place_of_two_set_aside_is_one_expiry(tmp_path, engine):
+    """The source has one row fewer of the final bucket, so one counts as expired (F569)."""
+    later = (2, 4, 20, "a")
+    job = Job(tmp_path, (1, 0, 10, "a"), (1, 0, 10, "b"), engine=engine)
+    went_on(job.add(later))
     q = went_on(job.replace((1, 0, 10, "c"), later))
     assert (q.total, q.released_final) == (0, 1)
-    assert job.sums() == {4: (1, 20)} and job.expired() == 0
+    assert job.sums() == {4: (1, 20)} and job.expired() == 1
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
