@@ -248,9 +248,11 @@ With `lineage=`, a refresh sends run events for each node. Sverify also reads th
 ::: {.svl-evidence-text}
 ## What "proved" means {.svl-h}
 
-A proved guarantee holds for every input that meets the contract's requirements, and
-each run checks those requirements on the data. The proof follows from theorems
-that a proof assistant has checked.
+A proved guarantee holds for every input that meets the contract's requirements. The
+proof follows from theorems that a proof assistant has checked.
+
+When sverify runs a transform, it first checks the requirements on the data, or
+proves them from the table's metadata. SQL that you run yourself doesn't check them.
 
 The proof assumes two things. The first is that sverify's own code is correct.
 Theorems cover part of that code, and tests alone cover the step that writes the
