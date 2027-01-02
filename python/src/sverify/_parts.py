@@ -64,7 +64,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from sverify._plugins import Store
-from sverify._scan import Native, _q
+from sverify._scan import Native, quote
 from sverify._store import State
 from sverify._threads import holding
 from sverify._weighted import WEIGHT, weighted_schema
@@ -491,18 +491,18 @@ class PartsState(Native):
         self.consolidate()
         kind = "TABLE" if table else "VIEW"
         if self.parts:
-            cols = ", ".join(_q(c) for c in self.schema.names)
+            cols = ", ".join(quote(c) for c in self.schema.names)
             body = f"SELECT {cols} FROM read_parquet([{_globs(self.parts)}])"
         else:
             body = (
                 "SELECT "
-                + ", ".join(f"NULL AS {_q(c)}" for c in self.schema.names)
+                + ", ".join(f"NULL AS {quote(c)}" for c in self.schema.names)
                 + " WHERE false"
             )
-        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS {body}")
+        db.execute(f"CREATE OR REPLACE TEMP {kind} {quote(name)} AS {body}")
 
         def drop() -> None:
-            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+            db.execute(f"DROP {kind} IF EXISTS {quote(name)}")
 
         return drop
 
@@ -600,7 +600,7 @@ class Expanded(Native):
         doubles inside lists and structs too (facts `duckdb-float-keys`,
         `duckdb-nan-equality`)."""
         kind = "TABLE" if table else "VIEW"
-        names, w = [_q(c) for c in self.schema.names], _q(WEIGHT)
+        names, w = [quote(c) for c in self.schema.names], quote(WEIGHT)
 
         def of(t: str) -> str:
             return ", ".join(f"{t}.{c}" for c in names)
@@ -618,10 +618,10 @@ class Expanded(Native):
             f"SELECT {of('inside')}, CAST({copies} AS BIGINT) FROM inside WHERE {w} <> 0) "
             f"SELECT {of('weighted')} FROM weighted, range(weighted.{w})"
         )
-        db.execute(f"CREATE OR REPLACE TEMP {kind} {_q(name)} AS {body}")
+        db.execute(f"CREATE OR REPLACE TEMP {kind} {quote(name)} AS {body}")
 
         def drop(held: PartsState = self.state) -> None:  # noqa: ARG001 - the parts live with the view
-            db.execute(f"DROP {kind} IF EXISTS {_q(name)}")
+            db.execute(f"DROP {kind} IF EXISTS {quote(name)}")
 
         return drop
 

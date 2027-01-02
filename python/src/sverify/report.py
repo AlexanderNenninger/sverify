@@ -54,7 +54,7 @@ from sverify._plan_read import column_names, objects, without_last
 from sverify._plugins import SQL_DIALECT
 from sverify._run_schema import declared_columns, int_range, null_message, range_message
 from sverify._run_schema import problems as schema_problems
-from sverify._scan import leafwise
+from sverify._scan import leafwise, quote
 from sverify._threads import holding, locked
 from sverify._unsupported import SverifyError, SverifyWarning, UnsupportedError
 from sverify.black_box import Law
@@ -87,10 +87,12 @@ from sverify.conditions import (
     ROWS_SHOWN,
     ArrivesWithin,
     Discharged,
+    InCalendar,
     Inferred,
     Key,
     MaxRows,
     NonOverlapping,
+    NotNull,
     PlannedCondition,
     Postcondition,
     PreconditionError,
@@ -4268,7 +4270,7 @@ def _needed_deferred(n: Needed) -> Deferred | None:
         return None
     ops_ = {">=": col >= v, ">": col > v, "<=": col <= v, "<": col < v, "<>": col != v}
     cmp = ops_[n.op]
-    nulls = '"' + n.column.replace('"', '""') + '" IS NULL OR '
+    nulls = f"{quote(n.column)} IS NULL OR "
     return col.isnull() | cmp if n.sql.startswith(nulls) else cmp
 
 
@@ -4386,6 +4388,24 @@ def _raw_source(table: ir.Table) -> tuple[Any, str]:
     return backend, str(ibis.to_sql(table, dialect=backend.name))
 
 
+def _readable_there(table: ir.Table, cond: Condition) -> Condition:
+    """`cond` in a form that the Ibis backend of `table` can run. Ibis's Polars backend reads no
+    SQL, so there a condition that sverify states itself runs in its Ibis form (#7031).
+
+    Raises:
+        UnsupportedError: The caller wrote the condition as SQL."""
+    if not isinstance(cond, str) or hasattr(backend := ibis.get_backend(table), "raw_sql"):
+        return cond
+    ours = isinstance(cond, Inferred | InCalendar | NotNull)
+    if ours and (bound := cond.over(table)) is not None:
+        return bound
+    raise UnsupportedError(
+        f"the condition {label(cond)!r} is SQL, which an Ibis {backend.name} connection can't "
+        "run. Write it in Ibis, such as `lambda t: t.n > 0` for `n > 0`, or read the table "
+        "into sverify.connect()"
+    )
+
+
 def violations(
     table: ir.Table, cond: Condition, engine: Engine | None = None, semantics: str = "portable"
 ) -> int:
@@ -4413,6 +4433,7 @@ def violations(
         return int(run_plan(con, plan, engine).column(0)[0].as_py())
     if isinstance(cond, TableCondition):
         return _table_violations(table, cond, engine)
+    cond = _readable_there(table, cond)
     if isinstance(cond, str):
         backend, sql = _raw_source(table)
         query = f'SELECT count(*) FROM ({sql}) AS "t" WHERE NOT coalesce(({cond}), FALSE)'
@@ -4893,6 +4914,7 @@ def violating_rows(table: ir.Table, cond: Condition, limit: int = ROWS_SHOWN) ->
             return rows.to_pyarrow()
         if isinstance(cond, TableCondition):
             return None
+        cond = _readable_there(table, cond)
         if isinstance(cond, str):
             backend, sql = _raw_source(table)
             query = (

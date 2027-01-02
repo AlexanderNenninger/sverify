@@ -85,7 +85,8 @@ def file_uri_path(uri: str, *, encoded: bool = True) -> str:
     return path
 
 
-def _q(name: str) -> str:
+def quote(name: str) -> str:
+    """A quoted SQL identifier."""
     return '"' + name.replace('"', '""') + '"'
 
 
