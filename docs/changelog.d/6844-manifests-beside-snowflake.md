@@ -1,6 +1,6 @@
 ### sverify-snowflake no longer stops other packages' engines
 
-With `sverify-snowflake` installed, sverify uses that package's checker, and it refused every engine manifest from another
+With `sverify-snowflake` installed, sverify used that package's checker, which refused every engine manifest from another
 package that names a theorem. Such an engine stopped working, and so did a portable check that names no engine
 ([#6844](https://github.com/AlexanderNenninger/sverify/issues/6844)).
 

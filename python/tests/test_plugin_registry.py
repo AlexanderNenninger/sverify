@@ -39,10 +39,14 @@ MISTYPED = {
     "store": ({"store": object}, "states store as type"),
     "refuses": ({"refuses": ["md5"]}, "states refuses as list"),
     "a refusal's key": ({"refuses": {(): ("a reason", "")}}, "states refuses as dict"),
-    "a refusal's reason": ({"refuses": {"md5": "no MD5"}}, "states refuses as dict"),
+    "a refusal's reason": ({"refuses": {("sum", "ROWS"): "no"}}, "states refuses as dict"),
+    "a function without a frame": (
+        {"refuses": {"md5": ("no MD5", ""), ("sum", "ROWS"): ("no", "")}},
+        "lists refuses 'md5', .* in `functions.refused` of its manifest",
+    ),
     "a part's field": ({"runner": Runner(run=None)}, "states runner.run as NoneType"),  # type: ignore[arg-type]
     "a lift": ({"sql": SQLFrontEnd("acme", None)}, "states sql.lift as NoneType"),  # type: ignore[arg-type]
-    "a version": ({"profile": Profile(versions=(1.2,))}, r"states profile.versions as tuple"),  # type: ignore[arg-type]
+    "a manifest": ({"profile": Profile(manifest=1)}, r"states profile.manifest as int"),  # type: ignore[arg-type]
 }
 
 
@@ -63,8 +67,7 @@ def test_the_installed_records_are_what_their_annotations_say() -> None:
 
 def test_a_list_is_taken_for_a_tuple() -> None:
     record = _acme(
-        profile=Profile(versions=["1.2.0"]),  # type: ignore[arg-type]
-        refuses={"md5": ["no MD5", ""]},  # type: ignore[dict-item]
+        refuses={("sum", "ROWS"): ["no frames", ""]},  # type: ignore[dict-item]
     )
     with sv.engines.installed(record):
         assert _plugins.plugins()["acme"] is record
@@ -97,13 +100,13 @@ def test_a_subclass_may_annotate_its_own_field_as_it_likes() -> None:
         assert "acme" not in _plugins.plugins()
 
 
-class _Raises(dict[str, tuple[str, str]]):
+class _Raises(dict[Any, tuple[str, str]]):
     def items(self) -> Any:
         raise RuntimeError("no items")
 
 
 def test_a_record_whose_own_code_raises_is_skipped_alone() -> None:
-    record = _acme(refuses=_Raises(md5=("no MD5", "")))
+    record = _acme(refuses=_Raises({("sum", "ROWS"): ("no", "")}))
     with (
         pytest.warns(EnginePluginWarning, match="can't be checked: RuntimeError.*: skipped"),
         sv.engines.installed(record),
@@ -184,6 +187,27 @@ def test_a_module_that_exits_is_a_plugin_that_did_not_load(package: Callable[...
     assert out.startswith("False duckdb") and "did not load: SystemExit(2)" in out
 
 
+@pytest.mark.parametrize(
+    ("built", "said"),
+    [
+        ("profile=Profile(checker='check')", "`Profile.manifest` (`sverify manifest derive`)"),
+        ("profile=Profile(versions=('1.2',))", "`header.versions` of the engine's manifest"),
+        ("profile=Profile(version_range=('1', '2'))", "in `header.version_range` of the engine's"),
+        ("profile=Profile(floor_division=True)", "`FLOOR` alone at `division_type`"),
+        ("profile=Profile('m.json')", "`Profile` takes its optional fields by name"),
+        ("sql=SQLFrontEnd('acme', print, 'v1')", "`SQLFrontEnd` takes its optional fields by name"),
+        ("profile=Profile(colour=1)", "unexpected keyword argument 'colour'\n"),
+    ],
+)
+def test_a_record_of_an_older_interface_says_what_replaces_its_field(
+    package: Callable[..., str], built: str, said: str
+) -> None:
+    """It fails while its module loads, before sverify reads `built_for` (#6904)."""
+    source = "from sverify.engines import EnginePlugin, Profile, SQLFrontEnd\n"
+    out = package(f"{source}PLUGIN = EnginePlugin(engine='acme', built_for=21, {built})\n", "acme")
+    assert out.startswith("False duckdb") and "did not load: " in out and said in out, out
+
+
 def test_a_misnamed_entry_point_hides_no_other(package: Callable[..., str]) -> None:
     out = package(RECORD, "aaa", "acme")
     assert out.startswith("True duckdb") and "'aaa' (acme) registers the engine 'acme'" in out
@@ -193,7 +217,9 @@ def test_a_refused_records_dialect_is_refused_under_its_other_name() -> None:
     def lift(*_: Any) -> Any:
         pytest.fail("lifted")
 
-    record = _acme(sql=SQLFrontEnd("sqlite", lift), refuses={"md55": ("no such function", "")})
+    record = _acme(
+        sql=SQLFrontEnd("sqlite", lift), refuses={("md55", "ROWS"): ("no such function", "")}
+    )
     with sv.engines.installed(record):
         for ask in (
             lambda: _plugins.plugins()["acme"],
@@ -218,7 +244,7 @@ def test_the_default_writer_is_checked_as_a_named_one(monkeypatch: pytest.Monkey
                 dialect_of(named)
     with sv.engines.installed(_acme(dialect=renamed, runner=duck.runner)):
         assert dialect_of(None).name == "acme"
-    refused = _acme(dialect=renamed, runner=duck.runner, refuses={"md55": ("", "")})
+    refused = _acme(dialect=renamed, runner=duck.runner, refuses={("md55", "ROWS"): ("", "")})
     with sv.engines.installed(refused), pytest.raises(PluginConflictError, match="'md55'"):
         dialect_of(None)
 
