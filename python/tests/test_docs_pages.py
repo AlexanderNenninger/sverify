@@ -293,6 +293,13 @@ def test_the_map_names_each_page_s_site_section(pages):
     assert checked > 40, checked
 
 
+def test_no_page_shows_a_note_to_the_test_runner(pages):
+    """`# skip: reason` is for `test_readme.py`; the code after it stays."""
+    assert not [name for name, text in pages.items() if "# skip:" in text]
+    [snowflake] = [text for name, text in pages.items() if "engine-snowflake" in name]
+    assert "```bash\npip install 'sverify[snowflake]'" in snowflake
+
+
 def test_the_examples_page_is_getting_started(pages):
     page = pages["examples/00-examples.md"]
     assert page.startswith('---\ntitle: "Getting started"')

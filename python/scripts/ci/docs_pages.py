@@ -426,6 +426,12 @@ def strip_title(text: str) -> str:
     return re.sub(r"\A# [^\n]*\n+", "", text, count=1)
 
 
+def page_text(source: Path) -> str:
+    """A page of `docs/` as the site shows it: without its title, and without the
+    `# skip: reason` lines, which tell `tests/test_readme.py` not to run a block."""
+    return re.sub(r"(?m)^ *# skip: [^\n]*\n", "", strip_title(source.read_text(encoding="utf-8")))
+
+
 # -- the upstream ledger ------------------------------------------------------
 
 
@@ -1363,7 +1369,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     )
     (ledgers / f"{n + 1:02d}-coverage.md").write_text(coverage_page(areas, list(facts.values())))
     source = root / "docs/realizability.md"
-    text = rewrite_links(strip_title(source.read_text()), source, "ledgers")
+    text = rewrite_links(page_text(source), source, "ledgers")
     (ledgers / f"{n + 2:02d}-realizability.md").write_text(
         ledger_front(
             "Realizability",
@@ -1375,7 +1381,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     )
 
     source = root / "docs/getting-started.md"
-    text = rewrite_links(strip_title(source.read_text()), source, "examples")
+    text = rewrite_links(page_text(source), source, "examples")
     (examples / "00-examples.md").write_text(
         front("Getting started", "From the install to a proved plan, in ten steps", True) + text
     )
@@ -1391,7 +1397,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     for section, pages in DOC_SECTIONS.items():
         for n, (path, title, description) in enumerate(pages, start=1):
             source = root / path
-            text = expand_action_tables(strip_title(source.read_text()), root)
+            text = expand_action_tables(page_text(source), root)
             text = rewrite_links(text, source, section)
             name = Path(path).stem
             (out / section / f"{n:02d}-{name}.md").write_text(
