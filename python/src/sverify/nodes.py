@@ -637,7 +637,12 @@ class Node:
             return view.table
         op = view.table.op()
         assert isinstance(op, ops.DatabaseTable)
-        return op.copy(schema=ibis.schema({**op.schema, **types})).to_expr()
+        stated = op.copy(schema=ibis.schema({**op.schema, **types}))
+        # Another table to `provenance`, which goes by identity: without the node's contract it
+        # would be read as the engine's own table, replaced by one of other types.
+        if (contract := _lookup(op)) is not None:
+            _register(stated, contract)
+        return stated.to_expr()
 
     @property
     def versions(self) -> dict[str, int]:
@@ -662,6 +667,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         view = self._view()
         rows = view.con._arrow[view.name]
@@ -715,6 +721,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         import polars as pl
 
@@ -730,6 +737,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         return self.to_arrow().to_pandas()
 

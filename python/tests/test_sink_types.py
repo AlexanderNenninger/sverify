@@ -12,6 +12,7 @@ import pytest
 
 import sverify as sv
 from _engines import PROFILED
+from sverify.contracts import provenance
 from sverify.engines import UnsupportedError
 from sverify.errors import PreconditionError
 from sverify.io import Changes, Sink, SinkChange, StaticSource, sink_from
@@ -650,6 +651,32 @@ def test_a_query_over_a_nodes_table_stays_proved(query, key, n, engine):
     report = sv.verify(query(node.table), requires={"v": keys}, ensures=keys)
     assert report.verdict == "proved", report
     assert report.run(node.table.get_backend()._sverify_connection).num_rows == n
+
+
+@pytest.mark.parametrize("engine", PROFILED)
+@pytest.mark.parametrize("contracted", [True, False])
+def test_a_contract_builds_on_a_nodes_table(contracted, engine):
+    """The stated types were refused as another table's, and the node's contract was lost."""
+    unique = [sv.unique("id")] if contracted else []
+
+    @sv.transform(requires={"t": unique}, ensures=unique)
+    def v(t):
+        return t.select("id", c=t.a.coalesce(t.a), b=t.b)
+
+    @sv.transform(requires={"x": unique}, ensures=unique)
+    def over(x):
+        return x.select("id", "c", n=x.b)
+
+    node = v(StaticSource(_rows(1, 2, 3), name="t"))
+    node.refresh(engine=_on(engine))
+    held = vars(node.table.get_backend())["_sverify_connection"].table("v")
+    assert node.table.schema() != held.schema()  # else this tests nothing
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = over(node.table)
+    assert provenance(node.table) is not None
+    assert provenance(out) is not None
+    assert out.to_pyarrow().num_rows == 3
 
 
 @pytest.mark.parametrize("engine", PROFILED)
