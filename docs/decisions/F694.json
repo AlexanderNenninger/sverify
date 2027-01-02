@@ -1,0 +1,14 @@
+{
+  "id": "F694",
+  "date": "2027-01-02",
+  "decided_by": "fable",
+  "scope": "architecture",
+  "status": "in-force",
+  "summary": "#7098: the change feed of a Delta commit is trusted only where it agrees with the log; else the snapshot is read. The numbers of old rows, of new rows and of updated rows in the log are equal, for a commit with a change file that updated rows, or is named UPDATE. The net number of rows is that of the files added and removed, where the log has their records. A count's name is accepted once a table by that writer was run: delta-rs's, not yet Spark's. A commit without a change file is exempt.",
+  "issues": [
+    7098,
+    7103
+  ],
+  "source": "fable-ruling-694-7098-a-delta-commits-change-feed-is-trusted-only-where-its-counts-agree-with-the-log.md",
+  "note": "Asked by the store lane. Applies rulings 541 and 573. The net number of rows alone was declined: an update can lose one old and one new row. So was a higher floor for deltalake, as the program that wrote the table decides. Nodes that read a wrong feed before aren't looked for."
+}

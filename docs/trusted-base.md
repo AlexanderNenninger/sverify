@@ -965,7 +965,11 @@ Sverify's words claim no more than these theorems give
 - The table formats' change feeds (`ChangeFeed`, `TableFormat.lean`). A
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is
-  computed from two snapshots.
+  computed from two snapshots. Sverify compares the feed's
+  numbers of rows with the log's, since deltalake before 1.8.0 leaves out some rows of an
+  `UPDATE` ([DL-9](upstream/bugs/DL-9.json)): the old and the new rows with the number of
+  rows updated, and the net number with that of the files, where the log has them. What
+  the rows hold is trusted.
 - The table formats' metadata: Delta's schema nullability, CHECK
   constraints and add-action statistics, and Iceberg's required fields and
   manifest statistics, and the column types of the table's data files.

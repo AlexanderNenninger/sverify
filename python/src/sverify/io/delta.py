@@ -96,6 +96,7 @@ from sverify.observation import Lenses
 CONSTRAINT = "Delta constraint"
 INSERT = ("insert", "update_postimage")
 DELETE = ("delete", "update_preimage")
+_CHANGE_TYPES = ("insert", "delete", "update_preimage", "update_postimage")
 #: The commitInfo key of the sink's contract record, as Iceberg's table
 #: property (K3).
 METADATA_KEY = "sverify.contract"
@@ -223,19 +224,6 @@ def file_stats(dt: DeltaTable) -> dict[str, dict[str, ColumnStats]]:
     }
 
 
-# Operations that leave the table's configuration as it was.
-_SAME_CONFIG = {
-    "WRITE",
-    "DELETE",
-    "UPDATE",
-    "MERGE",
-    "OPTIMIZE",
-    "VACUUM START",
-    "VACUUM END",
-    "ADD CONSTRAINT",
-    "DROP CONSTRAINT",
-    "STREAMING UPDATE",
-}
 CDF_KEY = "delta.enableChangeDataFeed"
 # The actions of a commit that touch no row. A kind that isn't here may.
 _FILES = {"add", "remove", "cdc"}
@@ -390,8 +378,8 @@ def _table_id(dt: DeltaTable) -> str:
     return str(dt.metadata().id)  # a UUID; the stubs say int
 
 
-def _cdf_on(dt: DeltaTable) -> bool:
-    return dt.metadata().configuration.get(CDF_KEY, "false").lower() == "true"
+def _cdf_on(configuration: Mapping[str, str | None]) -> bool:
+    return (configuration.get(CDF_KEY) or "false").lower() == "true"
 
 
 def _is_catalog(uri: str) -> bool:
@@ -971,20 +959,27 @@ class DeltaSource(_TableSource):
             return None
         return lowest
 
-    def _check_cdf(self, dt: DeltaTable, since: int, end: int) -> None:
-        """Raise unless every commit after `since` up to `end` wrote its
-        changes to the feed. delta-rs reads appends of a table without CDF
-        as inserts, and a delete as whole-file changes (DL-4)."""
-        ops = {c["version"]: c.get("operation") for c in dt.history(end - since)}
+    def _read_cdf(
+        self, dt: DeltaTable, since: int, end: int, files: Mapping[str, int | None]
+    ) -> pa.Table:
+        """The feed of the commits after `since` up to `end`. Raise unless each
+        wrote all its changes to it. delta-rs reads appends of a table without CDF
+        as inserts, and a delete as whole-file changes (DL-4). `files` has the number
+        of rows of each file at `since`, None if unknown."""
+        commits = list(takewhile(lambda c: c["version"] > since, _history(dt, end)))
+        ops = {c["version"]: c.get("operation") for c in commits}
         versions = range(since + 1, end + 1)
         if any(ops.get(v) is None for v in versions):
             raise ValueError(f"the log lacks commits between v{since} and v{end}")
-        if all(ops[v] in _SAME_CONFIG for v in versions):
-            check = [dt]
-        else:
-            check = [self.table(v) for v in versions]
-        if not all(_cdf_on(t) for t in check):
+        # Only a commit that sets the table's metadata can change the setting.
+        later = [a["metaData"] for c in commits for a in c["actions"] if "metaData" in a]
+        first = self.table(since + 1) if later else dt
+        settings = [first.metadata().configuration, *(m.get("configuration") or {} for m in later)]
+        if not all(map(_cdf_on, settings)):
             raise ValueError(f"{CDF_KEY} is not set for every commit")
+        cdf = pa.table(dt.load_cdf(starting_version=since + 1, ending_version=end).read_all())
+        _refuse_incomplete(cdf, commits, files)
+        return cdf
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to `until`, as a refresh reads it.
@@ -1024,9 +1019,10 @@ class DeltaSource(_TableSource):
             old: DeltaTable | None = self.table(since)
         except Exception:
             old = None  # its log is gone: no statistics for the batch
+        before = {} if old is None or _has_deleted(old) else file_stats(old)
+        records = {path: next(iter(s.values())).rows for path, s in before.items()}
         try:
-            self._check_cdf(dt, since, end)
-            cdf = pa.table(dt.load_cdf(starting_version=since + 1, ending_version=end).read_all())
+            cdf = self._read_cdf(dt, since, end, records)
         except Exception as e:
             return self._full(
                 since,
@@ -1044,7 +1040,6 @@ class DeltaSource(_TableSource):
         # lie in the files `end` has and `since` had not; or in one whose deletion
         # vector was removed, as a `RESTORE` does, and then any file may be it.
         if old is not None:
-            before = {} if _has_deleted(old) else file_stats(old)
             new_files = {p: s for p, s in files.items() if p not in before}
             facts = self._facts(dt, new_files, f"file stats @v{end} (new files)")
         else:
@@ -1059,6 +1054,61 @@ class DeltaSource(_TableSource):
             snapshot_facts=snapshot_facts,
             schema=schema,
         )
+
+
+#: How delta-rs's log entries name the number of rows that a commit updated: an UPDATE and
+#: a MERGE. Another writer's name comes in once a table it wrote has been run (ruling 694, #7103).
+_UPDATED = ("num_updated_rows", "num_target_rows_updated")
+
+
+def _records(add: Mapping[str, Any]) -> int | None:
+    """How many rows the file of an `add` action holds, by its statistics."""
+    n = json.loads(add.get("stats") or "{}").get("numRecords")
+    return None if n is None else n - (add.get("deletionVector") or {}).get("cardinality", 0)
+
+
+def _refuse_incomplete(
+    cdf: pa.Table, commits: Iterable[Mapping[str, Any]], files: Mapping[str, int | None]
+) -> None:
+    """Raise where the feed `cdf` lacks rows that one of `commits` changed, by the log alone
+    (ruling 694). `files` has the number of rows of each file before them, None if unknown.
+
+    An UPDATE by delta-rs before 1.8.0 leaves out each row, old or new, that is equal to one
+    of the other side (DL-9). A whole feed has the old and the new one of each updated row,
+    and the log counts those. What is missing can add up to none, so the net number of rows
+    doesn't show it. That is compared too, for a fault that nobody has seen yet.
+
+    A commit without a change file has no such fault: its feed is read from the whole files
+    that it added and removed."""
+    by = ["_commit_version", "_change_type"]
+    counted = cdf.select(by).group_by(by).aggregate([([], "count_all")]).to_pylist()
+    rows = {(r["_commit_version"], r["_change_type"]): r["count_all"] for r in counted}
+    held = dict(files)
+    for c in sorted(commits, key=lambda c: c["version"]):
+        v = c["version"]
+        # A file whose deletion vector changed is removed and added under one path.
+        gone = [held.pop(a["remove"]["path"], None) for a in c["actions"] if "remove" in a]
+        new = {a["add"]["path"]: _records(a["add"]) for a in c["actions"] if "add" in a}
+        held.update(new)
+        if not any("cdc" in a for a in c["actions"]):
+            continue
+        ins, dele, pre, post = (rows.get((v, k), 0) for k in _CHANGE_TYPES)
+        metrics = c.get("operationMetrics") or {}
+        updated = next((int(metrics[k]) for k in _UPDATED if k in metrics), None)
+        if updated is None and (pre or post or c.get("operation") == "UPDATE"):
+            raise ValueError(f"the log entry of v{v} doesn't say how many rows it updated")
+        if not (updated or 0) == pre == post:
+            raise ValueError(
+                f"v{v} updated {updated} row(s), and the feed has {pre} old and {post} new: "
+                "an UPDATE by deltalake before 1.8.0 leaves rows out (DL-9)"
+            )
+        if None not in [*gone, *new.values()]:
+            net = sum(n for n in new.values() if n) - sum(n for n in gone if n)
+            if ins + post - dele - pre != net:
+                raise ValueError(
+                    f"v{v} changed the number of rows by {net}, and its feed by "
+                    f"{ins + post - dele - pre}"
+                )
 
 
 def _refuse_misread(
