@@ -1,18 +1,20 @@
 name: Use the run's substrait-check
 description: >-
-  Download the substrait-check the `checker` job built to .lake/build/bin, and
-  have sverify use it: the editable install links it (SVERIFY_PREBUILT_CHECKER,
-  python/hatch_build.py) without running lake, and SVERIFY_CHECKER names it.
+  Download the substrait-check the `checker` job built, and have sverify use it:
+  the editable install links it (SVERIFY_PREBUILT_CHECKER, python/hatch_build.py)
+  without running lake, and SVERIFY_CHECKER names it.
 runs:
   using: composite
   steps:
+    # Outside every .lake: setup-lean restores main's over what is there, with main's checker
+    # (`snowflake-manifest` runs it on a cache miss).
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: substrait-check
-        path: .lake/build/bin
+        path: ${{ runner.temp }}/run-checker
     - shell: bash
       run: |
-        bin="$PWD/.lake/build/bin/substrait-check"
+        bin="$RUNNER_TEMP/run-checker/substrait-check"
         chmod +x "$bin"
         echo "SVERIFY_PREBUILT_CHECKER=$bin" >> "$GITHUB_ENV"
         echo "SVERIFY_CHECKER=$bin" >> "$GITHUB_ENV"

@@ -164,7 +164,7 @@ def sql_dialect() -> Any:
 def translations() -> dict[str, str]:
     """The translation from the portable profile to each engine a route may reach, in the
     words of a route line. An engine from outside is reached where its record names a
-    manifest (or a checker of its own), and `Profile.translation` only supplies the words
+    manifest, and `Profile.translation` only supplies the words
     (ruling 688 A, #6846). It is the installed engines', so it decides where a
     plan runs, never whether it is verified: a portable verdict reads the checker's own engines
     (`_lean_tables.checker_engines`, #3652). An engine whose manifest is

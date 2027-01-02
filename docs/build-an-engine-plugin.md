@@ -145,7 +145,7 @@ The plugin is an `EnginePlugin`, in `src/sverify_toysql/__init__.py`. Its interf
 from sverify.engines import PLUGIN_API
 
 print(PLUGIN_API)
-# 21
+# 22
 ```
 
 Write `src/sverify_toysql/__init__.py`. The record states that revision as a number of its own, `built_for`:
@@ -157,7 +157,7 @@ from sverify.engines import EnginePlugin, SQLFrontEnd
 from sverify_toysql.dialect import lift_toysql
 
 #: `sverify.engines.PLUGIN_API` in the release this package is built against.
-BUILT_FOR = 21
+BUILT_FOR = 22
 
 PLUGIN = EnginePlugin(
     engine="toysql",

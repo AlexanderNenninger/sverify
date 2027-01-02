@@ -424,7 +424,7 @@ PLUGIN = EnginePlugin(
     sql=SQLFrontEnd("duckdb", _lift, types=DuckDBType),
     runner=RUNNER,
     store=DuckDBStore,
-    built_for=21,
+    built_for=22,
 )
 
 __all__ = ["PLUGIN", "WeightedSQL"]

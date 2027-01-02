@@ -10,7 +10,7 @@
   6904
  ],
  "prs": [
-  7046
+  7046, 7066
  ],
  "source": "fable-ruling-688-4928-the-plugin-interface-before-1-0-what-changes-in-one-step-what-stays-and-what-is-declined.md",
  "note": "Applies F403 (amendment J), F416, F494, F553, F583 and F683. Related: F687. Amendments A and B: whether a route exists is decided by the manifest, and only an engine whose manifest has a table is a semantics. Amendment C: a refused function in the manifest keeps what tracks it, as `ids` and `issue`; with neither it is refused for good. Amendment D: the dialect is asked before the runner, and a run asks with its real tables before it writes anything. Amendment E: `assert_refresh` takes an engine (#6903). Amendment F: the list of breaks is accepted as the step. Schema 2 comes first, in a pull request of its own, with the section `black_boxes` empty until ruling 682's conditions are met. An outside author's own link may stand in `reason`. Amendment G: `Profile.checker`, `versions` and `version_range` go too. Snowflake's release build checks the generated proofs and fails where the printed manifest doesn't say so. `seal` prints a note on a function that only the lowering refuses, with both ways out, and seals. Amendment H: where only the run knows a column's type, a later stage of a refresh may be refused after an earlier one was committed; the refused stage writes nothing."

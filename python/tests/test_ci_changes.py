@@ -186,7 +186,7 @@ SINGLE = [
     ("python/scripts/ci/engine_free_reports.py", "code noduckdb polars spark"),
     ("python/tests/test_sql_snowflake.py", "code snowflake"),
     ("python/src/sverify/sql/__init__.py", "code noduckdb polars snowflake spark"),
-    (".github/actions/snowflake-checker/action.yml", "code snowflake"),
+    (".github/actions/snowflake-manifest/action.yml", "code snowflake"),
     ("engines/snowflake/Sverify/Snowflake/Tables.lean", "code proofs snowflake"),
     ("python/tools/sverify_dev/__init__.py", "code polars spark"),
     ("python/tools/sverify_dev/bench.py", "bench code polars spark"),
@@ -279,7 +279,7 @@ def test_the_lean_caches_key_on_the_lean_inputs(changes):
     assert not any(f.startswith(("float-bounds/", "python/", ".lake/")) for f in inputs)
     action = ".github/actions/build-checker/action.yml"
     assert changes.lean_hash([action]) != changes.lean_hash()
-    for name in ("build-checker", "setup-lean", "snowflake-checker"):
+    for name in ("build-checker", "setup-lean", "snowflake-manifest"):
         text = (ROOT / ".github" / "actions" / name / "action.yml").read_text(encoding="utf-8")
         assert "changes.py --lean-hash" in text and "*.lean" not in text, name
     assert f"--lean-hash {action}" in (ROOT / action).read_text(encoding="utf-8")
@@ -307,6 +307,15 @@ def test_the_snowflake_job_fails_without_its_checker():
     """Tests skip without Snowflake's checker, which must not read as a pass."""
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "SVERIFY_REQUIRE_SNOWFLAKE: ${{ matrix.backends == 'snowflake' && '1' || '' }}" in text
+
+
+def test_no_lean_cache_overwrites_the_runs_checker():
+    """`test (snowflake)` downloads the run's checker, then may restore main's lake cache,
+    which holds main's: a merge batch tested with that one (#7078)."""
+    action = (ROOT / ".github/actions/checker/action.yml").read_text("utf-8")
+    assert "path: ${{ runner.temp }}/run-checker" in action
+    assert 'bin="$RUNNER_TEMP/run-checker/substrait-check"' in action
+    assert ".lake/" not in action
 
 
 def test_a_merge_batch_runs_every_gate(changes):
