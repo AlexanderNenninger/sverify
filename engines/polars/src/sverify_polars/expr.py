@@ -431,6 +431,12 @@ class Val:
     issues: tuple[Issue, ...] = ()
 
 
+def typed(v: Val, t: DType = pl.Int64) -> Val:
+    """`v`, at the type `t` where it is an untyped NULL, for a function of Polars that takes
+    none: by default the plan's type for one (ruling 693)."""
+    return Val(v.expr.cast(t), t, v.issues) if v.dtype == pl.Null else v
+
+
 def issues(*vals: Val) -> tuple[Issue, ...]:
     return tuple(i for v in vals for i in v.issues)
 
@@ -1975,8 +1981,8 @@ class Exprs:
             out = Val(lowering.list_element(base.expr, off), inner, base.issues)
         else:
             raise Unsupported(f"unsupported reference segment {json.dumps(seg)}")
-        if out.dtype == pl.Null:  # on its own it is the integer that holds it (`physical_type`)
-            out = replace(out, dtype=pl.Int64)
+        if out.dtype == pl.Null:  # an integer held it inside (`physical_type`)
+            out = replace(out, expr=out.expr.cast(pl.Null))
         child = seg.get("structField", seg.get("listElement", {})).get("child")
         return self.segments(out, child) if child is not None else out
 
