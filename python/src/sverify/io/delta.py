@@ -29,7 +29,7 @@ import re
 import tempfile
 import time
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import takewhile
@@ -158,6 +158,21 @@ def _read(dt: DeltaTable) -> pa.Table:
         reader = QueryBuilder().register("t", dt).execute("SELECT * FROM t")
         return to_schema(pa.table(reader.read_all()), _arrow_schema(dt))
     return to_schema(dt.to_pyarrow_table(), _arrow_schema(dt))
+
+
+def _read_files(dt: DeltaTable, paths: Collection[str]) -> pa.Table | None:
+    """The rows that `_read` gives of the table's files `paths` (as in `file_stats`). None
+    where it reads only the whole table, or where the names don't match one to one."""
+    if _deletion_vectors(dt) or _mapping(dt) != "none":
+        return None
+    dataset = dt.to_pyarrow_dataset()
+    # The log encodes a path as a URI, and the dataset gives its name.
+    names = {unquote(p) for p in paths}
+    frags = [f for f in dataset.get_fragments() if f.path in names]
+    if len(frags) != len(paths):
+        return None
+    some = ds.FileSystemDataset(frags, dataset.schema, dataset.format, dataset.filesystem)
+    return to_schema(some.to_table(), _arrow_schema(dt))
 
 
 def _add_actions(dt: DeltaTable) -> pa.Table:
@@ -779,15 +794,8 @@ class DeltaSource(_TableSource):
         if self.where is None:
             return _read(dt), files
         keep = self._keep(files, _arrow_schema(dt))
-        if _deletion_vectors(dt) or _mapping(dt) != "none":
-            table = _read(dt)  # delta-rs reads deletion vectors and column mapping only whole
-        else:
-            dataset = dt.to_pyarrow_dataset()
-            frags = [f for f in dataset.get_fragments() if any(f.path.endswith(p) for p in keep)]
-            table = ds.FileSystemDataset(
-                frags, dataset.schema, dataset.format, dataset.filesystem
-            ).to_table()
-        rows = filter_rows(to_schema(table, _arrow_schema(dt)), self.where)
+        table = _read_files(dt, keep)
+        rows = filter_rows(_read(dt) if table is None else table, self.where)
         return rows, {p: s for p, s in files.items() if p in keep}
 
     def _native(self, version: int | None = None) -> ScanSnapshot | None:
