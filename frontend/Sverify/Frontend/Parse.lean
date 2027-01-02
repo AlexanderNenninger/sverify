@@ -386,6 +386,43 @@ theorem allowedP_paddedValues [Boxes.Ambient] (t : ProfileTable) (cat : Catalog)
   · intro ho
     exact ⟨_, ho.map _, (map_padded fun row hr => h row (ho.mem_iff.mp hr)).symm⟩
 
+/-- The projection of `es` over `n` columns with `k` columns of NULLs, projected away again. -/
+def paddedProject (n : Nat) (r : Rel) (es : List Expr) (k : Nat) : Rel :=
+  .emit (.project r (es ++ List.replicate k (.lit .null))) (List.range (n + es.length))
+
+/-- The padded projection is the projection. -/
+theorem eval_paddedProject [Boxes.Ambient] (cat : Catalog) (I : Impl) (n k : Nat) (r : Rel)
+    (es : List Expr) (h : ∀ row ∈ r.eval cat I, row.length = n) :
+    (paddedProject n r es k).eval cat I = (Rel.project r es).eval cat I := by
+  simp only [paddedProject, Rel.eval]
+  refine .trans ?_ (map_padded (n := n + es.length) (k := k) ?_)
+  · simp [Expr.eval]
+  · intro row hr
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
+    simp [h a ha]
+
+/-- The padded projection has the results that the projection has, under every profile. -/
+theorem allowedP_paddedProject [Boxes.Ambient] (t : ProfileTable) (cat : Catalog) (n k : Nat)
+    (r : Rel) (es : List Expr) (out : Relation)
+    (h : ∀ I i, r.AllowedI t I cat i → ∀ row ∈ i, row.length = n) :
+    (paddedProject n r es k).AllowedP t cat out ↔ (Rel.project r es).AllowedP t cat out := by
+  refine exists_congr fun I => and_congr_right fun _ => ?_
+  have same (i : Relation) (hi : r.AllowedI t I cat i) :
+      (i.map fun row => row ++ (es ++ List.replicate k (.lit .null)).map (·.eval row I)).map
+          (fun row => (List.range (n + es.length)).map (row.getD · .null)) =
+        i.map fun row => row ++ es.map (·.eval row I) := by
+    refine .trans ?_ (map_padded (n := n + es.length) (k := k) ?_)
+    · simp [Expr.eval]
+    · intro row hr
+      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
+      simp [h I i hi a ha]
+  simp only [paddedProject, Rel.AllowedI]
+  constructor
+  · rintro ⟨_, ⟨i, hi, rfl⟩, rfl⟩
+    exact ⟨i, hi, same i hi⟩
+  · rintro ⟨i, hi, rfl⟩
+    exact ⟨_, ⟨i, hi, rfl⟩, (same i hi).symm⟩
+
 /-- A virtual table as the plan holds it, with its entry in `Tables`: key, column count and
 schema. `Rel.values` has no types, and its entry is found by its rows, so a second table with the
 rows of one of other types gets columns of NULLs until no table of other types has its key
@@ -4356,6 +4393,23 @@ def isWideCast (bits : List Nat) (j : Json) (e : Expr) : Bool :=
   (field? j "cast").isSome && declaredIntBits? j == some 64 &&
     min (e.outBits bits) (e.colBits (.pure []) bits) < 64
 
+/-- The integer width that the source plan states for `j`. -/
+def statedBits (j : Json) : Option Nat :=
+  (nullBits? j).or ((declaredIntBits? j).filter (· != 0))
+
+/-- The expressions of a projection, each with its source. Projections of the same expressions share
+the entry of their widths (`projectBitsKey`), so where another has these at an integer width that
+the plan doesn't state here, columns of `NULL`s follow until none has (`paddedProject`, #7082). -/
+def widthsApart (tables : Tables) (bound : List (Json × Expr)) : List (Json × Expr) :=
+  let null := Json.mkObj [("literal", Json.mkObj [("null", Json.mkObj [("i64", Json.mkObj [])])])]
+  let padded (k : Nat) := bound ++ List.replicate k (null, .lit .null)
+  let apart (k : Nat) : Bool :=
+    let types := (tables.lookup (projectBitsKey (padded k).unzip.2)).elim [] (columnTypes ·.2)
+    !(types.zip (padded k)).any fun (ty, j, _) => match intTagBits? ty, statedBits j with
+      | some was, some now => was != now
+      | _, _ => false
+  padded (((List.range (tables.length + 1)).find? apart).getD 0)
+
 /-- Record the widths a projection's source plan declares where `Expr.colBits`
 gives another (`projectBitsKey`): a `TINYINT` constant is 8 bits, a `FLOAT` one 32
 (#6122), and a `CASE` of `BIGINT` literals 64, where the literals alone say
@@ -4376,7 +4430,7 @@ def recordDeclaredBits (fns : List (Nat × String)) (bits : List Nat) (ejs : Lis
   let floats := Thunk.pure (bits.map fun _ => Kind.float)
   let widths : List (Expr × Bool × Option Nat × Nat) := (ejs.zip es).map fun (j, e) =>
     (e, statesFloat fns j && !e.isDouble floats bits && e.colBits floats bits != 32,
-      (nullBits? j).or ((declaredIntBits? j).filter (· != 0)),
+      statedBits j,
       min 64 (e.colBits (.pure []) bits))
   -- The width to record, unless `colBits` gives it for every projection of these expressions.
   let narrow := fns.contains narrowMark
@@ -4818,10 +4872,12 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
           | r => .emit r keep)
       else if k != 0 then
         let (lifted, es) ← parseLifted fns (parseRel fns) inp ejs
+        let count := es.length
+        let (ejs, es) := (widthsApart (← get) (ejs.zip es)).unzip
         recordDeclaredKinds fns (lifted.kinds (← get)) ejs es
         recordDeclaredBits fns (lifted.bits (← get)) ejs es
         let n := cols.length
-        pure (.emit (.project lifted es) (List.range n ++ (List.range es.length).map (n + k + ·)))
+        pure (.emit (.project lifted es) (List.range n ++ (List.range count).map (n + k + ·)))
       else if bindsProject fns ejs then
         -- Beyond the cap, the chains are bound below the projection (D50-d).
         let chains ← ejs.mapM fun e => over.read fun ks => toLExpr fns ks bits e
@@ -4830,9 +4886,11 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         let es ← ejs.mapM fun e => over.read fun ks => parseExpr fns ks bits e
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
-          recordDeclaredKinds fns cols ejs es
-          recordDeclaredBits fns bits ejs es
-          pure (.project inp es)
+          let (ejs', es') := (widthsApart (← get) (ejs.zip es)).unzip
+          recordDeclaredKinds fns cols ejs' es'
+          recordDeclaredBits fns bits ejs' es'
+          pure (if es'.length == es.length then .project inp es
+            else paddedProject cols.length inp es (es'.length - es.length))
     | "cross" => pure (.cross (← input "left") (← input "right"))
     | "join" =>
       let ty := match field? r "type" with
