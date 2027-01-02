@@ -249,29 +249,7 @@ class SinkChange:
 
     @cached_property
     def _reported(self) -> Mapping[str, dt.DataType]:
-        """The types the node's report gives its columns; none without a report, or once
-        a table it reads holds a number column at a type the reports don't cover: the
-        reports are those of the schemas that the node was built over. An Iceberg table holds
-        a SMALLINT or TINYINT as INTEGER, its smallest integer, so INTEGER covers them there
-        (#6618); in another format it says that the column has been widened."""
-        view = self._view
-        if view._prov is None:
-            return {}
-        steps = [view._prov]
-        for p in steps:
-            steps += [u for u in p.upstream if all(u is not q for q in steps)]
-            for name, schema in p.report.inputs.items():
-                if not view.con.has(table := p.inputs.get(name, name)):
-                    continue  # another step's result
-                now = view.con.schema(table)
-                least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
-                for c, t in schema.items():
-                    want = _at_least(t.to_pyarrow(), least)
-                    if not any(_number(x) for (x,) in _plain(want)):
-                        continue
-                    if c not in now.names or not widens(now.field(c).type, want):
-                        return {}
-        return view._prov.report.output
+        return reported(self._view)
 
     @cached_property
     def _writer(self) -> _SinkWriter | None:
@@ -1645,6 +1623,31 @@ def _at_least(t: pa.DataType, least: pa.DataType | None) -> pa.DataType:
     if least is None:
         return t
     return leafwise(lambda x: least if _number(x) == "int" and widens(x, least) else x, t)
+
+
+def reported(view: IncrementalView) -> Mapping[str, dt.DataType]:
+    """The types that a node's report gives its columns; none without a report, or once
+    a table it reads holds a number column at a type the reports don't cover: the
+    reports are those of the schemas that the node was built over. An Iceberg table holds
+    a SMALLINT or TINYINT as INTEGER, its smallest integer, so INTEGER covers them there
+    (#6618); in another format it says that the column has been widened."""
+    if view._prov is None:
+        return {}
+    steps = [view._prov]
+    for p in steps:
+        steps += [u for u in p.upstream if all(u is not q for q in steps)]
+        for name, schema in p.report.inputs.items():
+            if not view.con.has(table := p.inputs.get(name, name)):
+                continue  # another step's result
+            now = view.con.schema(table)
+            least = getattr(view.pipeline.sources.get(table), "_least_integer", None)
+            for c, t in schema.items():
+                want = _at_least(t.to_pyarrow(), least)
+                if not any(_number(x) for (x,) in _plain(want)):
+                    continue
+                if c not in now.names or not widens(now.field(c).type, want):
+                    return {}
+    return view._prov.report.output
 
 
 def sink_types(
