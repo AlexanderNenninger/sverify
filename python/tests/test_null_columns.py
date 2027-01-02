@@ -5,6 +5,7 @@ DuckDB and Spark then read `'007'` beside it as the number 7."""
 import json
 import re
 from decimal import Decimal
+from typing import Any
 
 import duckdb
 import ibis
@@ -222,7 +223,10 @@ def test_a_default_beside_a_column_of_nulls(name: str) -> None:
 
     # The column holds 8-bit integers: 300 stopped the run, after a proof (#7100).
     kinds = [("007", "string"), (2.5, "float64"), (True, "boolean")]
-    for default, ty in [*kinds, (300, "int16"), (128, "int16"), (-129, "int16"), (BIG, "int64")]:
+    kinds += [(300, "int16"), (128, "int16"), (-129, "int16"), (BIG, "int64")]
+    computed: Any = ibis.literal(300)
+    kinds += [(computed.cast("int64"), "int64"), (-computed, "int16")]
+    for default, ty in kinds:
         with pytest.raises(SverifyError, match=rf'{name} of a column .*: ibis\.null\("{ty}"\)'):
             sv.verify(shifted(U, default))
     for default in (-128, 127):
