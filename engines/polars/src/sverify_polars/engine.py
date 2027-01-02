@@ -1487,7 +1487,9 @@ class Translator:
                     if "literal" not in args[2]:
                         raise Unsupported(f"{name} defaults must be literals")
                     v, dt = literal(args[2]["literal"])
-                    unify(t, dt, f"{name} default")
+                    both = unify(t, dt, f"{name} default")
+                    if nested(t) and positional_type(both) != positional_type(t):
+                        raise Unsupported(f"{name} default of {t} and {dt}")
                     default = relabel(lit_expr(v, t if dt == pl.Null else dt), dt, t)
                 e = c.shift(offset if name == "lag" else -offset, fill_value=default)
             else:

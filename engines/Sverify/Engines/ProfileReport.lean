@@ -357,7 +357,7 @@ theorem aggAllowedP_target_of {u vt : ProfileTable} {os : List String} (hos : Un
 some order of them, as an aggregate reads its group's? -/
 def WinFn.FrameHits (bad : CallPred) (P : List SortKey → Relation → Prop) (part : List Nat)
     (sort : List SortKey) (fns : List WinFn) (i : Relation) : Prop :=
-  ∃ m ms fr, WinFn.agg m ms fr ∈ fns ∧ ∃ f, FrameOf P part sort ms fr i f ∧
+  WinFn.OnFrame P part sort fns i fun m f =>
     ∃ s : Relation, s.Perm f ∧ bad (.agg m.fn) (m.inputs s) m.sumDigits
 
 /-- What a window aggregate reads there: rows of the input, at most as many as it has. -/
@@ -366,9 +366,8 @@ theorem WinFn.FrameHits.rows {bad : CallPred} {P : List SortKey → Relation →
     (h : WinFn.FrameHits bad P part sort fns i) :
     ∃ m ∈ WinFn.aggs fns, ∃ s : Relation, ((∀ y ∈ s, y ∈ i) ∧ s.length ≤ i.length) ∧
       bad (.agg m.fn) (m.inputs s) m.sumDigits := by
-  obtain ⟨m, ms, fr, hm, f, hf, s, hs, hh⟩ := h
-  exact ⟨m, List.mem_filterMap.mpr ⟨_, hm, rfl⟩, s,
-    ⟨fun y hy => hf.sub.1 y (hs.mem_iff.mp hy), hs.length_eq ▸ hf.sub.2⟩, hh⟩
+  obtain ⟨m, hm, f, hf, s, hs, hh⟩ := WinFn.OnFrame.rows h
+  exact ⟨m, hm, s, ⟨fun y hy => hf.1 y (hs.mem_iff.mp hy), hs.length_eq ▸ hf.2⟩, hh⟩
 
 /-- **Where `r` makes a `bad` call** (one in an unreached scope: `InScope os`,
 `ExtraIn u os`): on the rows of a result the reference allows for an input, an expression of `r`
@@ -407,7 +406,7 @@ def Rel.HitsAllI (vt : ProfileTable) (cat : Catalog) (bad : CallPred) : Rel → 
 results it allows with Lean's functions are the reference's (`Rel.allowedI_reference`). -/
 theorem Rel.hitsAllI_reference {cat : Catalog} {bad : CallPred}
     (r : Rel) : r.HitsAllI Profile.reference.table cat bad ↔ r.HitsAll cat bad := by
-  induction r <;> simp only [Rel.HitsAllI, Rel.HitsAll, Rel.allowedI_reference, WinFn.FrameHits, FrameOf,
+  induction r <;> simp only [Rel.HitsAllI, Rel.HitsAll, Rel.allowedI_reference, WinFn.FrameHits, WinFn.OnFrame, FrameOf,
     NullsSortedP.reference, *]
 
 /-- **S1 toward `vt`** (ruling 309): under the engine's table `u` and functions `I`

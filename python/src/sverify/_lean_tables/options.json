@@ -211,6 +211,17 @@
    {
     "choice": {
      "behaviours": [
+      "LEFT_OF_BEGINNING",
+      "AS_FIRST"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "zero_start"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "ERROR",
       "COMPUTE"
      ],
@@ -1785,6 +1796,32 @@
     ],
     "group": null,
     "option": "negative_start",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "duckdb-R13"
+    ],
+    "rerun_issue": 3638,
+    "shim": null,
+    "theorem": "Lowering.duckdb_exact",
+    "version": "2.0.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "LEFT_OF_BEGINNING"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "duckdb-R13"
+    ],
+    "group": null,
+    "option": "zero_start",
     "q": {},
     "rerun": {},
     "rerun_evidence": "tested",
@@ -4118,6 +4155,32 @@
    {
     "choice": {
      "behaviours": [
+      "LEFT_OF_BEGINNING"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "polars-substring"
+    ],
+    "group": null,
+    "option": "zero_start",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "polars-substring"
+    ],
+    "rerun_issue": 3638,
+    "shim": "substring from the slice",
+    "theorem": "Polars.substrWrap_agree",
+    "version": "2.2.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "CASE_SENSITIVE"
      ],
      "default": [
@@ -5433,6 +5496,24 @@
     "facts": [],
     "group": null,
     "option": "negative_start",
+    "q": {},
+    "shim": null,
+    "theorem": "Rel.allowedP_reference",
+    "tool": "choose",
+    "version": ""
+   },
+   {
+    "choice": {
+     "behaviours": [
+      "LEFT_OF_BEGINNING"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "refines",
+    "evidence": "proved",
+    "facts": [],
+    "group": null,
+    "option": "zero_start",
     "q": {},
     "shim": null,
     "theorem": "Rel.allowedP_reference",
@@ -7250,6 +7331,32 @@
    {
     "choice": {
      "behaviours": [
+      "AS_FIRST"
+     ],
+     "kind": "oneOf"
+    },
+    "class": "shim",
+    "deterministic": true,
+    "evidence": "proved",
+    "facts": [
+     "spark-substring"
+    ],
+    "group": null,
+    "option": "zero_start",
+    "q": {},
+    "rerun": {},
+    "rerun_evidence": "tested",
+    "rerun_facts": [
+     "spark-substring"
+    ],
+    "rerun_issue": 3638,
+    "shim": "substr_from_one",
+    "theorem": "Shim.substr_from_one",
+    "version": "4.3.0"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "CASE_SENSITIVE"
      ],
      "default": [
@@ -8651,6 +8758,17 @@
    {
     "choice": {
      "behaviours": [
+      "LEFT_OF_BEGINNING",
+      "AS_FIRST"
+     ],
+     "kind": "loose"
+    },
+    "group": null,
+    "option": "zero_start"
+   },
+   {
+    "choice": {
+     "behaviours": [
       "COMPUTE"
      ],
      "kind": "oneOf"
@@ -9374,6 +9492,7 @@
   "str.plain": [],
   "str.sub": [
    "negative_start",
+   "zero_start",
    "substring_range",
    "string_positions"
   ],
@@ -10850,6 +10969,30 @@
    {
     "group": null,
     "option": "negative_start",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "duckdb-R13"
+      ],
+      "proved": "Lowering.duckdb_exact"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "zero_start",
     "row": {
      "class": "refines",
      "evidence": {
@@ -12664,6 +12807,30 @@
    },
    {
     "group": null,
+    "option": "zero_start",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "polars-substring"
+      ],
+      "proved": "Polars.substrWrap_agree"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "substring from the slice"
+    }
+   },
+   {
+    "group": null,
     "option": "substring_range",
     "row": {
      "class": "refines",
@@ -13339,6 +13506,28 @@
    {
     "group": null,
     "option": "negative_start",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [],
+      "proved": "Rel.allowedP_reference"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": null
+    }
+   },
+   {
+    "group": null,
+    "option": "zero_start",
     "row": {
      "class": "refines",
      "evidence": {
@@ -15361,6 +15550,30 @@
    },
    {
     "group": null,
+    "option": "zero_start",
+    "row": {
+     "class": "refines",
+     "evidence": {
+      "facts": [
+       "spark-substring"
+      ],
+      "proved": "Shim.substr_from_one"
+     },
+     "q": {
+      "decimals": "exact",
+      "elements": "sequence",
+      "errors": "exact",
+      "floats": "exact",
+      "rows": "sequence",
+      "strings": "exact",
+      "timestamps": "exact",
+      "zeros": "exact"
+     },
+     "shim": "substr_from_one"
+    }
+   },
+   {
+    "group": null,
     "option": "substring_range",
     "row": {
      "class": "refines",
@@ -16123,6 +16336,25 @@
   },
   {
    "core": [
+    "LEFT_OF_BEGINNING",
+    "AS_FIRST"
+   ],
+   "extra": [
+    [
+     "LEFT_OF_BEGINNING",
+     "duckdb-R13"
+    ],
+    [
+     "AS_FIRST",
+     "spark-substring"
+    ]
+   ],
+   "id": "zero_start",
+   "substrait": null,
+   "yaml": []
+  },
+  {
+   "core": [
     "ERROR",
     "COMPUTE"
    ],
@@ -16850,6 +17082,9 @@
   }
  },
  "relations": {
+  "agg.first": [
+   "zero_sign"
+  ],
   "rel.keys": [
    "nan_equality",
    "zero_sign"
@@ -17033,6 +17268,16 @@
     "duckdb": 0,
     "polars": 0,
     "spark": 0
+   },
+   "tool": "choose"
+  },
+  {
+   "option": "zero_start",
+   "precondition": "",
+   "shims": {
+    "duckdb": 0,
+    "polars": 1,
+    "spark": 1
    },
    "tool": "choose"
   },

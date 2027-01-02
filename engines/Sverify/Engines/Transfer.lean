@@ -100,8 +100,9 @@ Their group (`cmp`) doesn't have the option, since a read knows no kind and ever
 it. The checker adds it where the arguments may be lists (`Epsilon.kindReads`, #5628). -/
 def listOrderOptions : List Read := [("list.order", "list_null_order", [])]
 
-/-- The options the checker adds by the kinds of what a plan orders: no statement reads them. -/
-def kindOptions : List Read := sortKeyOptions ++ listOrderOptions
+/-- The options the checker adds by the kinds of what a plan orders or picks: no statement reads
+them. -/
+def kindOptions : List Read := sortKeyOptions ++ listOrderOptions ++ pickMemberOptions
 
 /-- A measure's sort's options, where its function sorts its rows (`STRING_AGG`, `FIRST`, …). -/
 def Measure.sortReads (m : Measure) : List Read := if m.fn.sorts then _root_.Substrait.sortReads m.sort else []

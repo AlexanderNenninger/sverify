@@ -30,7 +30,7 @@ def prototypeSlice : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
    "rounding", "nan_creation", "zero_sign", "round_zero_sign", "pow_one_inf", "nan_kind", "nan_order",
    "nan_equality", "sum_order", "avg_int_result", "empty_group_aggregates", "null_order", "clustered",
-   "tie_order", "tie_pick", "negative_start", "case_sensitivity", "string_positions",
+   "tie_order", "tie_pick", "negative_start", "zero_start", "case_sensitivity", "string_positions",
    "float_overflow", "stat_algo", "quantile_interp", "decimal_rescale",
    "window_sum_algo", "list_null_order", "float_to_int", "null_handling", "agg_nulls", "date_range",
    "substring_range", "distribution", "stat_degenerate", "non_ascii_text"]
@@ -146,7 +146,7 @@ way, so one of the two may raise: on DuckDB, the sum of 1.7e308, 1.7e308 and -in
 and stores nothing. -/
 def rerunExact : List String :=
   ["overflow", "on_division_by_zero", "on_domain_error", "division_type", "min_mod_neg_one",
-   "rounding", "nan_creation", "float_overflow", "negative_start", "case_sensitivity",
+   "rounding", "nan_creation", "float_overflow", "negative_start", "zero_start", "case_sensitivity",
    "string_positions", "avg_int_result", "empty_group_aggregates", "null_order",
    "quantile_interp", "decimal_rescale",
    -- Functions of each row's values, or a total order with the NaNs one class (ruling 291).
@@ -423,16 +423,27 @@ structure EngineProfile where
 
 def EngineProfile.name (e : EngineProfile) : String := e.table.name
 
+/-- Which member of its class the value of an ungrouped or grouped `first` or `last` is, where the
+pick holds a list or a struct with a double, or a `FLOAT` in an order: DuckDB gives the canonical
+one, so `[-0.0]` comes back as `[0.0]` (duckdb-first-last-ties). The statements read `tie_pick`
+there (`AggFn.TieOpen`), which every `first` meets; the checker adds this one by the value's kind
+(`Epsilon.pickReads`, ruling 655, F1). -/
+def pickMemberOptions : List (String × String × List Behaviour) := [("agg.first", "zero_sign", [])]
+
 /-- What reruns of `e` give at option `o` in group `g` (ruling 291): the statement at the
 group, from its observation row or else from `reruns`; where the engine has no row at the
-group, the option-wide one, read the same way. None where nothing says. -/
+group, the option-wide one, read the same way. None where nothing says. At `pickMemberOptions`
+only the group's own statement counts: an option-wide one written before a pick read the option says
+nothing of picks. -/
 def EngineProfile.rerunAt? (e : EngineProfile) (g o : String) : Option (RerunStmt × Evidence) :=
   let rowAt (k : Option String) : Option ObsRow :=
     (e.obs.find? fun (g', o', _) => g' == k && o' == o).map (·.2.2)
   let own (k : Option String) : Option (RerunStmt × Evidence) :=
     ((rowAt k).bind fun r => r.rerun.map fun q => (RerunStmt.upTo q, r.rerunEvidence)) <|>
       (e.reruns.find? fun (g', o', _) => g' == k && o' == o).map fun (_, _, s, ev) => (s, ev)
-  if (rowAt (some g)).isSome then own (some g) else own (some g) <|> own none
+  if (rowAt (some g)).isSome || pickMemberOptions.any (fun (g', o', _) => g' == g && o' == o) then
+    own (some g)
+  else own (some g) <|> own none
 
 /-- The cost of the shim `name` of `e`, if `e` has it. -/
 def EngineProfile.shimCost? (e : EngineProfile) (name : String) : Option ShimCost :=

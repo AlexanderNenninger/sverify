@@ -8647,6 +8647,7 @@
     "class": "shim",
     "evidence": "proved",
     "shims": [
+     "str.sub's zero_start: substring from the slice",
      "str.sub's substring_range: substring from the slice",
      "str.sub's string_positions: substring from the slice",
      "dec.arith's decimal_rescale: decimal_round_half_away",
@@ -8662,6 +8663,7 @@
     "class": "shim",
     "evidence": "proved",
     "shims": [
+     "str.sub's zero_start: substr_from_one",
      "dec.arith's overflow: decimal_negate_sub",
      "agg.isum's overflow: int_sum_decimal"
     ],
