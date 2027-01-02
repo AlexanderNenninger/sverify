@@ -4,7 +4,9 @@ Internal: not part of sverify's public API.
 
 A source with `sv.arrives_within("ts", "PT2H")` promises that every row a
 batch inserts has `ts` at or after the watermark: the largest `ts` seen
-before the batch, minus the lateness. A row it deletes from a final
+before the batch, minus the lateness. Batches are taken in the columns that a
+view or a condition reads, after rows that agree on them cancel, so an update
+of any other column is no change here (ruling 666). A row it deletes from a final
 bucket of a view that retires buckets of `ts` is an expiry, the source's own
 retention: the view keeps the bucket as it is. The pipeline checks both on
 every batch (`check_batch`), and rejects a batch that inserts a late row, or
@@ -725,19 +727,19 @@ def _before(z: pa.Table, col: str, t: Any) -> int:
     return _copies(z, _call("less", c, _scalar(t, c.type)))
 
 
-def count_before(z: pa.Table | None, col: str, t: Any) -> int:
-    """How many rows of `z`, a weighted table of positive weights (None: no
-    rows), have `col` before `t` (None: before no time)."""
-    return 0 if z is None or t is None else _before(z, col, t)
+def count_before(z: pa.Table, col: str, t: Any) -> int:
+    """How many rows of `z`, a weighted table of positive weights, have `col`
+    before `t` (None: before no time)."""
+    return 0 if t is None else _before(z, col, t)
 
 
-def late_rows(change: pa.Table, col: str, watermark: Any, limit: int) -> pa.Table:
-    """Up to `limit` rows a batch (a weighted table) inserts with `col` NULL
+def late_rows(change: pa.Table, col: str, watermark: Any) -> pa.Table:
+    """The rows a batch (a weighted table) inserts with `col` NULL
     (`watermark` None) or before `watermark`."""
     inserted = rows_of(positive(change))
     c = inserted.column(col)
     bad = _call("is_null", c) if watermark is None else _call("less", c, _scalar(watermark, c.type))
-    return inserted.filter(bad).slice(0, limit)
+    return inserted.filter(bad)
 
 
 def check_batch(

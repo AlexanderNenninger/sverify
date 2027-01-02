@@ -105,4 +105,4 @@ hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta t
 - The soundness theorem covers plans without guards.
 - The SQL writer and the session are tested and trusted.
 
-Spark 4.3 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md) and [Polars](engine-polars.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+Spark 4.3 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Polars](engine-polars.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

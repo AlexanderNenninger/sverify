@@ -822,6 +822,7 @@ def _arrivals_at(
     `latest`, with `views` views retiring hourly buckets of it."""
     from types import SimpleNamespace
 
+    from sverify._quarantine import Judged
     from sverify._retention import Retention
     from sverify.incremental import Pipeline
 
@@ -844,6 +845,7 @@ def _arrivals_at(
         {"ts": pa.array(change_ts, pa.timestamp("us")), "__weight": pa.array(weights, pa.int64())}
     )
     # A stand-in with the attributes `_arrivals` reads, not a `Pipeline`.
+    pipe._judged = lambda t, ch, moves: Judged(ch, *[ch.slice(0, 0)] * 3)
     return Pipeline._arrivals(pipe, {"t": batch})  # pyrefly: ignore[bad-argument-type]
 
 

@@ -83,7 +83,8 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 | [upgrading.md](upgrading.md) | Upgrading from 0.9 to 0.10 and from 0.8 to 0.9: a migration note with an example for each breaking change, and the evidence of each soundness fix | Semantics |
 | [engine-duckdb.md](engine-duckdb.md) | DuckDB: when you need it, install and version, what is proved, shims, known differences, settings, limits | Engines |
 | [engine-polars.md](engine-polars.md) | Polars, on its streaming engine: the same entries | Engines |
-| [engine-spark.md](engine-spark.md) | Spark 4: the same entries | Engines |
+| [engine-spark.md](engine-spark.md) | Spark 4.3: the same entries | Engines |
+| [engine-snowflake.md](engine-snowflake.md) | Snowflake: writing its SQL, what is proved, known differences, settings, limits | Engines |
 | [dbt-reference.md](dbt-reference.md) | What sverify-dbt reads: its adapters, how a model's tests become its contract, each dbt test with its condition, materializations, limits, the replay of dbt's suites | dbt |
 | [dbt-measurements.md](dbt-measurements.md) | sverify-dbt on public dbt projects: models read, tests proved, refusals by cause, time and memory, test queries skipped | dbt |
 | [action-check.md](action-check.md) | The check action: a workflow, inputs and outputs from `action.yml`, SARIF, pinning, permissions | CI and containers |

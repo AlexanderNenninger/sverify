@@ -84,8 +84,9 @@ generated SQL assumes the following about the warehouse:
 * DuckDB: text columns have no collation such as `NOCASE`, and the settings of
   [DuckDB's page](engine-duckdb.md#settings) have their defaults.
 * Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no
-  collation, and tables and columns have quoted lower-case names. Snowflake
-  has no interval type, so interval-valued expressions are refused there.
+  collation, and tables and columns have exactly the names the plan uses, which the
+  SQL quotes. Snowflake has no interval type, so interval-valued expressions are
+  refused there.
 * Spark and Databricks: the session uses the settings of
   `sverify_spark.dialect.SPARK_CONF` (ANSI mode, a pinned time zone, NTZ
   timestamps, case-sensitive names), and strings use the default

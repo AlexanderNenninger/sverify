@@ -91,7 +91,10 @@ READER_PAGES = [
     *(ROOT / name for name in ("README.md", "python/README.md", "dbt/README.md")),
     *(ROOT / "docs" / name for name in ("landing.md", "getting-started.md", "action-check.md")),
     *sorted((ROOT / "docs").glob("how-to-*.md")),
-    *(ROOT / "docs" / f"engine-{engine}.md" for engine in ("duckdb", "polars", "spark")),
+    *(
+        ROOT / "docs" / f"engine-{engine}.md"
+        for engine in ("duckdb", "polars", "spark", "snowflake")
+    ),
 ]
 
 #: A label that names a thing ("The contract") or turns its verb into a noun
@@ -288,6 +291,13 @@ def test_the_map_names_each_page_s_site_section(pages):
             assert cell == expected, (page, cell, expected)
             checked += 1
     assert checked > 40, checked
+
+
+def test_no_page_shows_a_note_to_the_test_runner(pages):
+    """`# skip: reason` is for `test_readme.py`; the code after it stays."""
+    assert not [name for name, text in pages.items() if "# skip:" in text]
+    [snowflake] = [text for name, text in pages.items() if "engine-snowflake" in name]
+    assert "```bash\npip install 'sverify[snowflake]'" in snowflake
 
 
 def test_the_examples_page_is_getting_started(pages):
