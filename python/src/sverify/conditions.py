@@ -1986,6 +1986,23 @@ def qualified_names(text: str, *, variables: bool = False) -> list[tuple[str, ..
     return out
 
 
+def names_in(where: str | None) -> set[str] | None:
+    """The names in the SQL condition `where`, in lower case, those of its columns among them;
+    None where SQLGlot can't read it."""
+    import sqlglot as sg
+    from sqlglot import exp
+
+    from sverify._plugins import SQL_DIALECT
+
+    if where is None:
+        return set()
+    try:
+        tree = sg.parse_one(where, read=SQL_DIALECT)
+    except sg.errors.SqlglotError:
+        return None
+    return {i.name.lower() for i in tree.find_all(exp.Identifier)}
+
+
 def _own_table(cond: ir.Value, schema: ibis.Schema, name: str) -> ops.Relation | None:
     """The one table `cond` reads, unbound or of a connection, where it is the table `name` of
     `schema`; None where `cond` reads another, or several."""

@@ -311,7 +311,7 @@ def test_a_null_in_a_deleted_row_is_refused_too(catalog, tmp_path):
     from sverify.io.iceberg import _commit_rows, _position_deletes, _tasks
 
     path = f"file://{tmp_path}/a.parquet"
-    file = _tasks(t, t.current_snapshot())[path].file
+    (file,) = (x.file for x in _tasks(t, t.current_snapshot()) if x.file.file_path == path)
     with t.transaction() as tx:
         _commit_rows(tx, t, [], _position_deletes(t, {path: [0]}, {path: file}), {})
     assert catalog.load_table("db.o").scan().to_arrow()["id"].to_pylist().count(7) == 0

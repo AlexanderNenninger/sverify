@@ -359,7 +359,9 @@ class PolarsStore(PartsRows, WeightedSQL, PartsStore):
         return BACKEND
 
     def reads(self, scan: Scan, engine: object) -> bool:
-        return reaches(scan)
+        from sverify_polars.scan import same_structs
+
+        return reaches(scan) and same_structs(scan)
 
     def read(self, scan: Scan) -> pa.Table:
         return read_scan(scan)

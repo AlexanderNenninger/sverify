@@ -11,7 +11,8 @@ from pyiceberg.manifest import DataFile, FileFormat
 from pyiceberg.table import Table, TableProperties
 from pyiceberg.types import NestedField
 
-from sverify._unsupported import note_lost
+from sverify._unsupported import UnsupportedError, note_lost
+from sverify.conditions import names_in
 from sverify.io._iceberg_nulls import FIXES, kept, loses
 from sverify.io._iceberg_renames import at_risk, misreads
 
@@ -116,14 +117,22 @@ def lost_in(t: Table, files: Iterable[DataFile]) -> Iterator[tuple[str, str, str
             yield field.name, f.file_path, what.format(column=field.name, file=f.file_path, why=why)
 
 
-def refuse_lost_in(t: Table, files: Iterable[DataFile]) -> None:
+def refuse_lost_in(t: Table, files: Iterable[DataFile], where: str | None = None) -> None:
     """Refuse to read the columns of `t` that pyiceberg would read wrong from one of `files`:
-    raises, or tells a caller that knows which columns are read (`note_lost`)."""
+    raises for a column that the source's `where` reads (#7129), and for another, raises or
+    tells a caller that knows which columns are read (`note_lost`)."""
     said = set()
+    filtered = names_in(where)
     for column, _file, what in lost_in(t, files):
         if column in said:
             continue
         said.add(column)
+        if filtered is None or column.lower() in filtered:
+            raise UnsupportedError(
+                f"{'.'.join(t.name())}: the installed pyiceberg {what}. The source's where reads "
+                "that column, so it would pass or drop the wrong rows. Leave the column out of "
+                "the where, or install a pyiceberg release with the fix once there is one."
+            )
         note_lost(
             column,
             f"{'.'.join(t.name())}: the installed pyiceberg {what}. "

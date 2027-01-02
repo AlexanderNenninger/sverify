@@ -33,6 +33,7 @@ import json
 import os
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -74,7 +75,7 @@ try:
         PartitionSpec,
         _to_partition_representation,
     )
-    from pyiceberg.schema import Schema, _index_parents, index_name_by_id
+    from pyiceberg.schema import Schema, _index_parents, index_by_id, index_name_by_id
     from pyiceberg.table import FileScanTask, Table, TableProperties, Transaction, WriteTask
     from pyiceberg.table.metadata import TableMetadata
     from pyiceberg.table.snapshots import Operation, Summary
@@ -92,6 +93,7 @@ from sverify._scan import EqualityDelete, Scan, ScanSnapshot, local_path
 from sverify._to_schema import to_schema
 from sverify._unsupported import SverifyWarning
 from sverify._weighted import _call, _indices, _is_in, split
+from sverify.conditions import names_in
 from sverify.contracts import Fact
 from sverify.incremental import (
     IncrementalView,
@@ -105,6 +107,7 @@ from sverify.incremental import (
 from sverify.io._common import (
     COMMIT_KEY,
     FIELDS_KEY,
+    IDS_KEPT,
     ColumnStats,
     Contract,
     FieldIds,
@@ -340,7 +343,7 @@ def _version(s: IcebergSnapshot | None) -> int:
 def _read(t: Table, s: IcebergSnapshot | None) -> pa.Table:
     """The rows of snapshot `s` in `t`'s schema, by field id (pyiceberg's
     scan of a snapshot has the schema it was written under)."""
-    return to_schema(_scan(t, list(_tasks(t, s).values())), _arrow_schema(t))
+    return to_schema(_scan(t, _tasks(t, s)), _arrow_schema(t))
 
 
 def _live_entries(t: Table, s: IcebergSnapshot | None) -> list[dict[str, Any]]:
@@ -377,11 +380,15 @@ def _stats(entry: dict[str, Any], names: list[str]) -> dict[str, ColumnStats]:
     return out
 
 
-def _tasks(t: Table, s: IcebergSnapshot | None) -> dict[str, FileScanTask]:
-    """The data files of snapshot `s`, each with the delete files it reads."""
-    if s is None:
-        return {}
-    return {task.file.file_path: task for task in t.scan(snapshot_id=s.snapshot_id).plan_files()}
+def _tasks(t: Table, s: IcebergSnapshot | None) -> list[FileScanTask]:
+    """The data files of snapshot `s`, each with the delete files it reads. A table may hold
+    one file twice (`add_files`), and then has its rows twice (#7125)."""
+    return [] if s is None else list(t.scan(snapshot_id=s.snapshot_id).plan_files())
+
+
+def _twice(paths: Iterable[str]) -> set[str]:
+    """Those of `paths` that are there more than once."""
+    return {p for p, n in Counter(paths).items() if n > 1}
 
 
 def _deletes_of(task: FileScanTask) -> frozenset[str]:
@@ -395,30 +402,50 @@ def _changed_tasks(
     the same delete files: everything else is the same rows in both."""
     before, after = _tasks(t, old), _tasks(t, new)
 
-    def same(task: FileScanTask, other: dict[str, FileScanTask]) -> bool:
-        twin = other.get(task.file.file_path)
-        return twin is not None and _deletes_of(twin) == _deletes_of(task)
+    def less(tasks: list[FileScanTask], others: list[FileScanTask]) -> list[FileScanTask]:
+        """`tasks` without one for each of `others` with the same file and delete files."""
+        left = Counter((x.file.file_path, _deletes_of(x)) for x in others)
+        out = []
+        for x in tasks:
+            key = x.file.file_path, _deletes_of(x)
+            if left[key]:
+                left[key] -= 1
+            else:
+                out.append(x)
+        return out
 
-    gone = [task for task in before.values() if not same(task, after)]
-    came = [task for task in after.values() if not same(task, before)]
-    return gone, came
+    return less(before, after), less(after, before)
 
 
-def _scan(t: Table, tasks: Sequence[FileScanTask]) -> pa.Table:
-    """The rows of `tasks` (data files with their deletes applied)."""
+def _scan(t: Table, tasks: Sequence[FileScanTask], where: str | None = None) -> pa.Table:
+    """The rows of `tasks` (data files with their deletes applied), for a source with `where`,
+    which reads its columns whatever the node reads."""
     if not tasks:
         return _arrow_schema(t).empty_table()
-    refuse_lost_in(t, (task.file for task in tasks))
-    return ArrowScan(t.metadata, t.io, t.schema(), AlwaysTrue()).to_table(tasks)
+    refuse_lost_in(t, (task.file for task in tasks), where)
+    # pyiceberg applies a file's deletes by its path, to each time a table holds the file,
+    # also one added after the delete: each time is read apart (#7125).
+    times: list[dict[str, FileScanTask]] = []
+    for task in tasks:
+        path = task.file.file_path
+        if (into := next((x for x in times if path not in x), None)) is None:
+            times.append(into := {})
+        into[path] = task
+    scan = ArrowScan(t.metadata, t.io, t.schema(), AlwaysTrue())
+    return pa.concat_tables([scan.to_table(x.values()) for x in times])
 
 
 def _not_by_id(t: Table) -> str | None:
-    """Why the Parquet field ids don't tell the columns apart for DuckDB, or None
+    """Why the Parquet field ids don't tell the columns' values for DuckDB, or None
     where they do: no name mapping (for files without field ids), no partition
-    fields in any spec (whose values files added from elsewhere may lack), and no
+    fields in any spec (whose values files added from elsewhere may lack), no field with a
+    value for the files that lack it (the engines would read NULL), and no
     nested field that had another name in some schema, or whose name was another
     field's (the engines map the top-level columns by id and what is inside them by
     name)."""
+    for f in index_by_id(t.schema()).values():
+        if f.initial_default is not None:
+            return f"the field {f.name!r} has a default for the files written before it"
     if t.properties.get(TableProperties.DEFAULT_NAME_MAPPING):
         return "the table has a default name mapping, for files without field ids"
     if any(spec.fields for spec in t.specs().values()):
@@ -461,6 +488,13 @@ def _equality_unread(
     i, names = min(lost), index_name_by_id(t.schema())
     where = f"the nested field {names[i]}" if i in names else "a column the table dropped"
     return f"an equality delete is on {where} (field id {i})"
+
+
+def _held_twice(live: Iterable[dict[str, Any]]) -> str | None:
+    """Why the files of `live` can't be read by their paths alone, or None: a table that holds
+    a file twice has its rows twice, and a delete may be on one of them only (#7125)."""
+    twice = _twice(e["data_file"]["file_path"] for e in live)
+    return f"the table holds the file {min(twice)} more than once" if twice else None
 
 
 def _sequence_numbers(live: Iterable[dict[str, Any]]) -> dict[str, int]:
@@ -780,6 +814,9 @@ class IcebergSource(_TableSource):
         """By table UUID, the field ids each column name stood for (`_known`)."""
         self._to_keep: dict[int, FieldIds] = {}
         """By version read, those that a sink keeps (`_field_ids_at`)."""
+        self._read_as: dict[tuple[str, int], pa.Schema] = {}
+        """The schema that a version of a table was first read with, by table id: another
+        node over this source may read it again with a changed one (#7130)."""
 
     def _credential_uses(self, access: Access) -> list[CredentialUse]:
         return [use(self, f"catalog {_catalog_name(self.catalog)}", access)]
@@ -848,8 +885,13 @@ class IcebergSource(_TableSource):
     def _read_at(self, t: Table, version: int) -> None:
         """Remember the id of the table read at `version` and what its column names
         stand for, and check its schema is the declared one."""
-        self._verify_schema(_arrow_schema(t))
-        self._seen(version, _table_id(t, self._known(t)))
+        schema, table_id = _arrow_schema(t), _table_id(t, self._known(t))
+        self._verify_schema(schema)
+        self._seen(version, table_id)
+        if (table_id, version) not in self._read_as:
+            if len(self._read_as) >= IDS_KEPT:
+                del self._read_as[next(iter(self._read_as))]
+            self._read_as[table_id, version] = schema
         meant = _meant(t, self._known(t))
         self._know(str(t.metadata.table_uuid), meant)
         # The table keeps the schema of each snapshot it has, so what that one shows
@@ -861,6 +903,22 @@ class IcebergSource(_TableSource):
         keep = {n: sorted(ids) for n, ids in meant.items() if ids != {shown.get(n)}}
         self._to_keep = {v: f for v, f in self._to_keep.items() if v in self._ids}
         self._to_keep[version] = keep
+
+    def _retyped(self, table_id: str, since: int, now: pa.Schema) -> list[str]:
+        """The columns that `where` reads and whose type in `now` isn't the one they were read
+        with at `since`: `where` may pass other rows of the files there were, and a changed
+        type makes no snapshot (#7130)."""
+        then = self._read_as.get((table_id, since))
+        if self.where is None or then is None or then.equals(now):
+            return []
+        read = names_in(self.where)
+        return [
+            f.name
+            for f in now
+            if (read is None or f.name.lower() in read)
+            and f.name in then.names
+            and then.field(f.name).type != f.type
+        ]
 
     def _facts(
         self, t: Table, version: int | None, files: list[dict[str, Any]], source: str
@@ -895,10 +953,12 @@ class IcebergSource(_TableSource):
             if snap is None or not _default_reads(snap.scan):
                 why = (
                     _not_by_id(t)
+                    or _held_twice(files)
                     or _equality_unread(
                         t, entries, _sequence_numbers(self._keep_entries(t, files, record=False))
                     )
-                    or "a file is not Parquet, or is in a store the engines can't read"
+                    or "a file is not Parquet, is in a store the engine can't read, or has a "
+                    "struct with other fields than the table's"
                 )
                 raise ValueError(
                     f"{self.identifier} has equality deletes that sverify cannot read: {why}"
@@ -908,8 +968,8 @@ class IcebergSource(_TableSource):
             return _read(t, s), files
         keep = self._keep_entries(t, files)
         paths = {e["data_file"]["file_path"] for e in keep}
-        tasks = [task for p, task in _tasks(t, s).items() if p in paths]
-        return self._filter(to_schema(_scan(t, tasks), _arrow_schema(t))), keep
+        tasks = [task for task in _tasks(t, s) if task.file.file_path in paths]
+        return self._filter(to_schema(_scan(t, tasks, self.where), _arrow_schema(t))), keep
 
     def snapshot(self, version: int | None = None) -> Snapshot:
         """The table's rows at a snapshot, with what its metadata says about
@@ -945,7 +1005,8 @@ class IcebergSource(_TableSource):
         deletes, and the same facts as `snapshot`. The files are local, or in
         S3 with the options of the table's FileIO (#3760). None where a file
         is not Parquet or in another store, the FileIO reaches S3 in a way
-        those options don't cover (`_S3_UNMAPPED`), or `_by_id` is False."""
+        those options don't cover (`_S3_UNMAPPED`), a file is there twice
+        (`_held_twice`), or `_by_id` is False."""
         t = self.table()
         s = t.current_snapshot() if version is None else _at(t, version)
         if (version is not None and s is None and version != 0) or not _by_id(t):
@@ -961,7 +1022,7 @@ class IcebergSource(_TableSource):
             return None
         live = self._keep_entries(t, _data_entries(entries))
         kept = _sequence_numbers(live)
-        if _equality_unread(t, entries, kept) is not None:
+        if _held_twice(live) or _equality_unread(t, entries, kept) is not None:
             return None
         names = {i: n for n, i in zip(_arrow_schema(t).names, _field_ids(t), strict=True)}
         deletes: list[tuple[str, int]] = []
@@ -1095,6 +1156,7 @@ class IcebergSource(_TableSource):
         now = _table_id(t, self._known(t))
         was = self._other_table(since, now)
         self._read_at(t, end)
+        retyped = self._retyped(now, since, _arrow_schema(t))
         files = _live_files(t, current)
         snapshot_facts = self._facts(
             t, end, self._keep_entries(t, files, record=False), f"file stats @v{end}"
@@ -1111,6 +1173,15 @@ class IcebergSource(_TableSource):
                 f"{self.identifier} was created again since v{since} (table uuid {was} → {now})"
                 if not same_table(was, now)
                 else f"a column name of {self.identifier} stands for another field since v{since}",
+                snapshot_facts,
+                schema,
+            )
+        if retyped:
+            return self._full(
+                since,
+                end,
+                self._rows(t, current)[0],
+                f"the type of {', '.join(retyped)}, which the where reads, changed since v{since}",
                 snapshot_facts,
                 schema,
             )
@@ -1141,8 +1212,8 @@ class IcebergSource(_TableSource):
             ops = sorted({str(s.summary.operation.value) for s in between if s.summary})
             try:
                 gone, came = _changed_tasks(t, old, current)
-                before = self._filter(to_schema(_scan(t, gone), schema))
-                after = self._filter(to_schema(_scan(t, came), schema))
+                before = self._filter(to_schema(_scan(t, gone, self.where), schema))
+                after = self._filter(to_schema(_scan(t, came, self.where), schema))
             except Exception as e:
                 return self._full(
                     since,
@@ -1176,13 +1247,10 @@ class IcebergSource(_TableSource):
             t, [e for e in files if int(e["sequence_number"]) > since], record=False
         )
         paths = {e["data_file"]["file_path"] for e in added}
-        assert current is not None
-        tasks = [
-            task
-            for task in t.scan(snapshot_id=current.snapshot_id).plan_files()
-            if task.file.file_path in paths
-        ]
-        inserted = _scan(t, tasks)
+        # A file that was there before may be added again (#7125).
+        again = _twice(e["data_file"]["file_path"] for e in files)
+        new = _changed_tasks(t, old, current)[1] if again & paths else _tasks(t, current)
+        inserted = _scan(t, [x for x in new if x.file.file_path in paths], self.where)
         return SourceBatch.from_changes(
             since,
             end,
@@ -1315,7 +1383,8 @@ def _positions(
     """Positions in the current snapshot's data files of the rows of
     `removed` (each removes one copy), skipping deleted positions, with the
     data files they are in; None if the table does not hold them all, or
-    holds some in a data file of an older partition spec, or if a column is a
+    holds some in a data file of an older partition spec or in one that it holds twice
+    (a position delete is on both), or if a column is a
     list, struct or map, which Arrow can't group by (#5734). Only files of the
     partitions the removed rows fall in, whose bounds admit a removed row,
     are read. Rows match as `row_key` compares them, in Arrow compute."""
@@ -1336,7 +1405,9 @@ def _positions(
             touched = set(_partition_keys(spec, t.schema(), removed))
         except Exception:
             touched = None  # A transform pyiceberg can't run here: read every file.
-    for task in _tasks(t, current).values():
+    tasks = _tasks(t, current)
+    twice = _twice(x.file.file_path for x in tasks)
+    for task in tasks:
         if not need.num_rows:
             break
         path = task.file.file_path
@@ -1360,6 +1431,8 @@ def _positions(
             rows = rows.filter(_call("invert", _is_in(rows.column("pos"), deleted)))
         taken, need = _take(need, rows, keys)
         if len(taken):
+            if path in twice:
+                return None
             out[path] = taken.to_pylist()
             files[path] = task.file
     if need.num_rows or any(f.spec_id != spec.spec_id for f in files.values()):
@@ -1636,8 +1709,11 @@ def _compaction(t: Table) -> tuple[list[FileScanTask], list[DataFile]]:
         )
     )
     groups: dict[Record, list[FileScanTask]] = {}
-    tasks = list(_tasks(t, s).values())
+    tasks = _tasks(t, s)
+    twice = _twice(x.file.file_path for x in tasks)
     for task in tasks:
+        if task.file.file_path in twice:
+            continue  # a file is removed by its path, each time the table holds it
         if task.file.spec_id == spec.spec_id and task.file.file_format == FileFormat.PARQUET:
             groups.setdefault(task.file.partition, []).append(task)
     whole = [
@@ -2226,7 +2302,7 @@ class IcebergSink(_TableSink[Table]):
             gone = writer.deletes_by_file(change._scan(None if snap is None else snap.scan), delta)
             if gone is None:
                 return None
-            tasks = _tasks(t, t.current_snapshot())
+            tasks = {x.file.file_path: x for x in _tasks(t, t.current_snapshot())}
             uris = {_local(p): p for p in tasks}
             by_file = {uris[f]: pos for f, pos in gone.items()}
             data = {p: tasks[p].file for p in by_file}

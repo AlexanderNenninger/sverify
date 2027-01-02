@@ -14,6 +14,7 @@ does not widen to the schema's (`Scan.widens`) raises.
 from __future__ import annotations
 
 import functools
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -102,28 +103,51 @@ def lazy_scan(scan: Scan) -> pl.LazyFrame:
     return lf.drop(tag)
 
 
-def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
-    """`{physical: logical}` for the columns of `file` (whose Parquet schema is
-    `schema`) the scan's schema has, and a refusal where a type does not widen."""
+def _columns(file: str, schema: pa.Schema, scan: Scan) -> Iterator[tuple[pa.Field, pa.Field]]:
+    """Each column of `file` (whose Parquet schema is `schema`) that the scan's schema has, and
+    that one's."""
     ids = scan.field_ids is not None
     if ids and not any(_FIELD_ID in (f.metadata or {}) for f in schema):
         raise without_ids(scan, file)
     held: Any = scan.field_ids if ids else scan.physical or scan.schema.names
     names = dict(zip(map(str, held), scan.schema.names, strict=True))
     constant = set(scan.partition_columns())
-    out = {}
     for f in schema:
         logical = names.get((f.metadata or {}).get(_FIELD_ID, b"").decode() if ids else f.name)
-        if logical is None or logical in constant:
-            continue
-        want = scan.schema.field(logical).type
-        if not Scan.widens(f.type, want):
+        if logical is not None and logical not in constant:
+            yield f, scan.schema.field(logical)
+
+
+def _renaming(file: str, schema: pa.Schema, scan: Scan) -> dict[str, str]:
+    """`{physical: logical}` for the columns of `file` (whose Parquet schema is
+    `schema`) the scan's schema has, and a refusal where a type does not widen."""
+    out = {}
+    for f, want in _columns(file, schema, scan):
+        if not Scan.widens(f.type, want.type):
             raise Unsupported(
-                f"{file}: column {logical!r} is {f.type} in the file and {want} in the table; "
-                f"declare the table's column with the file's type ({f.type}), or rewrite the file"
+                f"{file}: column {want.name!r} is {f.type} in the file and {want.type} in the "
+                f"table; declare the table's column with the file's type ({f.type}), or rewrite "
+                "the file"
             )
-        out[f.name] = logical
+        out[f.name] = want.name
     return out
+
+
+def same_structs(scan: Scan) -> bool:
+    """Whether each file has the structs of the scan's schema, at any depth. Where the table
+    got or lost a field of one since, or widened it, the source reads the rows itself (#7131)."""
+    if not any(pa.types.is_nested(f.type) for f in scan.schema) or not scan.readable():
+        return True
+    store = _Store(scan)
+    try:
+        return all(
+            Scan.widens(f.type, want.type)
+            for file in scan.files
+            for f, want in _columns(file, store.footer(file), scan)
+            if pa.types.is_nested(f.type)
+        )
+    except FileNotFoundError:  # gone from an object store, which the read says
+        return True
 
 
 def _read(

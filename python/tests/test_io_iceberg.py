@@ -388,7 +388,7 @@ def test_positions_match_rows_as_the_model_compares_them(catalog):
     # Two of the four copies of (1, 0): the first two in the order the files are read.
     from sverify.io.iceberg import _tasks
 
-    first = next(iter(_tasks(t, t.current_snapshot()).values())).file
+    first = _tasks(t, t.current_snapshot())[0].file
     two = _positions(t, schema, removed.slice(0, 2))
     assert two is not None
     got = {two[1][p].record_count: pos for p, pos in two[0].items()}
