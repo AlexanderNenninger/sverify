@@ -67,8 +67,9 @@ manifest of schema 2 is read, and `--options` gives a refused function as an obj
 (#6904, ruling 688). 33: an engine's `picks_read`, whether the plan reads a picked value whose zero or
 NaN the engine may change, and an engine states `zero_sign` of `agg.first` itself (#6996, ruling 655).
 34: an `assumed_check` has `tested_because`, why its pass proves nothing (#6960, ruling 692).
-35: a delta plan holds each virtual table with its rows and its columns' types (#7047). -/
-def protocol : Nat := 35
+35: a delta plan holds each virtual table with its rows and its columns' types (#7047).
+38: two virtual tables with equal rows keep their own column types, and a UTC cell its time zone (#7076). -/
+def protocol : Nat := 38
 
 open Lean Elab in
 /-- The git blob id of each source a checker is built from, one `<blob> <path>`
