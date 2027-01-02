@@ -30,9 +30,7 @@ transforms run on DuckDB, Polars or Spark.
 :::
 
 ::: {.svl-small}
-Sverify is a working prototype. Its proofs, its checker and its code still need a
-human audit before anyone relies on their results.
-[How this project is built](how-this-is-built.md)
+Sverify is a [working prototype](how-this-is-built.md).
 :::
 
 :::::
