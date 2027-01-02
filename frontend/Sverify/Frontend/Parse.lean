@@ -4404,8 +4404,13 @@ def widthsApart (tables : Tables) (bound : List (Json × Expr)) : List (Json × 
   let pad := Json.mkObj [("literal", Json.mkObj [("null", Json.mkObj [("i64", Json.mkObj [])])])]
   let padded (k : Nat) := bound ++ List.replicate k (pad, .lit .null)
   let apart (k : Nat) : Bool :=
-    let types := (tables.lookup (projectBitsKey (padded k).unzip.2)).elim [] (columnTypes ·.2)
-    !(types.zip (padded k)).any fun (ty, j, _) => match intTagBits? ty, statedBits j with
+    let es := (padded k).unzip.2
+    let types := (tables.lookup (projectBitsKey es)).elim [] (columnTypes ·.2)
+    let kinds := declaredProjectKinds tables es
+    !(types.zip (padded k)).zipIdx.any fun ((ty, j, e), i) =>
+      -- The entry leaves out the 64 bits of an integer `NULL`.
+      let was := (intTagBits? ty).or (if e == .lit .null && kinds[i]? == some .int then some 64 else none)
+      match was, statedBits j with
       | some was, some now => was != now
       | _, _ => false
   padded (((List.range (tables.length + 1)).find? apart).getD 0)
@@ -4590,6 +4595,23 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
       | .int => if [Kind.float, .time, .date, .tod, .str, .bool].contains k then k else .other
       -- A list of `NULL`s alone (#6591).
       | k' => if k'.isOpen && !k.isOpen then k else .other
+
+-- Integer `NULL`s and constants of other widths stand apart, in every order; equal widths share an
+-- entry, and so does a `NULL` of another kind.
+#guard
+  let null (t : String) := Json.mkObj [("literal", Json.mkObj [("null", Json.mkObj [(t, Json.mkObj [])])])]
+  let one (t : String) := Json.mkObj [("literal", Json.mkObj [(t, Json.num 1)])]
+  let columns (e : Expr) (js : List Json) : Option (List Nat) :=
+    match (js.mapM fun j => do
+      let (ejs, es) := (widthsApart (← get) [(j, e)]).unzip
+      recordKinds es (ejs.map (declaredKind [])); recordDeclaredBits [narrowMark] [] ejs es
+      pure es.length : P (List Nat)).run [] with
+    | .ok (ns, _) => some ns
+    | .error _ => none
+  columns (.lit .null) (["i16", "i64", "i32", "i16"].map null) == some [1, 2, 3, 1] &&
+    columns (.lit .null) (["i64", "i16", "i64"].map null) == some [1, 2, 1] &&
+    columns (.lit .null) (["date", "i16"].map null) == some [1, 1] &&
+    columns (.lit (.int 1)) (["i64", "i16", "i32", "i64"].map one) == some [1, 2, 3, 1]
 
 /-- How many of its first arguments a call of an aggregate or window function reads as values
 whose type its result shows: none of a count's or of `ntile`'s. The others must stay constants,
