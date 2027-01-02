@@ -676,4 +676,4 @@ def test_a_reader_raises_on_a_value_that_the_reports_type_does_not_hold(
     if column == "id":
         read = sv.verify(node.table.select("id"))
         with pytest.raises(PreconditionError, match="id"):
-            read.run(node.table.get_backend()._sverify_connection)
+            read.run(vars(node.table.get_backend())["_sverify_connection"])
