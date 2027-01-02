@@ -135,11 +135,28 @@ def test_sql_values(first, second):
         assert (report.verdict == sv.Verdict.PROVED) == (of == "BIGINT"), (column, of)
 
 
+@pytest.mark.parametrize("engine", PROFILED)
+def test_three_tables_with_the_same_rows(engine):
+    types = [pa.int16(), pa.int64(), pa.int32()]
+    x, y, z = (small(t, 7, "values") for t in types)
+    con = connect()
+    con.put("t", IDS)
+    last = ibis.memtable(z).rename(e="s")
+    q = both(ibis.table({"a": "int64"}, name="t"), x, y).join(last, "a").select("s", "d", "e")
+    got = sv.verify(q).run(con, engine)
+    assert got.schema.types == types
+    assert sorted(got.to_pylist(), key=str) == [
+        {"s": 7, "d": 7, "e": 7},
+        {"s": None, "d": None, "e": None},
+    ]
+
+
 def test_values_that_meet_are_still_refused():
-    """The two tables keep their types, so a union of them is refused where its kinds differ."""
-    x, y = tables("time zones", "values", False)
-    with pytest.raises((UnsupportedError, ibis.common.exceptions.IbisError)):
-        sv.verify(ibis.memtable(x).union(ibis.memtable(y)))
+    """Each list keeps its type, so a union of the two is refused, as of any two kinds."""
+    lists = [f"SELECT s FROM (VALUES ({t} '2026-01-01')) x(s)" for t in ("DATE", "TIMESTAMP")]
+    for a, b in (lists, lists[::-1]):
+        with pytest.raises(UnsupportedError):
+            sv.verify(f"{a} UNION ALL {b}")
 
 
 @pytest.mark.parametrize("engine", PROFILED)
