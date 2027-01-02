@@ -313,9 +313,10 @@ def test_a_quarantine_over_an_update_that_the_feed_lacks_rows_of(tmp_path):
     assert node.quarantined("t").num_rows == 0
 
 
-@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("seed", [0, 1, 3, 4])
 def test_a_batch_of_commits_is_the_difference_of_the_versions(tmp_path, seed):
-    """Several commits read at once, each of random rows (#7098)."""
+    """Several commits read at once, each of random rows: with deltalake 1.6.6, each seed has
+    an update whose feed lacks rows (#7098)."""
     draw = random.Random(seed)
     fed = 0
     for i in range(12):
