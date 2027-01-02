@@ -980,16 +980,6 @@ def declaredKinds (schemas : Schemas) (cat : Catalog) (fuel : Nat) (below : Rel)
     else declaredKinds schemas cat fuel r es'
   | ks, _, _ => ks
 
-/-- The kinds of a projection's expressions over columns of kinds `ks`:
-`wkind`, or the kind the source plan declares where `Parse.projectKey`
-records one (a projected `0.0`, timestamp or typed `NULL`, #96). -/
-def projKinds (schemas : Schemas) (cat : Catalog) (below : Rel) (ks : List WKind)
-    (es : List Expr) : List WKind :=
-  let declared := declaredKinds schemas cat 64 below es
-  es.zipIdx.map fun (e, i) => match declared[i]? with
-    | some k => if k == .other then wkind ks e else .ofKind k
-    | none => wkind ks e
-
 /-- A `SUM`'s kind: an integer, or a decimal with ten more digits (#27). -/
 def sumKind : WKind → WKind
   | .dec p s => .dec (min 38 (p + 10)) s
@@ -1025,53 +1015,56 @@ def _root_.Substrait.Rel.anyExpr (p : Expr → Bool) : Rel → Bool
 
 def _root_.Substrait.Rel.decimalOps (r : Rel) : Bool := r.anyExpr Expr.decimalOps
 
-/-- The column kinds of `r`, given the kinds `ka` of its first input and `kb`
-of its second, from the schemas the writer uses. -/
-def kindsOver (schemas : Schemas) (cat : Catalog) (r : Rel) (ka kb : List WKind) : List WKind :=
-  match r with
-  | .read t => (Parse.schemaKinds (schemas t (cat t).arity)).map .ofKind
-  | .values n rows => (Parse.schemaKinds (schemas (Parse.valuesKey n rows) n)).map .ofKind
-  | .filter .. | .fetch .. | .orderBy .. | .distinct _ | .semi .. => ka
-  -- A column of NULLs in one input says nothing of the other's kind.
-  | .unionAll a b =>
-    if ka == kb then ka else
-    let (na, nb) := (a.nullCols cat, b.nullCols cat)
-    ka.zipIdx.map fun (k, i) =>
-      let k' := kb.getD i .other
-      if k == .int && nullIn na i && k' != .other then k'
-      else if k' == .int && nullIn nb i && k != .other then k
-      else widerWKind k k'
-  | .project r es => ka ++ projKinds schemas cat r ka es
-  | .emit _ m => m.map (ka.getD · .other)
-  | .cross .. | .join .. => ka ++ kb
-  | .window _ _ _ fns =>
-      ka ++ fns.map fun
-        | .rowNumber | .rank _ | .denseRank _ | .ntile _ => .int
-        | .percentRank _ | .cumeDist _ => .float
-        | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
-          ka.getD c .other
-        | .agg m _ _ => measureKind ka m
-  | .aggregate _ gs ms => gs.map (wkind ka) ++ ms.map (measureKind ka)
-  | .unnest _ c => ka.set c (match ka.getD c .other with | .list k => k | _ => .other)
-where
-  measureKind (ks : List WKind) (m : Measure) : WKind := match m.fn with
-    | .count | .iavg | .bit _ => .int
-    | .sum => sumKind (wkind ks m.arg)
-    | .fsum | .avg | .var _ _ | .cov _ | .corr => .float
-    | .min | .max | .pick _ | .quantile false _ _ | .mode => wkind ks m.arg
-    | .quantile true _ _ => .float
-    | .concat _ => .str
-    | .collect => .list (wkind ks m.arg)
-    | .bbox n => .ofKind (Parse.bbAggKind n)
+instance : ColumnKind WKind := ⟨.other, (· == .int), (·.toKind.isOpen)⟩
 
-/-- Column kinds, from the schemas the writer uses. -/
-def relKinds (schemas : Schemas) (cat : Catalog) : Rel → List WKind
-  | r@(.read _) | r@(.values _ _) => kindsOver schemas cat r [] []
+/-- `Measure.kind`, telling intervals from times. -/
+def measureWKind (ks : List WKind) (m : Measure) : WKind :=
+  match m.fn with
+  | .count | .iavg | .bit _ => .int
+  | .sum => sumKind (wkind ks m.arg)
+  | .fsum | .avg | .var _ _ | .cov _ | .corr => .float
+  | .min | .max | .pick _ | .quantile false _ _ | .mode => wkind ks m.arg
+  | .quantile true _ _ => .float
+  | .concat _ => .str
+  | .collect => .list (wkind ks m.arg)
+  | .bbox n => .ofKind (Parse.bbAggKind n)
+
+/-- The kinds as the writer reads them: `Parse.kindReader`, telling intervals from times. -/
+def kindReader : KindReader WKind where
+  expr := wkind
+  measure := measureWKind
+  window ks
+    | .lag c _ d | .lead c _ d => (ks.getD c .other).orMore (litWKind d)
+    | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ => ks.getD c .other
+    | .agg m _ _ => measureWKind ks m
+    | f => .ofKind (f.kind (ks.map WKind.toKind))
+  wider := widerWKind
+  elem | .list k => k | _ => .other
+
+/-- The columns of `r`, given those of its inputs, with the kinds of the schemas the writer uses. A
+projection's expression has the kind the source plan declares where `Parse.projectKey` records
+one (a projected `0.0`, timestamp or typed `NULL`, #96). -/
+def columnsOver (schemas : Schemas) (cat : Catalog) (r : Rel) (a b : Columns WKind := .of [] []) :
+    Columns WKind :=
+  let stated : List Kind := match r with
+    | .read t => Parse.schemaKinds (schemas t (cat t).arity)
+    | .values n rows => Parse.schemaKinds (schemas (Parse.valuesKey n rows) n)
+    | .project below es => declaredKinds schemas cat 64 below es
+    | _ => []
+  r.columnsOver kindReader (stated.map .ofKind) a b
+
+/-- The columns of a relation, each node's from its inputs'. -/
+def relColumns (schemas : Schemas) (cat : Catalog) : Rel → Columns WKind
+  | r@(.read _) | r@(.values _ _) => columnsOver schemas cat r
   | r@(.filter a _) | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.semi a _ _ _)
   | r@(.project a _) | r@(.emit a _) | r@(.window a _ _ _)
-  | r@(.aggregate a _ _) | r@(.unnest a _) => kindsOver schemas cat r (relKinds schemas cat a) []
+  | r@(.aggregate a _ _) | r@(.unnest a _) => columnsOver schemas cat r (relColumns schemas cat a)
   | r@(.unionAll a b) | r@(.cross a b) | r@(.join a b _ _) =>
-      kindsOver schemas cat r (relKinds schemas cat a) (relKinds schemas cat b)
+      columnsOver schemas cat r (relColumns schemas cat a) (relColumns schemas cat b)
+
+/-- Column kinds, from the schemas the writer uses. -/
+def relKinds (schemas : Schemas) (cat : Catalog) (r : Rel) : List WKind :=
+  (relColumns schemas cat r).kinds
 
 /-- The width of each column of `r` as the parser reads the written plan. A width that only the
 source plan declares (`Parse.projectBitsKey`), as for `CAST(a AS BIGINT) AS x`, isn't in the
@@ -1127,36 +1120,36 @@ where
 
 /-- `mixedColumn?` of every expression of a plan, with the column kinds of each node. -/
 def mixedColumnIn (schemas : Schemas) (cat : Catalog) :
-    Rel → List WKind × Option (Nat × String)
-  | r@(.read _) | r@(.values _ _) => (kindsOver schemas cat r [] [], none)
+    Rel → Columns WKind × Option (Nat × String)
+  | r@(.read _) | r@(.values _ _) => (columnsOver schemas cat r, none)
   | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a) | r@(.emit a _) | r@(.unnest a _) =>
     let (ka, m) := mixedColumnIn schemas cat a
-    (kindsOver schemas cat r ka [], m)
+    (columnsOver schemas cat r ka, m)
   | r@(.filter a c) =>
     let (ka, m) := mixedColumnIn schemas cat a
-    (kindsOver schemas cat r ka [], m <|> mixedColumn? ka c)
+    (columnsOver schemas cat r ka, m <|> mixedColumn? ka.kinds c)
   | r@(.project a es) =>
     let (ka, m) := mixedColumnIn schemas cat a
-    (kindsOver schemas cat r ka [], m <|> es.findSome? (mixedColumn? ka))
+    (columnsOver schemas cat r ka, m <|> es.findSome? (mixedColumn? ka.kinds))
   | r@(.aggregate a gs ms) =>
     let (ka, m) := mixedColumnIn schemas cat a
-    (kindsOver schemas cat r ka [],
-      m <|> (gs ++ ms.flatMap Measure.exprs).findSome? (mixedColumn? ka))
+    (columnsOver schemas cat r ka,
+      m <|> (gs ++ ms.flatMap Measure.exprs).findSome? (mixedColumn? ka.kinds))
   | r@(.window a _ _ fns) =>
     let (ka, m) := mixedColumnIn schemas cat a
-    (kindsOver schemas cat r ka [], m <|> fns.findSome? fun
-      | .agg f _ _ => f.exprs.findSome? (mixedColumn? ka)
+    (columnsOver schemas cat r ka, m <|> fns.findSome? fun
+      | .agg f _ _ => f.exprs.findSome? (mixedColumn? ka.kinds)
       -- The column and the default meet, as the branches of a `CASE` do.
-      | .lag c _ d | .lead c _ d => mixedColumn? ka (.ifThen (.lit .null) (.field c) (.lit d))
+      | .lag c _ d | .lead c _ d => mixedColumn? ka.kinds (.ifThen (.lit .null) (.field c) (.lit d))
       | _ => none)
   | r@(.cross a b) | r@(.unionAll a b) =>
     let (ka, m) := mixedColumnIn schemas cat a
     let (kb, n) := mixedColumnIn schemas cat b
-    (kindsOver schemas cat r ka kb, m <|> n)
+    (columnsOver schemas cat r ka kb, m <|> n)
   | r@(.join a b _ on) | r@(.semi a b _ on) =>
     let (ka, m) := mixedColumnIn schemas cat a
     let (kb, n) := mixedColumnIn schemas cat b
-    (kindsOver schemas cat r ka kb, m <|> n <|> mixedColumn? (ka ++ kb) on)
+    (columnsOver schemas cat r ka kb, m <|> n <|> mixedColumn? (ka.kinds ++ kb.kinds) on)
 
 /-- Why `root` can't be written, if a column of it mixes types (`mixedColumn?`). -/
 def mixedRefusal? (schemas : Schemas) (cat : Catalog) (root : Rel) : Option String :=
@@ -1342,32 +1335,32 @@ def decimalAvgsOf (g : Nat) (ms : List Measure) (qs : List Expr) (m : List Nat) 
 Gives its column kinds (`relKinds`) too, so each node's kinds are computed
 once, from its inputs', and not again at every node above it (#2904). -/
 def writeRelKinds (schemas : Schemas) (cat : Catalog)
-    (hint : List WKind := []) : Rel → Option (List Nat) → Json × List WKind
+    (hint : List WKind := []) : Rel → Option (List Nat) → Json × Columns WKind
   -- Decimal `AVG`s, written back as `avg` measures (`decimalAvgsOf`).
   | r@(.emit p@(.project a@(.aggregate r' gs ms) qs) m), out =>
     match decimalAvgsOf gs.length ms qs m with
     | some (ms', m') =>
       let (j, kr) := writeRelKinds schemas cat [] r' none
       letI := schemas.bits cat r'
-      let kp := kindsOver schemas cat p (kindsOver schemas cat a kr []) []
-      (aggregateJson j kr gs ms' (some (match out with
+      let kp := columnsOver schemas cat p (columnsOver schemas cat a kr)
+      (aggregateJson j kr.kinds gs ms' (some (match out with
           | none => m'
           | some o => o.map (m'.getD · 0))),
-        kindsOver schemas cat r kp [])
+        columnsOver schemas cat r kp)
     | none =>
       let (j, kp) := writeRelKinds schemas cat (emitHint hint m) p (some (match out with
         | none => m
         | some o => o.map (m.getD · 0)))
-      (j, kindsOver schemas cat r kp [])
+      (j, columnsOver schemas cat r kp)
   | r@(.emit p m), out =>
     let (j, kp) := writeRelKinds schemas cat (emitHint hint m) p (some (match out with
       | none => m
       | some o => o.map (m.getD · 0)))
-    (j, kindsOver schemas cat r kp [])
+    (j, columnsOver schemas cat r kp)
   | r@(.read t), out => (withCommon "read" [
       ("baseSchema", schemas t (cat t).arity),
-      ("namedTable", obj [("names", toJson (t.splitOn "."))])] out, kindsOver schemas cat r [] [])
-  | .values n rows, out =>
+      ("namedTable", obj [("names", toJson (t.splitOn "."))])] out, columnsOver schemas cat r)
+  | r@(.values n rows), out =>
     -- The parsed `baseSchema`, and literals of its types: DataFusion checks
     -- the rows against the schema.
     let s := schemas (Parse.valuesKey n rows) n
@@ -1377,33 +1370,32 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
       ("virtualTable", obj [("expressions", Json.arr (rows.map fun row =>
         obj [("fields", Json.arr (row.zipIdx.map fun (v, i) =>
           valuesLit (tys.getD i i64Type) v).toArray)]).toArray)])] out,
-      (Parse.schemaKinds s).map .ofKind)
+      columnsOver schemas cat r)
   | .filter r c, out =>
     letI := schemas.bits cat r
     let (j, ks) := writeRelKinds schemas cat hint r none
-    (withCommon "filter" [("input", j), ("condition", writeExpr ks .bool c)] out, ks)
-  | .project r es, out =>
-    letI := schemas.bits cat r
-    let (j, ks) := writeRelKinds schemas cat (hint.take (r.arity cat)) r none
-    let pks := projKinds schemas cat r ks es
+    (withCommon "filter" [("input", j), ("condition", writeExpr ks.kinds .bool c)] out, ks)
+  | r@(.project r' es), out =>
+    letI := schemas.bits cat r'
+    let (j, ks) := writeRelKinds schemas cat (hint.take (r'.arity cat)) r' none
+    let (n, own) := (ks.kinds.length, columnsOver schemas cat r ks)
     (withCommon "project" [
       ("input", j),
-      ("expressions", Json.arr ((es.zip pks).zipIdx.map fun ((e, k), i) =>
-        writeExpr ks (if k == .other then hint.getD (ks.length + i) .other else k) e).toArray)] out,
-      ks ++ pks)
-  | .cross a b, out =>
+      ("expressions", Json.arr ((es.zip (own.kinds.drop n)).zipIdx.map fun ((e, k), i) =>
+        writeExpr ks.kinds (if k == .other then hint.getD (n + i) .other else k) e).toArray)] out, own)
+  | r@(.cross a b), out =>
     let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
     let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
-    (withCommon "cross" [("left", ja), ("right", jb)] out, ka ++ kb)
-  | .join a b ty on, out =>
+    (withCommon "cross" [("left", ja), ("right", jb)] out, columnsOver schemas cat r ka kb)
+  | r@(.join a b ty on), out =>
     letI := schemas.bits cat (.cross a b)
     let (ja, ka) := writeRelKinds schemas cat (hint.take (a.arity cat)) a none
     let (jb, kb) := writeRelKinds schemas cat (hint.drop (a.arity cat)) b none
     (withCommon "join" [
       ("left", ja), ("right", jb),
-      ("expression", writeExpr (ka ++ kb) .bool on),
+      ("expression", writeExpr (ka.kinds ++ kb.kinds) .bool on),
       ("type", match ty with | .inner => "JOIN_TYPE_INNER" | .left => "JOIN_TYPE_LEFT")] out,
-      ka ++ kb)
+      columnsOver schemas cat r ka kb)
   -- The current encoding, `offsetExpr`/`countExpr`: DataFusion's protobuf no
   -- longer has the deprecated `offset`/`count`.
   | .fetch r off cnt, out =>
@@ -1417,22 +1409,22 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
   -- needed before the other is written, so they come from `relKinds`.
   | r@(.unionAll a b), out =>
     let (ja, ka) := writeRelKinds schemas cat (relKinds schemas cat b) a none
-    let (jb, kb) := writeRelKinds schemas cat ka b none
+    let (jb, kb) := writeRelKinds schemas cat ka.kinds b none
     (withCommon "set" [
       ("inputs", Json.arr #[ja, jb]),
-      ("op", "SET_OP_UNION_ALL")] out, kindsOver schemas cat r ka kb)
+      ("op", "SET_OP_UNION_ALL")] out, columnsOver schemas cat r ka kb)
   | .semi a b anti on, out =>
     letI := schemas.bits cat (.cross a b)
     let (ja, ka) := writeRelKinds schemas cat hint a none
     let (jb, kb) := writeRelKinds schemas cat [] b none
     (withCommon "join" [
       ("left", ja), ("right", jb),
-      ("expression", writeExpr (ka ++ kb) .bool on),
+      ("expression", writeExpr (ka.kinds ++ kb.kinds) .bool on),
       ("type", if anti then "JOIN_TYPE_LEFT_ANTI" else "JOIN_TYPE_LEFT_SEMI")] out, ka)
   | .orderBy r keys, out =>
     letI := schemas.bits cat r
     let (j, ks) := writeRelKinds schemas cat hint r none
-    (withCommon "sort" [("input", j), ("sorts", Json.arr (keys.map (writeSortKey ks)).toArray)] out,
+    (withCommon "sort" [("input", j), ("sorts", Json.arr (keys.map (writeSortKey ks.kinds)).toArray)] out,
       ks)
   -- Grouping by every column, with no measures.
   | .distinct r, out =>
@@ -1440,27 +1432,27 @@ def writeRelKinds (schemas : Schemas) (cat : Catalog)
     let (j, ks) := writeRelKinds schemas cat hint r none
     (withCommon "aggregate" [
       ("input", j),
-      ("groupingExpressions", Json.arr ((List.range ks.length).map fun i =>
-        writeExpr ks .other (.field i)).toArray),
+      ("groupingExpressions", Json.arr ((List.range ks.kinds.length).map fun i =>
+        writeExpr ks.kinds .other (.field i)).toArray),
       ("groupings", Json.arr #[obj [("expressionReferences",
-        Json.arr ((List.range ks.length).map toJson).toArray)]])] out, ks)
+        Json.arr ((List.range ks.kinds.length).map toJson).toArray)]])] out, ks)
   | r@(.aggregate r' gs ms), out =>
     letI := schemas.bits cat r'
     let (j, ks) := writeRelKinds schemas cat [] r' none
-    (aggregateJson j ks gs ms out, kindsOver schemas cat r ks [])
+    (aggregateJson j ks.kinds gs ms out, columnsOver schemas cat r ks)
   | r@(.unnest r' c), out =>
     let (j, ks) := writeRelKinds schemas cat [] r' none
     (withCommon "extensionSingle" [
       ("input", j),
       ("detail", obj [("@type", "type.googleapis.com/sverify.Unnest"), ("column", toJson c)])] out,
-      kindsOver schemas cat r ks [])
+      columnsOver schemas cat r ks)
   | r@(.window r' part sort fns), out =>
     letI := schemas.bits cat r'
     let (j, ks) := writeRelKinds schemas cat (hint.take (r'.arity cat)) r' none
     (withCommon "project" [
       ("input", j),
-      ("expressions", Json.arr (fns.map (writeWindow ks part sort)).toArray)] out,
-      kindsOver schemas cat r ks [])
+      ("expressions", Json.arr (fns.map (writeWindow ks.kinds part sort)).toArray)] out,
+      columnsOver schemas cat r ks)
 where
   /-- The hint for an emit's input: its column `c` is emitted at `m.idxOf c`,
   and a column it doesn't emit has none. -/

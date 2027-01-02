@@ -2139,7 +2139,8 @@ where
       | _ => true then [] else
     let cols := Write.relKinds schemas cat r
     let env := r.aeval cat A F T
-    xs.flatMap (listStops env cols)
+    let nulls := r.nullFill cat fun r => (Write.relKinds schemas cat r).map Write.WKind.toKind
+    xs.flatMap fun x => listStops env cols (x.fillWith nulls)
   /-- The stops of their operations on doubles. -/
   doubles (r : Rel) (xs : List Expr) : List Stop :=
     -- Most expressions hold no operation on doubles, and their rows need no description
@@ -2577,8 +2578,9 @@ profile is asked `computedOn`. True without a plan. -/
 def rowsExactOn (es : List EngineProfile) (P : Parsed) (engine : String) : Bool :=
   match P.I? with
   | some ⟨_, plan, cat, A, F, _, root, T⟩ =>
+    let w := plan.filled root
     rowsExact es engine cat A F T root &&
-      valuesExact es engine (Write.planSchemas plan) cat A F T root
+      valuesExact es engine (Write.planSchemas w) cat A F T w.root
   | none => true
 
 /-- `"rows_exact"` of a `--contract` request: per engine, whether the plan
@@ -2601,7 +2603,8 @@ def domainsByRuleOn (es : List EngineProfile) (P : Parsed) (engine : String) : B
 441). -/
 def floorsReciprocalOn (es : List EngineProfile) (P : Parsed) (engine : String) : Option Bool := do
   let ⟨_, plan, cat, A, F, _, root, T⟩ ← P.I?
-  return floorsReciprocal es engine (Write.planSchemas plan) cat A F T root
+  let w := plan.filled root
+  return floorsReciprocal es engine (Write.planSchemas w) cat A F T w.root
 
 /-- `"margin_checks"` of a `--contract` request (#929): the margin check of
 each threshold filter on a double `SUM` that no static bound decides, as a
@@ -2955,7 +2958,8 @@ def computedOn (P : Parsed) : List (Nat × String × Kind) × Bool :=
   match P.I? with
   | none => ([], false)
   | some ⟨_, plan, cat, _, _, _, root, _⟩ =>
-    let (cs, decides) := computed (Write.planSchemas plan) cat root
+    let w := plan.filled root
+    let (cs, decides) := computed (Write.planSchemas w) cat w.root
     ((outputCols plan cat).zipIdx.filterMap fun ((name, k), i) =>
       if cs.getD i true then some (i, name, k) else none, decides)
 
@@ -3268,7 +3272,8 @@ def kindReads (schemas : Write.Schemas) (cat : Catalog) (r : Rel) : List Read :=
 (`Rel.pickReadUpToClass`)? Where it doesn't, the engine must give a row's value
 (`Realize.picksRead`; ruling 655, F3 and G4). -/
 def picksUpToClass (P : Parse.Plan) : Bool :=
-  P.root.pickReadUpToClass P.catalog (pickColumns (Write.planSchemas P) P.catalog)
+  let w := P.typed
+  w.root.pickReadUpToClass P.catalog (pickColumns (Write.planSchemas w) P.catalog)
 
 -- **Every place an expression stands names a comparison of lists**, by its arguments' kinds, and
 -- `=` of lists, which `list_null_order` doesn't move, is none.
@@ -3522,17 +3527,18 @@ reach the output, or raise; none without a transformation. With `tied`, those th
 can where a tie-down stands above every output column. -/
 def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (List Read)) := do
   let some ⟨_, plan, cat, A, F, _, _, T⟩ := P.I? | return none
-  let ps := Write.planSchemas plan
-  let keys := doubleKeys (ps) cat plan.root
+  let w := plan.typed
+  let ps := Write.planSchemas w
+  let keys := doubleKeys ps cat w.root
   -- The condition the decision reads, `Rel.nonEmptyAbsorbs`'s.
   let empty := (aggNodes plan.root).any fun (r, ms) => ms.any fun (held, m) =>
     (m.fn = .sum || m.fn = .fsum || m.fn = .avg) &&
       !m.nonEmptyAbsorbs (r.aeval cat A F T) (r.facts cat F T) held
-  let ctx := exprCtx (ps) cat A F T plan.root
+  let ctx := exprCtx ps cat A F T w.root
   let cmp := ctx.any fun (e, cols, _) => cmpDouble cols e
   let minMod := ctx.any fun (e, _, env) => (subExprs e).any (minModPossible env)
-  let lists := listOrders ps cat plan.root
-  let zeros := zeroOrders ps cat plan.root
+  let lists := listOrders ps cat w.root
+  let zeros := zeroOrders ps cat w.root
   -- Error-side options count wherever they are met (an engine may evaluate a
   -- column nothing reads, and raise); the others where they reach the output.
   -- Without its repeats: a read per call, and every read is looked up in it (#1902).
@@ -3547,7 +3553,7 @@ def dependsReads (P : Parsed) (tied : Bool := false) : Except String (Option (Li
       !(g == "cmp" && !cmp) &&
       !(o == "min_mod_neg_one" && !minMod) && !(o == "list_null_order" && !lists) &&
       !(g == "agg.order" && o == "zero_sign" && !zeros)
-  return some (reads ++ kindReads ps cat plan.root)
+  return some (reads ++ kindReads ps cat w.root)
 
 /-- `"depends"` of a `--contract` request. -/
 def depends (P : Parsed) : Except String Json :=

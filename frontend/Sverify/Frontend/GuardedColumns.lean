@@ -62,6 +62,18 @@ def LExpr.fillAll (w : Nat) : List LExpr → List Expr
   | x :: xs => LExpr.fill w x :: LExpr.fillAll w xs
 end
 
+mutual
+/-- The expressions of the condition and of its chains. -/
+def LExpr.exprs : LExpr → List Expr
+  | .mk body cs => body :: LChain.exprsAll cs
+def LChain.exprsAll : List LChain → List Expr
+  | [] => []
+  | .mk _ ops :: cs => LExpr.exprsAll ops ++ LChain.exprsAll cs
+def LExpr.exprsAll : List LExpr → List Expr
+  | [] => []
+  | x :: xs => x.exprs ++ LExpr.exprsAll xs
+end
+
 /-- Does `e` read column `i`? -/
 def Expr.readsCol (i : Nat) : Expr → Bool
   | .lit _ => false

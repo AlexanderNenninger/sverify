@@ -72,6 +72,19 @@ theorem Expr.eval_nullForm {I : Impl} {ns : List Bool} {row : Row} (h : NullOn n
     simp only [eval, eval_nullForm h he.1, eval_nullForm h he.2, ite_self]
   | .un _ _, he | .bin _ _ _, he | .hof _ _ _, he => by simp [nullForm] at he
 
+/-- `Expr.allNull` too, as the reference computes the arithmetic. -/
+theorem Expr.eval_allNull {ns : List Bool} {row : Row} (h : NullOn ns row) :
+    ∀ {e : Expr}, e.allNull ns = true → e.eval row = .null := by
+  intro e
+  fun_induction Expr.allNull ns e with
+  | case1 a ih | case2 _ a ih => intro he; simp [eval, ih he, Impl.lean, UnFn.apply]
+  | case3 a b iha ihb | case4 a b iha ihb | case5 a b iha ihb =>
+    intro he
+    rcases Bool.or_eq_true _ _ ▸ he with ha | hb
+    · simp [eval, iha ha, Impl.lean, BinFn.apply]
+    · cases hv : a.eval row <;> simp [eval, hv, ihb hb, Impl.lean, BinFn.apply]
+  | case6 e => exact eval_nullForm h
+
 theorem Measure.inputs_nullForm {I : Impl} {ns : List Bool} {rows : Relation} {m : Measure}
     (h : ∀ row ∈ rows, NullOn ns row) (hm : m.arg.nullForm ns = true) : m.inputs rows I = [] := by
   have hk : ∀ row ∈ m.kept rows I, row ∈ rows := by
@@ -158,7 +171,7 @@ theorem Rel.nullCols_sound {I : Impl} {cat : Catalog} (hcat : cat.WF) :
     simp only [eval, List.mem_map] at h
     obtain ⟨x, hx, rfl⟩ := h
     have hn := nullCols_sound hcat hwf.1 x hx
-    simp only [nullCols, ← evalI_arity hcat hwf.1 x hx]
+    simp only [nullCols, nullsOver, ← evalI_arity hcat hwf.1 x hx]
     exact hn.append (.map fun e _ he => Expr.eval_nullForm hn he)
   | .emit r m, hwf, row, h => by
     simp only [eval, List.mem_map] at h
@@ -168,18 +181,18 @@ theorem Rel.nullCols_sound {I : Impl} {cat : Catalog} (hcat : cat.WF) :
   | .cross a b, hwf, row, h => by
     simp only [eval, mem_crossRows] at h
     obtain ⟨x, hx, y, hy, rfl⟩ := h
-    simp only [nullCols, ← evalI_arity hcat hwf.1 x hx]
+    simp only [nullCols, nullsOver, ← evalI_arity hcat hwf.1 x hx]
     exact (nullCols_sound hcat hwf.1 x hx).append (nullCols_sound hcat hwf.2 y hy)
   | .join a b .inner _, hwf, row, h => by
     simp only [eval, List.mem_filter, mem_crossRows] at h
     obtain ⟨⟨x, hx, y, hy, rfl⟩, _⟩ := h
-    simp only [nullCols, ← evalI_arity hcat hwf.1 x hx]
+    simp only [nullCols, nullsOver, ← evalI_arity hcat hwf.1 x hx]
     exact (nullCols_sound hcat hwf.1 x hx).append (nullCols_sound hcat hwf.2.1 y hy)
   | .join a b .left on, hwf, row, h => by
     simp only [eval, List.mem_flatMap] at h
     obtain ⟨x, hx, h⟩ := h
     have hn := nullCols_sound hcat hwf.1 x hx
-    simp only [nullCols, ← evalI_arity hcat hwf.1 x hx]
+    simp only [nullCols, nullsOver, ← evalI_arity hcat hwf.1 x hx]
     unfold leftJoinRow at h
     simp only [] at h
     split at h
@@ -203,7 +216,7 @@ theorem Rel.nullCols_sound {I : Impl} {cat : Catalog} (hcat : cat.WF) :
     obtain ⟨b, x, a, he, hx, rfl⟩ := mem_windowEval h
     have hall : ∀ y ∈ b ++ x :: a, NullOn (r.nullCols cat) y := fun y hy =>
       nullCols_sound hcat hwf.1 y (List.mem_mergeSort.mp (he ▸ hy))
-    simp only [nullCols, ← evalI_arity hcat hwf.1 x hx]
+    simp only [nullCols, nullsOver, ← evalI_arity hcat hwf.1 x hx]
     refine (nullCols_sound hcat hwf.1 x hx).append (.map fun f _ hf => ?_)
     refine WinFn.valueIn_nullForm (fun y hy => hall y ?_) hf
     simp only [List.mem_append, List.mem_cons, List.mem_filter] at hy ⊢
@@ -217,7 +230,7 @@ theorem Rel.nullCols_sound {I : Impl} {cat : Catalog} (hcat : cat.WF) :
         NullOn (ms.map (·.nullForm (r.nullCols cat))) (ms.map (·.eval grp I)) := fun grp hg =>
       .map fun m _ hm => Measure.eval_nullForm (fun y hy => hr y (hg y hy)) hm
     simp only [eval, aggregateEval] at h
-    simp only [nullCols]
+    simp only [nullCols, nullsOver]
     split at h
     · rename_i hg
       simp only [List.mem_singleton] at h

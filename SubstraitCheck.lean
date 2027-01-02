@@ -485,7 +485,8 @@ otherwise than the reference (`Epsilon.orderReads`). The core has one order unde
 statement sees them: where there is one, nothing is proved of `p` under `u` (#3004, #5628, ruling
 561). -/
 def ordersOpen (u : ProfileTable) (p : Parse.Plan) : List Read :=
-  (Epsilon.orderReads (Write.planSchemas p) p.catalog p.root).filter
+  let w := p.typed
+  (Epsilon.orderReads (Write.planSchemas w) p.catalog w.root).filter
     (!u.withinB Profile.reference.table ·)
 
 -- Polars and Spark order a list's NULL element otherwise than the reference, and NaN and the zeros as

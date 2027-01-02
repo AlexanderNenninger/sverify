@@ -507,7 +507,7 @@ stand beside a NULL, which the parser refuses, so no argument of the plan would 
 (#5493). -/
 def _root_.Substrait.Parse.Plan.boundRoot [Boxes.Ambient] (plan : Parse.Plan) (cat : Catalog) : Rel :=
   let ps := Write.planSchemas plan
-  plan.root.bindArgs cat (fun r => (Write.relKinds ps cat r).map Write.WKind.toKind)
+  plan.root.bindArgs cat (fun r => (Write.relColumns ps cat r).reads.map Write.WKind.toKind)
     fun kinds e => !(e.kind kinds).isStrictTime
 
 /-- Is a `NULL` one of the values that `e` may give? -/
@@ -532,8 +532,9 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
   let ps := Write.planSchemas plan
   let cat := plan.catalog
   let kinds := fun r => (Write.relKinds ps cat r).map Write.WKind.toKind
+  if !r.anyExpr (·.mayBeNullLit) then { plan with root := r } else
   let filled := r.fillNulls cat kinds
-  if !r.anyExpr (·.mayBeNullLit) || filled == r then { plan with root := r } else
+  if filled == r then { plan with root := r } else
   { plan with
     root := filled
     -- The rewrite keeps the plan's form, so the two plans' projections pair up.
@@ -546,6 +547,11 @@ def _root_.Substrait.Parse.Plan.filled [Boxes.Ambient] (plan : Parse.Plan) (r : 
         | .ok (_, t) => t
         | .error _ => tables }
 
+/-- `plan` with the `NULL`s of its expressions in place (`filled`), for an analysis that reads the
+kinds of expressions: a double beside a column of `NULL`s stated as an integer is a double there. -/
+def _root_.Substrait.Parse.Plan.typed [Boxes.Ambient] (plan : Parse.Plan) : Parse.Plan :=
+  plan.filled plan.root
+
 /-- **The plan the checker writes** (`--write`): columns of `NULL`s filled in
 (`Plan.filled`) and the arguments of nested calls bound as columns (`Rel.bindArgs`, #821), so
 the writers' guards read a column where they would copy a call, where that parses back as
@@ -555,7 +561,7 @@ before the text could say it, and a stored table's record holds that text (#5552
 def _root_.Substrait.Parse.Plan.writtenPlan [Boxes.Ambient] (plan : Parse.Plan) : Parse.Plan :=
   let bound := plan.filled (plan.boundRoot plan.catalog)
   if plan.root.decimalOps || !Write.roundtrips bound (statesWidths := false) then
-    let own := plan.filled plan.root
+    let own := plan.typed
     -- The filled plan has the same rows (`Rel.eval_fillNulls`), so it goes where `plan` itself
     -- doesn't parse back either (`max` of a `NULL`).
     if own.root == plan.root || Write.roundtrips own || !Write.roundtrips plan then own else plan
@@ -2188,9 +2194,7 @@ def Request.analyses (R : Request) (envs : List (List AVal))
   let outputKinds := match transform with
     | some p =>
       if p.root.checkWF cat then
-        -- Of the plan that is written: a `NULL` of no type has the type of its place (#7099).
-        let w := p.filled p.root
-        let ks := Write.relKinds (Write.planSchemas w) cat w.root
+        let ks := Write.relKinds (Write.planSchemas p) cat p.root
         let bits := p.root.outBits tables
         (ks.zipIdx.map fun (k, i) => outputKindJson k (bits.getD i 64))
       else []

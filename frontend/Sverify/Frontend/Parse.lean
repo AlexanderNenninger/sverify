@@ -642,8 +642,8 @@ def _root_.Substrait.Measure.kind (cols : List Kind) (m : Measure) : Kind :=
 def _root_.Substrait.WinFn.kind (cols : List Kind) : WinFn → Kind
   | .rowNumber | .rank _ | .denseRank _ | .ntile _ => .int
   | .percentRank _ | .cumeDist _ => .float
-  | .lag c _ _ | .lead c _ _ | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ =>
-    cols.getD c .other
+  | .lag c _ d | .lead c _ d => orKind (cols.getD c .other) (litKind d)
+  | .firstValue c _ _ | .lastValue c _ _ | .nthValue c _ _ _ => cols.getD c .other
   | .agg m _ _ => m.kind cols
 
 /-- May the value of `e` hold a double, over columns of the kinds `cols`: by its kind
@@ -663,70 +663,69 @@ def declaredProjectKinds (tables : Tables) (es : List Expr) : List Kind :=
     | none => []
   else []
 
-def _root_.Substrait.Rel.kinds (tables : Tables) : Rel → List Kind
-  | .read t => match tables.lookup t with
-    | some (_, s) => schemaKinds s
-    | none => []
-  | .values n rows => match tables.lookup (valuesKey n rows) with
-    | some (_, s) => schemaKinds s
-    | none => List.replicate n .other
-  | .filter r _ | .fetch r _ _ => r.kinds tables
-  | .project r es =>
-      let ks := r.kinds tables
-      let declared := declaredProjectKinds tables es
-      ks ++ es.zipIdx.map fun (e, i) => match declared[i]? with
-        | some k => if k == .other then e.kind ks else k
-        | none => e.kind ks
-  | .emit r m =>
-      let ks := r.kinds tables
-      m.map (ks.getD · .other)
-  | .cross a b | .join a b _ _ => a.kinds tables ++ b.kinds tables
-  -- A column of NULLs in one input says nothing of the other's kind.
-  | .unionAll a b =>
-      let (ka, kb) := (a.kinds tables, b.kinds tables)
-      if ka == kb then ka else
-        let (na, nb) := (a.nullCols (tablesCatalog tables), b.nullCols (tablesCatalog tables))
-        ka.zipIdx.map fun (k, i) =>
-          let k' := kb.getD i .other
-          if k == .int && nullIn na i && k' != .other then k'
-          else if k' == .int && nullIn nb i && k != .other then k
-          else widerKind k k'
-  | .window r _ _ fns =>
-      let ks := r.kinds tables
-      ks ++ fns.map (WinFn.kind ks)
-  | .semi a _ _ _ => a.kinds tables
-  | .orderBy r _ | .distinct r => r.kinds tables
-  | .unnest r c =>
-      let ks := r.kinds tables
-      ks.set c (match ks.getD c .other with | .list k => k | _ => .other)
-  | .aggregate r gs ms =>
-      let ks := r.kinds tables
-      gs.map (·.kind ks) ++ ms.map (·.kind ks)
+instance : ColumnKind Kind := ⟨.other, (· == .int), Kind.isOpen⟩
 
-/-- `Rel.kinds` as an expression over `r` reads them: a column of nothing but NULLs has no
-kind, as the `NULL` itself has none (ruling 556). -/
-def _root_.Substrait.Rel.readKinds (tables : Tables) (r : Rel) : List Kind :=
-  dropNullKinds (r.kinds tables) (r.nullCols (tablesCatalog tables))
+/-- The kinds as the parser reads them. -/
+def kindReader : KindReader Kind where
+  expr ks e := e.kind ks
+  measure ks m := m.kind ks
+  window ks f := f.kind ks
+  wider := widerKind
+  elem | .list k => k | _ => .other
 
-/-- The kinds of the columns that a relation's expressions read, worked out once for all of
-them: each walks the plan below, and a projection may have a hundred expressions (#6237). -/
-structure InputKinds where
-  /-- The columns' kinds (`Rel.kinds`). -/
-  kinds : List Kind
-  /-- The same, without one for a column of nothing but NULLs (`Rel.readKinds`). -/
-  noNulls : Thunk (List Kind)
+/-- The columns of a relation, each node's from its inputs'. -/
+def _root_.Substrait.Rel.columns (tables : Tables) : Rel → Columns Kind
+  | r@(.read t) => over r ((tables.lookup t).elim [] fun (_, s) => schemaKinds s) none none
+  | r@(.values n rows) =>
+    over r ((tables.lookup (valuesKey n rows)).elim (List.replicate n .other) fun (_, s) =>
+      schemaKinds s) none none
+  | r@(.project a es) => over r (declaredProjectKinds tables es) (a.columns tables) none
+  | r@(.filter a _) | r@(.emit a _) | r@(.fetch a _ _) | r@(.orderBy a _) | r@(.distinct a)
+  | r@(.semi a _ _ _) | r@(.window a _ _ _) | r@(.aggregate a _ _) | r@(.unnest a _) =>
+    over r [] (a.columns tables) none
+  | r@(.cross a b) | r@(.join a b _ _) | r@(.unionAll a b) =>
+    over r [] (a.columns tables) (b.columns tables)
+where
+  over (r : Rel) (stated : List Kind) (a b : Option (Columns Kind)) : Columns Kind :=
+    r.columnsOver kindReader stated (a.getD (.of [] [])) (b.getD (.of [] []))
 
-/-- The kinds of the columns of `rs`, side by side. -/
-def inputKinds (tables : Tables) (rs : List Rel) : InputKinds where
-  kinds := rs.flatMap (·.kinds tables)
-  noNulls := .mk fun _ => rs.flatMap (·.readKinds tables)
+def _root_.Substrait.Rel.kinds (tables : Tables) (r : Rel) : List Kind := (r.columns tables).kinds
 
-/-- What `parse` reads over columns of these kinds. Where it refuses them, a column of nothing
-but NULLs is read as the `NULL`: it is no mix of types beside a value of any other (ruling 564). -/
-def InputKinds.read {α : Type} (cols : InputKinds) (parse : List Kind → J α) : J α :=
-  match parse cols.kinds with
-  | .ok a => .ok a
-  | .error _ => parse cols.noNulls.get
+/-- The kind of an expression over the columns. -/
+def _root_.Substrait.Columns.kind (c : Columns Kind) (e : Expr) : Kind :=
+  c.kindOf (e.allNull c.nulls) (e.kind ·)
+
+/-- **Has each part of `e` the kind over `ks`, the stated kinds, that it has over `ds`, without
+those of the columns `ns` of nothing but NULLs?** Or is it NULL itself, so that its kind decides no
+value? Then no cast in `e` was dropped, and no function chosen, by the stated kind of such a
+column (ruling 695, R5). -/
+def _root_.Substrait.Expr.settled (ks ds : List Kind) (ns : List Bool) : Expr → Bool
+  | .lit _ | .field _ => true
+  | .un f a => here (.un f a) && a.settled ks ds ns
+  | .bin f a b => here (.bin f a b) && a.settled ks ds ns && b.settled ks ds ns
+  | .ifThen c t e =>
+    here (.ifThen c t e) && c.settled ks ds ns && t.settled ks ds ns && e.settled ks ds ns
+  | .hof f l b =>
+    here (.hof f l b) && l.settled ks ds ns &&
+      b.settled (kindReader.elem (l.kind ks) :: ks) (kindReader.elem (l.kind ds) :: ds) (false :: ns)
+where
+  here (e : Expr) : Bool := e.allNull ns || e.kind ks == e.kind ds
+
+/-- **What `parse` reads over the columns `c`.** It reads a column of nothing but NULLs at its
+stated kind, which a cast of it needs, if that kind decides nothing else in the expressions
+`exprs` of the result (`Expr.settled`). Otherwise, and where `parse` refuses the stated kinds, such
+a column is read as the `NULL`, which is no mix of types beside a value of any other (rulings 564
+and 695). -/
+def _root_.Substrait.Columns.read {α : Type} (c : Columns Kind) (exprs : α → List Expr)
+    (parse : List Kind → J α) : J α :=
+  if !c.nulls.any id then parse c.kinds else
+  match parse c.kinds with
+  | .ok a => if (exprs a).all (·.settled c.kinds c.reads c.nulls) then .ok a else parse c.reads
+  | .error _ => parse c.reads
+
+/-- `Columns.read` of one expression. -/
+def _root_.Substrait.Columns.readExpr (c : Columns Kind) (parse : List Kind → J Expr) : J Expr :=
+  c.read ([·]) parse
 
 /-! ## Constants
 
@@ -1077,7 +1076,7 @@ def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
   | .filter r _ | .fetch r _ _ => r.bitsBy eb floats schema cat kinds proj
   | .project r es =>
       let bs := r.bitsBy eb floats schema cat kinds proj
-      bs ++ proj (.mk fun _ => kinds r) bs es
+      bs ++ proj (reads r) bs es
   | .emit r m =>
       let bs := r.bitsBy eb floats schema cat kinds proj
       m.map (bs.getD · 64)
@@ -1089,15 +1088,12 @@ def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
       let bs := b.bitsBy eb floats schema cat kinds proj
       if as == bs then as else
       let ks := kinds (.unionAll a b)
-      -- A column of NULLs has no kind to read, whatever width it states (`readKinds`).
-      let read (r : Rel) := dropNullKinds (kinds r) (r.nullCols cat)
-      let ka := read a
-      let kb := read b
+      let (ka, kb) := ((reads a).get, (reads b).get)
       as.zipIdx.map fun (w, i) =>
         unionBits (ks.getD i .other) (ka.getD i .other) (kb.getD i .other) w (bs.getD i w)
   | .window r _ _ fns =>
       let bs := r.bitsBy eb floats schema cat kinds proj
-      bs ++ fns.map (WinFn.bits eb floats (.mk fun _ => kinds r) bs)
+      bs ++ fns.map (WinFn.bits eb floats (reads r) bs)
   | .semi a _ _ _ => a.bitsBy eb floats schema cat kinds proj
   | .orderBy r _ | .distinct r => r.bitsBy eb floats schema cat kinds proj
   | .unnest r c =>
@@ -1108,8 +1104,11 @@ def _root_.Substrait.Rel.bitsBy (eb : ColBits) (floats : Bool)
         elementOf ((kinds (.unnest r c)).getD c .other) w else element)
   | .aggregate r gs ms =>
       let bs := r.bitsBy eb floats schema cat kinds proj
-      let ks : Thunk (List Kind) := .mk fun _ => kinds r
+      let ks := reads r
       gs.map (eb ks bs) ++ ms.map (Measure.bits eb floats ks bs)
+where
+  -- A column of NULLs has no kind to read, whatever width it states (`Columns.reads`).
+  reads (r : Rel) : Thunk (List Kind) := .mk fun _ => dropNullKinds (kinds r) (r.nullCols cat)
 
 /-- The entry in `Tables` of the integer widths a projection's source plan
 declares where `Expr.colBits` cannot see them (a `CASE` of literals, #1968):
@@ -3424,11 +3423,11 @@ def parseColumn (fns : List (Nat × String)) (cols : List Kind) (what : String) 
 `NOT`, is a boolean (#4441 W40): no row passes an integer or a string, which an
 engine reads its own way (`WHERE 1`). An operand of unknown kind (a NULL, a
 black box) passes. -/
-def checkCondition (what : String) (cols : List Kind) : Expr → J Unit
+def checkCondition (what : String) (cols : Columns Kind) : Expr → J Unit
   | .bin .and a b | .bin .or a b => do
     checkCondition what cols a; checkCondition what cols b
   | .un .not a => checkCondition what cols a
-  | c => match c.kind cols with
+  | c => match cols.kind c with
     | .bool | .other => pure ()
     | _ => throw s!"a {what} condition must be a boolean"
 
@@ -3952,10 +3951,12 @@ nested (`ROW_NUMBER() OVER (…) - 1`). The windows are hoisted into
 (stacked in order of first use), each use getting its own column. The
 expressions then read those columns; an emit restores Substrait's column
 order: input columns, then each expression. -/
-def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kind) (bits : List Nat)
+def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : Columns Kind) (bits : List Nat)
     (es : List Json) : J Rel := do
-  let n := cols.length
-  let uses ← (es.flatMap windowsIn).mapM (parseWindow fns cols bits)
+  let n := cols.kinds.length
+  let uses ← (es.flatMap windowsIn).mapM fun w =>
+    cols.read (fun (_, _, fs, _) => fs.flatMap fun | .agg m _ _ => m.exprs | _ => [])
+      fun ks => parseWindow fns ks bits w
   -- Window aggregates take columns (`issueFree`): an argument that is an
   -- expression is computed by a projection under the windows (each distinct
   -- one once), so its issues are a projection's, and the aggregate reads
@@ -4008,16 +4009,18 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
   -- (#4439, W32). An `AVG` is the kind of its quotient in the expressions
   -- over it, not its `SUM`'s: a double, or a decimal at four more places
   -- (W8, as `withAvgs` computes it).
-  let wcols := groups.foldl (init := cols ++ hoisted.map (·.kind cols))
-    fun ks (_, _, fs) => ks ++ fs.map (WinFn.kind ks)
-  let wcols := avgs.foldl (init := wcols) fun ks (c, p, s, dbl) =>
-    ks.set c (if dbl then .float else .dec (min 38 (p + 4)) (s + 4))
+  let wcols := groups.foldl
+    (init := cols.append (.of (hoisted.map cols.kind) (hoisted.map (·.nullForm cols.nulls))))
+    fun c (_, _, fs) => c.append (.of (fs.map fun f => c.kindOf (f.nullForm c.nulls) (WinFn.kind · f))
+      (fs.map (·.nullForm c.nulls)))
+  let wcols : Columns Kind := .of (avgs.foldl (init := wcols.kinds) fun ks (c, p, s, dbl) =>
+    ks.set c (if dbl then .float else .dec (min 38 (p + 4)) (s + 4))) wcols.nulls
   -- The widths too, for doubles; an integer's stay as `windowed.bits` gives them.
-  let own := bits ++ hoisted.map (·.colBits (.pure cols) bits)
+  let own := bits ++ hoisted.map (·.colBits (.pure cols.reads) bits)
   let fbits := (groups.foldl (init := own) fun bs (_, _, fs) =>
-    bs ++ fs.map (WinFn.bits Expr.colBits true (.pure wcols) bs)).drop n'
+    bs ++ fs.map (WinFn.bits Expr.colBits true (.pure wcols.reads) bs)).drop n'
   let wbits := own ++ (((windowed.bits []).drop n').zip fbits).zipIdx.map fun ((w, f), i) =>
-    if wcols[n' + i]? == some .float then f else w
+    if wcols.kinds[n' + i]? == some .float then f else w
   let withAvgs (e : Expr) : Expr := avgs.foldl (init := e) fun e (c, p, s, dbl) =>
     let (total, count) := (Expr.field c, Expr.field (c + 1))
     -- A double: the sum as a double by the count, NULL without values.
@@ -4027,7 +4030,7 @@ def parseWindowProject (fns : List (Nat × String)) (inp : Rel) (cols : List Kin
   -- Bare window functions are their columns; other expressions are computed
   -- after the windows.
   let parsed ← rewritten.mapM fun e => do
-    match withAvgs (← parseExpr fns wcols wbits e) with
+    match withAvgs (← wcols.readExpr fun ks => parseExpr fns ks wbits e) with
     | .field i => if n' ≤ i then pure (Sum.inl i) else pure (Sum.inr (Expr.field i))
     | e => pure (Sum.inr e)
   let scalars := parsed.filterMap fun p => match p with | .inr e => some e | .inl _ => none
@@ -4249,7 +4252,7 @@ def liftSubquery (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Re
   | ("inPredicate", ip) =>
     let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
     let tables ← get
-    let x ← (inputKinds tables [inp]).read fun ks => parseExpr fns ks (inp.bits tables) nj
+    let x ← (inp.columns tables).readExpr fun ks => parseExpr fns ks (inp.bits tables) nj
     let hay ← parse (← field ip "haystack")
     oneColumn "an IN subquery" hay
     let ys := Rel.distinct (.filter hay (.un .not (.un .isNull (.field 0))))
@@ -4277,9 +4280,9 @@ def parseLifted (fns : List (Nat × String)) (parse : Json → P Rel) (inp : Rel
   let lifted ← (es.flatMap (nodesIn "subquery")).foldlM (liftSubquery fns parse) inp
   let (rewritten, _) := (es.mapM (replaceNodes "subquery" (fieldJson ∘ (n + ·)))).run 0
   let tables ← get
-  let over := inputKinds tables [lifted]
+  let over := lifted.columns tables
   let bits := lifted.bits tables
-  return (lifted, ← rewritten.mapM fun e => over.read fun ks => parseExpr fns ks bits e)
+  return (lifted, ← rewritten.mapM fun e => over.readExpr fun ks => parseExpr fns ks bits e)
 
 /-- A type of kind `k`, as `typeKind` reads it back; `{}` for others. -/
 def kindSchemaType : Kind → Json
@@ -4332,6 +4335,37 @@ def nullUnionsSchema : Json :=
 
 #guard letI := Boxes.Ambient.none
   nullUnions.all fun r => r.kinds [("m", 1, nullUnionsSchema)] == [.dec 9 2]
+
+-- **Beside an untyped NULL column, a value's kind is its own** (#7112, ruling 695). `u` is such a
+-- column, stated as an integer, and `x` has the kind `k`. `coalesce(u, x)` and `max` of it have
+-- `k` in every step above, also an unknown `k`. Alone, or in arithmetic that gives NULL, `u` keeps
+-- its stated kind.
+#guard letI := Boxes.Ambient.none
+  let null : Expr := .lit .null
+  let schema (k : Kind) := Json.mkObj [("struct", Json.mkObj [("types", Json.arr #[kindSchemaType k])])]
+  let tables (k : Kind) : Tables := [("t", 1, schema k), (projectKey [null], 1, schema .int),
+    ("$project 1", 0, .null)]
+  let (x, u) : Expr × Expr := (.field 0, .field 1)
+  let either : Expr := .ifThen (.un .isNull u) x u
+  let t : Rel := .project (.read "t") [null]
+  let last (k : Kind) (r : Rel) := (r.kinds (tables k)).getLast?
+  [Kind.float, .bool, .str, .date, .tod, .list .int, .dec 9 2, .other].all fun k =>
+    last k (.project (.filter t (.un .isNull x)) [either]) == some k &&
+      last k (.project (.project t [either]) [.field 2]) == some k &&
+      last k (.aggregate t [] [{ fn := .max, arg := either }]) == some k &&
+      last k (.unionAll (.emit t [1]) (.emit t [0])) == some k &&
+      [u, .bin .add u (.lit (.int 1)), .ifThen (.un .isNull x) u null].all fun e =>
+        last k (.project t [e]) == some .int
+
+-- A reading at the stated kind stands only where that kind decides nothing: a cast of `u` itself
+-- does, and one dropped from `coalesce(u, x)` doesn't.
+#guard letI := Boxes.Ambient.none
+  let (x, u) : Expr × Expr := (.field 0, .field 1)
+  let c (k : Kind) : Columns Kind := .of [k, .int] [false, true]
+  let read (k : Kind) (e : Expr) := (c k).readExpr fun ks =>
+    if e.kind ks == .int then .ok e else .error "a cast that is kept"
+  (read .other u).isOk && (read .int (.ifThen (.un .isNull u) x u)).isOk &&
+    [Kind.other, .float, .list .int].all fun k => !(read k (.ifThen (.un .isNull u) x u)).isOk
 
 /-- The integer width the source plan declares for an expression where
 `Expr.colBits` cannot see it: a literal's tag, a cast's target, and for a
@@ -4646,12 +4680,12 @@ def _root_.Substrait.Kind.holdsStruct : Kind → Bool
 /-- The expression of `j` over the columns `over`, where only `j` states its type: a `NULL`, or
 what is read out of a list of them (#6709). A struct's stays where it is: the SQL writer has no
 form for a column of it. -/
-def typedNull? (fns : List (Nat × String)) (over : InputKinds) (bits : List Nat) (j : Json) :
+def typedNull? (fns : List (Nat × String)) (over : Columns Kind) (bits : List Nat) (j : Json) :
     Option Expr :=
   let k := declaredKind fns j
   if k.isOpen || k.holdsStruct then none else
-  match over.read fun ks => return (ks, ← parseExpr fns ks bits j) with
-  | .ok (ks, e) => if (e.kind ks).isOpen then some e else none
+  match over.readExpr fun ks => parseExpr fns ks bits j with
+  | .ok e => if (over.kind e).isOpen then some e else none
   | .error _ => none
 
 /-- `j` with `DOUBLE` for every `FLOAT` type. -/
@@ -4663,7 +4697,7 @@ partial def floatsAsDoubles : Json → Json
 
 /-- The call with `NULL::DOUBLE` for a `NULL::FLOAT` whose width its result would depend on
 (`floatFreeAggs`): it is `NULL` at either, and a `FLOAT`'s is refused. -/
-def widenNulls (fns : List (Nat × String)) (over : InputKinds) (bits : List Nat) (call : Json) :
+def widenNulls (fns : List (Nat × String)) (over : Columns Kind) (bits : List Nat) (call : Json) :
     Json :=
   let name := (fns.lookup ((natD call "functionReference").toOption.getD 0)).elim "" baseName
   if (floatFreeAggs ++ ["lag", "lead", "first_value", "last_value", "nth_value"]).contains name then
@@ -4677,7 +4711,7 @@ the same expressions share that record, and every `NULL` is the same expression,
 column is repeated until no projection of other types has these. -/
 def bindNulls (fns : List (Nat × String)) (inp : Rel) (js : List Json) :
     P (Rel × (Json → Json)) := do
-  let over := inputKinds (← get) [inp]
+  let over := inp.columns (← get)
   let bits := inp.bits (← get)
   let bound := js.eraseDups.filterMap fun j => (typedNull? fns over bits j).map (j, ·)
   if bound.isEmpty then return (inp, id)
@@ -4835,18 +4869,18 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
     | "read" => parseRead fns r
     | "filter" =>
       let inp ← input "input"
-      let over := inputKinds (← get) [inp]
+      let over := inp.columns (← get)
       let cols := over.kinds
       let bits := inp.bits (← get)
       -- Beyond the cap, the chains are bound below the filter (D50-d).
       let cond ← field r "condition"
       let checked (f : Rel) : P Rel := do
         match f with
-        | .filter s c | .emit (.filter s c) _ => checkCondition "filter" (s.kinds (← get)) c
+        | .filter s c | .emit (.filter s c) _ => checkCondition "filter" (s.columns (← get)) c
         | _ => pure ()
         pure f
       if bindsCondition fns cond then
-        let chain ← over.read fun ks => toLExpr fns ks bits cond
+        let chain ← over.read LExpr.exprs fun ks => toLExpr fns ks bits cond
         checked (Rel.guardedFilter inp cols.length chain)
       else do
         -- `x IN (subquery)` conjuncts become semi joins; the rest stays a filter,
@@ -4857,7 +4891,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
           match (field? c "subquery").bind (field? · "inPredicate") with
           | some ip =>
             let [nj] ← arrD ip "needles" | throw "IN with several needles is not supported"
-            let needle ← over.read fun ks => parseExpr fns ks bits nj
+            let needle ← over.readExpr fun ks => parseExpr fns ks bits nj
             let hay ← parseRel fns (← field ip "haystack")
             if (hay.kinds (← get)).length != 1 then throw "IN subquery must return one column"
             base := .semi base hay false (.bin .eq needle (.field cols.length))
@@ -4871,7 +4905,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         else pure (.emit filtered (List.range cols.length))
     | "project" =>
       let inp ← input "input"
-      let over := inputKinds (← get) [inp]
+      let over := inp.columns (← get)
       let cols := over.kinds
       let bits := inp.bits (← get)
       let ejs ← arrD r "expressions"
@@ -4880,13 +4914,13 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         if k != 0 then throw "a projection with window functions and subqueries is not supported"
         let calls := (ejs.flatMap windowsIn).map (widenNulls fns over bits)
         let (bound, place) ← bindNulls fns inp (typedArgs fns calls)
-        let over := inputKinds (← get) [bound]
+        let over := bound.columns (← get)
         let n := over.kinds.length
-        if n == cols.length then over.read fun ks => parseWindowProject fns inp ks bits ejs else
+        if n == cols.length then parseWindowProject fns inp over bits ejs else
         let calls := (calls.map fun w => Json.mkObj [("windowFunction", mapArgs fns place w)]).toArray
         let (ejs, _) := (ejs.mapM (replaceWindows (calls.getD · .null))).run 0
         let bits := bound.bits (← get)
-        let r ← over.read fun ks => parseWindowProject fns bound ks bits ejs
+        let r ← parseWindowProject fns bound over bits ejs
         -- Without the columns of the `NULL`s.
         let keep := List.range cols.length ++ (List.range ejs.length).map (n + ·)
         pure (match r with
@@ -4902,10 +4936,10 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
         pure (.emit (.project lifted es) (List.range n ++ (List.range count).map (n + k + ·)))
       else if bindsProject fns ejs then
         -- Beyond the cap, the chains are bound below the projection (D50-d).
-        let chains ← ejs.mapM fun e => over.read fun ks => toLExpr fns ks bits e
+        let chains ← ejs.mapM fun e => over.read LExpr.exprs fun ks => toLExpr fns ks bits e
         pure (Rel.guardedProject inp cols.length chains)
       else
-        let es ← ejs.mapM fun e => over.read fun ks => parseExpr fns ks bits e
+        let es ← ejs.mapM fun e => over.readExpr fun ks => parseExpr fns ks bits e
         -- A project that appends nothing is the identity (used to carry `emit`).
         if es.isEmpty then pure inp else
           let (ejs', es') := (widthsApart (← get) (ejs.zip es)).unzip
@@ -4923,12 +4957,12 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let left ← input "left"
       let right ← input "right"
       let (n, m) := ((left.kinds (← get)).length, (right.kinds (← get)).length)
-      let over := inputKinds (← get) [left, right]
+      let over := (left.columns (← get)).append (right.columns (← get))
       let cols := over.kinds
       let bits := left.bits (← get) ++ right.bits (← get)
       let on ← (field? r "expression").elim (pure (Expr.lit (.bool true)))
-        fun e => do over.read fun ks => parseExpr fns ks bits e
-      checkCondition "join" cols on
+        fun e => do over.readExpr fun ks => parseExpr fns ks bits e
+      checkCondition "join" over on
       -- The condition with the sides swapped: a's columns `i < n` move to
       -- `m + i`, b's columns `n + j` to `j`.
       let swapped := on.mapFields fun i => if i < n then m + i else i - n
@@ -4993,18 +5027,18 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
       let tables ← get
       let measures := measures.map fun m => match field? m "measure" with
         | some call => m.setObjVal! "measure"
-            (widenNulls fns (inputKinds tables [inp]) (inp.bits tables) call)
+            (widenNulls fns (inp.columns tables) (inp.bits tables) call)
         | none => m
       let (inp, place) ← bindNulls fns inp
         (keys.getD [] ++ typedArgs fns (measures.filterMap (field? · "measure")))
-      let over := inputKinds (← get) [inp]
+      let over := inp.columns (← get)
       let cols := over.kinds
       let bits := inp.bits (← get)
       let (inp, groups) ← match keys with
         | none => pure (inp, none)
         | some keys =>
           let keys := keys.map place
-          let gs ← keys.mapM fun e => over.read fun ks => parseExpr fns ks bits e
+          let gs ← keys.mapM fun e => over.readExpr fun ks => parseExpr fns ks bits e
           let (inp, gs) ← wideKeys fns inp cols.length bits (keys.zip gs)
           pure (inp, some gs)
       let columns (gs : List Expr) : Option (List Nat) :=
@@ -5022,7 +5056,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
           let m := match field? m "measure" with
             | some call => m.setObjVal! "measure" (mapArgs fns place call)
             | none => m
-          over.read fun ks => parseMeasure fns ks bits m
+          over.read (·.1.exprs) fun ks => parseMeasure fns ks bits m
         pure (decimalAvgs inp gs parsed)
     | "extensionSingle" =>
       -- `UNNEST`, our own extension (`docs/nested-values.md`).
@@ -5039,7 +5073,7 @@ partial def parseRel (fns : List (Nat × String)) (j : Json) : P Rel := do
     | _ =>
       let inputs ← (← arrD r "inputs").mapM (parseRel fns)
       let tables ← get
-      let kindsOf := inputs.map (·.readKinds tables)
+      let kindsOf := inputs.map (·.columns tables |>.reads)
       let width := (kindsOf.head?.map (·.length)).getD 0
       for i in List.range width do
         oneKind s!"a set operation over column {i}" (kindsOf.map (·.getD i .other))
