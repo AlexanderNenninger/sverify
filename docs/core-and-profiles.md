@@ -39,10 +39,12 @@ theorem proves it ([the proofs](proofs.md)), so a fact proved under the
 core holds under every profile.
 
 Some options stay open in a profile too. The portable semantics fixes no order
-among tied rows (`tie_order`, `tie_pick`) and no order of a sum of doubles
-(`sum_order`). A result under the portable semantics is any one the open options
-allow. Sverify proves that a result is among the allowed ones, and a
-contract over a plan with open options holds for every one of them.
+among tied rows (`tie_order`, `tie_pick`), and no single value that
+`QUANTILE_CONT` gives between two neighbours (`quantile_interp`).
+[Open choices](portable-semantics.md#open-choices) lists them all. A result
+under the portable semantics is any one the open options allow. Sverify proves
+that a result is among the allowed ones, and a contract over a plan with open
+options holds for every one of them.
 
 ## Portable profile
 
