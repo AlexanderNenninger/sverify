@@ -25,11 +25,10 @@ T = ibis.table(ibis.schema(TYPES), name="t")
 #: NULL on every row: `p` and `q` have no type in the plan, and nor do the elements of `l`.
 BUILT = ibis.literal({"p": None, "q": None, "l": []}, type=T.s.type())
 NULL: Any = ibis.cases((T.a < 9, BUILT), else_=BUILT)
+LIST: Any = ibis.literal(None, "array<int64>")
 #: As columns of a subquery: `n` has no type in the plan, `i` is the plan's integer, and `u` is a
 #: NULL that the query gives no type.
-N: Any = T.select(
-    "a", "g", "s", "b", n=NULL.p, i=ibis.literal(None, "array<int64>")[0], u=ibis.null()
-).filter(ibis._.a < 9)
+N: Any = T.select("a", "g", "s", "b", n=NULL.p, i=LIST[0], u=ibis.null()).filter(ibis._.a < 9)
 
 
 def over(t: Any, **frame: Any) -> Any:
