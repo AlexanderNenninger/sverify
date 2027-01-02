@@ -97,7 +97,7 @@ the test fails a page of more than 600 lines (a tutorial or how-to page) or
 
 | Page | Job | Site |
 |---|---|---|
-| [core-and-profiles.md](core-and-profiles.md) | The core, an abstract machine, and the profiles that narrow it: the portable semantics, each engine's, Substrait's | Design |
+| [core-and-profiles.md](core-and-profiles.md) | The core, which describes every engine's behaviour, and the profiles that narrow it: the portable semantics, each engine's, Substrait's | Semantics |
 | [what-sverify-proves.md](what-sverify-proves.md) | What the checker proves, the portable semantics and the engines, in a page | Design |
 | [verifying.md](verifying.md) | Verifying under the portable semantics or under an engine's profile, the routes each takes, and what the report says | Design |
 | [report.md](report.md) | What a report holds, and how a verdict traces to what supports it | Design |

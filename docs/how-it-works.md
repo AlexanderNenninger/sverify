@@ -359,7 +359,7 @@ Spark 4.2. The newest iceberg-spark-runtime, 1.12.0, builds against Spark
 
 The core has IEEE's doubles, with both zeros and signed NaNs. Each profile
 chooses how to read them
-([core, profiles and engines](core-and-profiles.md)).
+([Core and profiles](core-and-profiles.md)).
 
 The portable profile compares doubles as users expect from SQL
 (PostgreSQL, DuckDB, Spark, Snowflake). In it, −0.0 equals 0.0, and every
