@@ -144,8 +144,9 @@ deltalake 1.8.0 on a table of 10 files (#7121):
 | 10 million | none, it appends | 15 MB |
 
 If a large update needs too much memory, split it into commits that touch a part of
-the files each, such as one partition, and refresh after each. DuckDB's `memory_limit`
-doesn't lower the peak, as these rows are outside DuckDB.
+the files each, such as one partition, and refresh after each. At 4 million rows, five
+commits of two files each took the process from 2.3 GB to 1.2 GB. A `memory_limit` of
+500 MB for DuckDB took it only to 1.6 GB, as most of these rows are outside DuckDB.
 
 Where the files can't be compared, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta it reads

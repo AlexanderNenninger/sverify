@@ -30,7 +30,7 @@ commit that touches every file, the peak went from 230 MB to 1.6 GB at 4 million
 470 MB to over 4 GB at 10 million. Where it touches one file, it went from 180 to 290 MB and from
 450 to 680 MB. Appends need as little as before. If a job runs out of memory, split the update into
 commits that touch a part of the files each, such as one partition, and refresh after each. DuckDB's
-`memory_limit` doesn't help. A table without a change feed needs less memory than before, or about
+`memory_limit` helps less. A table without a change feed needs less memory than before, or about
 the same where every file is touched.
 
 Two kinds of jobs can stop where they went on before:
