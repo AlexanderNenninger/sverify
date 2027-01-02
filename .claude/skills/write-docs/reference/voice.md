@@ -59,8 +59,12 @@ ranges.
   pages for readers (the READMEs, how-to and engine pages). It can't see a bare
   noun, so read the labels alone, in order: they tell the reader what to do
   next.
-- A renamed heading others may link to keeps its old anchor: `<a id="…"></a>`
-  above it.
+- A how-to section's heading names the task with a gerund, as the
+  `google-dev-docs` skill does ("Configuring authentication"): "Running it in
+  production", "Stating a precondition".
+- A renamed heading keeps its old anchor, `<a id="…"></a>` above it, when
+  something published links to it, such as a notebook or a README on PyPI.
+  Update the links in the repository.
 - One top-level heading per page, and the first sentence doesn't repeat it.
 - No horizontal rules between sections.
 

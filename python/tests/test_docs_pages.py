@@ -95,8 +95,8 @@ READER_PAGES = [
 ]
 
 #: A label that names a thing ("The contract") or turns its verb into a noun
-#: ("Using the command line").
-_NO_ACTION = re.compile(r"(?:The|An?|[A-Z][a-z]+ing)\s")
+#: ("Using the command line"). "Bring" is an imperative.
+_NO_ACTION = re.compile(r"(?:The|An?|(?!Bring\s)[A-Z][a-z]+ing)\s")
 
 
 def _headings(text: str) -> list[str]:
