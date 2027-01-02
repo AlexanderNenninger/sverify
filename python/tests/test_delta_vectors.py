@@ -167,7 +167,8 @@ def test_a_quarantine_table_with_deleted_rows(tmp_path: Path) -> None:
 
 
 def test_a_batch_that_brings_deleted_rows_back(tmp_path: Path) -> None:
-    """`RESTORE` lists the file without its vector: its rows are the batch's, and not none."""
+    """`RESTORE` lists the file without its vector: both versions have the file, with other
+    rows. Such a table is read as a whole."""
     shutil.copytree(FIXTURE_DV, tmp_path / "dv")
     log = tmp_path / "dv" / "_delta_log"
     [delete] = [json.loads(x)["add"] for x in (log / f"{2:020d}.json").open() if '"add"' in x]
@@ -178,6 +179,6 @@ def test_a_batch_that_brings_deleted_rows_back(tmp_path: Path) -> None:
     commit = [{"commitInfo": info}, {"remove": remove}, {"add": add}]
     (log / f"{3:020d}.json").write_text("\n".join(map(json.dumps, commit)) + "\n")
     batch = DeltaSource(str(tmp_path / "dv")).changes(2, 3)
-    assert batch.changes is not None
-    assert sorted(pa.table(batch.changes.inserts)["id"].to_pylist()) == [2, 4]
-    assert all(f.rows is None or f.rows >= 2 for f in batch.facts)
+    assert batch.changes is None and batch.snapshot is not None
+    assert "can only be read together" in str(batch.fallback)
+    assert {2, 4} <= set(batch.snapshot["id"].to_pylist())

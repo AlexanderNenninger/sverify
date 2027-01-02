@@ -324,7 +324,7 @@ def test_delta_refreshes_match_the_arrow_path(tmp_path, monkeypatch):
         DeltaTable(str(path)).update({"x": "x + 1.0"}, predicate="id < 10")
 
     reports = follow(lambda: DeltaSource(str(path)), [append, delete, update], monkeypatch)
-    assert [r.sources[0].mode for r in reports] == ["change_feed"] * 3
+    assert [r.sources[0].mode for r in reports] == ["snapshot_diff"] * 3
 
 
 def test_delta_where_refreshes_match_the_arrow_path(tmp_path, monkeypatch):
@@ -343,7 +343,7 @@ def test_delta_where_refreshes_match_the_arrow_path(tmp_path, monkeypatch):
 
 
 def test_delta_without_a_feed_stays_native(tmp_path):
-    """No Change Data Feed: the snapshot diff reads the new snapshot, and the
+    """No Change Data Feed: the change is read from the files added, and the
     table is held as files of the new version again."""
     path = tmp_path / "t"
     write_deltalake(path, pa.table({"id": [1, 2], "x": [1.0, 2.0]}))
@@ -351,7 +351,7 @@ def test_delta_without_a_feed_stays_native(tmp_path):
     t = pipe.source("t", DeltaSource(str(path)))
     v = pipe.view("v", t.filter(t.x > 1.0))
     write_deltalake(path, pa.table({"id": [3], "x": [3.0]}), mode="append")
-    assert pipe.refresh().sources[0].mode == "recomputed"
+    assert pipe.refresh().sources[0].mode == "snapshot_diff"
     scan = pipe.con.get("t")
     assert isinstance(scan, Scan) and scan.origin == "t@v1"
     assert v.rows() == [(2, 2.0), (3, 3.0)]
@@ -500,7 +500,7 @@ def test_nans_beyond_the_file_statistics(tmp_path, monkeypatch):
         monkeypatch,
         view=lambda t: t.filter(t.x > 100.0),
     )
-    assert reports[0].sources[0].mode == "change_feed"
+    assert reports[0].sources[0].mode == "snapshot_diff"
     pipe = Pipeline(sv.connect())
     t = pipe.source("t", DeltaSource(str(path)))
     assert pipe.view("v", t.filter(t.x > 100.0)).rows()[0][0] == 2

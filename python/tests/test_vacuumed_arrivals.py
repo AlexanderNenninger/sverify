@@ -6,7 +6,7 @@ import re
 import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import pyarrow as pa
 import pytest
@@ -24,15 +24,15 @@ START = datetime(2026, 1, 1)
 class Lake:
     """Rows by their hour, and a node that counts them. `feed`: the table says what changed."""
 
-    def __init__(self, path: Any, engine: str, feed: bool = True):
+    def __init__(self, path: Any, engine: str, feed: bool = True, **settings: str):
         self.source, self.out, self.engine = str(path / "s"), str(path / "out"), engine
-        self.config = {"delta.enableChangeDataFeed": "true"} if feed else None
+        self.config = {"delta.enableChangeDataFeed": str(feed).lower(), **settings}
 
-    def put(self, *hours: int | None, mode: Literal["append", "overwrite"] = "append") -> None:
+    def put(self, *hours: int | None) -> None:
         times = [None if h is None else START + timedelta(hours=h) for h in hours]
         ts = pa.array(times, pa.timestamp("us"))
         rows = pa.table({"ts": ts})
-        write_deltalake(self.source, rows, mode=mode, configuration=self.config)
+        write_deltalake(self.source, rows, mode="append", configuration=self.config)
 
     def delete(self, hour: int) -> None:
         DeltaTable(self.source).delete(f"ts = '{START + timedelta(hours=hour)}'")
@@ -81,13 +81,31 @@ def test_the_rows_that_survive_a_vacuum_are_not_late(tmp_path, audit: bool, engi
         lake.put(hour)
         want.append((hour, 1))
         done = node.refresh(engine=engine, audit=audit)
-        assert re.search("requires s: .* trusted as coming from Delta CDF", str(done))
+        assert re.search("requires s: .* trusted to have only rearranged rows", str(done))
         assert lake.rows() == want
     restarted = lake.job()
     for hour in (7, 8):
         lake.put(hour)
         restarted.refresh(engine=engine, audit=audit)
     assert lake.rows() == [*want[:-1], (7, 2), (8, 1)]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_without_statistics_the_log_still_shows_a_compaction(tmp_path, engine: str) -> None:
+    """Rows that a vacuum let go of before a refresh are another matter: they can be late."""
+    lake = Lake(tmp_path, engine, **{"delta.dataSkippingNumIndexedCols": "0"})
+    node = lake.started()
+    lake.vacuum()
+    lake.put(6)
+    node.refresh(engine=engine)
+    assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
+    lake.put(7)
+    lake.vacuum()
+    stop = r"a vacuum removed files that v\d+ had, and v\d+ \(WRITE\) changed rows since"
+    for _again in range(2):
+        with pytest.raises(PreconditionError, match=stop):
+            node.refresh(engine=engine)
+    assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -119,26 +137,14 @@ def test_a_late_row_is_refused_with_and_without_a_vacuum(
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("vacuumed", [False, True], ids=["files kept", "vacuumed"])
 def test_an_expired_row_keeps_its_final_bucket(tmp_path, vacuumed: bool, engine: str) -> None:
-    """Overwritten as a whole, the table's feed shows the row that went."""
     lake = Lake(tmp_path, engine)
     node = lake.started()
     if vacuumed:
         lake.vacuum()
-    lake.put(1, 5, 6, mode="overwrite")
+    lake.delete(0)
+    lake.put(6)
     node.refresh(engine=engine)
     assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
-
-
-@pytest.mark.parametrize("engine", DUCKDB_POLARS)
-def test_a_delete_of_some_rows_after_a_vacuum_stops_the_job(tmp_path, engine: str) -> None:
-    """The commit's change file isn't read (ruling 694), and the files before it are gone."""
-    lake = Lake(tmp_path, engine)
-    node = lake.started()
-    lake.vacuum()
-    lake.delete(0)
-    with pytest.raises(PreconditionError, match="the source doesn't say which rows are new"):
-        node.refresh(engine=engine)
-    assert lake.rows() == [(0, 1), (1, 1), (5, 1)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -373,7 +379,8 @@ def test_a_restart_stops_where_a_bucket_may_have_been_final(
         node.refresh(engine=engine)
     if why == "an expiry":
         lake.vacuum()
-        lake.put(1, 5, 7, mode="overwrite")
+        lake.delete(0)
+        lake.put(7)
     else:
         lake.put(7)
         lake.vacuum()

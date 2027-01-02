@@ -4,9 +4,8 @@ Internal: not part of sverify's public API (`docs/stability.md`); it may
 change in any release.
 
 A `DeltaSource` gives the nodes reading it Arrow tables: the snapshot at a version,
-and the change between two versions from the Change Data Feed, where
-`insert` and `update_postimage` rows have weight +1 and `delete` and
-`update_preimage` rows weight -1. Its metadata gives facts about every row:
+and the change between two versions, as the rows of the files that only one of them
+has. Its metadata gives facts about every row:
 schema nullability (enforced by writers), CHECK constraints
 (`delta.constraints.*`, enforced by writers) and per-file statistics from the
 add actions (trusted).
@@ -15,8 +14,7 @@ A `DeltaSink` stores a node (`node.write(DeltaSink(uri))`) in a Delta
 table, one commit per state, exactly once (Delta's transaction identifiers),
 with the node's proved guarantees as NOT NULL columns and CHECK constraints,
 and the contract in the commit metadata. A restarted job resumes from it
-(`DeltaSource.stored`), and nodes downstream read it through its Change Data
-Feed.
+(`DeltaSource.stored`).
 """
 
 from __future__ import annotations
@@ -29,7 +27,7 @@ import re
 import tempfile
 import time
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import takewhile
@@ -94,8 +92,6 @@ from sverify.io._storage import Options, Storage, resolve
 from sverify.observation import Lenses
 
 CONSTRAINT = "Delta constraint"
-INSERT = ("insert", "update_postimage")
-DELETE = ("delete", "update_preimage")
 #: The commitInfo key of the sink's contract record, as Iceberg's table
 #: property (K3).
 METADATA_KEY = "sverify.contract"
@@ -158,6 +154,25 @@ def _read(dt: DeltaTable) -> pa.Table:
         reader = QueryBuilder().register("t", dt).execute("SELECT * FROM t")
         return to_schema(pa.table(reader.read_all()), _arrow_schema(dt))
     return to_schema(dt.to_pyarrow_table(), _arrow_schema(dt))
+
+
+def _read_files(dt: DeltaTable, paths: Collection[str], at: DeltaTable) -> pa.Table | None:
+    """The rows that `_read` gives of the table's files `paths` (as in `file_stats`), with the
+    columns of the version `at`. None where it reads only the whole table, or where the names
+    don't match one to one."""
+    if any(_deletion_vectors(t) or _mapping(t) != "none" for t in (dt, at)):
+        return None  # with a mapping, a commit without files can change what a column holds
+    if not paths:
+        return _arrow_schema(at).empty_table()
+    dataset = dt.to_pyarrow_dataset()
+    # The log encodes a path as a URI, and the dataset gives its name.
+    names = {unquote(p) for p in paths}
+    frags = [f for f in dataset.get_fragments() if f.path in names]
+    if len(frags) != len(paths):
+        return None
+    schema = dataset.schema if at is dt else at.to_pyarrow_dataset().schema
+    some = ds.FileSystemDataset(frags, schema, dataset.format, dataset.filesystem)
+    return to_schema(some.to_table(), _arrow_schema(at))
 
 
 def _add_actions(dt: DeltaTable) -> pa.Table:
@@ -223,7 +238,6 @@ def file_stats(dt: DeltaTable) -> dict[str, dict[str, ColumnStats]]:
     }
 
 
-CDF_KEY = "delta.enableChangeDataFeed"
 # The actions of a commit that touch no row. A kind that isn't here may.
 _FILES = {"add", "remove", "cdc"}
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
@@ -375,10 +389,6 @@ def _same_columns(
 
 def _table_id(dt: DeltaTable) -> str:
     return str(dt.metadata().id)  # a UUID; the stubs say int
-
-
-def _cdf_on(configuration: Mapping[str, str | None]) -> bool:
-    return (configuration.get(CDF_KEY) or "false").lower() == "true"
 
 
 def _is_catalog(uri: str) -> bool:
@@ -626,14 +636,14 @@ class DeltaSource(_TableSource):
     endpoint goes in the same options (`aws_endpoint_url`, `aws_region`,
     `aws_allow_http`).
 
-    A refresh reads the Change Data Feed (`delta.enableChangeDataFeed`)
-    between the version a node's state was computed from and the latest, where
-    each commit between them only adds or removes whole files, such as an append
-    does. The new snapshot is diffed instead where one rewrote part of a file, as
-    an `UPDATE`, a `MERGE` or a `DELETE` of some rows does, or where the feed is off
-    or its files are gone. Its metadata gives facts about every row, which can establish
-    a transform's preconditions without reading the data: NOT NULL columns,
-    CHECK constraints and file statistics.
+    A refresh compares the files of the version that a node's state was computed
+    from with those of the latest, and reads only the files that one of the two
+    has. It reads the whole table where the table has deletion vectors or a
+    column mapping, or where a vacuum has removed one of those files. The
+    table's Change Data Feed isn't read, and can be off. The metadata gives
+    facts about every row, which can establish a transform's preconditions
+    without reading the data: NOT NULL columns, CHECK constraints and file
+    statistics.
 
     Args:
         uri: The table's location: a path, or a URI such as `s3://...` or
@@ -671,7 +681,7 @@ class DeltaSource(_TableSource):
             `"quarantine"`, `"hold"`, or None (`"error"`).
 
     Examples:
-        A node over a Delta table, updated from its Change Data Feed:
+        A node over a Delta table, updated from the file that an append added:
 
         ```python
         import tempfile
@@ -683,8 +693,7 @@ class DeltaSource(_TableSource):
         from sverify.io import DeltaSource
 
         lake = Path(tempfile.mkdtemp())
-        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}),
-                        configuration={"delta.enableChangeDataFeed": "true"})
+        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}))
 
 
         @sv.transform()
@@ -768,15 +777,8 @@ class DeltaSource(_TableSource):
         if self.where is None:
             return _read(dt), files
         keep = self._keep(files, _arrow_schema(dt))
-        if _deletion_vectors(dt) or _mapping(dt) != "none":
-            table = _read(dt)  # delta-rs reads deletion vectors and column mapping only whole
-        else:
-            dataset = dt.to_pyarrow_dataset()
-            frags = [f for f in dataset.get_fragments() if any(f.path.endswith(p) for p in keep)]
-            table = ds.FileSystemDataset(
-                frags, dataset.schema, dataset.format, dataset.filesystem
-            ).to_table()
-        rows = filter_rows(to_schema(table, _arrow_schema(dt)), self.where)
+        table = _read_files(dt, keep, dt)
+        rows = filter_rows(_read(dt) if table is None else table, self.where)
         return rows, {p: s for p, s in files.items() if p in keep}
 
     def _native(self, version: int | None = None) -> ScanSnapshot | None:
@@ -960,28 +962,44 @@ class DeltaSource(_TableSource):
             return None
         return lowest
 
-    def _read_cdf(
-        self, dt: DeltaTable, since: int, end: int, files: Mapping[str, int | None]
-    ) -> pa.Table:
-        """The feed of the commits after `since` up to `end`. Raise unless it is the
-        rows of the whole files that each added and removed. delta-rs reads appends
-        of a table without CDF as inserts, and a delete as whole-file changes (DL-4).
-        `files` has the number of rows of each file at `since`, None if unknown."""
-        commits = list(takewhile(lambda c: c["version"] > since, _history(dt, end)))
-        ops = {c["version"]: c.get("operation") for c in commits}
-        versions = range(since + 1, end + 1)
-        if any(ops.get(v) is None for v in versions):
-            raise ValueError(f"the log lacks commits between v{since} and v{end}")
-        # Only a commit that sets the table's metadata can change the setting.
-        later = [a["metaData"] for c in commits for a in c["actions"] if "metaData" in a]
-        first = self.table(since + 1) if later else dt
-        settings = [first.metadata().configuration, *(m.get("configuration") or {} for m in later)]
-        if not all(map(_cdf_on, settings)):
-            raise ValueError(f"{CDF_KEY} is not set for every commit")
-        _refuse_rewritten(commits)
-        cdf = pa.table(dt.load_cdf(starting_version=since + 1, ending_version=end).read_all())
-        _refuse_other_net(cdf, commits, files)
-        return cdf
+    def _moved(
+        self, dt: DeltaTable, since: int, files: dict[str, dict[str, ColumnStats]]
+    ) -> tuple[pa.Table, pa.Table, dict[str, dict[str, ColumnStats]], str]:
+        """The rows inserted and deleted from version `since` up to `dt`'s, whose files are
+        `files`: those of the files that only one of the two has, read as the snapshots are, so
+        that a change and a snapshot can't differ about a value (ruling 694). A row that a
+        commit moved is in both. With the files added, and what the change rests on. Raise
+        where files can't be read apart."""
+        old = self.table(since)
+        before = file_stats(old)
+        came = {p: s for p, s in files.items() if p not in before}
+        gone = {p: s for p, s in before.items() if p not in files}
+        rows = []
+        for at, some in ((old, gone), (dt, came)):
+            keep = self._keep(some, _arrow_schema(dt), record=False)
+            table = _read_files(at, keep, dt)
+            if table is None:
+                raise ValueError("the table's files can only be read together")
+            rows.append(table if self.where is None else filter_rows(table, self.where))
+        basis = (
+            f"Δ = snapshot v{dt.version()} − snapshot v{since}, by the {len(gone)} file(s) "
+            f"removed and the {len(came)} added"
+        )
+        return rows[1], rows[0], came, basis
+
+    def _rearranged(self, dt: DeltaTable, since: int) -> int:
+        """The last version up to `dt`'s with the rows of version `since`, by the log: every
+        commit between the two only rearranged rows, as a compaction does (ruling 541).
+        Raise where the next commit changed rows, or where the log can't show it."""
+        later = list(takewhile(lambda c: c["version"] > since, _history(dt, dt.version())))[::-1]
+        same = list(takewhile(lambda c: not any(_may_change(c)), later))
+        vacuumed = f"a vacuum removed files that v{since} had"
+        if len(later) != dt.version() - since or not _same_columns(dt, since, same, self.table):
+            raise ValueError(vacuumed)
+        if not same:
+            first = f"v{later[0]['version']} ({later[0].get('operation', 'another writer')})"
+            raise ValueError(f"{vacuumed}, and {first} changed rows since")
+        return since + len(same)
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to `until`, as a refresh reads it.
@@ -991,10 +1009,9 @@ class DeltaSource(_TableSource):
             until: The version to read up to. Default: the latest.
 
         Returns:
-            The net change from the Change Data Feed, with facts from the
-            statistics of the files added since; or, where the feed is
-            unavailable for some commit, the snapshot at `until` and the
-            reason.
+            The difference of the files that the two versions have, with facts from
+            the statistics of those added; or, where the files can't be read apart
+            or `since` is gone, the snapshot at `until` and the reason.
         """
         dt = self._at(until)
         end = dt.version()
@@ -1018,87 +1035,32 @@ class DeltaSource(_TableSource):
         if end == since:
             return SourceBatch.unchanged(since, snapshot_facts, schema)
         try:
-            old: DeltaTable | None = self.table(since)
-        except Exception:
-            old = None  # its log is gone: no statistics for the batch
-        before = {} if old is None or _has_deleted(old) else file_stats(old)
-        records = {path: next(iter(s.values())).rows for path, s in before.items()}
-        try:
-            cdf = self._read_cdf(dt, since, end, records)
+            try:
+                inserts, deletes, came, basis = self._moved(dt, since, files)
+            except FileNotFoundError:  # vacuumed, maybe after a compaction
+                at = self._rearranged(dt, since)
+                inserts, deletes, came, basis = self._moved(dt, at, files)
+                basis += f"; v{since}→v{at} trusted to have only rearranged rows"
         except Exception as e:
             return self._full(
                 since,
                 end,
                 self._rows(dt)[0],
-                f"Delta CDF v{since}→v{end} unavailable: {first_line(e)}",
+                f"v{end} read as a whole, as v{since}→v{end} can't be: {first_line(e)}",
                 snapshot_facts,
                 schema,
             )
-        if self.where is not None:
-            cdf = filter_rows(cdf, self.where)
-        kind = cdf.column("_change_type").cast(pa.string())
-        rows = to_schema(cdf.select(schema.names), schema)
-        # The net inserts are rows at `end` written after `since`, so they
-        # lie in the files `end` has and `since` had not; or in one whose deletion
-        # vector was removed, as a `RESTORE` does, and then any file may be it.
-        if old is not None:
-            new_files = {p: s for p, s in files.items() if p not in before}
-            facts = self._facts(dt, new_files, f"file stats @v{end} (new files)")
-        else:
-            facts = self._facts(dt, {}, "")
         return SourceBatch.from_changes(
             since,
             end,
-            inserts=rows.filter(_is_in(kind, INSERT)),
-            deletes=rows.filter(_is_in(kind, DELETE)),
-            assumes=f"Δ trusted as coming from Delta CDF v{since}→v{end}",
-            facts=facts,
+            inserts=inserts,
+            deletes=deletes,
+            assumes=basis,
+            mode="snapshot_diff",
+            facts=self._facts(dt, came, f"file stats @v{end} (new files)"),
             snapshot_facts=snapshot_facts,
             schema=schema,
         )
-
-
-def _refuse_rewritten(commits: Iterable[Mapping[str, Any]]) -> None:
-    """Raise for a commit whose feed isn't just the rows of the whole files that it added and
-    removed (ruling 694). A change file is the writer's second account of what it did, and
-    delta-rs's can lack rows or hold others than the table (DL-9, DL-10, DL-11)."""
-    for c in commits:
-        v = c["version"]
-        for action in c["actions"]:
-            for kind, body in action.items():
-                if kind == "cdc":
-                    raise ValueError(f"v{v} ({c['operation']}) has a change file")
-                if kind not in _ROWLESS | _FILES:
-                    raise ValueError(f"v{v} has an unknown action, {kind}")
-                if kind in _FILES and body.get("deletionVector"):
-                    raise ValueError(f"v{v} has a file with a deletion vector")
-
-
-def _refuse_other_net(
-    cdf: pa.Table, commits: Iterable[Mapping[str, Any]], files: Mapping[str, int | None]
-) -> None:
-    """Raise unless the feed `cdf` changes the number of rows as the files of each of
-    `commits` do, by the log alone (ruling 694). `files` has the number of rows of each
-    file before them, None if unknown."""
-    by = ["_commit_version", "_change_type"]
-    counted = cdf.select(by).group_by(by).aggregate([([], "count_all")]).to_pylist()
-    rows = {(r["_commit_version"], r["_change_type"]): r["count_all"] for r in counted}
-    held = dict(files)
-    for c in sorted(commits, key=lambda c: c["version"]):
-        v = c["version"]
-        gone = [held.pop(a["remove"]["path"], None) for a in c["actions"] if "remove" in a]
-        new = {
-            a["add"]["path"]: json.loads(a["add"].get("stats") or "{}").get("numRecords")
-            for a in c["actions"]
-            if "add" in a
-        }
-        held.update(new)
-        if None in [*gone, *new.values()]:
-            raise ValueError(f"v{v} has a file with an unknown number of rows")
-        net = sum(new.values()) - sum(n for n in gone if n)
-        fed = rows.get((v, "insert"), 0) - rows.get((v, "delete"), 0)
-        if fed != net:
-            raise ValueError(f"v{v} changed the number of rows by {net}, and its feed by {fed}")
 
 
 def _refuse_misread(
@@ -1205,10 +1167,6 @@ def footer_stats(
             stats["minValues"][f.name], stats["maxValues"][f.name] = lo, hi
     stats["nullCount"] = nulls
     return json.dumps(stats)
-
-
-def _is_in(column: pa.ChunkedArray, values: tuple[str, ...]) -> pa.ChunkedArray:
-    return pc.call_function("is_in", [column], pc.SetLookupOptions(pa.array(values)))
 
 
 def _same_sql(a: str | None, b: str, not_null: Sequence[str] = ()) -> bool:

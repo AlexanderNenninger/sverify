@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from sverify._keys import canonical_key
+from sverify._keys import canonical_key, value_key
 from sverify._meta import WEIGHT
 from sverify._to_schema import times_in_micros, to_schema
 
@@ -344,6 +344,16 @@ def one_pair(rows: pa.Table, rounded: Sequence[str]) -> tuple[str, float, float]
     return next(((c, stored[c], now[c]) for c in rounded if stored[c] != now[c]), None)
 
 
+def _codes(values: Any) -> pa.Array:
+    """A number for each distinct value of a key column, NULL being one: an identity boundary
+    (D31), with one zero and one NaN."""
+    if not pa.types.is_nested(values.type):
+        return canonical_key(values).dictionary_encode(null_encoding="encode").indices
+    # Arrow encodes no struct and no list.
+    seen: dict[object, int] = {}
+    return pa.array([seen.setdefault(value_key(v), len(seen)) for v in values.to_pylist()])
+
+
 def by_keys(
     state: pa.Table, columns: Sequence[str], keys: pa.Table, *, keep: bool = True
 ) -> pa.Table:
@@ -352,19 +362,16 @@ def by_keys(
     rows."""
     if not keys.num_rows or not state.num_rows:
         return state.slice(0, 0) if keep else state
-    # Each key column as dictionary indices over both tables, NULL its own
-    # value, so a hash join matches NULLs. A key is an identity boundary (D31):
-    # one zero and one NaN, on copies, the stored values stay raw. Encoded
-    # after the chunks are combined, since pyarrow cannot unify per-chunk
-    # dictionaries that hold NULL.
+    # Each key column as `_codes` over both tables, so a hash join matches
+    # NULLs, and the stored values stay raw. Encoded after the chunks are
+    # combined, since pyarrow cannot unify per-chunk dictionaries that hold NULL.
     n = state.num_rows
     # The join sees the row numbers and the keys alone: it takes no list column.
     left, right = {"row": _indices(n)}, {}
     for i, c in enumerate(columns):
         t = state.schema.field(c).type
         both = pa.chunked_array([*state.column(c).chunks, *keys.column(i).cast(t).chunks], type=t)
-        both = canonical_key(both.combine_chunks())
-        codes = both.dictionary_encode(null_encoding="encode").indices
+        codes = _codes(both.combine_chunks())
         left[f"k{i}"], right[f"k{i}"] = codes[:n], codes[n:]
     how = "left semi" if keep else "left anti"
     hits = pa.table(left).join(pa.table(right), list(right), join_type=how)

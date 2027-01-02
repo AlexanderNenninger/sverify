@@ -30,3 +30,20 @@ def test_a_bucket_that_ends_past_the_keys_type_has_no_range() -> None:
     assert _bucket_range(r, pa.table({"b": [0, top - 5]})) is None
     small = pa.table({"b": pa.array([100, 120], pa.int8())})
     assert _bucket_range(r, small) is None
+
+
+@pytest.mark.parametrize("nested", ["struct", "list"])
+def test_a_nested_key_is_found(nested: str) -> None:
+    """Arrow encodes no such column: one zero and one NaN, in it as beside it."""
+
+    def column(*values: tuple[float | None, float] | None) -> pa.Array:
+        if nested == "list":
+            return pa.array(values, pa.list_(pa.float64()))
+        rows = [v and {"p": v[0], "q": v[1]} for v in values]
+        return pa.array(rows, pa.struct([("p", pa.float64()), ("q", pa.float64())]))
+
+    nan = float("nan")
+    state = pa.table({"k": column((nan, 0.0), None, (None, 1.0), (1.0, 1.0)), "n": [1, 2, 3, 4]})
+    keys = pa.table({"k": column((nan, -0.0), None, (None, 1.0), (2.0, 1.0))})
+    assert sorted(by_keys(state, ["k"], keys)["n"].to_pylist()) == [1, 2, 3]
+    assert by_keys(state, ["k"], keys, keep=False)["n"].to_pylist() == [4]
