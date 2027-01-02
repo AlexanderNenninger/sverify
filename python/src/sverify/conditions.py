@@ -675,7 +675,10 @@ def arrives_within(col: str, within: Duration) -> ArrivesWithin:
     no NULLs, and every later batch is checked against the watermark, the
     largest `col` seen minus the lateness. An inserted row before it, or a
     NULL, breaks the precondition and the batch is rejected
-    (`PreconditionError`), so nothing is applied. A deleted row before it is
+    (`PreconditionError`), so nothing is applied. An update counts as a deleted
+    and an inserted row, unless it changes only columns that no view and no
+    condition of the job reads: such an update is ignored here, however old the
+    row is, and no time bucket changes with it. A deleted row before it is
     an expiry, the source's own retention, where it lies in a final bucket of
     every view that drops buckets of `col`; one in a bucket still open rejects
     the batch. An incremental node that aggregates by a time bucket of `col`

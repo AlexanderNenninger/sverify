@@ -96,4 +96,4 @@ Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses
 - The soundness theorem covers plans without guards.
 - The translator and the code that runs it are tested and trusted.
 
-Polars 2.2 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+Polars 2.2 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Spark](engine-spark.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

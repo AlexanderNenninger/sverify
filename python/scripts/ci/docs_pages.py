@@ -319,15 +319,18 @@ def front(
 ) -> str:
     """The page's front matter and style. `gfm_ids` makes Pandoc give
     headings GitHub's anchors (`#d13-choosing-the-route`), so a page copied
-    from `docs/` keeps the anchors its links use. `full` gives a ledger page
+    from `docs/` keeps the anchors its links use. Such a page opens by saying what
+    it is about, so `description` is only for search engines and link previews
+    there, and isn't shown under the title. `full` gives a ledger page
     the window's width, with no table of contents. `aliases` are the page's
     old URLs, relative to its section: Quarto writes a redirect page at each."""
     reader = "from: markdown+gfm_auto_identifiers\n" if gfm_ids else ""
     layout = "page-layout: full\ntoc: false\nsidebar: false\n" if full else ""
     moved = "".join(f"  - {a}\n" for a in aliases)
     moved = f"aliases:\n{moved}" if moved else ""
+    key = "description-meta" if gfm_ids else "description"
     return (
-        f'---\ntitle: "{title}"\ndescription: "{description}"\n{reader}{layout}{moved}---\n\n'
+        f'---\ntitle: "{title}"\n{key}: "{description}"\n{reader}{layout}{moved}---\n\n'
         + PAGE_STYLE
     )
 
@@ -421,6 +424,12 @@ def strip_title(text: str) -> str:
     """A Markdown document without its first `# ` heading (the front matter
     has the title)."""
     return re.sub(r"\A# [^\n]*\n+", "", text, count=1)
+
+
+def page_text(source: Path) -> str:
+    """A page of `docs/` as the site shows it: without its title, and without the
+    `# skip: reason` lines, which tell `tests/test_readme.py` not to run a block."""
+    return re.sub(r"(?m)^ *# skip: [^\n]*\n", "", strip_title(source.read_text(encoding="utf-8")))
 
 
 # -- the upstream ledger ------------------------------------------------------
@@ -1005,139 +1014,148 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
         (
             "docs/action-check.md",
             "Check action",
-            "sverify check in GitHub Actions, its findings on the pull request's lines"
-            " through SARIF",
+            "Run sverify check in GitHub Actions, and see its findings on the pull request",
         ),
         (
             "docs/image.md",
             "Container image",
-            "sverify, DuckDB, Delta Lake and Iceberg in one image",
+            "Build a container image with sverify, DuckDB, Delta Lake and Iceberg",
         ),
         (
             "docs/action-pipelines.md",
             "Template actions",
-            "The setup and store GitHub Actions of the sverify pipelines template",
+            "The two GitHub Actions that the pipelines template uses",
         ),
     ],
     "engines": [
-        ("docs/engine-duckdb.md", "DuckDB", "sverify-duckdb: the default engine and table store"),
+        ("docs/engine-duckdb.md", "DuckDB", "Run proved plans on DuckDB, sverify's table store"),
         (
             "docs/engine-polars.md",
             "Polars",
-            "sverify-polars: Polars as an engine, its lazy frames on the streaming engine",
+            "Run proved plans on Polars's streaming engine",
         ),
         (
             "docs/engine-spark.md",
             "Spark",
-            "sverify-spark: Apache Spark 4 as an engine, and its SQL",
+            "Run proved plans on Spark 4.3, or write them as Spark SQL",
+        ),
+        (
+            "docs/engine-snowflake.md",
+            "Snowflake",
+            "Write proved plans as Snowflake SQL, and run them in your account",
         ),
     ],
     "semantics": [
         (
             "docs/portable-semantics.md",
             "Portable semantics",
-            "What a Substrait plan computes under sverify's portable semantics, row by row",
+            "What a Substrait plan computes under sverify's portable semantics",
         ),
-        ("docs/stability.md", "Stability in 1.x", "The formats, proofs, API and engines 1.x keeps"),
-        ("docs/upgrading.md", "Upgrading", "A migration note for each breaking change"),
+        (
+            "docs/stability.md",
+            "Stability in 1.x",
+            "Which formats, proofs, APIs and engines 1.x keeps",
+        ),
+        ("docs/upgrading.md", "Upgrading", "How to change your code for each breaking change"),
     ],
     "design": [
         (
             "docs/what-sverify-proves.md",
             "What sverify proves",
-            "The checker, the portable semantics and the engines, in a page",
+            "What sverify proves, and how, on one page",
         ),
         (
             "docs/core-and-profiles.md",
             "The core and the profiles",
-            "The abstract machine, and the profiles that narrow it",
+            "How one core model covers every engine, and how a profile narrows it",
         ),
         (
             "docs/verifying.md",
             "Verifying: the two paths",
-            "Under the portable semantics or under an engine's profile",
+            "Verify a plan under the portable semantics or under an engine's own",
         ),
         (
             "docs/report.md",
             "The Report and the trust path",
-            "What a report holds, and what each claim rests on",
+            "What a report tells you, and what each claim rests on",
         ),
         (
             "docs/rejections.md",
             "The raise set",
-            "Where the portable semantics raises, and the precondition that lifts each",
+            "Where the portable semantics raises an error, and the precondition that prevents it",
         ),
         (
             "docs/engines.md",
             "Engines and installs",
-            "The engines, choosing one, and what to install",
+            "Choose an engine and install it",
         ),
-        ("docs/how-it-works.md", "How it works", "The checker, incremental views and the engines"),
+        (
+            "docs/how-it-works.md",
+            "How it works",
+            "How the checker, incremental views and the engines work",
+        ),
         (
             "docs/proved-theorems.md",
             "Proved theorems",
-            "The theorems behind each guarantee, by their Lean names",
+            "Which theorems back each guarantee",
         ),
         (
             "docs/engine-profiles.md",
             "Engine profiles",
-            "Each engine's profile, shims and translation",
+            "What each engine computes, and how sverify makes up for the differences",
         ),
         (
             "docs/float-bounds.md",
             "Float error bounds",
-            "How sverify models doubles, and the error bounds it proves for the aggregates"
-            " that add them up",
+            "How far a sum of doubles can be off, and how sverify proves the bound",
         ),
         (
             "docs/optimizations.md",
             "Proved optimizations",
-            "The optimizations sverify proves: guards, sharding, rewrites, pruning and"
-            " incremental maintenance",
+            "Which optimizations sverify proves, and when a run uses them",
         ),
         (
             "docs/nested-values.md",
             "Nested values",
-            "Lists, structs and lambdas in sverify's Lean model",
+            "How sverify models lists, structs and lambdas",
         ),
         (
             "docs/trusted-base.md",
             "The trusted base",
-            "What a result rests on that the kernel does not check",
+            "What a result rests on that no proof checks",
         ),
         (
             "docs/comparison.md",
             "Next to other checks",
-            "Sverify beside dbt tests, Great Expectations, Soda, pandera and data contracts,"
-            " by bug class",
+            "Sverify beside dbt tests, Great Expectations, Soda, pandera and data contracts",
         ),
         ("docs/prior-work.md", "Prior work", "The work sverify builds on, and related tools"),
         (
             "docs/how-this-is-built.md",
             "How this project is built",
-            "Who writes and checks the project, and how to disagree",
+            "Who writes and checks sverify, and how to disagree",
         ),
         (
             "docs/build-an-engine-plugin.md",
             "Build an engine plugin",
-            "A package that gives sverify an engine: its SQL dialect, a runtime and a profile",
+            "Give sverify an engine from a package of your own",
         ),
     ],
     "dbt": [
         (
             "docs/how-to-dbt.md",
             "Checking a dbt project",
-            "sverify-dbt: the tests and contracts it proves, its options and its limits",
+            "Prove a dbt project's tests and contracts before its models run",
         ),
         (
             "docs/dbt-reference.md",
             "What sverify-dbt reads",
-            "Its adapters, the dbt tests it reads, materializations and the replay of dbt's suites",
+            "Which adapters, dbt tests and materializations sverify-dbt reads",
         ),
         (
             "docs/dbt-measurements.md",
             "Measurements",
-            "sverify-dbt on public dbt projects: tests proved and test queries skipped",
+            "How many tests sverify-dbt proves in public dbt projects",
         ),
     ],
 }
@@ -1351,7 +1369,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     )
     (ledgers / f"{n + 1:02d}-coverage.md").write_text(coverage_page(areas, list(facts.values())))
     source = root / "docs/realizability.md"
-    text = rewrite_links(strip_title(source.read_text()), source, "ledgers")
+    text = rewrite_links(page_text(source), source, "ledgers")
     (ledgers / f"{n + 2:02d}-realizability.md").write_text(
         ledger_front(
             "Realizability",
@@ -1363,7 +1381,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     )
 
     source = root / "docs/getting-started.md"
-    text = rewrite_links(strip_title(source.read_text()), source, "examples")
+    text = rewrite_links(page_text(source), source, "examples")
     (examples / "00-examples.md").write_text(
         front("Getting started", "From the install to a proved plan, in ten steps", True) + text
     )
@@ -1379,7 +1397,7 @@ def write(out: Path, root: Path = ROOT) -> None:
     for section, pages in DOC_SECTIONS.items():
         for n, (path, title, description) in enumerate(pages, start=1):
             source = root / path
-            text = expand_action_tables(strip_title(source.read_text()), root)
+            text = expand_action_tables(page_text(source), root)
             text = rewrite_links(text, source, section)
             name = Path(path).stem
             (out / section / f"{n:02d}-{name}.md").write_text(
