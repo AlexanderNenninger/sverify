@@ -89,4 +89,4 @@ A run reads DuckDB's settings and compares them with what the facts assume. A se
 - Sums of doubles are within the plan's float bound of the portable profile's correctly rounded sum and can differ from it in the last bits ([float bounds](float-bounds.md)).
 - The writer and the code that runs it are tested and trusted.
 
-DuckDB 2.0 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [Polars](engine-polars.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+DuckDB 2.0 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [Polars](engine-polars.md), [Spark](engine-spark.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
