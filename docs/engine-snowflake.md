@@ -94,7 +94,7 @@ A behaviour change bundle can change what an account computes without a new vers
 
 When sverify writes Snowflake SQL, it refuses:
 
-- arithmetic on decimals, `SUM` and `AVG` among it. A plan may select, compare and filter on decimal columns;
+- arithmetic on decimals, `SUM` and `AVG` among it, and a decimal constant, as in `amount > 1.50`. A plan may select, group and sort decimal columns, and compare them with each other or with a whole number;
 - `UPPER` and `LOWER` of anything but a constant;
 - the square root, exponential, logarithm and trigonometric functions of doubles, `%` of doubles, and bit shifts;
 - `string_agg` (`LISTAGG`), since Snowflake gives an empty string over no values where the portable semantics gives NULL;
