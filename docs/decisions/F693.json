@@ -1,0 +1,13 @@
+{
+  "id": "F693",
+  "date": "2027-01-02",
+  "decided_by": "fable",
+  "scope": "engines",
+  "status": "in-force",
+  "summary": "#7087: on Polars, a NULL read out of a struct or a list that the query builds stays untyped (`pl.Null`) until it meets a typed value. An aggregate or a window function reads an untyped NULL as an integer, the plan's type for it, and a window leaves the column untyped again; `LAG` and `LEAD` take the type of their default. A scalar function reads it at the type it needs, or the route refuses the plan before the run. No cast touches an opaque column. The result's column has the report's type.",
+  "issues": [
+    7087
+  ],
+  "source": "fable-ruling-693-7087-polars-an-untyped-null-stays-untyped-until-something-types-it-and-an-aggregate-reads-it-at-the-plans-type.md",
+  "note": "Applies F556, F660 and D67 to the Polars package's translation. Amendment A (the same day) lets a scalar function read the NULL at the type it needs."
+}
