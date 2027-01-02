@@ -4598,7 +4598,7 @@ def recordDeclaredKinds (fns : List (Nat × String)) (cols : List Kind) (ejs : L
 
 -- Integer `NULL`s and constants of other widths stand apart, in every order; equal widths share an
 -- entry, and so does a `NULL` of another kind.
-#guard
+#guard letI := Boxes.Ambient.none
   let null (t : String) := Json.mkObj [("literal", Json.mkObj [("null", Json.mkObj [(t, Json.mkObj [])])])]
   let one (t : String) := Json.mkObj [("literal", Json.mkObj [(t, Json.num 1)])]
   let columns (e : Expr) (js : List Json) : Option (List Nat) :=
