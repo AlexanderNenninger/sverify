@@ -1047,6 +1047,11 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
     ],
     "semantics": [
         (
+            "docs/core-and-profiles.md",
+            "Core and profiles",
+            "How sverify describes every engine in one core, and what a profile picks from it",
+        ),
+        (
             "docs/portable-semantics.md",
             "Portable semantics",
             "What a Substrait plan computes under sverify's portable semantics",
@@ -1063,11 +1068,6 @@ DOC_SECTIONS: dict[str, list[tuple[str, str, str]]] = {
             "docs/what-sverify-proves.md",
             "What sverify proves",
             "What sverify proves, and how, on one page",
-        ),
-        (
-            "docs/core-and-profiles.md",
-            "The core and the profiles",
-            "How one core model covers every engine, and how a profile narrows it",
         ),
         (
             "docs/verifying.md",
@@ -1182,6 +1182,7 @@ DOC_SECTIONS = {"examples": how_to_pages(), **DOC_SECTIONS}
 #: page at each that redirects to the new one (`aliases:` in its front matter).
 MOVED: dict[str, list[str]] = {
     "docs/portable-semantics.md": ["reference-semantics.html"],
+    "docs/core-and-profiles.md": ["../design/core-and-profiles.html"],
 }
 
 

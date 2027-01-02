@@ -1,24 +1,33 @@
-# The core and the profiles
+# Core and profiles
 
-Sverify proves things about an idealised machine, the core. Every real
-system sverify knows is that machine with its options narrowed, and such a
-narrowed machine is a profile. The portable semantics, each engine and Substrait
-each have one. [The portable semantics](portable-semantics.md) states
-what each option does under the portable semantics.
-[Terminology](core-semantics.md#terminology) states each term of the design
-in full.
+The same query can give different results on different engines:
+
+| | DuckDB | Polars | Spark, in ANSI mode | Portable semantics |
+|---|---|---|---|---|
+| Dividing the integer -7 by 2 (`//`, in Spark `div`) | -3 | -4 | -3 | -3 |
+| Adding 1 to the largest 64-bit integer | raises | wraps around to the smallest | raises | raises |
+
+Sverify describes all of these behaviours in one specification, the core. A
+profile narrows the core to the behaviours of one system, such as DuckDB, or to
+those you verify a plan under. The last column is such a profile: the
+[portable semantics](portable-semantics.md), which sverify verifies plans under
+by default.
 
 ## What the core is
 
-The core runs no plan. It is a specification of every behaviour sverify
-admits. Every point where engines or Substrait differ is an option, and the
-core allows every value of every option at once. In the core, integer
-overflow may raise, wrap or saturate. `-0.0` and `0.0` may be one value or
-two, and a sum of doubles may add in any order.
+The core says what each operation of a query may compute, on every input. Every
+point where engines or Substrait differ is an option, and the core allows every
+value of every option at once. In the core, integer overflow may raise, wrap or
+saturate. An integer division may truncate or floor. `-0.0` and `0.0` may be one
+value or two, and a sum of doubles may add in any order.
 
-The core is a Lean specification in `core/`, on the full value space
-([Terminology](core-semantics.md#terminology)). It holds no engine's shims,
-quirks or versions.
+Sverify runs no plan under the core. The core is there so that every engine is
+described in the same terms, and so that a theorem about it holds for each of
+them.
+
+It is written in Lean, in `core/`, on the full value space. It holds no engine's
+shims, quirks or versions. [Terminology](core-semantics.md#terminology) states
+each term of the design in full.
 
 ## What a profile chooses
 
@@ -30,15 +39,18 @@ theorem proves it ([the proofs](proofs.md)), so a fact proved under the
 core holds under every profile.
 
 Some options stay open in a profile too. The portable semantics fixes no order
-among tied rows (`tie_order`, `tie_pick`) and no order of a sum of doubles
-(`sum_order`). A result under the portable semantics is any one the open options
-allow. Sverify proves that a result is among the allowed ones, and a
-contract over a plan with open options holds for every one of them.
+among tied rows (`tie_order`, `tie_pick`), and no single value that
+`QUANTILE_CONT` gives between two neighbours (`quantile_interp`).
+[Open choices](portable-semantics.md#open-choices) lists them all. A result
+under the portable semantics is any one the open options allow. Sverify proves
+that a result is among the allowed ones, and a contract over a plan with open
+options holds for every one of them.
 
 ## Portable profile
 
 The portable semantics is the profile plans are verified under by default. It
-belongs to no engine.
+belongs to no engine. [Its page](portable-semantics.md) gives the value of each
+option and the meaning of each function.
 
 - It is strict where engines disagree, and raises in each of these cases
   ([the raise set](rejections.md) lists every case): integer overflow,
