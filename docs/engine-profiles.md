@@ -1290,8 +1290,8 @@ matches Lean:
 - timestamps are `TIMESTAMP_NTZ(6)`; weeks, days of the week and truncation
   to a week use the ISO functions, independent of the session's `WEEK_START`;
 - backslashes and control characters in strings are escaped;
-- every identifier is quoted, so create tables and columns with quoted
-  lower-case names.
+- every identifier is quoted, with exactly the name that the plan has. Name a
+  table that was created without quotes in upper case.
 
 Where Snowflake can't match, the plan is refused
 (`UnsupportedError`), or the query raises when it would answer differently:

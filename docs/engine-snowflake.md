@@ -9,8 +9,7 @@ You need Snowflake's package to:
 - write a proved plan as Snowflake SQL (`to_sql("snowflake")`), without a connection;
 - check a query written in Snowflake SQL (`sv.sql(query, dialect="snowflake")`), also without one;
 - verify under Snowflake's own semantics (`semantics="snowflake"`);
-- check a dbt-snowflake project ([Check a Snowflake project](how-to-dbt.md#check-a-snowflake-project));
-- try a plan on a Snowflake connection, over tables you upload.
+- check a dbt-snowflake project ([Check a Snowflake project](how-to-dbt.md#check-a-snowflake-project)).
 
 Snowflake keeps no pipeline state for sverify, so `node.refresh(engine="snowflake")` is refused. Refresh the node on another engine, or schedule the written SQL yourself.
 
@@ -24,7 +23,7 @@ pip install sverify-snowflake      # writes and reads Snowflake SQL and verifies
 
 `sverify[snowflake]` installs `sverify-snowflake[run]`, which requires `snowflake-connector-python>=4.8,<5`. The package is released with sverify at the same version and registers its `EnginePlugin` in the entry-point group `sverify.engines`. `sverify[all]` leaves it out.
 
-Snowflake upgrades an account by itself, so the profile covers a range of versions. A run on a version in the range that the profile wasn't checked on warns (`EngineVersionWarning`), and a run outside the range is refused. [The package's README](../engines/snowflake/README.md#snowflake-versions) has the range, and says how behaviour change bundles are handled.
+Snowflake upgrades an account by itself, so the profile covers a range of versions. [The package's README](../engines/snowflake/README.md#snowflake-versions) has the range and the versions the profile was checked on. Compare them with your account's `SELECT CURRENT_VERSION()`.
 
 ## Write a plan as Snowflake SQL
 
@@ -51,16 +50,6 @@ The SQL assumes that:
 - text columns have no collation;
 - the session has the [settings](#settings) below.
 
-## Run a plan on a connection
-
-`report.run(con, "snowflake")` uploads the plan's tables from `con`, a sverify connection, as temporary tables of a Snowflake session. It runs the SQL there, returns the rows and drops the tables. This suits small tables and tests. For a table that is already in Snowflake, run the written SQL.
-
-```python
-# skip: needs a Snowflake account
-report.run(con, "snowflake")  # the connector's connection: $SNOWFLAKE_CONNECTION_NAME, or its default
-report.run(con, session)      # a snowflake.connector connection of your own
-```
-
 ## What sverify proves on Snowflake
 
 Sverify proves the contract from the plan, whichever engine runs it. Tests, and no theorem, check the SQL that it writes for Snowflake ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
@@ -73,7 +62,8 @@ Where Snowflake computes something else than the portable semantics, the SQL mak
 
 - `/` rounds to six decimals, so integer division and remainder are written with `MOD`, and truncate.
 - Integers are `NUMBER(38,0)`, and the SQL raises where a result leaves the 64-bit range.
-- Casting a double to an integer truncates, and raises outside the 64-bit range.
+- A cast of a double to an integer rounds, so the SQL truncates first, and raises outside the 64-bit range.
+- Sorts and partitions tell -0.0 from 0.0, so the SQL writes both as one zero there.
 - Timestamps are `TIMESTAMP_NTZ(6)`, in microseconds.
 - Weeks and days of the week use the ISO functions, whatever the session's `WEEK_START`.
 - Every sort key says where its NULLs go.
@@ -82,7 +72,7 @@ Where Snowflake computes something else than the portable semantics, the SQL mak
 
 ## Settings
 
-A run refuses a session whose parameters differ from these, and a connection that sverify opens gets them:
+The written SQL assumes these session parameters. Compare them with `SHOW PARAMETERS` in your session before you run it:
 
 | Parameter | Value |
 |---|---|
@@ -93,15 +83,16 @@ A run refuses a session whose parameters differ from these, and a connection tha
 | `WEEK_START`, `WEEK_OF_YEAR_POLICY` | `0` |
 | `ROWS_PER_RESULTSET` | `0` |
 
-Before you run the written SQL yourself, compare them with `SHOW PARAMETERS` in your session.
+A behaviour change bundle can change what an account computes without a new version. [The package's README](../engines/snowflake/README.md#snowflake-versions) names the bundle the profile was checked with.
 
 ## Limits
 
-- Refused on Snowflake: the square root, exponential, logarithm and trigonometric functions of doubles, `%` of doubles, and bit shifts.
+- Arithmetic on decimals is refused, `SUM` and `AVG` among it. A plan may select, compare and filter on decimal columns.
+- `UPPER` and `LOWER` are refused on anything but a constant.
+- Also refused: the square root, exponential, logarithm and trigonometric functions of doubles, `%` of doubles, and bit shifts.
 - `string_agg` (`LISTAGG`) is refused, since Snowflake gives an empty string over no values where the portable semantics gives NULL.
 - Snowflake has no interval type, so an interval can't be a result column.
 - Snowflake tables have no row order. Under `rows="sequence"`, a `LIMIT` is refused, and so is a window over ties unless the report is `deterministic`.
-- A run doesn't upload binary columns or timestamps in nanoseconds.
 - Sverify reads part of Snowflake SQL ([what it reads](portable-semantics.md#what-the-sql-lift-reads)) and refuses the rest by name.
 
 The SQL that sverify writes for Snowflake is in the 1.x promise, and reading Snowflake SQL isn't ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Polars](engine-polars.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them.
