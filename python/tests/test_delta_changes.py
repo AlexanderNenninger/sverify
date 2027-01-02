@@ -5,6 +5,7 @@ import json
 import random
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from deltalake import DeltaTable, write_deltalake
 
 import sverify as sv
 from _engines import DUCKDB_POLARS
+from sverify.errors import SinkKept
 from sverify.io import DeltaSink, DeltaSource
 from sverify.io._source import SourceBatch
 from sverify.io.delta import _changed_since, _history
@@ -215,17 +217,59 @@ def test_a_compaction_that_merges_two_partitions(tmp_path, vacuumed: bool) -> No
     assert "other numbers of rows by partition" in str(_why(uri, 2))
 
 
+def without_counts(uri: str) -> None:
+    """Take the statistics out of the files that the last commit added."""
+    entry = max((Path(uri) / "_delta_log").glob("*.json"))
+    actions = [json.loads(x) for x in entry.read_text().splitlines()]
+    for add in (a["add"] for a in actions if "add" in a):
+        add["stats"] = None
+    entry.write_text("\n".join(map(json.dumps, actions)) + "\n")
+
+
 def test_a_compaction_without_record_counts_is_not_trusted(tmp_path) -> None:
     uri = str(tmp_path / "t")
     _partitioned(uri, "a", "a")
     DeltaTable(uri).optimize.compact()
     assert _why(uri, 1) is None
-    entry = tmp_path / "t" / "_delta_log" / f"{2:020d}.json"
-    actions = [json.loads(x) for x in entry.read_text().splitlines()]
-    for add in (a["add"] for a in actions if "add" in a):
-        add["stats"] = None
-    entry.write_text("\n".join(map(json.dumps, actions)) + "\n")
+    without_counts(uri)
     assert "other numbers of rows by partition" in str(_why(uri, 1))
+
+
+@pytest.mark.parametrize("counted", [True, False])
+@pytest.mark.parametrize("final", [False, True])
+def test_a_sink_that_another_writer_compacted(tmp_path, counted: bool, final: bool) -> None:
+    """Without the numbers of rows, a restarted job computes its node again, or stops where
+    the sink has final buckets, which the source may not have any more."""
+    uri, out = str(tmp_path / "t"), str(tmp_path / "out")
+
+    def put(*hours: int) -> None:
+        ts = [datetime(2026, 1, 1) + timedelta(hours=h) for h in hours]
+        write_deltalake(uri, pa.table({"ts": pa.array(ts, pa.timestamp("us"))}), mode="append")
+
+    def started() -> Any:
+        late = {"t": [sv.arrives_within("ts", timedelta(hours=2))]} if final else {}
+
+        @sv.transform(requires=late)
+        def hourly(t: Any) -> Any:
+            return t.group_by(hour=t.ts.truncate("h")).aggregate(n=t.count())
+
+        return hourly(DeltaSource(uri, name="t")).write(DeltaSink(out))
+
+    put(0, 1)
+    for hour in (5, 9):
+        put(hour)
+        started().refresh(engine="duckdb")
+    DeltaTable(out).optimize.compact()
+    if not counted:
+        without_counts(out)
+    held = bag(DeltaTable(out).to_pyarrow_table())
+    if final and not counted:
+        with pytest.raises(SinkKept, match="another writer changed its rows"):
+            started().refresh(engine="duckdb")
+    else:
+        report = str(started().refresh(engine="duckdb"))
+        assert ("resumed from" if counted else "another writer changed the table") in report
+    assert bag(DeltaTable(out).to_pyarrow_table()) == held
 
 
 # -- what a node makes of it ------------------------------------------------------

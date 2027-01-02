@@ -21,6 +21,15 @@ wrote.
 
 A source's `mode` in a refresh report is now `snapshot_diff` instead of `change_feed` for a Delta
 table. Code that reads the mode may need the new name. After a commit that adds a column, and where a
-vacuum removed old files that held changed rows, a refresh reads the whole table. A node with
-`arrives_within` stops in the second case if the log can't show that its rows are new: refresh it
-more often than the vacuum's retention.
+vacuum removed old files that held changed rows, a refresh reads the whole table.
+
+Two kinds of jobs can stop where they went on before:
+
+- A node with `arrives_within`, over a table with its change feed on, if an update or a delete was
+  followed by a vacuum that removed the old files before the node's next refresh. The error names
+  the commit. To avoid it, refresh the node more often than the vacuum's retention. A table without a
+  feed had this stop before.
+- A restarted job whose sink has final time buckets, if another writer compacted the sink and the
+  log doesn't give the number of rows of each file. It stops with `SinkKept`. A sink without final
+  buckets is computed again in full. sverify's own compaction and deltalake's both record the
+  numbers.

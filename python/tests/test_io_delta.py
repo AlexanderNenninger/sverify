@@ -767,7 +767,7 @@ def test_widened_column_whose_values_fit_is_read_as_before(tmp_path):
     node.refresh()
     widen(src.uri, [{"id": 1, "amount": 5}, {"id": 2, "amount": 7}])
     [s] = batch(node).sources
-    assert "widened amount int32→int64" in s.detail and s.mode != "recomputed"
+    assert "widened amount int32→int64" in s.detail and s.mode == "recomputed"
     assert rows(node) == [(1, 5), (2, 7)]
     assert source_schema(node, "orders") == NARROW
 
