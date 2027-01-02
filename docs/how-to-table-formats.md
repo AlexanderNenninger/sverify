@@ -126,12 +126,11 @@ later node leaves the earlier nodes' commits in place
 Where the history is gone, the report says so. For Iceberg (row-level
 deletes, overwrites) sverify diffs the data files that changed. For Delta
 (CDF off, files vacuumed) it reads the whole snapshot at the new version, so
-that refresh costs a full read. It does the same after an
-`UPDATE` by deltalake before 1.8.0, whose change feed can lack rows or have other
-values than the table ([DL-9](upstream/bugs/DL-9.json)), and after an `UPDATE`, `MERGE`,
-`DELETE` or partial overwrite by Spark that writes a change file, until Spark's feed is
-tested ([#7103](https://github.com/AlexanderNenninger/sverify/issues/7103)). Update
-deltalake in the program that writes the table to have its updates read from the feed.
+that refresh costs a full read. It does the same after a
+commit that rewrote part of a file, as an `UPDATE`, a `MERGE`, a `DELETE` of some rows
+or an overwrite with a predicate does: the change files that deltalake writes for these
+can be wrong ([#7098](https://github.com/AlexanderNenninger/sverify/issues/7098)).
+Appends and overwrites of the whole table are read from the feed.
 It diffs the snapshot against the stored state,
 and recomputes the nodes that read the table when the difference is not empty.
 Where the old files are vacuumed

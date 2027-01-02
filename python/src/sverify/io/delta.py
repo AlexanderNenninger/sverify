@@ -96,7 +96,6 @@ from sverify.observation import Lenses
 CONSTRAINT = "Delta constraint"
 INSERT = ("insert", "update_postimage")
 DELETE = ("delete", "update_preimage")
-_CHANGE_TYPES = ("insert", "delete", "update_preimage", "update_postimage")
 #: The commitInfo key of the sink's contract record, as Iceberg's table
 #: property (K3).
 METADATA_KEY = "sverify.contract"
@@ -628,9 +627,11 @@ class DeltaSource(_TableSource):
     `aws_allow_http`).
 
     A refresh reads the Change Data Feed (`delta.enableChangeDataFeed`)
-    between the version a node's state was computed from and the latest;
-    where the feed is off or its files are gone, the new snapshot is diffed
-    instead. Its metadata gives facts about every row, which can establish
+    between the version a node's state was computed from and the latest, where
+    each commit between them only adds or removes whole files, such as an append
+    does. The new snapshot is diffed instead where one rewrote part of a file, as
+    an `UPDATE`, a `MERGE` or a `DELETE` of some rows does, or where the feed is off
+    or its files are gone. Its metadata gives facts about every row, which can establish
     a transform's preconditions without reading the data: NOT NULL columns,
     CHECK constraints and file statistics.
 
@@ -962,10 +963,10 @@ class DeltaSource(_TableSource):
     def _read_cdf(
         self, dt: DeltaTable, since: int, end: int, files: Mapping[str, int | None]
     ) -> pa.Table:
-        """The feed of the commits after `since` up to `end`. Raise unless each
-        wrote all its changes to it. delta-rs reads appends of a table without CDF
-        as inserts, and a delete as whole-file changes (DL-4). `files` has the number
-        of rows of each file at `since`, None if unknown."""
+        """The feed of the commits after `since` up to `end`. Raise unless it is the
+        rows of the whole files that each added and removed. delta-rs reads appends
+        of a table without CDF as inserts, and a delete as whole-file changes (DL-4).
+        `files` has the number of rows of each file at `since`, None if unknown."""
         commits = list(takewhile(lambda c: c["version"] > since, _history(dt, end)))
         ops = {c["version"]: c.get("operation") for c in commits}
         versions = range(since + 1, end + 1)
@@ -977,9 +978,9 @@ class DeltaSource(_TableSource):
         settings = [first.metadata().configuration, *(m.get("configuration") or {} for m in later)]
         if not all(map(_cdf_on, settings)):
             raise ValueError(f"{CDF_KEY} is not set for every commit")
-        _refuse_writer(commits)
+        _refuse_rewritten(commits)
         cdf = pa.table(dt.load_cdf(starting_version=since + 1, ending_version=end).read_all())
-        _refuse_incomplete(cdf, commits, files)
+        _refuse_other_net(cdf, commits, files)
         return cdf
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
@@ -1057,83 +1058,47 @@ class DeltaSource(_TableSource):
         )
 
 
-#: The oldest deltalake whose change files are trusted, by the operation as its log entry
-#: names it (ruling 694). Each row stands on random commits run on this version, 1.6.6, 1.7.0
-#: and 1.8.0. An UPDATE by an older one leaves rows out, or gives others than the table (DL-9).
-#: Another writer comes in once tables it wrote have been run (#7103).
-_TRUSTED_FEED = {
-    "UPDATE": (1, 8, 0),
-    "MERGE": (1, 5, 0),
-    "DELETE": (1, 5, 0),
-    "WRITE": (1, 5, 0),  # an overwrite with a predicate
-}
-
-#: How delta-rs's log entries name the number of rows that an UPDATE and a MERGE updated.
-_UPDATED = ("num_updated_rows", "num_target_rows_updated")
-
-
-def _refuse_writer(commits: Iterable[Mapping[str, Any]]) -> None:
-    """Raise where a commit's change file isn't by a writer, operation and version of
-    `_TRUSTED_FEED`: no number in the log shows a feed with other values than the table.
-
-    A commit without a change file has no such fault: its feed is read from the whole files
-    that it added and removed. `engineInfo` is delta-rs's own text, which a caller can't
-    set, unlike `clientVersion`."""
+def _refuse_rewritten(commits: Iterable[Mapping[str, Any]]) -> None:
+    """Raise for a commit whose feed isn't just the rows of the whole files that it added and
+    removed (ruling 694). A change file is the writer's second account of what it did, and
+    delta-rs's can lack rows or hold others than the table (DL-9, DL-10, DL-11)."""
     for c in commits:
-        if not any("cdc" in a for a in c["actions"]):
-            continue
-        writer, operation = c.get("engineInfo"), c.get("operation")
-        by = re.fullmatch(r"delta-rs:py-(\d+)\.(\d+)\.(\d+)", str(writer), re.ASCII)
-        oldest = _TRUSTED_FEED.get(str(operation))
-        if by is None or oldest is None or tuple(map(int, by.groups())) < oldest:
-            raise ValueError(
-                f"v{c['version']} is {operation} by {writer}, "
-                "whose change feed isn't trusted (DL-9)"
-            )
+        v = c["version"]
+        for action in c["actions"]:
+            for kind, body in action.items():
+                if kind == "cdc":
+                    raise ValueError(f"v{v} ({c['operation']}) has a change file")
+                if kind not in _ROWLESS | _FILES:
+                    raise ValueError(f"v{v} has an unknown action, {kind}")
+                if kind in _FILES and body.get("deletionVector"):
+                    raise ValueError(f"v{v} has a file with a deletion vector")
 
 
-def _records(add: Mapping[str, Any]) -> int | None:
-    """How many rows the file of an `add` action holds, by its statistics."""
-    n = json.loads(add.get("stats") or "{}").get("numRecords")
-    return None if n is None else n - (add.get("deletionVector") or {}).get("cardinality", 0)
-
-
-def _refuse_incomplete(
+def _refuse_other_net(
     cdf: pa.Table, commits: Iterable[Mapping[str, Any]], files: Mapping[str, int | None]
 ) -> None:
-    """Raise where the feed `cdf` and the log give different numbers of rows for one of
-    `commits`: a second guard, for a fault in a trusted writer that nobody has seen yet
-    (ruling 694). `files` has the number of rows of each file before them, None if unknown.
-
-    The feed has the old and the new one of each updated row, and the log counts those. What
-    is missing can add up to none, so the net number of rows alone doesn't show it."""
+    """Raise unless the feed `cdf` changes the number of rows as the files of each of
+    `commits` do, by the log alone (ruling 694). `files` has the number of rows of each
+    file before them, None if unknown."""
     by = ["_commit_version", "_change_type"]
     counted = cdf.select(by).group_by(by).aggregate([([], "count_all")]).to_pylist()
     rows = {(r["_commit_version"], r["_change_type"]): r["count_all"] for r in counted}
     held = dict(files)
     for c in sorted(commits, key=lambda c: c["version"]):
         v = c["version"]
-        # A file whose deletion vector changed is removed and added under one path.
         gone = [held.pop(a["remove"]["path"], None) for a in c["actions"] if "remove" in a]
-        new = {a["add"]["path"]: _records(a["add"]) for a in c["actions"] if "add" in a}
+        new = {
+            a["add"]["path"]: json.loads(a["add"].get("stats") or "{}").get("numRecords")
+            for a in c["actions"]
+            if "add" in a
+        }
         held.update(new)
-        if not any("cdc" in a for a in c["actions"]):
-            continue
-        ins, dele, pre, post = (rows.get((v, k), 0) for k in _CHANGE_TYPES)
-        metrics = c.get("operationMetrics") or {}
-        updated = next((int(metrics[k]) for k in _UPDATED if k in metrics), None)
-        if not (updated or 0) == pre == post:
-            raise ValueError(
-                f"v{v} updated {updated} row(s) by the log, and its feed has {pre} old "
-                f"and {post} new ones"
-            )
-        if None not in [*gone, *new.values()]:
-            net = sum(n for n in new.values() if n) - sum(n for n in gone if n)
-            if ins + post - dele - pre != net:
-                raise ValueError(
-                    f"v{v} changed the number of rows by {net}, and its feed by "
-                    f"{ins + post - dele - pre}"
-                )
+        if None in [*gone, *new.values()]:
+            raise ValueError(f"v{v} has a file with an unknown number of rows")
+        net = sum(new.values()) - sum(n for n in gone if n)
+        fed = rows.get((v, "insert"), 0) - rows.get((v, "delete"), 0)
+        if fed != net:
+            raise ValueError(f"v{v} changed the number of rows by {net}, and its feed by {fed}")
 
 
 def _refuse_misread(

@@ -4,11 +4,10 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#7098: the change file of a Delta commit is trusted only for a writer, operation and version that were run; else the snapshot is read. Today these are the Python package deltalake, by the log entry's `engineInfo`: `UPDATE` from 1.8.0, and `MERGE`, `DELETE` and a partial overwrite from 1.5.0, with no upper limit. Of a trusted feed, the numbers of old rows, of new rows and of updated rows in the log must still be equal, and the net number of rows that of the files, where the log has it. A commit without a change file is exempt.",
+  "summary": "#7098: a Delta commit that has a change file (a `cdc` action) is never read from the change feed. A range of versions with such a commit reads the table's snapshot. So does one with a deletion vector on an added or removed file, an action of a kind not known to touch no row, or a log entry that can't be read. The feed stays for commits that only add and remove whole files, such as appends, where its net number of rows is that of the files. Where the log doesn't say how many rows a file has, the snapshot is read.",
   "issues": [
-    7098,
-    7103
+    7098
   ],
   "source": "fable-ruling-694-7098-a-delta-commits-change-feed-is-trusted-only-where-its-counts-agree-with-the-log.md",
-  "note": "Asked by the store lane. Amendment A (2027-01-02) put the writer's version first: the counts alone, ruled before, can't show a feed whose values differ from the table's. Applies rulings 541 and 573: the writer's text may add trust for one exact form, and any other text or none is on the safe path. `clientVersion` is never read, since a caller can set it. A higher floor for deltalake was declined, as the program that wrote the table decides. Nodes that read a wrong feed before aren't looked for."
+  "note": "Asked by the store lane. Amendment B (2027-01-02) replaced two earlier rules of the same day: to compare the feed's numbers of rows with the log's, and to trust a list of writers, operations and versions. Each review found another fault in a change file (DL-9, DL-10, DL-11), one of them in delta-rs's current version. A change file is the writer's second account of what it did, and the files are the table. Declined: a higher floor for deltalake, and narrowing by column types. A comparison of the removed files with the added ones, to save the full read, is an issue of its own if the cost is heavy. Applies rulings 541 and 573. Nodes that read a wrong feed before aren't looked for."
 }

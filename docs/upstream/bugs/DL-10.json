@@ -1,0 +1,50 @@
+{
+  "id": "DL-10",
+  "project": "deltalake",
+  "kind": "bug",
+  "version": "1.8.0",
+  "status": "confirmed",
+  "status_note": "Seen on 1.5.0, 1.6.6, 1.7.0 and 1.8.0. On 1.8.0 it needs a data file that an older version wrote: since delta-rs PR 5220 (\"fix(core): omit float min/max stats when NaN is present\", in 1.8.0) a new file with NaN has no minimum and maximum for the column, and the reader is the same. 1.7.0 and 1.8.0 write statistics of a decimal that don't show the fault.",
+  "title": "Rewriting a file writes a column's minimum into every row where its statistics have min = max",
+  "summary": "A commit that rewrites a data file, with a predicate that reads a column whose statistics in the log have the same minimum and maximum and no NULL, takes that value for the whole column. That is wrong where the statistics leave something out: NaN in a `double`, or the last digits of a large `decimal`, which the log holds as a rounded number. So the kept rows get another value, in the table as in the change data feed. The rows are damaged for good. The cause: DataFusion's Parquet reader replaces such a column by a constant (`constant_value_from_stats` in `datasource-parquet`, in 52.1, 55.2 and 56.0), if the statistics say they are exact. Timestamps within one millisecond, long texts, binary and ±0.0 weren't hit.",
+  "repro": "On deltalake 1.7.0: `write_deltalake(p, pa.table({'k': [1, 2, 3], 'x': [1.5, 1.5, float('nan')]}))`, then `DeltaTable(p).delete('x > 1 and k < 3')`. The table holds `(3, 1.5)`, not `(3, NaN)`. Deltalake 1.8.0 gives the same on the table that 1.7.0 wrote.",
+  "handling": "`DeltaSource.changes` never reads the feed of a commit that has a change file (`_refuse_rewritten` in `io/delta.py`, ruling 694). It reads the table's snapshot instead. A table that the user's own program damaged is read as it is. sverify's own sinks aren't hit: about 850 random jobs over such columns stored the right rows on 1.6.6, 1.7.0 and 1.8.0, by both of a `DeltaSink`'s ways to write a change and with compaction. Reading a snapshot, a feed of whole files or a `where` is right, too.",
+  "found_by": "reviewer A on #7105",
+  "issues": [
+    7098
+  ],
+  "files": [
+    "python/src/sverify/io/delta.py",
+    "python/tests/test_io_delta.py"
+  ],
+  "checked": [
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.5.0"
+      },
+      "note": "NaN and large decimals"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.6.6"
+      },
+      "note": "NaN and large decimals"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.7.0"
+      },
+      "note": "NaN"
+    },
+    {
+      "checked_at": "2027-01-02",
+      "against": {
+        "deltalake": "1.8.0"
+      },
+      "note": "only on files that 1.6.6 or 1.7.0 wrote"
+    }
+  ]
+}

@@ -966,11 +966,11 @@ Sverify's words claim no more than these theorems give
   change feed is a hypothesis of `Rel.cdf_sound` wherever sverify reads a
   Delta change data feed. The hypothesis is proved when the change is
   computed from two snapshots. Sverify
-  trusts the change files of writers, operations and versions that were run
-  (`_TRUSTED_FEED`, `io/delta.py`), by the writer's name in the log, and reads the
-  snapshot for others: an `UPDATE` by deltalake before 1.8.0 can write a wrong feed
-  ([DL-9](upstream/bugs/DL-9.json)). It also compares the feed's numbers of rows with
-  the log's. A log edited by hand to name another writer is outside what it can check.
+  reads the feed only of commits that add and remove whole files, such as appends, and
+  compares its net number of rows with the files'. A commit with a change file of its
+  own, as an `UPDATE` writes, is read from the snapshots: such files can be wrong
+  ([DL-9](upstream/bugs/DL-9.json), [DL-10](upstream/bugs/DL-10.json),
+  [DL-11](upstream/bugs/DL-11.json)).
 - The table formats' metadata: Delta's schema nullability, CHECK
   constraints and add-action statistics, and Iceberg's required fields and
   manifest statistics, and the column types of the table's data files.

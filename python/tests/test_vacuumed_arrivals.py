@@ -6,7 +6,7 @@ import re
 import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pyarrow as pa
 import pytest
@@ -28,11 +28,11 @@ class Lake:
         self.source, self.out, self.engine = str(path / "s"), str(path / "out"), engine
         self.config = {"delta.enableChangeDataFeed": "true"} if feed else None
 
-    def put(self, *hours: int | None) -> None:
+    def put(self, *hours: int | None, mode: Literal["append", "overwrite"] = "append") -> None:
         times = [None if h is None else START + timedelta(hours=h) for h in hours]
         ts = pa.array(times, pa.timestamp("us"))
         rows = pa.table({"ts": ts})
-        write_deltalake(self.source, rows, mode="append", configuration=self.config)
+        write_deltalake(self.source, rows, mode=mode, configuration=self.config)
 
     def delete(self, hour: int) -> None:
         DeltaTable(self.source).delete(f"ts = '{START + timedelta(hours=hour)}'")
@@ -119,14 +119,26 @@ def test_a_late_row_is_refused_with_and_without_a_vacuum(
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
 @pytest.mark.parametrize("vacuumed", [False, True], ids=["files kept", "vacuumed"])
 def test_an_expired_row_keeps_its_final_bucket(tmp_path, vacuumed: bool, engine: str) -> None:
+    """Overwritten as a whole, the table's feed shows the row that went."""
     lake = Lake(tmp_path, engine)
     node = lake.started()
     if vacuumed:
         lake.vacuum()
-    lake.delete(0)
-    lake.put(6)
+    lake.put(1, 5, 6, mode="overwrite")
     node.refresh(engine=engine)
     assert lake.rows() == [(0, 1), (1, 1), (5, 1), (6, 1)]
+
+
+@pytest.mark.parametrize("engine", DUCKDB_POLARS)
+def test_a_delete_of_some_rows_after_a_vacuum_stops_the_job(tmp_path, engine: str) -> None:
+    """The commit's change file isn't read (ruling 694), and the files before it are gone."""
+    lake = Lake(tmp_path, engine)
+    node = lake.started()
+    lake.vacuum()
+    lake.delete(0)
+    with pytest.raises(PreconditionError, match="the source doesn't say which rows are new"):
+        node.refresh(engine=engine)
+    assert lake.rows() == [(0, 1), (1, 1), (5, 1)]
 
 
 @pytest.mark.parametrize("engine", DUCKDB_POLARS)
@@ -361,8 +373,7 @@ def test_a_restart_stops_where_a_bucket_may_have_been_final(
         node.refresh(engine=engine)
     if why == "an expiry":
         lake.vacuum()
-        lake.delete(0)
-        lake.put(7)
+        lake.put(1, 5, 7, mode="overwrite")
     else:
         lake.put(7)
         lake.vacuum()

@@ -8,6 +8,7 @@ import shutil
 from collections import Counter
 from contextlib import nullcontext
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,8 @@ import ibis
 import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
-from deltalake import CommitProperties, DeltaTable, write_deltalake
-from deltalake import __version__ as deltalake_version
+from deltalake import DeltaTable, write_deltalake
+from deltalake.table import TableMerger
 from ibis import _
 
 import sverify as sv
@@ -44,7 +45,7 @@ from sverify.errors import AuditError, PreconditionError, SchemaError
 from sverify.incremental import IncrementalView, Pipeline, arrow_rows
 from sverify.io import Changes, DeltaSink, DeltaSource, StaticSource
 from sverify.io._common import ColumnStats
-from sverify.io.delta import CDF_KEY, _refuse_incomplete, _refuse_writer, file_stats
+from sverify.io.delta import CDF_KEY, _refuse_other_net, _refuse_rewritten, file_stats
 
 
 def source_schema(node, name):
@@ -63,21 +64,16 @@ def test_refresh_applies_cdf(tmp_path, engine: Engine):
     node = doubled(paid(src))
     node.refresh(engine=engine)
     assert node.versions == {"orders": 1}
-    dt = DeltaTable(src.uri)
-    write_deltalake(dt, orders_table([(3, "cy", 1)]), mode="append")
-    # A MERGE, as the feed of an UPDATE by deltalake before 1.8.0 isn't trusted.
-    dt.merge(pa.table({"id": [1]}), "t.id = c.id", "c", "t").when_matched_update(
-        {"amount": "t.amount + 1"}
-    ).execute()
-    dt.delete("id = 2")
+    write_deltalake(src.uri, orders_table([(3, "cy", 1)]), mode="append")
+    write_deltalake(src.uri, orders_table([(1, "ada", 6), (3, "cy", 1)]), mode="overwrite")
     report = batch(node, engine=engine)
     assert rows(node) == recomputed(node, src) == [(1, "ada", 12), (3, "cy", 2)]
-    assert node.versions == {"orders": 4}
+    assert node.versions == {"orders": 3}
     [s] = report.sources
-    assert (s.start, s.end, s.mode) == (1, 4, "change_feed")
+    assert (s.start, s.end, s.mode) == (1, 3, "change_feed")
     assert (s.inserts, s.deletes) == (2, 2)
-    assert "Δ trusted as coming from Delta CDF v1→v4" in str(report)
-    assert "view doubled: orders@v4" in str(report)
+    assert "Δ trusted as coming from Delta CDF v1→v3" in str(report)
+    assert "view doubled: orders@v3" in str(report)
 
 
 def test_refresh_without_new_version_is_a_no_op(tmp_path):
@@ -317,142 +313,166 @@ def test_a_quarantine_over_an_update_that_the_feed_lacks_rows_of(tmp_path):
     assert node.quarantined("t").num_rows == 0
 
 
-#: Whether an UPDATE by the deltalake installed here writes a feed that is trusted.
-_UPDATES_FED = tuple(map(int, deltalake_version.split(".")[:3])) >= (1, 8, 0)
+NAN = float("nan")
+_LARGE = [Decimal("12345678901234567890.12"), Decimal("12345678901234567890.13"), Decimal(1)]
 
 
-def test_an_update_to_random_values(tmp_path):
-    """delta-rs before 1.8.0 computes them again for the feed (DL-9), and a count can't show it.
-    The caller's `clientVersion` changes nothing."""
+def _measured(x: list[float | None], rows: list[int]) -> pa.Table:
+    """Rows of a key, a double with NaN and a large decimal, of which a file may hold one."""
+    y = pa.array([_LARGE[k % 2] for k in rows], pa.decimal128(30, 2))
+    return pa.table({"k": pa.array(rows, pa.int64()), "x": pa.array(x, pa.float64()), "y": y})
+
+
+def _merge(uri: str, rows: pa.Table, on: str = "true") -> TableMerger:
+    return DeltaTable(uri).merge(rows, f"t.k = c.k and {on}", "c", "t")
+
+
+_FAULTS = {
+    # DL-9: the new values are computed a second time for the feed.
+    "random": lambda uri, c: DeltaTable(uri).update(predicate="k < 2", updates={"y": "random()"}),
+    # DL-10: before 1.8.0, a file's only other value is written in place of NaN, and in the feed.
+    "kept NaN": lambda uri, c: DeltaTable(uri).delete("x > 1 and k < 2"),
+    "every NaN": lambda uri, c: DeltaTable(uri).delete("x > 1"),
+    "merged NaN": lambda uri, c: (
+        _merge(uri, c, "t.x > 1").when_matched_update({"k": "t.k + 9"}).execute()
+    ),
+    "overwritten NaN": lambda uri, c: write_deltalake(
+        uri, c, mode="overwrite", predicate="x > 1 and k < 2"
+    ),
+    "updated NaN": lambda uri, c: DeltaTable(uri).update(
+        predicate="x > 1 and k < 2", updates={"k": "k + 9"}
+    ),
+    # DL-11: the kept rows with NaN are in the feed as deleted, with 1.8.0 too.
+    "equal": lambda uri, c: DeltaTable(uri).delete("x = 1.5"),
+    "overwritten equal": lambda uri, c: write_deltalake(
+        uri, c[:0], mode="overwrite", predicate="x = 1.5"
+    ),
+}
+
+
+@pytest.mark.parametrize("fault", _FAULTS)
+def test_a_wrong_change_file_is_not_read(tmp_path, fault):
+    """Whatever the writer did to the table, a node stores what it holds (#7098)."""
     uri, out = str(tmp_path / "t"), str(tmp_path / "out")
-    write_deltalake(uri, pa.table({"k": [1, 2, 3], "s": ["", "", "c"]}), configuration=_FEED)
-    node = DeltaSource(uri, name="t").pipe(lambda t: t.select("k", "s")).write(DeltaSink(out))
+    table = _measured([1.5, 1.5, NAN, NAN], [0, 1, 2, 3])
+    write_deltalake(uri, table, configuration=_FEED)
+    node = DeltaSource(uri, name="t").pipe(lambda t: t.select("k", "x", "y")).write(DeltaSink(out))
     node.refresh()
-    newer = CommitProperties(custom_metadata={"clientVersion": "delta-rs.py-9.9.9"})
-    DeltaTable(uri).update(predicate="s = ''", updates={"s": "uuid()"}, commit_properties=newer)
-    batch = DeltaSource(uri).changes(0)
-    assert (batch.changes is not None) == _UPDATES_FED
-    assert _UPDATES_FED or "v1 is UPDATE by delta-rs:py-" in (batch.fallback or "")
+    _FAULTS[fault](uri, table[:1])
     node.refresh()
-    assert delta_rows(out) == delta_rows(uri)
-    DeltaTable(uri).delete("k = 1")
+    assert Counter(map(repr, delta_rows(out))) == Counter(map(repr, delta_rows(uri)))
+    DeltaTable(uri).delete("k = 3")
     node.refresh()
-    assert delta_rows(out) == delta_rows(uri)
+    assert Counter(map(repr, delta_rows(out))) == Counter(map(repr, delta_rows(uri)))
+
+
+def test_the_feed_is_read_where_no_commit_has_a_change_file(tmp_path):
+    uri = str(tmp_path / "t")
+    write_deltalake(uri, _words("a", "b"), configuration=_FEED)
+    node = _counted(uri)
+    node.refresh()
+    write_deltalake(uri, _words("a"), mode="append")
+    write_deltalake(uri, _words("c"), mode="append")
+    [source] = batch(node).sources
+    assert source.mode == "change_feed"
+    write_deltalake(uri, _words("a"), mode="append")
+    _update(uri, "s = 'b'", {"b": "a"})
+    write_deltalake(uri, _words("c"), mode="append")
+    [source] = batch(node).sources
+    assert source.mode != "change_feed"
+    assert "v4 (UPDATE) has a change file" in str(source)
+    assert _counts(node.to_arrow()) == {"a": 4, "c": 2}
 
 
 @pytest.mark.parametrize("seed", range(4))
 def test_a_batch_of_commits_is_the_difference_of_the_versions(tmp_path, seed):
-    """Several commits read at once, each of random rows. A deltalake that brings back a fault
-    of the feed fails here (DL-9, ruling 694)."""
+    """Several commits read at once, each of random rows (ruling 694)."""
     draw = random.Random(seed)
     fed = 0
+
+    def rows(n: int) -> pa.Table:
+        keys = [draw.randrange(4) for _ in range(n)]
+        return _measured([draw.choice([1.5, NAN, None]) for _ in keys], keys)
+
+    def bag(table: pa.Table) -> Counter[str]:
+        return Counter(map(repr, table.select(["k", "x", "y"]).to_pylist()))
+
     for i in range(16):
         uri = str(tmp_path / str(i))
-        write_deltalake(uri, _words(*draw.choices("abc", k=4)), configuration=_FEED)
+        write_deltalake(uri, rows(4), configuration=_FEED)
         source = DeltaSource(uri)
-        have = _bag(source.snapshot(0).table)
-        trusted = True
+        have = bag(source.snapshot(0).table)
         for _commit in range(draw.randrange(1, 4)):
-            old, new = draw.choices("abcd", k=2)
-            before = source.latest()
-            operation = draw.choice(["update", "uuid", "merge", "merge", "delete", "over"])
+            where = draw.choice(["x > 1", "x = 1.5", "k = 1", "x is null", "true"])
+            operation = draw.choice(
+                ["update", "merge", "delete", "overwrite", *["append", "replace"] * 2]
+            )
             if operation == "update":
-                _update(uri, "g = 1", {old: new})
-            elif operation == "uuid":
-                DeltaTable(uri).update(predicate=f"s = '{old}'", updates={"s": "uuid()"})
+                DeltaTable(uri).update(predicate=where, updates={"x": "random()"})
             elif operation == "merge":
-                change = pa.table({"k": [old, "e"], "n": [new, new]})
-                merge = DeltaTable(uri).merge(change, "t.s = c.k", "c", "t")
-                merge = merge.when_matched_update({"s": "c.n"})
-                merge.when_not_matched_insert({"g": "1", "s": "uuid()"}).execute()
+                one = rows(1)
+                _merge(uri, one).when_matched_delete().when_not_matched_insert_all().execute()
             elif operation == "delete":
-                DeltaTable(uri).delete(f"s = '{old}'")
+                DeltaTable(uri).delete(where)
+            elif operation == "overwrite":
+                write_deltalake(uri, rows(3)[:0], mode="overwrite", predicate=where)
             else:
-                write_deltalake(uri, _words(old, old), mode="overwrite", predicate=f"s = '{old}'")
-            if operation in ("update", "uuid") and source.latest() != before:
-                trusted = trusted and (_UPDATES_FED or not _has_change_file(uri))
+                mode = "append" if operation == "append" else "overwrite"
+                write_deltalake(uri, rows(2), mode=mode)
         if source.latest() == 0:
             continue  # no row matched, so there is no commit
-        batch = source.changes(0)
-        assert (batch.changes is not None) == trusted
-        if batch.changes is None:
+        change = source.changes(0).changes
+        if change is None:
             continue
         fed += 1
-        have.update(_bag(batch.changes.inserts))
-        have.subtract(_bag(batch.changes.deletes))
+        have.update(bag(change.inserts))
+        have.subtract(bag(change.deletes))
         assert min(have.values()) >= 0
-        assert +have == _bag(source.snapshot().table)
+        assert +have == bag(source.snapshot().table)
     assert fed > 3
 
 
-def _has_change_file(uri: str) -> bool:
-    """Whether the last commit has one: without it, the feed is read from the whole files."""
-    log = Path(uri, "_delta_log", f"{DeltaTable(uri).version():020}.json")
-    return any("cdc" in json.loads(line) for line in log.read_text(encoding="utf-8").splitlines())
-
-
-@pytest.mark.parametrize(
-    "operation, writer, trusted",
-    [
-        ("UPDATE", "delta-rs:py-1.8.0", True),
-        ("UPDATE", "delta-rs:py-1.10.0", True),
-        ("UPDATE", "delta-rs:py-1.7.0", False),
-        ("MERGE", "delta-rs:py-1.5.0", True),
-        ("MERGE", "delta-rs:py-0.24.0", False),
-        ("DELETE", "delta-rs:py-1.5.0", True),
-        ("WRITE", "delta-rs:py-1.5.0", True),
-        ("WRITE", "delta-rs:py-1.4.9", False),
-        ("RENAMED", "delta-rs:py-1.8.0", False),
-        (None, "delta-rs:py-1.8.0", False),
-        ("UPDATE", "delta-rs:2.0.0", False),  # the Rust crate, one version before and after
-        ("DELETE", "Apache-Spark/4.3.0 Delta-Lake/4.3.0", False),
-        ("UPDATE", "delta-rs:py-1.8.0rc1", False),
-        ("UPDATE", "delta-rs:py-next", False),
-        ("UPDATE", None, False),
-    ],
-)
-def test_a_change_file_is_trusted_by_its_writer(operation, writer, trusted):
-    commit = {"version": 3, "operation": operation, "clientVersion": "delta-rs.py-1.8.0"}
-    commit |= {"engineInfo": writer} if writer else {}
-    with nullcontext() if trusted else pytest.raises(ValueError, match="v3 is .* isn't trusted"):
-        _refuse_writer([{**commit, "actions": [{"cdc": {}}]}])
-    _refuse_writer([{**commit, "actions": [{"add": {"path": "a"}}]}])  # no change file
-
-
-def _file(path: str, rows: int | None, deleted: int = 0) -> dict[str, Any]:
+def _add(path: str, rows: int | None, **more: Any) -> dict[str, Any]:
     stats = None if rows is None else json.dumps({"numRecords": rows})
-    vector = {"deletionVector": {"cardinality": deleted}} if deleted else {}
-    return {"add": {"path": path, "stats": stats, **vector}}
+    return {"add": {"path": path, "stats": stats, **more}}
 
 
 @pytest.mark.parametrize(
-    "operation, metrics, files, why",
+    "action, why",
     [
-        ("UPDATE", {"num_updated_rows": 1}, [_file("b", 5)], None),
-        ("UPDATE", {"num_updated_rows": 2}, [_file("b", 5)], "v3 updated 2 row"),
-        ("UPDATE", {}, [_file("b", 5)], "v3 updated None row"),
-        ("UPDATE", None, [_file("b", 5)], "v3 updated None row"),
-        ("MERGE", {"num_target_rows_updated": 1}, [_file("b", 5)], None),
-        ("MERGE", {"num_target_rows_updated": 1}, [_file("b", 6)], "rows by 2, and its feed by 1"),
-        ("MERGE", {"num_target_rows_updated": 1}, [_file("b", None)], None),  # unknown
-        ("MERGE", {"num_target_rows_updated": 1}, [_file("b", 7, deleted=2)], None),
-        ("MERGE", {"num_target_rows_updated": 1}, [_file("b", 7, deleted=1)], "rows by 2"),
+        ({"txn": {"appId": "a", "version": 1}}, None),
+        ({"domainMetadata": {"domain": "d"}}, None),
+        ({"cdc": {"path": "c"}}, r"v3 \(DELETE\) has a change file"),
+        ({"checkpointMetadata": {}}, "v3 has an unknown action, checkpointMetadata"),
+        (_add("b", 2, deletionVector={"cardinality": 1}), "v3 has a file with a deletion vector"),
+        (
+            {"remove": {"path": "a", "deletionVector": {"cardinality": 1}}},
+            "v3 has a file with a deletion vector",
+        ),
     ],
 )
-def test_a_feed_is_compared_with_the_log(operation, metrics, files, why):
-    """Also for a log that the deltalake installed here doesn't write."""
-    feed = pa.table(
-        {
-            "_commit_version": pa.array([3, 3, 3], pa.uint64()),
-            "_change_type": ["update_preimage", "update_postimage", "insert"],
-        }
-    )
-    commit = {"version": 3, "operation": operation, "operationMetrics": metrics}
-    changed = [*files, {"remove": {"path": "a"}}]
+def test_the_feed_is_read_for_whole_files_only(action, why):
+    commit = {"version": 3, "operation": "DELETE", "actions": [_add("b", 2), action]}
     with pytest.raises(ValueError, match=why) if why else nullcontext():
-        _refuse_incomplete(feed, [{**commit, "actions": [{"cdc": {}}, *changed]}], {"a": 4})
-    # Without a change file, the feed is read from the whole files.
-    _refuse_incomplete(feed, [{**commit, "actions": changed}], {"a": 4})
+        _refuse_rewritten([commit])
+
+
+@pytest.mark.parametrize(
+    "first, then, why",
+    [
+        (4, [_add("b", 3)], None),
+        (4, [_add("b", 2)], "v3 changed the number of rows by -2, and its feed by -1"),
+        (4, [_add("b", None)], "unknown number of rows"),
+        (None, [_add("b", 3)], "unknown number of rows"),
+    ],
+)
+def test_the_net_number_of_rows_is_that_of_the_files(first, then, why):
+    """The feed of v3 has 3 inserted rows and 4 deleted ones."""
+    versions = pa.array([3] * 7, pa.uint64())
+    feed = pa.table({"_commit_version": versions, "_change_type": ["insert"] * 3 + ["delete"] * 4})
+    commit = {"version": 3, "actions": [*then, {"remove": {"path": "a"}}]}
+    with pytest.raises(ValueError, match=why) if why else nullcontext():
+        _refuse_other_net(feed, [commit], {"a": first})
 
 
 def test_the_feed_is_read_where_every_commit_wrote_it(tmp_path):
@@ -1206,15 +1226,15 @@ def test_deletion_vectors(tmp_path, monkeypatch):
     assert '"amount" IS NULL OR ("amount" >= 1 AND "amount" <= 100)' in [
         f.condition for f in snap.facts
     ]
-    # Following the feed across the deletion-vector commit, from a job that
-    # last ran at v1.
+    # A job that last ran at v1 reads the snapshot: the feed of a commit with deletion
+    # vectors isn't read (ruling 694).
     node = kept(src)
     monkeypatch.setattr(src, "latest", lambda: 1)
     node.refresh()
     assert rows(node) == [(1, 5), (2, None), (3, 1), (4, 100)]
     monkeypatch.undo()
     [s] = batch(node, audit=True).sources
-    assert (s.mode, s.inserts, s.deletes) == ("change_feed", 0, 2)
+    assert (s.mode, s.inserts, s.deletes) == ("recomputed", 0, 2)
     assert rows(node) == [(1, 5), (3, 1)]
 
 
