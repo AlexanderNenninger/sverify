@@ -535,6 +535,15 @@ class Moves:
             store.consolidated(negated(negative(aside)), negated(came)),
         )
 
+    def narrowed(self, names: Sequence[str], store: Store) -> Moves:
+        """The same change in the columns `names`; the rows set aside keep every column."""
+
+        def seen(z: pa.Table) -> pa.Table:
+            return store.consolidated(z.select([*names, WEIGHT]))
+
+        out, back = (None if z is None else seen(z) for z in (self.out, self.back))
+        return replace(self, kept=seen(self.kept), change=seen(self.change), out=out, back=back)
+
 
 def _entries(
     split: _Split, version: int, at: datetime, old: Quarantined | None = None
