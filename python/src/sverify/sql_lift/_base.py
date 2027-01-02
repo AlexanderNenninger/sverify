@@ -2115,7 +2115,7 @@ def _lift(query: str, schemas: Mapping[str, Any], profile: Profile) -> Lifted:
     return Lifted(
         out,
         schema,
-        tuple(dict.fromkeys(lifter.differences)),
+        differences=tuple(dict.fromkeys(lifter.differences)),
         context=s.context if reads else None,
         partial_sums={w: tuple(found) for w, found in lifter.partial_sums.items()},
         typed_lists=frozenset(c.shown or c.name for c in cols if c.type.is_array() and c.declared),

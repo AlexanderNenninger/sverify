@@ -230,23 +230,13 @@ jobs:
           cd "$RUNNER_TEMP"
           uv run --isolated --no-project "${links[@]}" --with "$wheel" python "$script" --import-budget 5
 
-      # After the tests: the lake build leaves the checker in `engines/snowflake/.lake`,
-      # where the editable install `wheel_tests.sh` makes would take it for sverify's
-      # (a second profile in the checker, which the tests do not expect).
-      # Snowflake's package carries a checker built with lake against this
-      # checkout's Lean project, so it goes out as a wheel per platform and has
-      # no sdist (an sdist lacks that project, #4256). Its raw wheel is in the
-      # runner's temp directory, out of the `dist-*` find-links.
+      # Snowflake's package carries the manifest that its checker prints, built with lake
+      # against this checkout's Lean project, so it has no sdist (an sdist lacks that
+      # project, #4256). One wheel serves every platform. The build fails where the
+      # manifest says that a generated proof went unchecked (`hatch_build.py`).
       - name: Build Snowflake's package
-        run: |
-          raw="$RUNNER_TEMP/snowflake-raw"
-          uv build engines/snowflake --wheel --out-dir "$raw"
-          if [ "$RUNNER_OS" = Linux ]; then
-            uvx --with patchelf auditwheel repair "$raw"/*.whl --wheel-dir dist-snowflake \
-              --plat "manylinux_2_17_$(uname -m)"
-          else
-            mkdir dist-snowflake && cp "$raw"/*.whl dist-snowflake/
-          fi
+        if: matrix.os == 'ubuntu-latest'
+        run: uv build engines/snowflake --wheel --out-dir dist-snowflake
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -276,10 +266,10 @@ jobs:
         with:
           name: engine-duckdb
           path: dist-duckdb/*
-      # Snowflake's wheel holds a binary: one per platform.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: engine-snowflake-${{ matrix.os }}
+          name: engine-snowflake
           path: dist-snowflake/*
 
   # sverify-dbt (`dbt/`, #732): pure Python, released with sverify at its
@@ -803,8 +793,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One entry per engine package with `engine-<engine>` artifacts
-        # (Snowflake's has one per platform).
+        # One entry per engine package with an `engine-<engine>` artifact.
         engine: [polars, spark, duckdb, snowflake]
     runs-on: ubuntu-latest
     environment: pypi-${{ matrix.engine }}

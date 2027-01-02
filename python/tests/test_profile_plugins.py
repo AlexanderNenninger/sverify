@@ -7,7 +7,6 @@ check and `semantics=` take it in. The Lean side, a checker over `builtinEntries
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
 from dataclasses import replace
 from importlib.metadata import entry_points
@@ -57,11 +56,8 @@ DUMMY = EnginePlugin(
         restore=lambda s: f"dummy.set({s.name!r}, {s.expected[0]!r})",
     ),
     store=DummyStore,
-    # It has no checker of its own here: the tests use sverify's.
-    profile=Profile(
-        versions=("1.2.0",),
-        translation="the dummy writer, proved (DummyEngine.dummy_sound)",
-    ),
+    # It names no manifest: `state_engine` gives what one would state.
+    profile=Profile(translation="the dummy writer, proved (DummyEngine.dummy_sound)"),
     built_for=PLUGIN_API,
 )
 
@@ -94,7 +90,9 @@ def test_a_profile_from_outside_is_loaded(installed: None) -> None:
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
-def test_the_routes_take_it_in(installed: None) -> None:
+def test_the_routes_take_it_in(installed: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    listed = {"dummy": {"engine": "dummy", "versions": ["1.2.0"]}}
+    monkeypatch.setattr(routes, "_options_json", lambda: {"profiles": listed})
     assert routes.profiles()["dummy"].versions == ("1.2.0",)
     assert DUMMY.profile is not None
     assert routes.translations()["dummy"] == DUMMY.profile.translation
@@ -104,21 +102,14 @@ def test_the_routes_take_it_in(installed: None) -> None:
         routes.check_version("dummy", "2.0.0")
 
 
-def _service(monkeypatch: pytest.MonkeyPatch, install: Callable[..., None], listed: dict) -> None:
-    """A service whose profile states its range, with `listed` as the checker's profiles."""
-    profile = Profile(versions=("1.2.0", "1.4.1"), version_range=("1.2.0", "2.0"))
-    install(("svc", EnginePlugin(engine="svc", profile=profile, built_for=PLUGIN_API)))
-    monkeypatch.setattr(routes, "_options_json", lambda: {"profiles": listed})
-
-
-@pytest.mark.parametrize("listed", [{}, {"svc": {"engine": "svc", "versions": ["1.2.0", "1.4.1"]}}])
 def test_a_stated_range_covers_the_versions_in_it(
-    monkeypatch: pytest.MonkeyPatch, install_plugins: Callable[..., None], listed: dict
+    monkeypatch: pytest.MonkeyPatch, install_plugins: Callable[..., None]
 ) -> None:
-    """A service states its range: inside it an unprobed version warns, whichever
-    minor it is, and outside it is refused. It holds where the package's own
-    checker lists the profile too."""
-    _service(monkeypatch, install_plugins, listed)
+    """A service's manifest states its range: inside it an unprobed version warns,
+    whichever minor it is, and outside it is refused."""
+    svc = {"engine": "svc", "versions": ["1.2.0", "1.4.1"], "version_range": ["1.2.0", "2.0"]}
+    monkeypatch.setattr(routes, "_options_json", lambda: {"profiles": {"svc": svc}})
+    install_plugins(("svc", EnginePlugin(engine="svc", profile=Profile(), built_for=PLUGIN_API)))
     for v in ("1.2.0", "1.4.1"):
         assert routes.check_version("svc", v) is None
     for v in ("1.2.7", "1.3.0", "1.99.0"):
@@ -129,31 +120,10 @@ def test_a_stated_range_covers_the_versions_in_it(
             routes.check_version("svc", v)
 
 
-@pytest.mark.parametrize(
-    ("fields", "why"),
-    [
-        ({}, "without versions"),
-        ({"versions": ("1.2.0",), "manifest": "m.json"}, "with a manifest"),
-        ({"versions": ("1.2.0", "2.0.0")}, "leaves out the probed versions 2.0.0"),
-        ({"versions": ("1.1.9",)}, "leaves out the probed versions 1.1.9"),
-        ({"versions": ("1.2.0",), "version_range": ("2.0", "1.2")}, "must be below"),
-        ({"versions": ("1.2.0",), "version_range": ("1.2.0", "2")}, "a major and a minor"),
-        ({"versions": ("1.2.0",), "version_range": ("1.2.0",)}, "two versions as text"),
-        ({"versions": ("1.2.0",), "version_range": (1.2, 2.0)}, "two versions as text"),
-    ],
-)
-def test_a_range_that_does_not_fit_is_refused(fields: dict[str, Any], why: str) -> None:
-    stated: dict[str, Any] = {"version_range": ("1.2.0", "2.0"), **fields}
-    with pytest.raises(ValueError, match=why):
-        Profile(**stated)
-
-
 @pytest.mark.parametrize("engine", ["duckdb", "polars", "spark"])
 def test_an_engine_users_install_states_no_range(engine: str) -> None:
     """Its range is the probed minors, which its package's bound repeats (D70)."""
-    pytest.importorskip(f"sverify_{engine}")
-    profile = _plugins.plugins()[engine].profile
-    assert profile is not None and profile.version_range is None
+    assert routes.profiles()[engine].version_range is None
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
@@ -164,7 +134,11 @@ def test_its_settings_are_checked(installed: None) -> None:
 
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
-def test_semantics_needs_a_checker_with_the_profile(installed: None) -> None:
+def test_semantics_needs_a_checker_with_the_profile(
+    install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    install_plugins(("dummy", DUMMY))
+    monkeypatch.setattr(_plugins, "unstated", lambda plugin: False)
     con = sv.connect()
     con.put("t", pa.table({"i": [1, 2]}))
     t = con.table("t")
@@ -178,10 +152,10 @@ def test_semantics_needs_a_checker_with_the_profile(installed: None) -> None:
 def test_the_released_snapshot_writes_sql_and_reaches_no_verdict_and_no_run() -> None:
     """With sverify's own checker, what `sverify-snowflake`'s was released with
     (`_checker._released_entry`) is enough to write SQL; its semantics and a run
-    need that package's checker."""
+    need the package's manifest."""
     pytest.importorskip("sverify_snowflake")
     if _checker.knows("snowflake"):
-        pytest.skip("the checker in use is Snowflake's")
+        pytest.skip("Snowflake's manifest is built")
     assert _checker._released_entry("snowflake") is not None
     con = sv.connect()
     con.put("t", pa.table({"i": [1, 2]}))
@@ -227,9 +201,10 @@ def test_duckdb_reads_sql_through_the_same_registry_entry() -> None:
 
 @pytest.mark.filterwarnings("ignore::sverify._plugins.EnginePluginWarning")
 def test_a_dialect_from_outside_is_lifted_through_the_seam(
-    install_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+    install_plugins: Callable[..., None], state_engine: Callable[..., None]
 ) -> None:
-    install_plugins(("toy", _with_checker(TOY, monkeypatch)))
+    state_engine("toy")
+    install_plugins(("toy", TOY))
     t = ibis.table({"a": "int64"}, name="t")
     via_toy = sv.sql("SELECT a + 1 AS b FROM t", dialect="toy", semantics="toy", tables={"t": t})  # type: ignore[call-overload]
     via_duckdb = sv.sql("SELECT a + 1 AS b FROM t", tables={"t": t})
@@ -241,14 +216,6 @@ def test_a_dialect_from_outside_is_lifted_through_the_seam(
     )
     op: Any = via_toy.op()
     assert op.dialect == "toy"
-
-
-def _with_checker(plugin: EnginePlugin, monkeypatch: pytest.MonkeyPatch) -> EnginePlugin:
-    """`plugin` with a profile that names the checker in use, which makes its engine a
-    semantics (#6846)."""
-    assert plugin.profile is not None
-    monkeypatch.setenv("SVERIFY_CHECKER", str(own := _checker.checker_path()))
-    return replace(plugin, profile=replace(plugin.profile, checker=own))
 
 
 class NearDuck(DuckDB):
@@ -311,48 +278,14 @@ def test_a_dialect_whose_plugin_has_no_checker_profile_is_refused(sql_dialects: 
     )  # the reference reading is the front-end's to offer
 
 
-def test_the_checker_precedence(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    mine = tmp_path / "substrait-check-dummy"
-    mine.touch()
-    monkeypatch.delenv("SVERIFY_CHECKER", raising=False)
-    monkeypatch.delenv("SVERIFY_CHECK", raising=False)
-    monkeypatch.setattr(
-        _plugins,
-        "plugins",
-        lambda: {
-            "dummy": EnginePlugin(
-                engine="dummy",
-                profile=Profile(checker=mine),
-                built_for=PLUGIN_API,
-            )
-        },
-    )
-    assert _checker._checker_file() == mine
-    monkeypatch.setenv("SVERIFY_CHECKER", str(tmp_path / "env-checker"))
-    assert _checker._checker_file() == tmp_path / "env-checker"
-    monkeypatch.delenv("SVERIFY_CHECKER")
-    monkeypatch.setattr(
-        _plugins,
-        "plugins",
-        lambda: {
-            "a": EnginePlugin(engine="a", profile=Profile(checker=mine), built_for=PLUGIN_API),
-            "b": EnginePlugin(
-                engine="b", profile=Profile(checker=tmp_path / "other"), built_for=PLUGIN_API
-            ),
-        },
-    )
-    with pytest.raises(ValueError, match="a, b each name a checker"):
-        _checker._checker_file()
-
-
 def test_an_installed_record_replaces_the_built_in_one_whole(
-    install_plugins: Callable[..., None], tmp_path: Path
+    install_plugins: Callable[..., None],
 ) -> None:
     """One engine has one record (#3396): a package's record for an engine
     sverify has a record of its own for (`substrait`) replaces that one whole."""
     own = EnginePlugin(
         engine="substrait",
-        profile=Profile(checker=tmp_path / "substrait-check-own"),
+        profile=Profile(translation="a package's own"),
         built_for=PLUGIN_API,
     )
     install_plugins(("substrait", own), first=True)
@@ -467,7 +400,7 @@ def test_the_oldest_plugin_api_has_its_upgrading_note():
 
 #: PLUGIN_API and EnginePlugin's fields; change both together.
 PINNED = (
-    21,
+    22,
     (
         "engine",
         "title",
@@ -489,13 +422,9 @@ PINNED_PARTS = {
     "SQLFrontEnd": ("read", "lift", "assumes", "types"),
     "Lifted": ("plan", "schema", "differences", "context", "partial_sums", "typed_lists"),
     "Profile": (
-        "checker",
         "manifest",
-        "versions",
-        "version_range",
         "translation",
         "guard_free_theorem",
-        "floor_division",
         "refuse_plan",
     ),
     "Runner": (
@@ -641,7 +570,8 @@ def test_the_lift_is_not_called_for_another_engine_s_semantics(
     lax = EnginePlugin(
         engine="lax", profile=Profile(), sql=SQLFrontEnd("lax", lift), built_for=PLUGIN_API
     )
-    install_plugins(("lax", _with_checker(lax, monkeypatch)))
+    monkeypatch.setattr(_checker, "knows", lambda engine: True)
+    install_plugins(("lax", lax))
     with pytest.raises(ValueError, match="read under semantics 'lax' or 'portable', not 'duckdb'"):
         _plugins.lift_sql("lax", "SELECT 1 AS a", {}, "duckdb")
     t = ibis.table({"a": "int64"}, name="t")
@@ -868,61 +798,6 @@ def test_a_skipped_portable_entry_point_leaves_its_value_to_the_next(
         _plugins.plugins.cache_clear()
 
 
-def test_an_engine_under_the_old_group_is_skipped_and_named(monkeypatch) -> None:
-    """#5004: sverify no longer reads the group `sverify.profiles`. It loads
-    nothing from there, warns once, and a call that names the engine says why
-    it is missing."""
-
-    class Old:
-        name, value = "acme", "acme_pkg:PLUGIN"
-
-        def load(self) -> None:
-            raise AssertionError("the old group is not loaded")
-
-    old = {_plugins.GROUP: list(entry_points(group=_plugins.GROUP)), "sverify.profiles": [Old()]}
-    monkeypatch.setattr(_plugins, "entry_points", lambda group: old[group])
-    _plugins._old_group.cache_clear()
-    _plugins.plugins.cache_clear()
-    try:
-        with pytest.warns(_plugins.EnginePluginWarning, match="'acme'.*no longer reads") as seen:
-            assert "acme" not in _plugins.plugins()
-            _plugins.plugins.cache_clear()
-            _plugins.plugins()
-        assert len([w for w in seen if "acme" in str(w.message)]) == 1
-        t = ibis.table({"x": "int64"}, name="t")
-        with pytest.raises(EngineMissingError, match="under 'sverify.engines'"):
-            sv.verify(t.select(t.x), semantics="acme")
-    finally:
-        _plugins._old_group.cache_clear()
-        _plugins.plugins.cache_clear()
-
-
-def test_a_package_under_both_groups_loads_without_a_warning(monkeypatch) -> None:
-    """#5004: a release that works with sverify 0.12 and 0.13 registers its
-    engine under both groups. It loads from the new one, and is not said to be
-    skipped."""
-
-    class Both:
-        name, value = "acme", "acme_pkg:PLUGIN"
-
-        def load(self) -> EnginePlugin:
-            return EnginePlugin(engine="acme", built_for=PLUGIN_API)
-
-    new = [*entry_points(group=_plugins.GROUP), Both()]
-    groups = {_plugins.GROUP: new, "sverify.profiles": [Both()]}
-    monkeypatch.setattr(_plugins, "entry_points", lambda group: groups[group])
-    _plugins._old_group.cache_clear()
-    _plugins.plugins.cache_clear()
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", _plugins.EnginePluginWarning)
-            assert "acme" in _plugins.plugins()
-        assert _plugins.not_installed("acme") is None
-    finally:
-        _plugins._old_group.cache_clear()
-        _plugins.plugins.cache_clear()
-
-
 def test_a_writers_refusal_without_a_message_still_refuses() -> None:
     """#4277: a `refuse_plan` that raises `ValueError()` refuses the SQL too."""
     from sverify.sql import dialect_of
@@ -1079,22 +954,6 @@ def test_an_engine_without_sql_keeps_its_backend_from_an_alias(
         relations._backend_sql([SimpleNamespace(name="polars")])
 
 
-def test_the_checker_record_asks_no_engine_for_its_version(
-    acme: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A report records the package of the engine that names the checker, and
-    never asks that engine for its version: Snowflake's would run a query
-    (#4278)."""
-    import sys
-
-    def gone() -> str:
-        raise RuntimeError("the connection is gone")
-
-    monkeypatch.setitem(vars(_ACME_RUNNER), "version", gone)
-    monkeypatch.setattr(_checker, "_checker_source", lambda: (Path(sys.executable), "acme"))
-    assert _checker.checker_record()["source"] == "acme"
-
-
 def test_the_runner_names_every_keyword_the_core_passes_its_runners():
     """`Runner.run` and `run_tables` get keywords beyond the three every
     runner takes; each is in the contract, so a plugin written from it
@@ -1228,7 +1087,7 @@ def test_a_refused_writer_registration_adds_nothing() -> None:
 @pytest.mark.parametrize(
     ("fields", "message"),
     [
-        ({"refuses": {"md55": ("no md5", "hash it first")}}, "lists refuses 'md55'"),
+        ({"refuses": {("md55", "ROWS"): ("no md5", "hash it first")}}, "lists refuses 'md55'"),
         ({"refuses": {("nth_valeu", "RANGE"): ("", "")}}, "lists refuses 'nth_valeu'"),
         (
             {"refuses": {("nth_value", "RANGE offsets"): ("", "")}},
@@ -1286,17 +1145,27 @@ def test_a_misspelt_name_in_a_profile_is_refused(
     _checker._entry.cache_clear()
 
 
+def test_a_value_sverify_does_not_know_is_refused_by_name() -> None:
+    """Ruling 688, D10: neither a `KeyError` nor read as one it knows."""
+    setting = {"name": "mode", "expected": ["x"], "action": "log", "affects": "", "options": []}
+    with pytest.raises(PluginConflictError, match="'mode' the action 'log'.*as `refuse` or `warn`"):
+        _checker._read_entry("acme", {}, {"settings": [setting]})
+    with pytest.raises(ValueError, match="a reason sverify doesn't know: by_luck"):
+        routes._tested_because({"tested_because": ["by_luck"]})
+
+
 def test_an_engine_whose_checker_is_missing_answers_nothing(
     monkeypatch: pytest.MonkeyPatch, install_plugins: Callable[..., None]
 ) -> None:
-    """A record that names a checker, where the one in use doesn't know its engine (#5011):
+    """An engine whose package sverify names, where the checker in use doesn't know it (#5011):
     each question the checker answers for that engine raises the same error. Listing the
     record, and a refusal on another engine, work."""
     from sverify import _context, _support
     from sverify.sql import dialect_of
 
     bare = EnginePlugin(engine="bare", dialect=lambda: dialect_of("duckdb"), built_for=PLUGIN_API)
-    install_plugins(("dummy", _with_checker(DUMMY, monkeypatch)), ("bare", bare))
+    install_plugins(("dummy", DUMMY), ("bare", bare))
+    monkeypatch.setattr(_plugins, "unstated", lambda plugin: plugin.engine == "bare")
     said = "the checker in use has no profile of the engine 'dummy'"
     for ask in (
         lambda: _engine_settings.settings_of("dummy"),
@@ -1320,7 +1189,7 @@ def test_a_refused_engine_stops_no_run_on_another(install_plugins: Callable[...,
     from sverify_duckdb import DuckDBStore
 
     held = DuckDBStore().keep_table(pa.table({"x": [1]}))
-    wrong = {"summ": ("", "")}
+    wrong: dict[Any, tuple[str, str]] = {("summ", "ROWS"): ("", "")}
     install_plugins(("acme", EnginePlugin(engine="acme", refuses=wrong, built_for=PLUGIN_API)))
     with pytest.raises(PluginConflictError):
         _plugins.find("acme")

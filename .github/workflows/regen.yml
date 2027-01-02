@@ -99,7 +99,7 @@ jobs:
         uses: ./.github/actions/setup-lean
 
       # The ledger tasks: substrait-check as CI's `checker` job builds it,
-      # linked as ./.github/actions/checker links the run's artifact.
+      # where `lake build` puts it.
       - if: env.LEAN_TASK != 'true'
         uses: ./.github/actions/build-checker
         with:

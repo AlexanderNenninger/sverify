@@ -407,7 +407,8 @@ that not every engine runs, in a row and over a window. Sverify takes every othe
 portable plan as one that the engine runs, unless `refused` names it with the reason a user reads.
 The names are those a plan uses (`sverify.engines.plan.function_names`). `ids` are the facts that show
 the refusal and `issue` is the number of sverify's issue that tracks it. Both are null for a function
-that is refused for good, and then sverify tells the user to rewrite the step. `lowering` states how
+that is refused for good, and then sverify says that your package refuses it and tells the user to
+rewrite the step. A link to your own tracker can go in `reason`, which is shown as you wrote it. `lowering` states how
 each function is written for the engine and which of them it computes exactly. Left empty, it claims
 neither. Refusing a function there says only that nothing is proved of it. A plan that calls it is
 refused only if `refused` names it as well. Every key is required, also where its list is empty. Seal
@@ -878,9 +879,8 @@ the design above:
 An installed plugin works as sverify's own engines do
 (`tests/test_profile_plugins.py`, `tests/test_engines_table.py`):
 
-- a checker its profile names is the one sverify runs, though
-  `$SVERIFY_CHECKER` still comes first, and a manifest its profile names is
-  loaded into the checker in use;
+- sverify's checker, or the one `$SVERIFY_CHECKER` names, loads the manifest
+  its profile names;
 - `verify(semantics=<engine>)` checks under its profile;
 - `sverify.routes.choose` routes plans to the engine with their class;
 - a runner and a dialect give the engine `connect`, `run` and `to_sql`, and
@@ -975,8 +975,8 @@ reports the build unchecked.
 
 `builtinEntries` holds DuckDB's, Polars's and Spark's entries. A checker
 computes every engine-wide fact over its own entries' tables (each entry's
-`EngineEntry.rows`): `substrait-check` over the built-in engines, a plugin's
-checker over those and its own engine. These facts include
+`EngineEntry.rows`): `substrait-check` over the built-in engines, a checker
+that a package builds over those and its own engine. These facts include
 `Epsilon.statsProvedOn`, `EngineRobust.signKeptOn`, and the `--options` and
 `--realizability` tables.
 
@@ -1023,7 +1023,7 @@ the entry with `#check_engine_profiles`.
 `#check_engine_profiles` fails the build unless every theorem the entry's
 rows name exists and the rows are well-formed, within the core, consistent
 and evidenced. The package then builds
-a checker of its own,
+a program of its own,
 `Substrait.Checker.checkerMain (builtinEntries ++ [its entry])`, a superset
 of `substrait-check`, which prints the engine's [manifest](#an-engines-manifest)
 (`lake run manifest ENGINE`). The package ships that file, its `Profile` names
@@ -1277,8 +1277,8 @@ rewrite and ASOF differential tests run on DuckDB too.
 Sverify itself holds no Snowflake writer or profile. The
 `sverify-snowflake` package in
 [`engines/snowflake/`](../engines/snowflake/README.md) (`sverify[snowflake]`)
-brings the SQL writer, the profile (`semantics="snowflake"`), its Lean proofs,
-built into a checker of its own,
+brings the SQL writer, the profile (`semantics="snowflake"`), a
+[manifest](#an-engines-manifest) that names the theorems its Lean build proved,
 and a runner on a Snowflake connection. Its evidence is private. The checks
 in this section run the package's writer on an emulator,
 [fakesnow](https://github.com/tekumara/fakesnow).

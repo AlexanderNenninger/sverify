@@ -22,9 +22,6 @@ from typing import Any, Literal
 from sverify.engines import EnginePlugin, Finite, Profile, Runner, Setting
 from sverify_polars.store import PolarsStore
 
-#: Where #2849 is: native `make_date` and month addition, which the date guards wait for.
-ISSUE_2849 = "see #2849, https://github.com/AlexanderNenninger/sverify/issues/2849"
-
 #: Polars's environment variables for its settings (`pl.Config` writes them).
 _ENV = {"engine_affinity": ("POLARS_ENGINE_AFFINITY", "auto")}
 
@@ -179,13 +176,6 @@ def _restore(setting: Setting) -> str:
     return f"set {setting.name} back to {setting.expected[0]!r}"
 
 
-#: Where the fact is that Polars has no digests.
-_NO_STRING_FN = (
-    "see https://github.com/AlexanderNenninger/sverify/blob/main/"
-    "engines/polars/facts/polars-string-functions-missing.json"
-)
-
-
 def _fired_check(error: BaseException) -> str | None:
     # `RuntimeIssue` is `sverify_polars.expr`'s: where it is not loaded,
     # nothing raised one, and Polars is not imported to say so.
@@ -213,29 +203,13 @@ PLUGIN = EnginePlugin(
     engine="polars",
     title="Polars",
     profile=Profile(
-        floor_division=True,
         translation="sverify's Polars translation, with shims where Polars differs from the "
         "portable semantics",
         guard_free_theorem="Rel.polars_sound_divided",
     ),
     runner=RUNNER,
     store=PolarsStore,
-    # Polars has no digests or edit distance, and engine paths compute nothing in Python.
-    refuses={
-        **{
-            fn: (f"Polars has no {fn} (polars-string-functions-missing)", _NO_STRING_FN)
-            for fn in ("md5", "sha256", "levenshtein")
-        },
-        # As on Spark: the date guard is the plan's expanded arithmetic, 27-30 KB of
-        # nested CASEs, and Polars computes every copy of a nested operand (#2210):
-        # 25 s and +1.3 GB at 2 000 rows, past 4 GB at 10^5 (#2849).
-        "sverify_raise": (
-            "Polars's evaluation of the date guards outgrows memory (the guard is 30 KB "
-            "of nested CASEs, every copy computed: #2210)",
-            ISSUE_2849,
-        ),
-    },
-    built_for=21,
+    built_for=22,
 )
 
 __all__ = ["PLUGIN"]

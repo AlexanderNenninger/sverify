@@ -83,6 +83,7 @@ from sverify.conditions import (
 )
 from sverify.contracts import _fused, _lookup, _register, audited
 from sverify.engine import (
+    RefusedAtRun,
     connect,
     ibis_schema,
     plain_schema,
@@ -2821,7 +2822,14 @@ class Group:
                 continue
             if runs is not None:
                 runs.start(n)
-            entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+            try:
+                entry = n._refresh(pins, engine, audit, chosen.get(id(n)))
+            except RefusedAtRun as e:
+                before = [d.node for d in done if d.write and d.write.mode != "skipped"]
+                written = f". Written before it in this refresh: {', '.join(before)}"
+                raise RefusedAtRun(
+                    f"{n.name}: {e.why}. Nothing of it was written{written if before else ''}"
+                ) from e
             _repin(pins, order)
             if runs is not None:
                 runs.complete(n, entry)

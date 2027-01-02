@@ -299,6 +299,7 @@ def Profile.snowflake.rows : EngineProfile :=
   { table := Profile.snowflake.table, obs := withReruns Profile.snowflake.obs,
     reruns := Profile.snowflake.reruns,
     alsoProbed := ["10.41.102", "10.42.104", "10.44.101", "10.44.109"],
+    versionRange := some ("10.40.102", "11.0"),
     executes := "batch", exactRuns := none, ownVerdict := false,
     -- One `CURRENT_TIMESTAMP` and `CURRENT_DATE` for each statement (ruling 386 K4).
     context := some (.perStatement "sf-ev-009"),

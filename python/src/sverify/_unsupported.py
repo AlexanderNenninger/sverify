@@ -316,7 +316,7 @@ class EngineMissingError(SverifyError, ImportError):
     semantics to verify under, or any engine, to run a plan where none is
     installed. The message names `pip install 'sverify[<engine>]'`. Or the
     engine's package is installed and has a profile that the checker in use
-    doesn't know: the package's checker or manifest is missing (#5011). An
+    doesn't know: the package's manifest is missing (#5011). An
     `ImportError`."""
 
     code = "engine_missing"
