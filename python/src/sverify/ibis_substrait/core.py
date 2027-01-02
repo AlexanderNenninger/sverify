@@ -131,12 +131,11 @@ def _refuse_single(op: Any) -> None:
 
 def _floors() -> bool:
     """Does the profile the plan is produced for floor integer `//` and `%`
-    (`Profile.floor_division`, Polars's)? Then the producer writes them
-    as that engine computes them."""
-    from sverify import _plugins
+    (`_checker.floors`, Polars's)? Then the producer writes them as that engine
+    computes them."""
+    from sverify import _checker
 
-    p = _plugins.need(semantics())
-    return p is not None and p.profile is not None and p.profile.floor_division
+    return _checker.floors(semantics())
 
 
 def _modulus(x: Exprs, op: Any) -> Json:

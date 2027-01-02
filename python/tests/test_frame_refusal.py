@@ -94,7 +94,13 @@ def test_a_refusal_for_good_waits_where_the_route_asks_later(
 
 
 def test_the_plain_refusal_wins(monkeypatch: pytest.MonkeyPatch) -> None:
-    both = {"nth_value": ("no NTH_VALUE", ""), ("nth_value", "RANGE"): ("no such frame", "")}
-    _refuse(monkeypatch, both)
-    with pytest.raises(ValueError, match="^no NTH_VALUE; rewrite this step$"):
+    _refuse(monkeypatch, {("nth_value", "RANGE"): ("no such frame", "")})
+    asked = _checker.engine_entry
+    plain = _checker.RefusedFunction("nth_value", "no NTH_VALUE", (), None)
+    monkeypatch.setattr(
+        _checker,
+        "engine_entry",
+        lambda p: dataclasses.replace(asked(p), refused={"nth_value": plain}),
+    )
+    with pytest.raises(ValueError, match="no NTH_VALUE; rewrite this step$"):
         _support.check(_plan("RANGE offset"), "acme")
