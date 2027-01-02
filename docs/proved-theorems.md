@@ -244,6 +244,7 @@ refresh maintains.
 - `Rel.delta`: compiles a plan into a delta plan, an ordinary `Rel` that reads the
   old tables and the change tables (`δ t`, e.g. `orders$delta`).
   `Rel.delta_correct` proves it computes exactly `ΔQ`.
+  A virtual table never changes, so a join with one has a single term (`Rel.delta_evalK_nil`).
 - `Rel.incremental_sound`: combines the two, so old result + delta-plan output =
   full recomputation.
 - `Rel.zeval_lift`: with all weights 1, Z-set evaluation equals the bag

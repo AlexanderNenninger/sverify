@@ -1617,13 +1617,25 @@ have their base table's arity (the weight column is not counted). -/
 def deltaCatalog (p : Parse.Plan) : Catalog := fun t =>
   if isDeltaName t then p.catalog (t.dropEnd 6).toString else p.catalog t
 
+/-- The virtual tables a plan reads: their arity and rows. -/
+def virtualTables : Rel → List (Nat × Relation)
+  | .values n rows => [(n, rows)]
+  | .read _ => []
+  | .filter r _ | .project r _ | .emit r _ | .fetch r _ _ | .window r _ _ _ | .orderBy r _
+  | .distinct r | .unnest r _ | .aggregate r _ _ => virtualTables r
+  | .cross a b | .join a b _ _ | .unionAll a b | .semi a b _ _ => virtualTables a ++ virtualTables b
+
 /-- The delta plan `d` (`Rel.delta`) as the engine runs it: after the
 weight-column encoding (`Rel.weighted_eval`), over the engine's tables. -/
 def writeDeltaPlan (p : Parse.Plan) (d : Rel) : Json :=
   let base := planSchemas p
+  -- A virtual table's schema is found by its rows, and `Rel.weighted` adds the weight to each.
+  let weighted := (virtualTables d).map fun (n, rows) =>
+    (Parse.valuesKey (n + 1) (rows.map (· ++ [.int 1])),
+      deltaSchema (base (Parse.valuesKey n rows) n))
   let schemas : Schemas := { base with
     lookup t n := if isDeltaName t then deltaSchema (base (t.dropEnd 6).toString (n - 1))
-      else base t n }
+      else (weighted.lookup t).getD (base t n) }
   -- The engine's tables: change tables have one more (weight) column.
   let engineCat : Catalog := fun t =>
     let c := deltaCatalog p t
