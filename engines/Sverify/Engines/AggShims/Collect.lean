@@ -41,7 +41,7 @@ theorem AggFn.collect_of_collectOpen {t : ProfileTable} {f : AggFn} (h : f.colle
 theorem AggExtra.refAt_collect {t : ProfileTable} {f : AggFn} {q : Option Nat} {vs : List Value}
     (hne : vs ≠ []) (hv : ∀ v ∈ vs, v ≠ .null) :
     AggExtra t f q vs → AggExtra (t.refAt collectOptions) f q vs := by
-  rintro ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hs⟩
+  rintro ⟨o, hx, hs⟩
   have hno : o ∉ collectOptions := by
     simp only [collectOptions, List.mem_cons, List.not_mem_nil, or_false]
     rintro (rfl | rfl)
@@ -49,7 +49,7 @@ theorem AggExtra.refAt_collect {t : ProfileTable} {f : AggFn} {q : Option Nat} {
     · simp only [optionScope, Bool.and_eq_true, List.any_eq_true, beq_iff_eq] at hs
       obtain ⟨-, x, hx, rfl⟩ := hs
       exact hv _ hx rfl
-  exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, by rwa [ProfileTable.refAt_allows_of_not_mem hno], hn⟩⟩, hs⟩
+  exact ⟨o, hx.refAt hno, hs⟩
 
 omit [Boxes.Ambient] in
 theorem collectOptions_not_interpreted : ∀ o ∈ collectOptions, o ∉ aggInterpreted := by
@@ -120,11 +120,7 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
   simp only [List.map_cons, List.map_nil] at hb
   match vs, hb, hh with
   | [b, n], .cons hb (.cons hcnt .nil), hh =>
-    have hcnt' : m.counted.AllowedP t Impl.lean (fr.rows sort pb x pa) n := by
-      have ho : m.counted.orderFree = true := by simp [Measure.orderFree, Measure.counted]; decide
-      simp only [WinFn.AllowedP, ho, ↓reduceIte] at hcnt
-      exact hcnt.resolve_right (fun ⟨h, _⟩ => by rcases h with h | h <;> simp [Measure.counted] at h)
-    obtain ⟨s', hs', rfl⟩ := Measure.counted_allowedP hcnt'
+    obtain ⟨s', hs', rfl⟩ := Measure.counted_allowedP (WinFn.counted_allowedP hcnt)
     have hr : row.getD c .null = b := by simpa using hh 0 (by simp)
     have hn : row.getD (c + 1) .null = .int (m.inputs s' Impl.lean).length := by
       simpa using hh 1 (by simp)
@@ -133,18 +129,21 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
     have hof' : m.skipNulls.orderFree = false := hof
     simp only [WinFn.AllowedP, hof, hof', Bool.false_eq_true, ↓reduceIte, WinFn.Allowed] at hb ⊢
     have hcp : m.fn.classPick = false := by rw [hc]; rfl
-    replace hb : b = m.skipNulls.eval (fr.rows sort pb x pa) := by
-      obtain ⟨w, hw, hv⟩ := hb
+    replace hb : b = m.skipNulls.eval (fr.rows sort pb x pa) ∨
+        m.inputs (fr.rows sort pb x pa) = [] := by
+      refine hb.imp ?_ fun hx => Measure.inputs_skipNulls hl m _ ▸ hx.inputs_nil
+      rintro ⟨w, hw, hv⟩
       obtain rfl := hv.resolve_right fun h => by
         obtain ⟨⟨⟨_, h⟩, _⟩, _⟩ := h
         simp [Measure.skipNulls, hc] at h
       exact (Measure.picks_of_not_classPick (m := m.skipNulls) hcp).mp
         (hw.resolve_right fun hk => MeasureExtra.false_skipNulls hl hk.1)
-    refine ⟨_, .inl ((Measure.picks_of_not_classPick hcp).mpr ?_), .inl rfl⟩
+    refine .inl ⟨_, .inl ((Measure.picks_of_not_classPick hcp).mpr ?_), .inl rfl⟩
     have he : m.skipNulls.eval (fr.rows sort pb x pa) = m.eval (fr.rows sort pb x pa) := by
       unfold Measure.eval
       simp only [show m.skipNulls.fn = m.fn from rfl, show m.skipNulls.sort = m.sort from rfl,
         Measure.inputs_skipNulls hl]
+    have hlen := (m.inputs_perm' Impl.lean hs').length_eq
     split
     · rename_i h0
       have hnil : m.inputs ((fr.rows sort pb x pa).mergeSort (sortLe m.sort)) = [] := by
@@ -152,7 +151,8 @@ theorem WinFn.collect_sound {t : ProfileTable} {I : Impl} {m : Measure} {sort : 
           ((List.mergeSort_perm (fr.rows sort pb x pa) (sortLe m.sort)).trans hs'.symm)
         exact List.eq_nil_of_length_eq_zero (by rw [hp.length_eq]; omega)
       simp only [Measure.eval, hc, hnil, AggFn.apply]
-    · rw [hb, he]
+    · rename_i h0
+      rw [hb.resolve_right fun hn => h0 (by rw [hlen, hn]; rfl), he]
 
 /-- **`array_agg`'s kind** (rulings 316 and 330): where the table opens
 `empty_group_aggregates` or `agg_nulls` at it, grouped or over a window's

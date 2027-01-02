@@ -414,7 +414,7 @@ constructor, so `add` has a row in `int.arith`, `fp.arith`, `dec.arith` and
 | aggregates | `agg.pick` | `arg_min`, `arg_max`, `mode` | `tie_pick` |
 | aggregates | `agg.first` | `first`, `last` | `tie_pick`, `agg_nulls` ([D78](decisions.md#d78-a-null-among-an-aggregates-values-agg_nulls)) |
 | aggregates | `agg.list` | `array_agg` | `tie_order`, `empty_group_aggregates` (`ZERO` is `[]`), `agg_nulls` |
-| aggregates | `agg.seq` | `string_agg` | `tie_order` |
+| aggregates | `agg.seq` | `string_agg` | `tie_order`, `empty_group_aggregates` (`ZERO` is the empty string) |
 | aggregates | `agg.plain` | `count`, `bit_and`, `bit_or`, `bit_xor` | none (`count`'s `overflow` is out of reach by the size hypothesis) |
 | windows | `win.rank` | `row_number`, `rank`, `dense_rank`, `percent_rank`, `cume_dist` | `tie_order` |
 | windows | `win.ntile` | `ntile` | `tie_order` |

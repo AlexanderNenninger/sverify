@@ -194,10 +194,9 @@ Runs plans on a local Spark 4.3 session or one you pass. Sverify can also write 
 :::: {.svl-grid .svl-grid-3 .svl-coming-row}
 
 ::: {.svl-engine}
-### Snowflake {.svl-name}
+### [Snowflake](engine-snowflake.md) {.svl-name}
 
-Sverify writes a plan as Snowflake SQL, which you run in your account
-([engines and installs](engines.md)).
+Sverify writes a plan as Snowflake SQL, which you run in your account.
 
 `node.to_sql("snowflake")`
 :::

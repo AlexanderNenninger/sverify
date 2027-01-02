@@ -518,7 +518,11 @@ and seven string functions have no Polars expression. `<`, `min` and `max`
 of lists raise in Polars where the portable semantics does not, and the portable profile's
 raise set does not cover that raise.
 
-`verify` under `semantics="polars"` refuses `string_agg`: over no values Polars's own `str.join` gives an empty string, where the portable semantics gives NULL. A run on Polars under the portable semantics keeps its guard and gives NULL.
+Over no values Polars's own `str.join` gives an empty string, where the
+portable semantics gives NULL (`empty_group_aggregates`). The checker writes
+the guard into the plan, as it does for a `SUM`, so a run gives NULL. Under
+`semantics="polars"` a plan with `string_agg` is proved only where every group
+and frame holds a value.
 
 So 15 of Polars's differences cost a proved plan nothing, the written
 arguments cost nothing at run time, and each run-time shim implements a
@@ -1290,15 +1294,16 @@ matches Lean:
 - timestamps are `TIMESTAMP_NTZ(6)`; weeks, days of the week and truncation
   to a week use the ISO functions, independent of the session's `WEEK_START`;
 - backslashes and control characters in strings are escaped;
-- every identifier is quoted, so create tables and columns with quoted
-  lower-case names.
+- every identifier is quoted, with exactly the name that the plan has. Name a
+  table that was created without quotes in upper case.
 
 Where Snowflake can't match, the plan is refused
 (`UnsupportedError`), or the query raises when it would answer differently:
 
-- `string_agg` (`LISTAGG`) is refused, by `verify` under
-  `semantics="snowflake"` too: over no values Snowflake gives an empty
-  string, where Lean gives NULL.
+- `string_agg` (`LISTAGG`) is refused: over no values Snowflake gives an empty
+  string, where Lean gives NULL. `verify` under `semantics="snowflake"` proves
+  such a plan only where every group and frame holds a value. The profile's row
+  is stated from a partial record.
 - Snowflake tables have no row order, so the writer refuses Lean's list
   order (`row_ordinal`), which `rows="sequence"` asks for.
 - Under `rows="sequence"`, a window over ties is refused, unless a report

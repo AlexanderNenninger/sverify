@@ -281,8 +281,14 @@ theorem WinFn.allowedP_target_of {u vt : ProfileTable} {os : List String} (hos :
           (by simp [aggInterpreted]) hb⟩
     · rename_i ho
       simp only [ho, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨w, hw, hv⟩ := h
-      exact ⟨w, .inl (hw.resolve_right fun hk =>
+      obtain ⟨w, hw, hv⟩ := h.resolve_right fun hx => by
+        by_cases hoo : "empty_group_aggregates" ∈ os
+        · exact hgrp m sort fr rfl _ (.refl _) ⟨_, hoo, hx⟩
+        · obtain ⟨_, hr, _, hg, ho, hi, b, hb, hn⟩ := hx.1.monoOn (fun p hp he => hle p
+            (List.mem_append_left _ (List.mem_append_right _ (List.mem_append_left _
+              (List.mem_append_left _ hp)))) (he ▸ hoo)) hx.2
+          exact hn (hos.2.2 _ _ _ hr hg _ ho hi _ hb)
+      exact .inl ⟨w, .inl (hw.resolve_right fun hk =>
         MeasureExtra.false_of_target hos (fun p hp => hle p (List.mem_append_left _ hp)) hk.1),
         hv.imp_right (And.imp_left fun ht => ht.of_leAt (hle _ (List.mem_append_left _
           (List.mem_append_right _ (List.mem_append_left _

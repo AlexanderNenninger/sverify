@@ -68,6 +68,8 @@ manifest of schema 2 is read, and `--options` gives a refused function as an obj
 NaN the engine may change, and an engine states `zero_sign` of `agg.first` itself (#6996, ruling 655).
 34: an `assumed_check` has `tested_because`, why its pass proves nothing (#6960, ruling 692).
 35: a delta plan holds each virtual table with its rows and its columns' types (#7047).
+36: the plan for Polars guards a `string_agg` of no values, and the report names
+the no-values guard at every aggregate whose group has the option (#6360, ruling 626).
 37: a manifest's `black_boxes` are read, and `--serve` answers `--black-boxes` with the engine of each
 (#6904, ruling 682). -/
 def protocol : Nat := 37

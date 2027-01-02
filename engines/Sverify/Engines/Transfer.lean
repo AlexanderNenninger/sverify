@@ -556,6 +556,16 @@ theorem ProfileTable.LeAt.mem {t u : ProfileTable} {p : Read} (h : t.LeAt u p)
 section MonoOn
 variable {t u : ProfileTable}
 
+/-- An extra behaviour in scope is one of a table that allows no less at the call's read. -/
+theorem ExtraAt.monoOn {c : Ctor} {o : String} {args : List Value} {q : Option Nat}
+    (hx : ExtraAt t c o) (h : ∀ p ∈ ctorReads c, p.2.1 = o → t.LeAt u p)
+    (hs : optionScope o c args q = true) : ExtraAt u c o := by
+  obtain ⟨r, hr, os, hos, ho, hi, b, hb, hn⟩ := hx
+  have hp : (r.group, o, c.asks o) ∈ ctorReads c := by
+    simp only [ctorReads, hr, hos, Option.getD_some, List.mem_map, List.mem_filter]
+    exact ⟨o, ⟨ho, optionApplies_of_scope hs⟩, rfl⟩
+  exact ⟨r, hr, os, hos, ho, hi, b, (h _ hp rfl).mem (not_mem_aggInterpreted hi) hb, hn⟩
+
 theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q : Option Nat}
     {vs : List Value} {v : Value} : f.AllowedP t q vs v → f.AllowedP u q vs v := by
   have hlit : ∀ {g o : String} {P : Behaviour → Prop}, (g, o, []) ∈ f.reads →
@@ -564,7 +574,7 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
     fun hp hP ⟨b, hb, rest⟩ =>
       let ⟨b', hb', hle⟩ := h _ hp b hb
       ⟨b', hb', hP b b' hle rest⟩
-  rintro (hc | ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, hb, hn⟩⟩, hsc⟩)
+  rintro (hc | ⟨o, hx, hsc⟩)
   · left
     cases f
     case quantile cont num scale =>
@@ -592,13 +602,7 @@ theorem AggFn.AllowedP.monoOn {f : AggFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {q
     case var | cov | corr =>
       exact hlit (by simp [AggFn.reads]) (fun _ _ hle => StatAlgo.mono hle) hc
     all_goals exact hc
-  · right
-    have hp : (r.group, o, []) ∈ f.reads := by
-      simp only [AggFn.reads, ctorReads, hr, hos, Option.getD_some, List.mem_append, List.mem_map,
-        List.mem_filter]
-      exact .inl ⟨o, ⟨ho, optionApplies_of_scope hsc⟩, rfl⟩
-    exact ⟨o, ⟨r, hr, os, hos, ho, hi, ⟨b, ProfileTable.LeAt.mem (h _ hp)
-      (not_mem_aggInterpreted hi) hb, hn⟩⟩, hsc⟩
+  · exact .inr ⟨o, hx.monoOn (fun p hp _ => h p (List.mem_append_left _ hp)) hsc, hsc⟩
 
 omit [Boxes.Ambient] in
 theorem NullsSortedP.monoOn {keys : List SortKey} (h : ∀ p ∈ sortReads keys, t.LeAt u p)
@@ -681,8 +685,9 @@ theorem WinFn.AllowedP.monoOn {f : WinFn} (h : ∀ p ∈ f.reads, t.LeAt u p) {p
         exact ProfileTable.LeAt.mem (h _ hp) (by simp [aggInterpreted]) hb
     · have hr : ∀ p ∈ ctorReads (.agg m.fn), t.LeAt u p := fun p hp => h p (List.mem_append_left _
         (List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _ hp))))
-      exact fun ⟨w, hw, hv⟩ => ⟨w, hw.imp id (And.imp_left (MeasureExtra.monoOn hr)),
-        hv.imp_right (And.imp_left fun ht => ht.of_leAt (hr _ ht.mem_ctorReads))⟩
+      exact Or.imp (fun ⟨w, hw, hv⟩ => ⟨w, hw.imp id (And.imp_left (MeasureExtra.monoOn hr)),
+        hv.imp_right (And.imp_left fun ht => ht.of_leAt (hr _ ht.mem_ctorReads))⟩)
+        fun hx => ⟨hx.1.monoOn (fun p hp _ => hr p hp) hx.2, hx.2⟩
   | _ => simp only [WinFn.AllowedP]; exact id
 
 theorem windowRowsP.monoOn {part : List Nat} {fns : List WinFn}
