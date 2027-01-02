@@ -84,8 +84,9 @@ generated SQL assumes the following about the warehouse:
 * DuckDB: text columns have no collation such as `NOCASE`, and the settings of
   [DuckDB's page](engine-duckdb.md#settings) have their defaults.
 * Snowflake: time columns are `TIMESTAMP_NTZ`, strings have no
-  collation, and tables and columns have quoted lower-case names. Snowflake
-  has no interval type, so interval-valued expressions are refused there.
+  collation, and tables and columns have exactly the names the plan uses, which the
+  SQL quotes. Snowflake has no interval type, so interval-valued expressions are
+  refused there.
 * Spark and Databricks: the session uses the settings of
   `sverify_spark.dialect.SPARK_CONF` (ANSI mode, a pinned time zone, NTZ
   timestamps, case-sensitive names), and strings use the default
@@ -106,22 +107,24 @@ generated SQL assumes the following about the warehouse:
 Ibis's `//` is `FloorDivide` and rounds toward minus infinity. Ibis's `%`
 and SQL's `//` and `%` truncate toward zero. So the pair `x // d` and
 `x % d` splits a negative `x` into a quotient and remainder that do not add
-back up under the portable semantics. Sverify follows each operator as its front end
+back up under the portable semantics. Under `semantics="polars"`, Ibis's `%` floors as well,
+as Polars's own does. Sverify follows each operator as its front end
 defines it. On `x = -7`, with `d = 2`:
 
 | Input | `x // 2` | `x % 2` | `q * 2 + r == x` |
 |---|---|---|---|
 | Ibis, `semantics="portable"` or `"duckdb"` | -4 (floor) | -1 (truncated) | no |
+| Ibis, `semantics="polars"` | -4 (floor) | 1 (floor) | yes |
 | SQL through `sv.sql` or `sv.verify`, portable | -3 (truncated) | -1 | yes |
 
 A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000`
 and `t.ms % 1000` gets the identity for every non-negative `ms` and fails it for a negative
 `ms` that is not a multiple of 1000. State
 `_.ms >= 0` in `requires`, or write the plan in SQL, where both operators
-truncate. When one plan uses Ibis `//` and `%` on the same operands under the
-portable semantics or DuckDB's semantics, its report carries a hint that names the pair.
+truncate. When one plan uses Ibis `//` and `%` on the same operands, its report carries a
+hint that names the pair, except under `semantics="polars"`, where the pair adds up.
 [`t7b_div_mod.py`](https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py)
-reproduces the table.
+reproduces the rows for the other semantics.
 
 ## Routes, classes and profiles
 
@@ -202,7 +205,7 @@ reason names each window, ordered aggregate or `LIMIT` where ties stay open
 (`report.ties`). Without `reproducible=`, the plan runs with the engine's
 own order of the ties, which every proof covers.
 
-[Step 7 of Getting started](getting-started.md#7-a-plan-checked-under-duckdbs-profile)
+[Step 7 of Getting started](getting-started.md#7-check-a-plan-under-duckdbs-profile)
 shows a transfer and a refusal, and
 [how a route is chosen](verifying.md) gives the
 rules behind them.
@@ -246,7 +249,7 @@ either against the plan's bound on each engine, or on DuckDB alone under
 `semantics="duckdb"`. Where no engine meets it, the plan is not proved. The
 report's `lenses:` line then gives the plan's bound, the reason per engine and
 a tolerance that would do
-([step 5 of Getting started](getting-started.md#5-doubles-within-the-plans-bound)).
+([step 5 of Getting started](getting-started.md#5-compare-doubles-within-the-plans-bound)).
 
 A stated `floats` judges the doubles in the result. It says nothing of which
 rows the result has. A filter on a window's `SUM` or `AVG` of doubles over the

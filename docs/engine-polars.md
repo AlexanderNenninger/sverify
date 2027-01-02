@@ -29,7 +29,7 @@ The engine is fixed to Polars 2.2, the minor its facts probe ([D70](decisions.md
 
 Sverify verifies a plan under the portable profile, writes it back from the checker as a small canonical form and translates that form to a `LazyFrame` (`sverify_polars.engine`). A form the translator does not know raises `UnsupportedError`. The proof states the result: for a plan without guards, Polars returns the rows the portable semantics computes. Where a plan keeps guards, each runs as a per-row flag that raises the portable profile's error. The translator is tested against the portable semantics, row for row, and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
-## The profile in plain words
+## Polars's profile
 
 Polars's profile states what Polars 2.2 computes, from its [facts](../engines/polars/facts):
 
@@ -96,4 +96,4 @@ Sverify runs the streaming engine (`collect(engine="streaming")`). A run refuses
 - The soundness theorem covers plans without guards.
 - The translator and the code that runs it are tested and trusted.
 
-Polars 2.2 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md) and [Spark](engine-spark.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+Polars 2.2 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Spark](engine-spark.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

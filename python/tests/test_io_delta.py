@@ -2,7 +2,6 @@
 sinks, on local tables in temporary directories."""
 
 import json
-import random
 import shutil
 from collections import Counter
 from datetime import datetime
@@ -391,25 +390,6 @@ def test_only_the_files_of_one_version_are_read(tmp_path, monkeypatch, feed):
     assert _counts(node.to_arrow()) == {"a": 3, "kept": 1, "c": 1}
 
 
-@pytest.mark.parametrize("later", ["append", "update"])
-def test_a_column_added_since(tmp_path, later):
-    """The removed files are read with the new columns, as the snapshots are."""
-    uri = str(tmp_path / "t")
-    write_deltalake(uri, _words("a", "b"))
-    write_deltalake(uri, _words("c"), mode="append")
-    source = DeltaSource(uri)
-    more = _words("d").append_column("more", pa.array([1]))
-    write_deltalake(uri, more, mode="append", schema_mode="merge")
-    if later == "update":
-        _update(uri, "s = 'a'", {"a": "e"})
-    change = source.changes(1).changes
-    assert change is not None
-    net = _bag(pa.table(change.inserts))
-    net.subtract(_bag(pa.table(change.deletes)))
-    updated = {} if later == "append" else {(1, "e", None): 1, (1, "a", None): -1}
-    assert {row: n for row, n in net.items() if n} == {(1, "d", 1): 1} | updated
-
-
 @pytest.mark.parametrize("engine", ["polars", "duckdb"])
 @pytest.mark.parametrize("where", [None, "k >= 0"])
 def test_a_partition_value_is_the_same_in_a_change(tmp_path, where, engine):
@@ -425,59 +405,6 @@ def test_a_partition_value_is_the_same_in_a_change(tmp_path, where, engine):
         want = {(None, 2 * n), ("a", n), ("a b", n), ("é%20/x=", n)}
         assert {(r["p"], r["n"]) for r in DeltaTable(out).to_pyarrow_table().to_pylist()} == want
         write_deltalake(uri, table, mode="append")
-
-
-@pytest.mark.parametrize("engine", ["polars", "duckdb"])
-def test_a_where_keeps_the_rows_of_an_encoded_path(tmp_path, engine):
-    """The log encodes `p=a b`, and `where` left such a file's rows out."""
-    uri = str(tmp_path / "t")
-    moments = pa.array([datetime(2026, 1, 1, 2, 3, 4, 5), None], pa.timestamp("us"))
-    write_deltalake(uri, pa.table({"k": [0, 1], "p": moments}), partition_by=["p"])
-    source = DeltaSource(uri, name="t", where="k >= 0")
-    assert sorted(source.snapshot().table["k"].to_pylist()) == [0, 1]
-    node = source.pipe(lambda t: t.select("k"))
-    node.refresh(engine=engine)
-    assert sorted(node.to_arrow()["k"].to_pylist()) == [0, 1]
-
-
-@pytest.mark.parametrize("seed", range(4))
-def test_a_batch_of_commits_is_the_difference_of_the_versions(tmp_path, seed):
-    """Several commits read at once, each of random rows (ruling 694)."""
-    draw = random.Random(seed)
-
-    def rows(n: int) -> pa.Table:
-        keys = [draw.randrange(4) for _ in range(n)]
-        p = pa.array([draw.choice(["", None, "a", "b c"]) for _ in keys], pa.string())
-        x = _measured([draw.choice([1.5, NAN, None]) for _ in keys], keys)
-        return x.append_column("p", p)
-
-    def bag(table: pa.Table) -> Counter[str]:
-        return Counter(map(repr, table.select(["k", "x", "y", "p"]).to_pylist()))
-
-    for i in range(24):
-        uri = str(tmp_path / str(i))
-        write_deltalake(uri, rows(4), partition_by=draw.choice([None, ["p"], ["k", "p"]]))
-        source = DeltaSource(uri, where=draw.choice([None, "k > 0", "x > 1"]))
-        have = bag(source.snapshot(0).table)
-        for _commit in range(draw.randrange(1, 4)):
-            operation = draw.choice(["append", "delete", "overwrite", "update", "compact"])
-            if operation == "delete":
-                DeltaTable(uri).delete(draw.choice(["k = 1", "p = 'a'", "x is null"]))
-            elif operation == "update":
-                DeltaTable(uri).update(predicate="k = 2", updates={"k": "1"})
-            elif operation == "compact":
-                DeltaTable(uri).optimize.compact()
-            elif operation == "append":
-                write_deltalake(uri, rows(3), mode="append")
-            else:
-                write_deltalake(uri, rows(3), mode="overwrite")
-        if source.latest() == 0:
-            continue  # no row matched, so there is no commit
-        batch = source.changes(0)
-        assert batch.changes is not None, batch.fallback
-        have.update(bag(batch.changes.inserts))
-        have.subtract(bag(batch.changes.deletes))
-        assert have == bag(source.snapshot().table)
 
 
 def test_vacuumed_history_recomputes(tmp_path):

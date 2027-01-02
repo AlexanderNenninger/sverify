@@ -110,6 +110,12 @@ def concat(parts: Sequence[pa.Table]) -> pa.Table:
     return pa.concat_tables([to_schema(p, schema) if p.schema != schema else p for p in parts])
 
 
+def change_of(inserts: pa.Table, deletes: pa.Table) -> pa.Table:
+    """The change that adds `inserts` and removes `deletes`, one copy each: in that
+    order, and not added up."""
+    return concat([weighted(inserts, 1), weighted(deletes, -1)])
+
+
 def positive(z: pa.Table) -> pa.Table:
     """The rows of positive weight."""
     return z.filter(_call("greater", z.column(WEIGHT), 0))

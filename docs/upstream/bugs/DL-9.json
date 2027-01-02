@@ -8,13 +8,14 @@
   "title": "`update` writes a change data feed that lacks rows, or has other values than the table",
   "summary": "With `delta.enableChangeDataFeed`, `DeltaTable.update` leaves out of the feed each old row that is equal to some new row of the files it rewrites, and each new row that is equal to some old one, whatever their numbers. The other row need not match the predicate. The table itself is right, so a reader of the feed gets other rows than the table has. The net number of rows often shows it, but not always: in one update from `a, a, b, x` to `b, b, a, y`, the feed lacks one `-a` and one `+b`. Where nothing is left, no change file is written, and the feed is read from the whole files, which is right. The cause: `CDCTracker::collect` (`operations/cdc.rs`) computes the feed as `except(old, new, true)` and `except(new, old, true)` over all rows of the rewritten files. DataFusion's `except` with `is_all` is an anti-join, which drops a row that has any equal one on the other side, where SQL's `EXCEPT ALL` subtracts one copy for each. The log's `num_updated_rows` is counted apart from the feed, by the update's predicate, so it shows a lost row. The same code has a second effect that no count shows: it runs the update's plan a second time for the feed, so an update to `uuid()` or `random()` has other new values in the feed than in the table.",
   "repro": "On deltalake 1.7.0: `F = {'delta.enableChangeDataFeed': 'true'}`. `write_deltalake(p, pa.table({'s': ['new', 'done']}), configuration=F)`, then `DeltaTable(p).update(predicate=\"s = 'new'\", updates={'s': \"'done'\"})`. The table holds `done` twice. `DeltaTable(p).load_cdf(starting_version=1)` gives one row, `update_preimage new`, and no `update_postimage done`. For the second effect, a table of `{'k': [1], 's': ['a']}` and `update(updates={'s': 'uuid()'})`: the `update_postimage` row has another `s` than the table.",
-  "handling": "`DeltaSource.changes` never reads the feed of a commit that has a change file (`_refuse_rewritten` in `io/delta.py`, ruling 694). It reads the table's snapshot instead.",
+  "handling": "sverify doesn't read a Delta table's change data feed (ruling 694): `DeltaSource.changes` in `io/delta.py` compares the files of the two versions.",
   "found_by": "reviewer B on #7095; the second effect by reviewer A on #7105",
   "issues": [
     7098
   ],
   "files": [
     "python/src/sverify/io/delta.py",
+    "python/tests/test_delta_changes.py",
     "python/tests/test_io_delta.py"
   ],
   "checked": [

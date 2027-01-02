@@ -31,8 +31,9 @@ import pyarrow.compute as pc
 from sverify._cursor import same_cursor
 from sverify._pipe import Pipeable
 from sverify._retention import SinkKept
+from sverify._store import default_store
 from sverify._to_schema import to_schema
-from sverify._weighted import ChangeLog, split, weighted, weightless
+from sverify._weighted import ChangeLog, change_of, split, weightless
 from sverify.engine import plain_schema
 from sverify.incremental import (
     Snapshot,
@@ -437,19 +438,14 @@ class Source(Pipeable, ABC):
             return Snapshot(version=st.version, table=st.table, facts=[])
         if not max(st.log.floor, st.oldest) <= version < st.version:
             raise ValueError(f"{self.name} no longer keeps v{version} (latest: v{st.version})")
-        # Undo the batches after `version`.
-        undo = [
-            t
-            for e in st.log.since(version) or []
-            for t in (weighted(e.deletes, 1), weighted(e.inserts, -1))
-        ]
-        if not undo:
+        entries = st.log.since(version)
+        if not entries:
             return Snapshot(version=version, table=st.table, facts=[])
-        return Snapshot(
-            version=version,
-            table=_apply_change(st.table, pa.concat_tables(undo), self.name),
-            facts=[],
-        )
+        change = pa.concat_tables([change_of(e.deletes, e.inserts) for e in entries])
+        if any(e.deletes.num_rows for e in entries):
+            # Added up: a row that one batch added and a later one removed isn't there to undo.
+            change = default_store().consolidated(change)
+        return Snapshot(version=version, table=_apply_change(st.table, change, self.name), facts=[])
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
         """The change from version `since` to the latest, as a refresh reads
@@ -617,8 +613,7 @@ class Source(Pipeable, ABC):
         the deletes a pipeline gets are rows of the table the source holds
         (`_vouches`). A source that knows the result without the work
         overrides it, and its docstring says how its deletes are vouched for."""
-        change = pa.concat_tables([weighted(inserts, 1), weighted(deletes, -1)])
-        return _apply_change(table, change, self.name)
+        return _apply_change(table, change_of(inserts, deletes), self.name)
 
     def _fingerprint(self) -> str | None:
         """What identifies the source where it has no table id, for a sink

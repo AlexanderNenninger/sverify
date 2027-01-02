@@ -266,7 +266,8 @@ def test_a_commit_that_cannot_be_judged_gives_no_bound(lake, change) -> None:
 
 def test_a_missing_flag_is_a_change() -> None:
     actions = [{"add": {}}, {"remove": {"dataChange": True}}, {"cdc": {"dataChange": False}}]
-    changing = _may_change({"actions": [*actions, {"add": {"dataChange": False}}, {"txn": {}}]})
+    commit = {"actions": [*actions, {"add": {"dataChange": False}}, {"txn": {}}]}
+    changing = _may_change(commit, lambda _version: pytest.fail("nothing to count"))
     assert [kind for kind, _action in changing] == ["add", "remove"]
 
 

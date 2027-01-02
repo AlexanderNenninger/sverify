@@ -8,7 +8,7 @@ transforms, carrying proved contracts between jobs.
     orders = DeltaSource("s3://lake/orders")
     p = paid(orders).write(DeltaSink("s3://lake/paid"))
     r = revenue(p).write(DeltaSink("s3://lake/revenue"))
-    print(r.refresh())   # orders@v3→v5: ...; Δ trusted as coming from Delta CDF v3→v5
+    print(r.refresh())   # orders@v3→v5: ...; Δ = snapshot v5 − snapshot v3, ...
 
 Sources pass Arrow tables to the transforms, so every engine works. A sink
 stores a node exactly once per state, with its contract (`Contract`), and

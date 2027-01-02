@@ -21,7 +21,7 @@ from sverify.io import DeltaSink, DeltaSource
 The sections below build on this job, the first notebook of the
 [tour](../README.md#the-tour) in outline. It has a Delta table of card
 payments, a contract that finds double charges, a sink, and a refresh from
-the Change Data Feed.
+the table's changes.
 
 ```python
 import datetime as dt
@@ -86,9 +86,9 @@ for p in first["duplicate_payments"].preconditions:
 t = DeltaTable(lake / "transactions")
 write_deltalake(t, txns((4, 11, "books", 2599, at(13))), mode="append")
 t.delete("txn_id = 2")
-print(stored.refresh())  # the Change Data Feed v1→v3, the proved delta plans, one MERGE commit
+print(stored.refresh())  # the changes v1→v3, the proved delta plans, one MERGE commit
 # duplicate_payments:
-#   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ trusted as coming from Delta CDF v1→v3; transactions read as its v3 files; deletes valid by the change log of transactions, v1→v3
+#   transactions@v1→v3: 1 insert(s), 1 delete(s); Δ = snapshot v3 − snapshot v1, by the 1 file(s) removed and the 2 added; transactions read as its v3 files
 # ...
 #   wrote duplicate_payments from transactions@v3: merge v3, 1 row(s) written, 1 deleted
 assert stored.to_arrow().to_pylist() == [
@@ -113,7 +113,8 @@ A transform reads `DeltaSource(uri)` or `IcebergSource(catalog, identifier)`
 directly. The first `refresh()` loads a snapshot and records its version.
 Each later refresh reads the changes from that version to the latest,
 applies them, and records the new version. For Delta the changes come from
-the Change Data Feed, and for Iceberg from the files that appends added. A
+the files that only one of the two versions has, and for Iceberg from the
+files that appends added. A
 refresh brings each node up to date upstream first, and each stored node
 commits its sink before the next node runs. A refresh
 that fails before its write commits nothing. One that fails after the sink
@@ -123,14 +124,19 @@ batch twice; the error is not proof that the sink is unchanged. A failure in a
 later node leaves the earlier nodes' commits in place
 ([`Node.refresh`](../python/src/sverify/nodes.py)).
 
-Where the history is gone, the report says so. For Iceberg (row-level
-deletes, overwrites) sverify diffs the data files that changed. For Delta
-(CDF off, files vacuumed) it reads the whole snapshot at the new version, so
-that refresh costs a full read. It does the same after a
-commit that rewrote part of a file, as an `UPDATE`, a `MERGE`, a `DELETE` of some rows
-or an overwrite with a predicate does: the change files that deltalake writes for these
-can be wrong ([#7098](https://github.com/AlexanderNenninger/sverify/issues/7098)).
-Appends and overwrites of the whole table are read from the feed.
+Sverify doesn't read a Delta table's Change Data Feed, which can be off. The
+change files that deltalake writes can be wrong
+([#7098](https://github.com/AlexanderNenninger/sverify/issues/7098)). It reads the
+files that the commits removed and added, and counts a row that is in both as
+unchanged. So a commit that rewrites one file of many costs a read of that file,
+twice, and a compaction costs a read of the files it rewrote.
+
+Where the files can't be compared, the report says so. For Iceberg (row-level
+deletes, overwrites) sverify diffs the data files that changed. For Delta it reads
+the whole snapshot at the new version, so that refresh costs a full read. It does
+this if the table has deletion vectors or a column mapping, if its columns changed,
+or if a vacuum removed the old files. After a vacuum it can still skip a compaction,
+which the log marks as a change of no rows.
 It diffs the snapshot against the stored state,
 and recomputes the nodes that read the table when the difference is not empty.
 Where the old files are vacuumed
@@ -450,9 +456,9 @@ contract is read from the log.
 
 ## What a refresh trusts and proves
 
-Each refresh report names what it trusted: that the change feed turns the
-old snapshot into the new one, and that the table's writers kept its
-metadata true. That metadata is Delta's schema nullability, CHECK
+Each refresh report names what it trusted: that a change which a source of
+your own gives turns the old snapshot into the new one, and that the table's
+writers kept its metadata true. That metadata is Delta's schema nullability, CHECK
 constraints and file statistics, and Iceberg's required fields and manifest
 statistics. Delta's millisecond timestamp maxima are widened by 999 µs.
 With deletion vectors the statistics cover deleted rows too, which still

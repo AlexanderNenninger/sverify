@@ -2494,8 +2494,8 @@ def _prove_once(
     report._hints += and_or_hints(report.issues, transform)
     if not isinstance(transform, str):
         report._hints += rounding_hints(transform, ensures, checked, raw_facts, dtypes)
-        if not _checker.floors(semantics):
-            # An engine whose `//` and `%` floor computes them as the plan states.
+        if not _checker.floors(asked):
+            # An engine whose `//` and `%` floor: the plan has them so, and the pair adds up.
             report._hints += division_hints(transform)
     report._hints += contradictions(requires, schemas)
     # The plan of an `ensures` condition holds the whole query, whose differences are listed once.
@@ -2822,13 +2822,12 @@ def division_hints(transform: ir.Table) -> list[str]:
         for m in node.find(ops.Modulus)
         if isinstance(m, ops.Modulus) and m.dtype.is_integer()  # pyrefly: ignore
     }
-    hints: list[str] = []
-    for d in node.find(ops.FloorDivide):
-        if isinstance(d, ops.FloorDivide) and d.dtype.is_integer() and (d.left, d.right) in mods:
-            hint = DIVISION_HINT.format(a=_ibis_text(d.left), b=_ibis_text(d.right))
-            if hint not in hints:
-                hints.append(hint)
-    return hints
+    hints = (
+        DIVISION_HINT.format(a=_ibis_text(d.left), b=_ibis_text(d.right))
+        for d in node.find(ops.FloorDivide)
+        if isinstance(d, ops.FloorDivide) and d.dtype.is_integer() and (d.left, d.right) in mods
+    )
+    return list(dict.fromkeys(hints))
 
 
 def _ibis_text(node: Any) -> str:

@@ -134,7 +134,9 @@ after every merge. [engines/README.md](engines/README.md) says how engine
 facts are judged. [docs/refresh-findings.md](docs/refresh-findings.md) has
 the refresh protocol, specified and proved in Lean.
 
-## The Lean project
+<a id="the-lean-project"></a>
+
+## Build the Lean project
 
 Sverify's core is a formal model of [Substrait](https://substrait.io)
 relational plans in [Lean 4](https://lean-lang.org).
@@ -222,7 +224,9 @@ lint, the type check and every test. [docs/development.md](docs/development.md)
 covers the tasks, where each one runs, how CI picks its jobs, the generated
 files, the Lean rules and the wheels.
 
-## The tour
+<a id="the-tour"></a>
+
+## Take the tour
 
 The eight notebooks in [`docs/notebooks/`](docs/notebooks) form a guided tour, starting at
 [`01_duplicate_payments.py`](docs/notebooks/01_duplicate_payments.py). Open the whole folder, so the
@@ -244,7 +248,7 @@ environment works too: `uv run --project python marimo edit docs/notebooks`.
 
 | | Notebook | What it covers |
 |---:|:---|:---|
-| 1 | [Duplicate card payments](docs/notebooks/01_duplicate_payments.py) | workflow: Delta source and sink, a self-join's contract, refresh from the Change Data Feed |
+| 1 | [Duplicate card payments](docs/notebooks/01_duplicate_payments.py) | workflow: Delta source and sink, a self-join's contract, refresh from the table's changes |
 | 2 | [Sensor alerts](docs/notebooks/02_sensor_alerts.py) | workflow: Iceberg source and sink, `LAG` and ties, NaN, Snowflake and Spark |
 | 3 | [An orders mart](docs/notebooks/03_orders_mart.py) | workflow: a point-in-time join to a type-2 dimension, dbt tests as a contract, SQL |
 | 4 | [Contracts](docs/notebooks/04_contracts.py) | `requires`/`ensures`, keys and relations, runtime errors, windows and ASOF joins, composing contracts |

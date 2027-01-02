@@ -26,7 +26,7 @@ The engine is fixed to Spark 4.3, the minor its facts probe ([D70](decisions.md#
 
 Sverify verifies a plan under the portable profile and writes Spark SQL through a generated lowering. The proof states the result: for a plan without guards, Spark under ANSI mode returns the rows the portable semantics computes. For a plan with its guards kept, Spark returns those rows wherever it does not raise on the lowered plan. Both statements hold for a catalog of doubles and a plan whose constants are doubles ([what is proved](proved-theorems.md)). The SQL writer is tested against the portable semantics and trusted ([what a proved engine run covers](trusted-base.md#what-a-proved-engine-run-covers)).
 
-## The profile in plain words
+## Spark's profile
 
 Spark's profile states what Spark 4.3 computes under `SPARK_CONF`, from its [facts](../engines/spark/facts):
 
@@ -105,4 +105,4 @@ hadoop-aws matches the Hadoop of PySpark 4.3, 3.5.0. Iceberg tables, and Delta t
 - The soundness theorem covers plans without guards.
 - The SQL writer and the session are tested and trusted.
 
-Spark 4.3 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md) and [Polars](engine-polars.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.
+Spark 4.3 is in the 1.x promise ([Stability in 1.x](stability.md#engines)). The other engines are [DuckDB](engine-duckdb.md), [Polars](engine-polars.md) and [Snowflake](engine-snowflake.md); [Engines and installs](engines.md) compares all of them, and names what exists outside the tree.

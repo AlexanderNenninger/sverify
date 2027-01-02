@@ -27,6 +27,7 @@ import re
 import tempfile
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -156,23 +157,19 @@ def _read(dt: DeltaTable) -> pa.Table:
     return to_schema(dt.to_pyarrow_table(), _arrow_schema(dt))
 
 
-def _read_files(dt: DeltaTable, paths: Collection[str], at: DeltaTable) -> pa.Table | None:
-    """The rows that `_read` gives of the table's files `paths` (as in `file_stats`), with the
-    columns of the version `at`. None where it reads only the whole table, or where the names
-    don't match one to one."""
-    if any(_deletion_vectors(t) or _mapping(t) != "none" for t in (dt, at)):
-        return None  # with a mapping, a commit without files can change what a column holds
-    if not paths:
-        return _arrow_schema(at).empty_table()
+def _read_files(dt: DeltaTable, paths: Collection[str]) -> pa.Table | None:
+    """The rows that `_read` gives of the table's files `paths` (as in `file_stats`). None
+    where it reads only the whole table, or where the names don't match one to one."""
+    if _deletion_vectors(dt) or _mapping(dt) != "none":
+        return None
     dataset = dt.to_pyarrow_dataset()
     # The log encodes a path as a URI, and the dataset gives its name.
     names = {unquote(p) for p in paths}
     frags = [f for f in dataset.get_fragments() if f.path in names]
     if len(frags) != len(paths):
         return None
-    schema = dataset.schema if at is dt else at.to_pyarrow_dataset().schema
-    some = ds.FileSystemDataset(frags, schema, dataset.format, dataset.filesystem)
-    return to_schema(some.to_table(), _arrow_schema(at))
+    some = ds.FileSystemDataset(frags, dataset.schema, dataset.format, dataset.filesystem)
+    return to_schema(some.to_table(), _arrow_schema(dt))
 
 
 def _add_actions(dt: DeltaTable) -> pa.Table:
@@ -186,6 +183,15 @@ def _add_actions(dt: DeltaTable) -> pa.Table:
     while any(pa.types.is_struct(t) for t in actions.schema.types):
         actions = actions.flatten()
     return actions
+
+
+def _entries(dt: DeltaTable) -> dict[str, dict[str, Any]]:
+    """The log's entry of each file, by its path, without the statistics. A file is the same in
+    two versions only where the whole entry is, as a path can be used again."""
+    actions = _add_actions(dt)
+    names = ["path", "size_bytes", "modification_time"]
+    names += [c for c in actions.column_names if c.startswith("partition.")]
+    return {a["path"]: a for a in actions.select(names).to_pylist()}
 
 
 def _stored_constraints(dt: DeltaTable) -> dict[str, str]:
@@ -241,6 +247,9 @@ def file_stats(dt: DeltaTable) -> dict[str, dict[str, ColumnStats]]:
 # The actions of a commit that touch no row. A kind that isn't here may.
 _FILES = {"add", "remove", "cdc"}
 _ROWLESS = {"commitInfo", "metaData", "protocol", "txn", "domainMetadata"}
+#: What `_may_change` gives for a commit that says it only rearranged rows, where a partition
+#: has another number of them.
+_UNBALANCED = "other numbers of rows by partition"
 
 
 #: Why a maintenance's record names no state of the table (`_last_commit`).
@@ -359,7 +368,7 @@ def _changed_since(
     statistics." """
     later = list(later)
     for commit in later:
-        for kind, _action in _may_change(commit):
+        for kind, _action in _may_change(commit, at):
             if kind in _FILES:
                 return ROWS_CHANGED
             version = commit["version"]
@@ -371,12 +380,53 @@ def _changed_since(
     return None if same else "another writer changed the table's columns"
 
 
-def _may_change(commit: Mapping[str, Any]) -> Iterator[tuple[str, Any]]:
-    """The actions of a commit, each with its kind, that may change rows (ruling 541)."""
+def _may_change(
+    commit: Mapping[str, Any], at: Callable[[int], DeltaTable]
+) -> Iterator[tuple[str, Any]]:
+    """The actions of a commit, each with its kind, that may change rows (ruling 541). Where
+    all say that they only rearrange rows, `_UNBALANCED` if the log shows otherwise."""
+    rearranged, changed = [], False
     for kind, action in (item for a in commit["actions"] for item in a.items()):
-        rearranges = kind in _FILES and action.get("dataChange") is False
-        if not rearranges and kind not in _ROWLESS:
+        if kind in _FILES and action.get("dataChange") is False:
+            rearranged.append((kind, action))
+        elif kind not in _ROWLESS:
+            changed = True
             yield kind, action
+    if rearranged and not changed and not _balanced(rearranged, commit["version"], at):
+        yield _UNBALANCED, None
+
+
+def _balanced(
+    actions: Iterable[tuple[str, Any]], version: int, at: Callable[[int], DeltaTable]
+) -> bool:
+    """Whether the files that version `version` adds and removes by `actions` have as many rows
+    in each partition, by the log (ruling 694, G1). A compaction by delta-rs merges the
+    partitions NULL and `__HIVE_DEFAULT_PARTITION__` (docs/upstream/bugs/DL-13.json)."""
+    try:
+        before = at(version - 1)
+        listed = _add_actions(before).select(["path", "num_records"]).to_pydict()
+    except (DeltaError, OSError, KeyError):
+        return False
+    held = dict(zip(listed["path"], listed["num_records"], strict=True))
+    files = [(kind, a) for kind, a in actions if kind != "cdc"]
+    removed = {a["path"] for kind, a in files if kind == "remove"}
+    again = [a for kind, a in files if kind == "add" and a["path"] in held.keys() - removed]
+    if again and _deletion_vectors(before):
+        return False  # the entry replaced may have a vector, which isn't listed here
+    partitioned = bool(before.metadata().partition_columns)
+    rows: Counter[tuple[Any, ...]] = Counter()
+    for kind, a in [*files, *(("replaced", a) for a in again)]:
+        n = json.loads(a.get("stats") or "{}") if kind == "add" else {}
+        count = n.get("numRecords") if kind == "add" else held.get(a["path"])
+        values = a.get("partitionValues")
+        if count is None or (partitioned and not values):
+            return False
+        if kind != "replaced":
+            count -= (a.get("deletionVector") or {}).get("cardinality", 0)
+        # Delta reads an empty partition value as NULL.
+        key = tuple((c, v or None) for c, v in sorted((values or {}).items()))
+        rows[key] += count if kind == "add" else -count
+    return not any(rows.values())
 
 
 def _same_columns(
@@ -706,8 +756,8 @@ class DeltaSource(_TableSource):
         write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
         print(big.refresh())
         # big_orders:
-        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ trusted as coming from Delta CDF v0→v1;
-        #     orders read as its v1 files; deletes valid by the change log of orders, v0→v1
+        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ = snapshot v1 − snapshot v0, by
+        #     the 0 file(s) removed and the 1 added; orders read as its v1 files
         #   view big_orders: orders@v1
         ```
     """
@@ -777,7 +827,7 @@ class DeltaSource(_TableSource):
         if self.where is None:
             return _read(dt), files
         keep = self._keep(files, _arrow_schema(dt))
-        table = _read_files(dt, keep, dt)
+        table = _read_files(dt, keep)
         rows = filter_rows(_read(dt) if table is None else table, self.where)
         return rows, {p: s for p, s in files.items() if p in keep}
 
@@ -947,7 +997,7 @@ class DeltaSource(_TableSource):
             if len(later) != until - since or not _same_columns(dt, since, later, self._at):
                 return None
             for commit in later:
-                changing = list(_may_change(commit))
+                changing = list(_may_change(commit, self._at))
                 if any(kind != "add" for kind, _action in changing):
                     return None
                 files = file_stats(self._at(commit["version"])) if changing else {}
@@ -969,15 +1019,19 @@ class DeltaSource(_TableSource):
         `files`: those of the files that only one of the two has, read as the snapshots are, so
         that a change and a snapshot can't differ about a value (ruling 694). A row that a
         commit moved is in both. With the files added, and what the change rests on. Raise
-        where files can't be read apart."""
+        where a file that both have may give other rows in each, or can't be read apart."""
         old = self.table(since)
-        before = file_stats(old)
+        if _columns(old) != _columns(dt):
+            raise ValueError("the table's columns changed")
+        before, now = _entries(old), _entries(dt)
+        if any(now.get(p, entry) != entry for p, entry in before.items()):
+            raise ValueError("a file's path was used again")  # the old rows are gone
+        gone = {p: s for p, s in file_stats(old).items() if p not in now}
         came = {p: s for p, s in files.items() if p not in before}
-        gone = {p: s for p, s in before.items() if p not in files}
         rows = []
         for at, some in ((old, gone), (dt, came)):
             keep = self._keep(some, _arrow_schema(dt), record=False)
-            table = _read_files(at, keep, dt)
+            table = _read_files(at, keep)
             if table is None:
                 raise ValueError("the table's files can only be read together")
             rows.append(table if self.where is None else filter_rows(table, self.where))
@@ -992,13 +1046,13 @@ class DeltaSource(_TableSource):
         commit between the two only rearranged rows, as a compaction does (ruling 541).
         Raise where the next commit changed rows, or where the log can't show it."""
         later = list(takewhile(lambda c: c["version"] > since, _history(dt, dt.version())))[::-1]
-        same = list(takewhile(lambda c: not any(_may_change(c)), later))
+        same = list(takewhile(lambda c: not any(_may_change(c, self.table)), later))
         vacuumed = f"a vacuum removed files that v{since} had"
         if len(later) != dt.version() - since or not _same_columns(dt, since, same, self.table):
             raise ValueError(vacuumed)
         if not same:
             first = f"v{later[0]['version']} ({later[0].get('operation', 'another writer')})"
-            raise ValueError(f"{vacuumed}, and {first} changed rows since")
+            raise ValueError(f"{vacuumed}, and {first} may have changed rows since")
         return since + len(same)
 
     def changes(self, since: int, until: int | None = None) -> SourceBatch:
@@ -1275,8 +1329,8 @@ class DeltaSink(_TableSink[DeltaTable]):
     at its storage location (`write_deltalake` with the catalog's READ_WRITE
     keys), or write to its storage location.
 
-    The node `write` returns reads the table as a `DeltaSource`, through its
-    Change Data Feed, and builds on the contract the stored node proved. A
+    The node `write` returns reads the table as a `DeltaSource`, by its
+    changed files, and builds on the contract the stored node proved. A
     restarted job that builds the same nodes resumes from the table on its
     first refresh. The refresh's report includes what each write did
     (`SinkWrite`). It raises `ValueError` if the table has CHECK constraints
@@ -1341,8 +1395,7 @@ class DeltaSink(_TableSink[DeltaTable]):
         from sverify.io import DeltaSink, DeltaSource
 
         lake = Path(tempfile.mkdtemp())
-        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}),
-                        configuration={"delta.enableChangeDataFeed": "true"})
+        write_deltalake(lake / "orders", pa.table({"id": [1, 2], "amount": [30, 5]}))
 
 
         @sv.transform(ensures=[_.amount > 10])
@@ -1355,10 +1408,10 @@ class DeltaSink(_TableSink[DeltaTable]):
         big.refresh()  # creates the table, with a CHECK constraint for `amount > 10`
 
         write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
-        print(big.refresh())  # reads the Change Data Feed, writes one MERGE commit
+        print(big.refresh())  # reads the changed files, writes one MERGE commit
         # big_orders:
-        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ trusted as coming from Delta CDF v0→v1;
-        #     orders read as its v1 files; deletes valid by the change log of orders, v0→v1
+        #   orders@v0→v1: 1 insert(s), 0 delete(s); Δ = snapshot v1 − snapshot v0, by
+        #     the 0 file(s) removed and the 1 added; orders read as its v1 files
         #   view big_orders: orders@v1
         #   wrote big_orders from orders@v1: merge v3, 1 row(s) written, 0 deleted
         print(DeltaSource(str(lake / "big_orders")).contract().checks)

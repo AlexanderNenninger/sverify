@@ -59,6 +59,7 @@ READMES = [
     ROOT / "docs" / "engine-duckdb.md",
     ROOT / "docs" / "engine-polars.md",
     ROOT / "docs" / "engine-spark.md",
+    ROOT / "docs" / "engine-snowflake.md",
     ROOT / "docs" / "coverage-targets.md",
     ROOT / "docs" / "build-performance.md",
     ROOT / "docs" / "development.md",

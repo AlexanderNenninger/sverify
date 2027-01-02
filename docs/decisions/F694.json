@@ -4,10 +4,12 @@
   "decided_by": "fable",
   "scope": "architecture",
   "status": "in-force",
-  "summary": "#7098: a Delta commit that has a change file (a `cdc` action) is never read from the change feed. A range of versions with such a commit reads the table's snapshot. So does one with a deletion vector on an added or removed file, an action of a kind not known to touch no row, or a log entry that can't be read. The feed stays for commits that only add and remove whole files, such as appends, where its net number of rows is that of the files. Where the log doesn't say how many rows a file has, the snapshot is read.",
+  "summary": "#7098: sverify takes no rows from a Delta table's change data feed. A change is read from the files that only one of the two versions has, by the reader that reads the snapshots. The whole table is read where that can't be done: with deletion vectors or a column mapping, where the columns changed, where a file's path was used again, or where an old file is gone. In the last case the comparison may start after the commits that only rearranged rows, by the log, if each partition keeps its number of rows. The report names those versions.",
   "issues": [
-    7098
+    7098,
+    7111,
+    7113
   ],
   "source": "fable-ruling-694-7098-a-delta-commits-change-feed-is-trusted-only-where-its-counts-agree-with-the-log.md",
-  "note": "Asked by the store lane. Amendment B (2027-01-02) replaced two earlier rules of the same day: to compare the feed's numbers of rows with the log's, and to trust a list of writers, operations and versions. Each review found another fault in a change file (DL-9, DL-10, DL-11), one of them in delta-rs's current version. A change file is the writer's second account of what it did, and the files are the table. Declined: a higher floor for deltalake, and narrowing by column types. A comparison of the removed files with the added ones, to save the full read, is an issue of its own if the cost is heavy. Applies rulings 541 and 573. Nodes that read a wrong feed before aren't looked for."
+  "note": "Asked by the store lane. Amendments D to G (2027-01-02) replaced the earlier rules of the same day, which trusted a feed by its row counts, then by its writer's version, and then for commits that only add and remove whole files. Each was shown wrong (DL-9 to DL-12). Declined: a higher floor for deltalake, and narrowing by column types. Extends rulings 541 and 637: a commit that says it only rearranged rows is taken at its word only if the log's numbers of rows by partition agree (DL-13). Nodes that read a wrong feed before aren't looked for."
 }

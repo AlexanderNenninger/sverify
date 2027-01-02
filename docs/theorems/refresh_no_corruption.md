@@ -126,7 +126,7 @@ resumed from:
 ```python
 write_deltalake(lake / "orders", pa.table({"id": [3], "amount": [50]}), mode="append")
 print(process().refresh().summary())
-# big: changes from orders v0→v1 (change feed), requires checked on 1 row(s) (2 proved from metadata), merge v3: +1 −0
+# big: changes from orders v0→v1 (snapshot diff), requires checked on 1 row(s) (2 proved from metadata), merge v3: +1 −0
 print(rows())
 # [{'id': 1, 'doubled': 60}, {'id': 3, 'doubled': 100}]
 ```

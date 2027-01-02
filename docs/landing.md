@@ -1,7 +1,7 @@
 <!-- The docs site's landing page. Its copy and layout are here: Quarto divs with
 the classes of python/assets/landing.css. python/scripts/ci/docs_pages.py fills
 the HTML comments named "sverify:" plus a name (the contract, what the checker
-derives, the verdict and the ledgers' counts) from
+derives, the report and the ledgers' counts) from
 docs/landing_example.py and the ledgers. It points each link
 at the site's page where the site has one (upstream/bugs/ at its ledgers), else
 at GitHub. -->
@@ -14,13 +14,14 @@ at GitHub. -->
 
 ::::: {.svl-hero}
 
-# Prove a data pipeline's contracts before it runs. {.svl-title}
+# Prove a data pipeline's contracts before it runs {.svl-title}
 
 ::: {.svl-lede}
-Write what a transform requires of its inputs and promises of its output.
-Sverify proves the promise for every input, or says why it can't, with a row
-that breaks it where its search finds one. Then it runs the checked plan on
-DuckDB, Polars or Spark.
+A contract states what a transform requires of its inputs and what it guarantees
+about its output. Sverify proves the guarantees for every input that meets the
+requirements, including cases your test data never contained. If it can't prove a
+guarantee, it reports why and searches for a row that violates it. Proved
+transforms run on DuckDB, Polars or Spark.
 :::
 
 ::: {.svl-actions}
@@ -29,26 +30,32 @@ DuckDB, Polars or Spark.
 :::
 
 ::: {.svl-small}
-Sverify is a working prototype: its proofs, checker and code still need a human
-audit. [How this project is built](how-this-is-built.md)
+Sverify is a [working prototype](how-this-is-built.md).
 :::
 
 :::::
 
 ::::: {.svl-example}
 
-## One transform, checked before any data runs {.svl-eyebrow}
+## Example: two guarantees proved, one broken {.svl-eyebrow}
+
+::: {.svl-intro}
+`big_orders` keeps the orders above 10 and doubles their amount. Its `ensures`
+states three guarantees, which the report calls postconditions. The second,
+`doubled > 25`, is false for an order of 11. Sverify finds such an order
+without reading any data.
+:::
 
 :::: {.svl-panels}
 
 ::: {.svl-panel}
-[1]{.svl-step} The contract
+[1]{.svl-step} Write a contract and a query
 
 <!-- sverify:contract -->
 :::
 
 ::: {.svl-panel}
-[2]{.svl-step} The plan, with what the checker derives
+[2]{.svl-step} Sverify compiles the query and checks it
 
 :::: {.svl-plan}
 
@@ -76,7 +83,7 @@ audit. [How this project is built](how-this-is-built.md)
 :::
 
 ::: {.svl-panel}
-[3]{.svl-step} The verdict
+[3]{.svl-step} Read the report
 
 <!-- sverify:verdict -->
 :::
@@ -84,72 +91,68 @@ audit. [How this project is built](how-this-is-built.md)
 ::::
 
 ::: {.svl-small}
-The verdict is `big_orders.report.details()`, after `orders.pipe(big_orders)`
-refused the transform. A test checks it against the checker.
-[Contracts](how-to-contracts.md)
+`orders.pipe(big_orders)` raises an error, and `big_orders.report.details()` is
+the report above. [A test](../python/tests/test_docs_pages.py) compares it with
+what sverify prints. [Write your own contract](how-to-contracts.md)
 :::
 
 :::::
 
 ::::: {.svl-section}
 
-## Three ways in {.svl-h}
-
-::: {.svl-intro}
-Each uses the same proof: in Python while you write a pipeline, on the command
-line in CI, or over a dbt project's tests.
-:::
+## Use it from Python, the command line or dbt {.svl-h}
 
 :::: {.svl-grid}
 
 ::: {.svl-card}
 ### Python [sverify]{.svl-pkg} {.svl-card-title}
 
-Decorate a transform with its contract. Applying it proves it, and a refresh
-runs it, in full or from the changes alone.
+Decorate a transform with its contract. `pipe` proves the contract, and `refresh`
+runs the transform over all the data or only over what changed.
 
 ```python
 node = source.pipe(transform)
-# proved here, before any data runs,
-# or refused with a report as above
+# proves the contract, or raises
+# an error with a report as above
 node.refresh()
 node.refresh(engine="polars")
 ```
 
-[Getting started →](getting-started.md){.svl-more}
+[Get started →](getting-started.md){.svl-more}
 :::
 
 ::: {.svl-card}
 ### Command line [sverify check]{.svl-pkg} {.svl-card-title}
 
-Prove every transform and node in a file without running it. The exit code
-tells CI what happened.
+Prove every transform and node in a file without refreshing any of them. The exit
+code tells CI the result.
 
 ```bash
 sverify check pipelines/orders.py
-# 0: proved, 1: not proved,
-# 3: outside sverify's model
+# 0: proved, or checked on refresh
+# 1: not proved, 3: unsupported
 sverify check pipelines/orders.py \
   --format sarif
 ```
 
-[The command line →](how-to-command-line.md#command-line){.svl-more}
+[Use the command line →](how-to-command-line.md#command-line){.svl-more}
 :::
 
 ::: {.svl-card}
 ### dbt [sverify-dbt]{.svl-pkg} {.svl-card-title}
 
-Check a compiled dbt project. A test proved before the models run can leave
-dbt build.
+Check a dbt project before its models run. The check can write a selector of the
+tests that `dbt build` may skip.
 
 ```bash
+dbt docs generate
 dbt compile --full-refresh
 sverify-dbt check . --selectors
 dbt build \
   --exclude selector:sverify_proved
 ```
 
-[Checking a dbt project →](how-to-dbt.md){.svl-more}
+[Check a dbt project →](how-to-dbt.md){.svl-more}
 :::
 
 ::::
@@ -158,80 +161,81 @@ dbt build \
 
 ::::: {.svl-section}
 
-## Where it runs {.svl-h}
+## Run it on your engine {.svl-h}
 
 :::: {.svl-grid .svl-grid-3}
 
 ::: {.svl-engine}
 ### [DuckDB](engine-duckdb.md) {.svl-name}
 
-Runs plans and holds sverify's tables. Sverify also writes the plan as DuckDB SQL.
+Runs plans and stores the tables that sverify keeps between refreshes. Sverify can also write a plan as DuckDB SQL.
 
-`engine="duckdb"`
+`node.refresh(engine="duckdb")`
 :::
 
 ::: {.svl-engine}
 ### [Polars](engine-polars.md) {.svl-name}
 
-On its streaming engine.
+Runs plans on Polars's streaming engine.
 
-`engine="polars"`
+`node.refresh(engine="polars")`
 :::
 
 ::: {.svl-engine}
 ### [Spark](engine-spark.md) {.svl-name}
 
-Spark 4, or a Spark session you pass. Sverify also writes Spark SQL.
+Runs plans on a local Spark 4.3 session or one you pass. Sverify can also write a plan as Spark SQL.
 
-`engine="spark"`
+`node.refresh(engine="spark")`
 :::
 
 ::::
 
 :::: {.svl-grid .svl-grid-3 .svl-coming-row}
 
-::: {.svl-engine .svl-coming}
-### Snowflake {.svl-name}
+::: {.svl-engine}
+### [Snowflake](engine-snowflake.md) {.svl-name}
 
-Runs the SQL sverify writes ([engines](engines.md)). Private plugins use the
-same API.
+Sverify writes a plan as Snowflake SQL, which you run in your account.
+
+`node.to_sql("snowflake")`
 :::
 
 ::: {.svl-engine .svl-coming}
 ### Fabric Warehouse [After 1.0]{.svl-tag} {.svl-name}
 
-Reading T-SQL as the Fabric Warehouse computes it
+Planned: reading T-SQL as the Fabric Warehouse computes it
 ([#3016](https://github.com/AlexanderNenninger/sverify/issues/3016)).
 :::
 
 ::::
 
-### Fits into {.svl-eyebrow}
+### Connect it to your tools {.svl-eyebrow}
 
 :::: {.svl-grid .svl-grid-4}
 
 ::: {.svl-row}
 [dbt](how-to-dbt.md){.svl-row-name}
 
-sverify-dbt checks a dbt-duckdb or dbt-spark project's data tests and model contracts.
+sverify-dbt checks the data tests and model contracts of dbt-duckdb, dbt-spark and dbt-snowflake projects.
 :::
 
 ::: {.svl-row}
 [GitHub Action](action-check.md){.svl-row-name}
 
-Runs sverify check and uploads its findings to code scanning as SARIF.
+Runs `sverify check` and uploads its findings to code scanning as SARIF.
 :::
 
 ::: {.svl-row}
 [Docker](image.md){.svl-row-name}
 
-An image with sverify and its checker, built from `distribution/docker`.
+A Dockerfile for an image with sverify and its checker, which you build yourself.
 :::
 
 ::: {.svl-row}
 [OpenLineage](how-to-openlineage.md){.svl-row-name}
 
-A run event for each refreshed node, and the events upstream jobs emitted.
+With `lineage=`, a refresh sends run events for each node. Sverify also reads the events that upstream jobs sent.
 :::
 
 ::::
@@ -241,33 +245,39 @@ A run event for each refreshed node, and the events upstream jobs emitted.
 ::::: {.svl-section .svl-evidence}
 
 ::: {.svl-evidence-text}
-## What proved means {.svl-h}
+## What "proved" means {.svl-h}
 
-A proved promise holds on every input that meets the requires. It rests on a
-machine-checked theorem about the plan, under the profile of the engine that
-runs it.
+A proved guarantee holds for every input that meets the contract's requirements. The
+proof follows from theorems that a proof assistant has checked.
 
-The trusted base lists each step from `verify()` to that theorem and says what
-checks it: the proof kernel, a test, or nothing yet. Where an engine differs
-from the model, the ledgers record what it does and how that is known.
+When sverify runs a transform, it first checks the requirements on the data, or
+proves them from the table's metadata. SQL that you run yourself doesn't check them.
+
+The proof assumes two things. The first is that sverify's own code is correct.
+Theorems cover part of that code, and tests alone cover the step that writes the
+engine's SQL or Polars calls. The second is that the engine computes what sverify's
+model of it says. That model comes from [engine facts](../engines/README.md),
+observations of each engine recorded with their evidence.
 :::
 
 ::: {.svl-evidence-links}
 
 ::: {.svl-row}
-[Proved theorems](proved-theorems.md){.svl-row-name .svl-arrow}
+[Read the proved theorems](proved-theorems.md){.svl-row-name .svl-arrow}
 
-Contracts, composition, runtime errors, incremental views and table formats.
+Theorems about contracts, composition, runtime errors, incremental views and table
+formats.
 :::
 
 ::: {.svl-row}
-[The trusted base](trusted-base.md){.svl-row-name .svl-arrow}
+[See what each proof relies on](trusted-base.md){.svl-row-name .svl-arrow}
 
-Each step from `verify()` to the theorem, and what checks it.
+Each step from `verify()` to a theorem, and whether a proof, a test or nothing
+checks it.
 :::
 
 ::: {.svl-row}
-[The ledgers](upstream/bugs/){.svl-row-name .svl-arrow}
+[Look up engine facts and upstream bugs](upstream/bugs/){.svl-row-name .svl-arrow}
 
 <!-- sverify:bugs --> upstream bugs and spec gaps, and <!-- sverify:facts -->
 engine facts, each with its evidence.
@@ -285,9 +295,11 @@ engine facts, each with its evidence.
 pip install 'sverify[duckdb]'
 ```
 
-Or `uv add 'sverify[duckdb]'`; `'sverify[all]'` brings every engine. Linux and
-macOS, Python 3.12 and later; Windows through WSL2.
-[Install](how-to-install.md) has the extras.
+With uv, run `uv add 'sverify[duckdb]'`. The extra `sverify[all]` adds Polars,
+Spark (which needs Java 17 or 21), Delta Lake and Iceberg, among others. Snowflake
+is a separate extra. Wheels exist for Python 3.12 and later, on
+Linux and on Macs with Apple silicon. On Windows, use WSL2.
+[Install](how-to-install.md) lists the extras and platforms.
 
 [Get started](getting-started.md){.svl-button}
 

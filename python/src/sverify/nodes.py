@@ -46,6 +46,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import ibis
+import ibis.expr.operations as ops
 import ibis.expr.types as ir
 import pyarrow as pa
 
@@ -69,6 +70,7 @@ from sverify._retention import (
     may_have_expired,
     whole,
 )
+from sverify._scan import leafwise
 from sverify._threads import alone
 from sverify._unsupported import CheckFired, SverifyWarning, noting_lost
 from sverify._weighted import arrow_of, negated, positive, rows_of, total, weighted
@@ -104,6 +106,7 @@ from sverify.incremental import (
     _checked_text,
     _files_gone,
     changes_of,
+    fitted,
     forgets,
     joined_report,
     known_changes,
@@ -618,10 +621,28 @@ class Node:
     def table(self) -> ir.Table:
         """The node's state as an Ibis table, to query further.
 
+        Its integer columns have the types of the node's report. A float column has the
+        type that the engine holds: a `FLOAT` is a `float64` here on Polars and Spark, and a
+        `float32` in `to_arrow`.
+
         Raises:
             RuntimeError: The node has not been refreshed yet.
         """
-        return self._view().table
+        view = self._view()
+        engine = view.con.schema(view.name)
+        # Stated, not cast: a proof over the table would have to see through a cast, and a
+        # run checks that the values are in the stated range (D46, ruling 660 D).
+        types = ibis_schema(pa.schema(_retyped(view, engine, floats=False)))
+        if not types:
+            return view.table
+        op = view.table.op()
+        assert isinstance(op, ops.DatabaseTable)
+        stated = op.copy(schema=ibis.schema({**op.schema, **types}))
+        # Another table to `provenance`, which goes by identity: without the node's contract it
+        # would be read as the engine's own table, replaced by one of other types.
+        if (contract := _lookup(op)) is not None:
+            _register(stated, contract)
+        return stated.to_expr()
 
     @property
     def versions(self) -> dict[str, int]:
@@ -637,14 +658,30 @@ class Node:
     def to_arrow(self) -> pa.Table:
         """The node's state as an Arrow table.
 
+        An integer or float column has the type that the node's report gives, on every
+        engine, as in a table that the node's sink creates. A table that was there before
+        keeps its columns' types, which can be wider.
+
         Returns:
             The node's rows as of the last refresh.
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         view = self._view()
-        return view.con._arrow[view.name]
+        rows = view.con._arrow[view.name]
+        for f in _retyped(view, rows.schema):
+            i, was = rows.schema.get_field_index(f.name), rows.schema.field(f.name).type
+            try:
+                column = fitted(rows.select([i]), pa.schema([f]))
+            except ValueError as e:  # Arrow's own too
+                raise ValueError(
+                    f"{self.name}: column {f.name!r} is {f.type} in the node's report, and the "
+                    f"engine gave a value as {was} that doesn't fit ({_first_line(e)})"
+                ) from e
+            rows = rows.set_column(i, f, column.column(0))
+        return rows
 
     def quarantined(self, source: str | None = None) -> pa.Table:
         """The rows of the node's sources set aside by `on_violation=
@@ -684,6 +721,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         import polars as pl
 
@@ -699,6 +737,7 @@ class Node:
 
         Raises:
             RuntimeError: The node has not been refreshed yet.
+            ValueError: The engine gave a value that the report's type doesn't hold.
         """
         return self.to_arrow().to_pandas()
 
@@ -958,6 +997,21 @@ class Node:
         out.preconditions = list(stage.pipe.preconditions)
         out.postconditions = list(stage.view.postconditions)
         out.quarantine = list(stage.pipe.quarantine)
+
+
+def _retyped(view: IncrementalView, engine: pa.Schema, floats: bool = True) -> list[pa.Field]:
+    """The columns of a node's state, of the schema `engine`, that its report gives another
+    type, with that type: the one that a new sink stores (`sink_types`, ruling 660 C).
+    Without `floats`, a float in it keeps the engine's type."""
+    from sverify.io._sink import reported, sink_types
+
+    def pick(was: pa.DataType, given: pa.DataType) -> pa.DataType:
+        return given if floats or pa.types.is_integer(given) else was
+
+    given = sink_types(None, engine, reported(view))
+    both = zip(given, engine, strict=True)
+    fields = [(f.with_type(leafwise(pick, e.type, f.type)), e) for f, e in both]
+    return [f for f, e in fields if f.type != e.type]
 
 
 class _Source(Node):
