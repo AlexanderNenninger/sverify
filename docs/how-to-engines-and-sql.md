@@ -112,14 +112,15 @@ defines it. On `x = -7`, with `d = 2`:
 | Input | `x // 2` | `x % 2` | `q * 2 + r == x` |
 |---|---|---|---|
 | Ibis, `semantics="portable"` or `"duckdb"` | -4 (floor) | -1 (truncated) | no |
+| Ibis, `semantics="polars"` | -4 (floor) | 1 (floor) | yes |
 | SQL through `sv.sql` or `sv.verify`, portable | -3 (truncated) | -1 | yes |
 
 A plan that splits milliseconds into seconds and a remainder with `t.ms // 1000`
 and `t.ms % 1000` gets the identity for every non-negative `ms` and fails it for a negative
 `ms` that is not a multiple of 1000. State
 `_.ms >= 0` in `requires`, or write the plan in SQL, where both operators
-truncate. When one plan uses Ibis `//` and `%` on the same operands under the
-portable semantics or DuckDB's semantics, its report carries a hint that names the pair.
+truncate. When one plan uses Ibis `//` and `%` on the same operands, its report carries a
+hint that names the pair, except under `semantics="polars"`, where the pair adds up.
 [`t7b_div_mod.py`](https://github.com/AlexanderNenninger/sverify/blob/f89f83d2b3fc71848f9d5de8547475b99523b9b5/api-critique/tasks/t7b_div_mod.py)
 reproduces the table.
 
